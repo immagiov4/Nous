@@ -43,13 +43,18 @@ if (new URLSearchParams(location.search).has('case')) {
     meaning,
     anchor: name,
   }));
-  const mixedImage = formulaPath === 'image';
+  const mixedImage = formulaPath === 'image' || formulaPath === 'markdown-image';
   const imageAspect = new URLSearchParams(location.search).get('imageAspect');
+  const shortSide = imageAspect === 'compact' ? 32 : 240;
+  const imageDimensions = {
+    intrinsicWidth: imageAspect === 'wide' ? 2400 : shortSide,
+    intrinsicHeight: imageAspect === 'tall' ? 2400 : shortSide,
+  };
   let mixedImageUrl = playbackImageUrl;
   if (imageAspect) {
     const canvas = document.createElement('canvas');
-    canvas.width = imageAspect === 'wide' ? 2400 : 240;
-    canvas.height = imageAspect === 'tall' ? 2400 : 240;
+    canvas.width = imageDimensions.intrinsicWidth;
+    canvas.height = imageDimensions.intrinsicHeight;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Synthetic image requires a canvas');
     context.fillStyle = '#dbeafe';
@@ -256,7 +261,13 @@ if (new URLSearchParams(location.search).has('case')) {
       block = {
         ...block,
         visuals: [
-          { kind: 'markdown', markdown: '{{PDF_IMAGE:fixture-image|alt=Synthetic image}}' },
+          {
+            kind: 'markdown',
+            markdown:
+              formulaPath === 'markdown-image'
+                ? '![Synthetic image](/synthetic-playback-tall.svg)'
+                : '{{PDF_IMAGE:fixture-image|alt=Synthetic image}}',
+          },
         ],
       };
     if (formulaPath === 'scene') {
@@ -303,12 +314,7 @@ if (new URLSearchParams(location.search).has('case')) {
               id: 'fixture-image',
               mimeType: 'image/jpeg',
               dataUrl: mixedImageUrl,
-              ...(imageAspect
-                ? {
-                    intrinsicWidth: imageAspect === 'wide' ? 2400 : 240,
-                    intrinsicHeight: imageAspect === 'tall' ? 2400 : 240,
-                  }
-                : {}),
+              ...(imageAspect ? imageDimensions : {}),
               sourceOrder: 0,
               textBefore: '',
               textAfter: '',

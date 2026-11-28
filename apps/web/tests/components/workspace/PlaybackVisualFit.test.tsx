@@ -38,10 +38,10 @@ beforeEach(() => {
         ? Math.min(natural, Number.parseFloat(this.style.maxHeight))
         : natural;
     }
-    return (
+    const naturalHeight =
       Number(this.dataset.textHeight ?? 0) +
-      [...this.querySelectorAll('img')].reduce((sum, image) => sum + image.offsetHeight, 0)
-    );
+      [...this.querySelectorAll('img')].reduce((sum, image) => sum + image.offsetHeight, 0);
+    return Math.max(naturalHeight, Number.parseFloat(this.style.minHeight) || 0);
   });
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
     this: HTMLElement
@@ -136,6 +136,19 @@ test('resizing shares available image height and restores natural sizes when spa
   resizeTo(600);
   expect(images.map(image => image.style.maxHeight)).toEqual(['', '']);
   expect(card.style.getPropertyValue('--scene-scale')).toBe('1');
+});
+
+test('a stage shorter than the card minimum keeps an image that fits with the formula', () => {
+  const { card, stage, images } = mount([140], 80);
+  act(() => {
+    card.style.minHeight = '300px';
+    stage.dataset.stageHeight = '240';
+    resize();
+    for (const callback of frames.splice(0)) callback(0);
+  });
+  expect(images[0].offsetHeight).toBe(140);
+  expect(card.offsetHeight).toBe(300);
+  expect(card.style.getPropertyValue('--scene-scale')).toBe('0.8');
 });
 
 test('an image with no intrinsic height keeps available text visible and fits on load', () => {

@@ -107,12 +107,17 @@ export function usePlaybackVisualFit(
 
 /** Images yield height before the whole visual scales its native formula typography. */
 function fitImagesAroundText(card: HTMLElement, availableHeight: number) {
-  const images = [...card.querySelectorAll<HTMLImageElement>('figure img')];
+  const images = [...card.querySelectorAll<HTMLImageElement>('figure img, .prose img')];
   for (const image of images) image.style.maxHeight = '';
   const heights = images.map(image => image.offsetHeight);
   const imageHeight = heights.reduce((sum, height) => sum + height, 0);
   if (!imageHeight) return;
+  // A short stage can make the card's minimum height look like content.
+  const minHeight = card.style.minHeight;
+  if (Number.parseFloat(getComputedStyle(card).minHeight) > availableHeight)
+    card.style.minHeight = `${availableHeight}px`;
   const textHeight = Math.max(card.offsetHeight, card.scrollHeight) - imageHeight;
+  card.style.minHeight = minHeight;
   const imageScale = Math.min(1, Math.max(0, availableHeight - textHeight) / imageHeight);
   if (imageScale === 1) return;
   images.forEach((image, index) => {

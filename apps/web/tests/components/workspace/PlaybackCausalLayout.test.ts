@@ -236,7 +236,7 @@ test.each(
 });
 
 test.each(
-  ['tall', 'wide', 'square'].flatMap(aspect =>
+  ['tall', 'wide', 'square', 'markdown'].flatMap(aspect =>
     [
       { width: 1920, height: 900 },
       { width: 390, height: 844 },
@@ -258,10 +258,20 @@ test.each(
         );
       }).observe({ type: 'layout-shift', buffered: true });
     });
+    if (aspect === 'markdown') {
+      await page.route('**/synthetic-playback-tall.svg', route =>
+        route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="2400"><rect x="6" y="6" width="228" height="2388" fill="#dbeafe" stroke="#1e40af" stroke-width="12"/></svg>',
+        })
+      );
+    }
+    const imageQuery = aspect === 'markdown' ? 'markdown-image' : `image&imageAspect=${aspect}`;
     await page.goto(
-      `${baseUrl}tests/fixtures/playbackLayout.html?formulas=5&formulaPath=image&imageAspect=${aspect}${dark ? '&dark' : ''}`
+      `${baseUrl}tests/fixtures/playbackLayout.html?formulas=5&formulaPath=${imageQuery}${dark ? '&dark' : ''}`
     );
-    await page.locator('.scene-host img').evaluate((image: HTMLImageElement) => image.decode());
+    const imageSelector = aspect === 'markdown' ? '.scene-host p img' : '.scene-host figure img';
+    await page.locator(imageSelector).evaluate((image: HTMLImageElement) => image.decode());
     await page.evaluate(() => document.fonts.ready);
     const measured = await page.locator('.scene-host').evaluate(async card => {
       await new Promise(requestAnimationFrame);
@@ -314,8 +324,11 @@ test.each(
     expect(measured.image.width).toBeGreaterThan(0);
     expect(measured.image.height).toBeGreaterThan(0);
     expect(measured.image.inside && measured.card.inside).toBe(true);
-    expect(measured.shifts.reduce((sum, shift) => sum + shift, 0)).toBe(0);
-    if (aspect === 'tall') expect(measured.image.objectFit).toBe('contain');
+    // Plain Markdown has no intrinsic dimensions to reserve before the image loads.
+    if (aspect !== 'markdown')
+      expect(measured.shifts.reduce((sum, shift) => sum + shift, 0)).toBe(0);
+    if (aspect === 'tall' || aspect === 'markdown')
+      expect(measured.image.objectFit).toBe('contain');
     if (viewport.width === 390)
       expect(
         await page.locator('.captions').evaluate(element => getComputedStyle(element).visibility)
@@ -326,7 +339,7 @@ test.each(
   }
 });
 
-test('flows short supplemental formulas beside each other without shrinking mixed image cards', async () => {
+test('spaces supplemental formulas even when flex gap is unavailable', async () => {
   const page = await browser.newPage({ reducedMotion: 'reduce' });
   try {
     for (const viewport of [
@@ -338,6 +351,9 @@ test('flows short supplemental formulas beside each other without shrinking mixe
         await page.goto(
           `${baseUrl}tests/fixtures/playbackLayout.html?formulas=5&formulaPath=image${dark ? '&dark' : ''}`
         );
+        await page.addStyleTag({
+          content: '.scene-host > .prose { gap: normal !important; }',
+        });
         const image = page.locator('.scene-host img');
         await image.waitFor();
         await image.evaluate((image: HTMLImageElement) => image.decode());
@@ -352,6 +368,8 @@ test('flows short supplemental formulas beside each other without shrinking mixe
           if (!slot) throw new Error('Scene slot must exist');
           return {
             count: formulas.length,
+            firstGap:
+              formulas[1].getBoundingClientRect().left - formulas[0].getBoundingClientRect().right,
             rows: new Set(formulas.map(formula => Math.round(formula.getBoundingClientRect().top)))
               .size,
             fillsWidth: Math.round(box.width) === Math.round(slot.width),
@@ -377,6 +395,7 @@ test('flows short supplemental formulas beside each other without shrinking mixe
           };
         });
         expect(geometry.count).toBe(5);
+        expect(geometry.firstGap).toBeGreaterThan(0);
         expect(geometry.rows).toBeLessThan(geometry.count);
         expect(geometry.fillsWidth).toBe(true);
         expect(geometry.contentInside).toBe(true);
@@ -387,6 +406,55 @@ test('flows short supplemental formulas beside each other without shrinking mixe
           ).toBe('hidden');
       }
     }
+  } finally {
+    await page.close();
+  }
+});
+
+test.each([
+  false,
+  true,
+])('keeps a compact figure at native size before fitting the card in landscape (dark=%s)', async dark => {
+  const page = await browser.newPage({
+    viewport: { width: 640, height: 300 },
+    reducedMotion: 'reduce',
+  });
+  try {
+    await page.goto(
+      `${baseUrl}tests/fixtures/playbackLayout.html?formulas=5&formulaPath=image&imageAspect=compact${dark ? '&dark' : ''}`
+    );
+    await page.addStyleTag({ content: '.scene-host figure img { width: auto; }' });
+    const figure = page.locator('.scene-host figure img');
+    await figure.evaluate((image: HTMLImageElement) => image.decode());
+    await page.evaluate(() => document.fonts.ready);
+    const naturalImageHeight = await figure.evaluate(
+      (image: HTMLImageElement) => image.naturalHeight
+    );
+    await expect
+      .poll(() => figure.evaluate((image: HTMLImageElement) => image.offsetHeight))
+      .toBe(naturalImageHeight);
+    await page.setViewportSize({ width: 640, height: 250 });
+    await expect
+      .poll(() => page.locator('.scene-fit').evaluate(slot => slot.clientHeight))
+      .toBe(250);
+    const geometry = await figure.evaluate((image: HTMLImageElement) => {
+      const card = image.closest<HTMLElement>('.scene-host');
+      const slot = card?.parentElement;
+      if (!card || !slot) throw new Error('Expected a fitted playback card');
+      return {
+        cardHeight: card.offsetHeight,
+        slotHeight: slot.clientHeight,
+        paintedCardHeight: card.getBoundingClientRect().height,
+        imageHeight: image.offsetHeight,
+      };
+    });
+    expect(geometry.cardHeight).toBeGreaterThan(geometry.slotHeight);
+    expect(geometry.imageHeight, JSON.stringify(geometry)).toBe(naturalImageHeight);
+    expect(geometry.paintedCardHeight).toBeCloseTo(geometry.slotHeight, 0);
+    expect(
+      await page.locator('.captions').evaluate(element => getComputedStyle(element).visibility)
+    ).toBe('hidden');
+    await evidence(page, `formula-landscape-${dark ? 'dark' : 'light'}`);
   } finally {
     await page.close();
   }
