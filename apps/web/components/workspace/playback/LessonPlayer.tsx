@@ -28,6 +28,7 @@ import { resolveSelectedSegments } from '../../../utils/learning/sectionAnnotati
 import { useShouldAnimate } from '../../../utils/motion/useShouldAnimate.ts';
 import { playbackSentenceSelector } from '../../../utils/reader/lessonPlayback.ts';
 import type { LessonPlaybackAudio } from '../../../utils/reader/lessonPlaybackAudio.ts';
+import { waitForPlaybackCancellation } from '../../../utils/reader/lessonPlaybackBuffer.ts';
 import {
   type MermaidRenderCache,
   MermaidRenderCacheContext,
@@ -139,16 +140,7 @@ function AnswerPanelTransition({
   );
 }
 
-export default function LessonPlayer({
-  sectionId,
-  projectId,
-  content,
-  overlays,
-  tts,
-  onClose,
-  autoPlay = true,
-  audioSessionRef,
-}: Readonly<{
+type LessonPlayerProps = Readonly<{
   sectionId: string;
   projectId: string;
   content: WorkspaceReaderContentModel;
@@ -169,8 +161,19 @@ export default function LessonPlayer({
   >;
   onClose: () => void;
   autoPlay?: boolean;
+  open?: boolean;
   audioSessionRef?: RefObject<LessonPlaybackAudio>;
-}>) {
+}>;
+
+export default function LessonPlayer({
+  content,
+  projectId,
+  sectionId,
+  tts,
+  open = true,
+  audioSessionRef,
+  ...dialogProps
+}: LessonPlayerProps) {
   const sourceBlocks = useMemo(
     () =>
       content.sectionContentBlocks?.length
@@ -190,6 +193,13 @@ export default function LessonPlayer({
     [sourceBlocks, savedVisuals]
   );
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [dialogMounted] = useState(() => {
+    let markMounted = () => {};
+    const ready = new Promise<void>(resolve => {
+      markMounted = resolve;
+    });
+    return { ready, markMounted };
+  });
   const [diagramCache] = useState<MermaidRenderCache>(() => new Map());
   const visualInputs = useRef({
     visuals: content.activeSectionGeneratedVisualsById,
@@ -206,6 +216,7 @@ export default function LessonPlayer({
       signal.throwIfAborted();
       const { scenes, codes } = playbackDiagramSources(blocks, visualInputs.current.visuals);
       if (!scenes.length && !codes.size) return;
+      await waitForPlaybackCancellation(dialogMounted.ready, signal);
       const parent = dialogRef.current?.querySelector<HTMLElement>('.lesson-player-stage');
       if (!parent) throw new Error('Playback stage must be mounted before preparing diagrams');
       const report = (error: unknown) => {
@@ -223,7 +234,7 @@ export default function LessonPlayer({
         ).catch(report);
       }
     },
-    [diagramCache]
+    [diagramCache, dialogMounted]
   );
   const playback = useLessonPlayback({
     projectId,
@@ -231,9 +242,50 @@ export default function LessonPlayer({
     voice: tts.currentVoice,
     speed: tts.playbackRate,
     initialBlocks,
+    prewarm: !open,
     audioSessionRef,
     prepareVisuals,
   });
+  return open ? (
+    <LessonPlayerDialog
+      {...dialogProps}
+      content={content}
+      projectId={projectId}
+      sectionId={sectionId}
+      tts={tts}
+      sourceBlocks={sourceBlocks}
+      initialBlocks={initialBlocks}
+      playback={playback}
+      dialogRef={dialogRef}
+      onMounted={dialogMounted.markMounted}
+      diagramCache={diagramCache}
+    />
+  ) : null;
+}
+
+function LessonPlayerDialog({
+  content,
+  projectId,
+  sectionId,
+  overlays,
+  tts,
+  onClose,
+  autoPlay = true,
+  sourceBlocks,
+  initialBlocks,
+  playback,
+  dialogRef,
+  onMounted,
+  diagramCache,
+}: Omit<LessonPlayerProps, 'open' | 'audioSessionRef'> & {
+  initialBlocks: readonly LessonPlaybackBlock[];
+  sourceBlocks: NonNullable<WorkspaceReaderContentModel['sectionContentBlocks']>;
+  playback: ReturnType<typeof useLessonPlayback>;
+  dialogRef: RefObject<HTMLDialogElement | null>;
+  onMounted: () => void;
+  diagramCache: MermaidRenderCache;
+}) {
+  useLayoutEffect(onMounted, [onMounted]);
   const [noteMode, setNoteMode] = useState(false);
   const [draft, setDraft] = useState('');
   const anchor = useRef<ReturnType<typeof currentAnchor>>(null);
@@ -284,7 +336,7 @@ export default function LessonPlayer({
     )
       return;
     dialogRef.current?.focus({ preventScroll: true });
-  }, [mobile]);
+  }, [dialogRef, mobile]);
   const shouldAnimate = useShouldAnimate();
   const { play } = playback;
   useEffect(() => {
@@ -299,7 +351,7 @@ export default function LessonPlayer({
       mounted.current = false;
       previous?.focus({ preventScroll: true });
     };
-  }, []);
+  }, [dialogRef]);
   useEffect(() => {
     if (noteStatus !== 'saved') return;
     const timer = setTimeout(() => setNoteStatus('idle'), NOTE_SAVED_MS);
