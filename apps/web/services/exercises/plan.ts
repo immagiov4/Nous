@@ -141,6 +141,30 @@ export const applyApplicationExercisePlacements = (
   };
 };
 
+/** Applies the placement result while keeping the current lessons and module data. */
+export const mergeApplicationExercisePlacements = (
+  currentPlan: LearningPlan,
+  placementPlan: LearningPlan
+): LearningPlan => {
+  const exercisesByModuleId = new Map(
+    placementPlan.modules.map(module => [
+      module.id,
+      module.children.filter(child => child.kind === 'exercise'),
+    ])
+  );
+  const cleanPlan = removeApplicationExercisesFromPlan(currentPlan);
+  return {
+    ...cleanPlan,
+    modules: cleanPlan.modules.map(module => ({
+      ...module,
+      children: [...module.children, ...(exercisesByModuleId.get(module.id) ?? [])],
+    })),
+    applicationExercisePlanningStatus: placementPlan.applicationExercisePlanningStatus,
+    applicationExercisePlanningNotes: placementPlan.applicationExercisePlanningNotes,
+    applicationExercisePlanningError: placementPlan.applicationExercisePlanningError,
+  };
+};
+
 export const markApplicationExercisePlanningFailed = (
   plan: LearningPlan,
   error: Error,

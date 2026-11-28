@@ -15,8 +15,11 @@ import { useReaderShellProps } from '../../../app/useReaderShellProps.ts';
 import AccountSettingsDialog from '../../../components/account/AccountSettingsDialog.tsx';
 import { NewHomeView } from '../../../components/newHome/NewHomeView.tsx';
 import { importProjectBackupFile } from '../../../hooks/workspace/controller/projectImport.ts';
+import { useWorkspaceController } from '../../../hooks/workspace/useWorkspaceController.ts';
 import { useWorkspaceDomain } from '../../../hooks/workspace/useWorkspaceDomain';
 import { useWorkspaceReaderActions } from '../../../hooks/workspace/useWorkspaceReaderActions.ts';
+import { applyApplicationExercisePlacements } from '../../../services/exercises/plan.ts';
+import * as openRouter from '../../../services/openrouter/index.ts';
 import { loadDocumentText } from '../../../services/projects/documentText';
 import { createLibraryArchiveBlob } from '../../../services/projects/libraryArchive.ts';
 import { createProjectArchiveBlob } from '../../../services/projects/projectArchive.ts';
@@ -26,6 +29,7 @@ import { getSyncState, setSyncState } from '../../../services/projects/syncState
 import { createEmptyWorkspaceDomainState } from '../../../services/workspace/domain.ts';
 import { resolvePersistedAppState } from '../../../services/workspace/persistence.ts';
 import {
+  type ApplicationExerciseNode,
   AppState,
   type LessonLearningAid,
   type ProjectRevisionEvent,
@@ -35,6 +39,8 @@ import {
   type WorkspaceDomainState,
 } from '../../../types.ts';
 import { buildConversationNoteCatalog } from '../../../utils/context/conversationNoteCatalog.ts';
+import { findPathNodeById } from '../../../utils/learning/pathNodes.ts';
+import { createDeferred } from '../../helpers/deferred.ts';
 import { buildTestLearningPlan, buildTestLesson } from '../../helpers/learningPlan.ts';
 
 const repositoryMocks = vi.hoisted(() => ({
@@ -3472,6 +3478,192 @@ describe('useProjectLibrary', () => {
       expect.objectContaining({ section: { sectionId: 'lesson-1', quizState } }),
       expect.objectContaining({ expectedRevision: expect.any(Number) })
     );
+  });
+
+  test.each([
+    'brief',
+    'feedback',
+    'placement',
+    'placement failure',
+  ] as const)('keeps a saved lesson note when exercise %s finishes', async operation => {
+    const userId = 'exercise-learner';
+    const store = new InMemoryProjectStore();
+    const content = 'A ready lesson.';
+    const lesson = buildTestLesson({ id: 'lesson-1', content });
+    const plan = buildTestLearningPlan([lesson]);
+    const module = plan.modules[0];
+    if (!module) throw new Error('Expected a course module');
+    const placed = applyApplicationExercisePlacements(
+      plan,
+      [
+        {
+          moduleId: module.id,
+          title: 'Practical exercise',
+          description: 'Use the method.',
+          assessedObjective: 'Explain your decision.',
+        },
+      ],
+      'Practice the method.'
+    );
+    const exercise: ApplicationExerciseNode = {
+      kind: 'exercise',
+      id: 'exercise-1',
+      title: 'Practical exercise',
+      description: 'Use the method.',
+      assessedObjective: 'Explain your decision.',
+      attachments: [],
+      currentFeedback: null,
+      feedbackStale: false,
+      isCompleted: false,
+      updatedAt: '2026-04-02T10:00:00.000Z',
+      ...(operation === 'feedback' ? { brief: 'Explain your decision.' } : {}),
+    };
+    if (operation === 'brief' || operation === 'feedback') module.children.push(exercise);
+    const initial = buildSnapshot('project-1', {
+      activeSectionId: lesson.id,
+      learningPlan: plan,
+    });
+    await store.saveProject(userId, initial as unknown as StoredProjectSnapshot);
+    repositoryMocks.listProjects.mockImplementation(() => store.listProjects(userId));
+    repositoryMocks.loadProjectWithRevision.mockImplementation(id =>
+      store.loadProjectWithRevision(userId, id)
+    );
+    repositoryMocks.patchProject.mockImplementation((id, patch, options) =>
+      store.patchProject(userId, id, patch, options)
+    );
+    repositoryMocks.touchProject.mockImplementation(id => store.touchProject(userId, id));
+
+    const started = createDeferred();
+    const finish = createDeferred();
+    const waitForNote = async () => {
+      started.resolve();
+      await finish.promise;
+    };
+    const brief = 'Explain your decision.';
+    const feedback = {
+      evaluatedAt: '2026-04-02T10:05:00.000Z',
+      score: 84,
+      qualitativeLabel: 'Objective met',
+      summary: 'The decision follows from the evidence.',
+      strengths: [],
+      improvements: [],
+      caveats: [],
+    };
+    const placementError = new Error('Placement failed');
+    const provider = {
+      ...openRouter,
+      getExercisePrerequisiteGaps: () => [],
+      generateApplicationExerciseBrief: async () => {
+        await waitForNote();
+        return { brief, groundingSources: [] };
+      },
+      generateApplicationExerciseFeedback: async () => {
+        await waitForNote();
+        return feedback;
+      },
+      generateApplicationExercisePlacements: async () => {
+        await waitForNote();
+        if (operation === 'placement failure') throw placementError;
+        return placed;
+      },
+    };
+    const mount = async () => {
+      const session = renderHook(() => {
+        const { domain, library, reader } = useAnnotationSaveSession();
+        const controller = useWorkspaceController({
+          domain,
+          openRouter: provider,
+          projectLibrary: library,
+          stopAudio: () => {},
+        });
+        return { controller, library, reader };
+      });
+      await waitFor(() => expect(session.result.current.controller.isLibraryLoading).toBe(false));
+      await act(async () => {
+        expect(await session.result.current.controller.openProject(initial.id)).toEqual({
+          outcome: 'opened',
+        });
+      });
+      return session;
+    };
+
+    const session = await mount();
+    const { result } = session;
+    const { controller } = result.current;
+    let pending: Promise<unknown> | undefined;
+    await act(async () => {
+      if (operation === 'brief') pending = controller.openExercise(exercise);
+      else if (operation === 'feedback') {
+        pending = controller.evaluateApplicationExercise(exercise.id, 'My decision and evidence.');
+      } else {
+        pending = controller.repairApplicationExercises().catch((error: unknown) => error);
+      }
+      await started.promise;
+    });
+    const note = 'Keep my lesson note.';
+    const passage = buildConversationNoteCatalog({ content, locale: 'en' }).entries[0];
+    await act(async () => {
+      if (operation === 'brief')
+        expect(await result.current.controller.openSection(lesson)).toBe('reused-cached');
+    });
+    await act(async () => {
+      expect(
+        await result.current.reader.handleSaveConversationNote(
+          { projectId: initial.id, lessonId: lesson.id },
+          {
+            ...passage.anchor,
+            note,
+            exactTarget: { content, selector: passage.selector, segments: passage.segments },
+          }
+        )
+      ).toMatchObject({ saved: true });
+    });
+    const before = await store.loadProjectWithRevision(userId, initial.id);
+    expect(before?.snapshot.learningPlan?.modules?.[0]?.children?.[0]?.annotations).toMatchObject([
+      { note },
+    ]);
+
+    await act(async () => {
+      finish.resolve();
+      const outcome = await pending;
+      if (operation === 'feedback') expect(outcome).toEqual({ outcome: 'evaluated' });
+      if (operation === 'placement') expect(outcome).toEqual({ outcome: 'repaired' });
+      if (operation === 'placement failure') expect(outcome).toBe(placementError);
+      await result.current.library.loadStoredProjectWithRevision(initial.id);
+    });
+    const after = await store.loadProjectWithRevision(userId, initial.id);
+    expect(after?.revision).toBe((before?.revision ?? 0) + 1);
+    expect(repositoryMocks.patchProject).toHaveBeenLastCalledWith(
+      initial.id,
+      expect.objectContaining({ activeSectionId: lesson.id, learningPlan: expect.anything() }),
+      { expectedRevision: before?.revision }
+    );
+    const assertPlan = (learningPlan: ProjectSnapshot['learningPlan']) => {
+      expect(findPathNodeById(learningPlan?.modules, lesson.id)).toMatchObject({
+        annotations: [{ note }],
+      });
+      if (operation === 'brief')
+        expect(findPathNodeById(learningPlan?.modules, exercise.id)).toMatchObject({ brief });
+      if (operation === 'feedback')
+        expect(findPathNodeById(learningPlan?.modules, exercise.id)).toMatchObject({
+          currentFeedback: feedback,
+          internalText: 'My decision and evidence.',
+        });
+      if (operation === 'placement') {
+        expect(learningPlan).toMatchObject({ applicationExercisePlanningStatus: 'completed' });
+        expect(learningPlan?.modules[0]?.children).toContainEqual(
+          expect.objectContaining({ kind: 'exercise', title: exercise.title })
+        );
+      }
+      if (operation === 'placement failure')
+        expect(learningPlan).toMatchObject({ applicationExercisePlanningStatus: 'failed' });
+    };
+    assertPlan(normalizeStoredProject(after?.snapshot)?.learningPlan ?? null);
+    assertPlan(result.current.controller.learningPlan);
+    session.unmount();
+    const reloaded = await mount();
+    assertPlan(reloaded.result.current.controller.learningPlan);
+    reloaded.unmount();
   });
 
   test.each(
