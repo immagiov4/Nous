@@ -38,10 +38,12 @@ beforeEach(() => {
         ? Math.min(natural, Number.parseFloat(this.style.maxHeight))
         : natural;
     }
-    return (
+    const naturalHeight =
       Number(this.dataset.textHeight ?? 0) +
-      [...this.querySelectorAll('img')].reduce((sum, image) => sum + image.offsetHeight, 0)
-    );
+      (this.dataset.sharedImageRow === 'true'
+        ? Math.max(0, ...[...this.querySelectorAll('img')].map(image => image.offsetHeight))
+        : [...this.querySelectorAll('img')].reduce((sum, image) => sum + image.offsetHeight, 0));
+    return Math.max(naturalHeight, Number.parseFloat(this.style.minHeight) || 0);
   });
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
     this: HTMLElement
@@ -138,6 +140,19 @@ test('resizing shares available image height and restores natural sizes when spa
   expect(card.style.getPropertyValue('--scene-scale')).toBe('1');
 });
 
+test('a stage shorter than the card minimum keeps an image that fits with the formula', () => {
+  const { card, stage, images } = mount([140], 80);
+  act(() => {
+    card.style.minHeight = '300px';
+    stage.dataset.stageHeight = '240';
+    resize();
+    for (const callback of frames.splice(0)) callback(0);
+  });
+  expect(images[0].offsetHeight).toBe(140);
+  expect(card.offsetHeight).toBe(300);
+  expect(card.style.getPropertyValue('--scene-scale')).toBe('0.8');
+});
+
 test('an image with no intrinsic height keeps available text visible and fits on load', () => {
   const { card, images } = mount([0], 120);
   expect(images[0].style.maxHeight).toBe('');
@@ -183,4 +198,42 @@ test('an overflowing process reports its native scroll position and visible frac
     });
     expect(reportOverflow).toHaveBeenLastCalledWith(height < 1200);
   }
+});
+
+test('two side-by-side prose images share one vertical row budget without shrinking formulas', () => {
+  function TwoColumnScene() {
+    const ref = usePlaybackVisualFit(true);
+    return (
+      <section ref={ref} className="scene-host" data-text-height={200} data-shared-image-row="true">
+        <div className="prose">
+          <span className="katex">x = 1</span>
+          <table>
+            <tbody>
+              <tr>
+                <td>
+                  <img alt="Left" data-natural-height={600} />
+                </td>
+                <td>
+                  <img alt="Right" data-natural-height={600} />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    );
+  }
+  const view = render(
+    <div className="listening-stage" data-stage-height="600" style={{ padding: 0 }}>
+      <div className="captions" />
+      <div className="scene-fit">
+        <TwoColumnScene />
+      </div>
+    </div>
+  );
+  const card = view.container.querySelector<HTMLElement>('.scene-host');
+  const images = [...view.container.querySelectorAll('img')];
+  expect(images.map(image => image.style.maxHeight)).toEqual(['400px', '400px']);
+  expect(card?.style.getPropertyValue('--scene-scale')).toBe('1');
+  expect(card?.offsetHeight).toBe(600);
 });

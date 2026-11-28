@@ -107,14 +107,26 @@ export function usePlaybackVisualFit(
 
 /** Images yield height before the whole visual scales its native formula typography. */
 function fitImagesAroundText(card: HTMLElement, availableHeight: number) {
-  const images = [...card.querySelectorAll<HTMLImageElement>('figure img')];
+  const images = [...card.querySelectorAll<HTMLImageElement>('figure img, .prose img')];
   for (const image of images) image.style.maxHeight = '';
   const heights = images.map(image => image.offsetHeight);
-  const imageHeight = heights.reduce((sum, height) => sum + height, 0);
-  if (!imageHeight) return;
-  const textHeight = Math.max(card.offsetHeight, card.scrollHeight) - imageHeight;
-  const imageScale = Math.min(1, Math.max(0, availableHeight - textHeight) / imageHeight);
-  if (imageScale === 1) return;
+  if (!heights.some(Boolean)) return;
+  // Measure full and non-image height directly so card min-height and multi-column rows stay exact.
+  const minHeight = card.style.minHeight;
+  if (Number.parseFloat(getComputedStyle(card).minHeight) > 0) card.style.minHeight = '0px';
+  const fullHeight = Math.max(card.offsetHeight, card.scrollHeight);
+  for (const image of images) image.style.maxHeight = '0px';
+  const textHeight = Math.max(card.offsetHeight, card.scrollHeight);
+  card.style.minHeight = minHeight;
+  const imageContribution = Math.max(0, fullHeight - textHeight);
+  const imageScale =
+    imageContribution > 0
+      ? Math.min(1, Math.max(0, availableHeight - textHeight) / imageContribution)
+      : 1;
+  if (imageScale === 1) {
+    for (const image of images) image.style.maxHeight = '';
+    return;
+  }
   images.forEach((image, index) => {
     image.style.maxHeight = `${heights[index] * imageScale}px`;
     image.style.objectFit = 'contain';
