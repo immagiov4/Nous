@@ -453,3 +453,31 @@ test('opening playback cancels paused legacy generation with an explicit stop', 
   expect(props.header.tts.onStop).toHaveBeenCalledOnce();
   expect(props.header.tts.onPlayPause).not.toHaveBeenCalled();
 });
+
+test('recreates the prewarm audio session after temporary unplayability on the same lesson', async () => {
+  const { LessonPlaybackAudio: mockedAudio } = await import(
+    '../../../utils/reader/lessonPlaybackAudio.ts'
+  );
+  const props = buildProps();
+  props.sidebar.activeSectionId = 'lesson';
+  props.content.projectId = 'project';
+  props.content.sectionContent = 'Una frase.';
+  playerProps.mockClear();
+  clock.close.mockClear();
+  vi.mocked(mockedAudio).mockClear();
+  const { rerender } = render(<WorkspaceReaderShell {...props} />);
+  await waitFor(() =>
+    expect(playerProps).toHaveBeenCalledWith(expect.objectContaining({ open: false }))
+  );
+  const firstSession = playerProps.mock.lastCall?.[0].audioSessionRef;
+  expect(mockedAudio).toHaveBeenCalledTimes(1);
+
+  rerender(<WorkspaceReaderShell {...props} content={{ ...props.content, isLoading: true }} />);
+  await waitFor(() => expect(clock.close).toHaveBeenCalledTimes(1));
+  rerender(<WorkspaceReaderShell {...props} content={{ ...props.content, isLoading: false }} />);
+  await waitFor(() =>
+    expect(playerProps.mock.lastCall?.[0].audioSessionRef).not.toBe(firstSession)
+  );
+  expect(playerProps.mock.lastCall?.[0]).toMatchObject({ open: false, autoPlay: false });
+  expect(mockedAudio).toHaveBeenCalledTimes(2);
+});

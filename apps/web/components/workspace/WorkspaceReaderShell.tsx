@@ -39,16 +39,15 @@ function isLessonPlayable(
 }
 
 function useReaderPlaybackSession(lessonKey: string | null, canPlayLesson: boolean) {
-  const initialSession = useMemo(
-    () => (lessonKey ? { current: new LessonPlaybackAudio() } : null),
-    [lessonKey]
+  const prewarmSession = useMemo(
+    () => (lessonKey && canPlayLesson ? { current: new LessonPlaybackAudio() } : null),
+    [lessonKey, canPlayLesson]
   );
   const [player, setPlayer] = useState<{
-    lesson: RefObject<LessonPlaybackAudio>;
+    lessonKey: string;
     audioSessionRef: RefObject<LessonPlaybackAudio> | null;
   } | null>(null);
-  const activePlayer = player?.lesson === initialSession ? player : null;
-  const prewarmSession = canPlayLesson ? initialSession : null;
+  const activePlayer = lessonKey && player?.lessonKey === lessonKey ? player : null;
   const audioSessionRef = activePlayer ? activePlayer.audioSessionRef : prewarmSession;
   const playerOpen = Boolean(activePlayer?.audioSessionRef);
   const activeAudioSession = useRef<LessonPlaybackAudio | null>(null);
@@ -65,13 +64,13 @@ function useReaderPlaybackSession(lessonKey: string | null, canPlayLesson: boole
     };
   }, [audioSessionRef]);
   const open = () => {
-    if (!initialSession) return;
+    if (!lessonKey) return;
     const session = audioSessionRef ?? { current: new LessonPlaybackAudio() };
     unlockLessonPlaybackAudio(session.current);
-    setPlayer({ lesson: initialSession, audioSessionRef: session });
+    setPlayer({ lessonKey, audioSessionRef: session });
   };
   const close = () => {
-    if (initialSession) setPlayer({ lesson: initialSession, audioSessionRef: null });
+    if (lessonKey) setPlayer({ lessonKey, audioSessionRef: null });
   };
   return { audioSessionRef, playerOpen, open, close };
 }
