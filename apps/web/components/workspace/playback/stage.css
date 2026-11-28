@@ -2173,6 +2173,12 @@
   justify-content: center;
 }
 .lesson-player-stage :is(.scene-host, [data-ordered-scroll]) > .prose > .katex-display {
+  margin: 0;
+}
+.lesson-player-stage
+  :is(.scene-host, [data-ordered-scroll])
+  > .prose
+  > .katex-display:not(:only-child) {
   /* Safari 14 supports margins on flex items but not flex gap. */
   margin: calc(var(--space) / 2);
 }

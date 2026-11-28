@@ -201,35 +201,6 @@ test('an overflowing process reports its native scroll position and visible frac
 });
 
 test('two side-by-side prose images share one vertical row budget without shrinking formulas', () => {
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
-    this: HTMLElement
-  ) {
-    if (this instanceof HTMLImageElement) {
-      const h = this.offsetHeight;
-      return {
-        top: 200,
-        bottom: 200 + h,
-        height: h,
-        left: 0,
-        right: 300,
-        width: 300,
-        x: 0,
-        y: 200,
-        toJSON: () => ({}),
-      };
-    }
-    return {
-      top: 0,
-      bottom: 0,
-      height: 0,
-      left: 0,
-      right: 0,
-      width: 0,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    };
-  });
   function TwoColumnScene() {
     const ref = usePlaybackVisualFit(true);
     return (
