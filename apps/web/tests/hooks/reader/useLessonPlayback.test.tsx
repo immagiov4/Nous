@@ -237,6 +237,136 @@ test('keeps complete scene text and audio available when decorative paths fail',
   }
 });
 
+const prewarmTarget = () => ({ ...target, prewarm: true });
+
+test('uses the lead time before Play to cross a slow first boundary without waiting', async () => {
+  const coldBlocks = blocks.map(block => ({ ...block, audio: [] }));
+  vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey: 'a'.repeat(64), blocks: coldBlocks });
+  vi.mocked(prepareLessonPlayback).mockImplementation(async request => {
+    const index = Number(request.blockId);
+    await new Promise(resolve => setTimeout(resolve, [12_000, 25_000, 32_000][index]));
+    return { block: blocks[index], voice: 'Kore', model: 'tts' };
+  });
+  audio.append.mockImplementation(async recordings => {
+    audio.recordings.push(
+      ...recordings.filter(
+        recording => !audio.recordings.some(ready => ready.index === recording.index)
+      )
+    );
+  });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const { result, unmount } = renderHook(() => useLessonPlayback(prewarmTarget()));
+  try {
+    await act(async () => vi.advanceTimersByTimeAsync(16_000));
+    expect(prepareLessonPlayback).toHaveBeenCalledTimes(3);
+    expect(audio.unlock).not.toHaveBeenCalled();
+    expect(audio.start).not.toHaveBeenCalled();
+    expect(result.current.loading).toBe(false);
+    act(() => {
+      void result.current.play();
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.playing).toBe(true);
+    expect(result.current.loading).toBe(false);
+    expect(audio.recordings.map(recording => recording.index)).toEqual([0]);
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    act(() => audio.moveTo(1));
+    expect(result.current.index).toBe(1);
+    expect(result.current.loading).toBe(false);
+    expect(audio.start).toHaveBeenCalledOnce();
+    expect(getLessonPlayback).toHaveBeenCalledOnce();
+    expect(vi.mocked(prepareLessonPlayback).mock.calls.map(([request]) => request.blockId)).toEqual(
+      ['0', '1', '2']
+    );
+    expect(performance.getEntriesByName('nous.playback.preparation')).toHaveLength(1);
+    expect(performance.getEntriesByName('nous.playback.passage')).toHaveLength(1);
+    expect(performance.getEntriesByName('nous.playback.stall')).toHaveLength(0);
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
+});
+
+test('bounds unattended preparation and cancels only owned runs on close', async () => {
+  const lesson = Array.from({ length: 8 }, (_, index) => ({ ...blocks[0], id: String(index) }));
+  vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey: 'a'.repeat(64), blocks: lesson });
+  const late = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
+  vi.mocked(prepareLessonPlayback)
+    .mockResolvedValueOnce({ block: lesson[0], voice: 'Kore', model: 'tts' })
+    .mockResolvedValueOnce({ runId: 'joined', blockId: '1', voice: 'Kore', created: false })
+    .mockReturnValueOnce(late.promise);
+  vi.mocked(waitForLessonPlayback).mockImplementation((_runId, _project, signal) =>
+    pendingUntilAbort(new Promise(() => {}), signal)
+  );
+  const { unmount } = renderHook(() =>
+    useLessonPlayback({ ...prewarmTarget(), initialBlocks: lesson })
+  );
+  await waitFor(() => expect(audio.decode).toHaveBeenCalledOnce());
+  expect(prepareLessonPlayback).toHaveBeenCalledTimes(3);
+  expect(audio.start).not.toHaveBeenCalled();
+  unmount();
+  await act(async () =>
+    late.resolve({ runId: 'owned', blockId: '2', voice: 'Kore', created: true })
+  );
+  expect(prepareLessonPlayback).toHaveBeenCalledTimes(3);
+  expect(cancelLessonPlaybackPreparation).toHaveBeenCalledExactlyOnceWith(
+    'owned',
+    target.projectId,
+    expect.any(AbortSignal)
+  );
+});
+
+test('leaves the rest of the lesson untouched after all unattended preparations complete', async () => {
+  const lesson = Array.from({ length: 8 }, (_, index) => ({ ...blocks[0], id: String(index) }));
+  vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey: 'a'.repeat(64), blocks: lesson });
+  vi.mocked(prepareLessonPlayback).mockImplementation(async request => ({
+    block: lesson[Number(request.blockId)],
+    voice: 'Kore',
+    model: 'tts',
+  }));
+  renderHook(() => useLessonPlayback({ ...prewarmTarget(), initialBlocks: lesson }));
+  await waitFor(() => expect(audio.decode).toHaveBeenCalledTimes(3));
+  expect(vi.mocked(prepareLessonPlayback).mock.calls.map(([request]) => request.blockId)).toEqual([
+    '0',
+    '1',
+    '2',
+  ]);
+  expect(audio.unlock).not.toHaveBeenCalled();
+});
+
+test('switches prewarm voice before Play without letting old owned work leak', async () => {
+  const oldVoice = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
+  vi.mocked(prepareLessonPlayback).mockImplementation(async request => {
+    const block = blocks[Number(request.blockId)];
+    if (request.blockId === '0' && request.voice === 'Kore') return oldVoice.promise;
+    return {
+      block: { ...block, audio: block.audio.map(clip => ({ ...clip, voice: request.voice })) },
+      voice: request.voice,
+      model: 'tts',
+    };
+  });
+  const { result, rerender } = renderHook(
+    ({ voice }) => useLessonPlayback({ ...prewarmTarget(), voice }),
+    { initialProps: { voice: 'Kore' } }
+  );
+  await waitFor(() => expect(prepareLessonPlayback).toHaveBeenCalledTimes(3));
+  rerender({ voice: 'Puck' });
+  await act(async () =>
+    oldVoice.resolve({ runId: 'old-voice', blockId: '0', voice: 'Kore', created: true })
+  );
+  await waitFor(() => expect(result.current.recording?.voice).toBe('Puck'));
+  expect(cancelLessonPlaybackPreparation).toHaveBeenCalledExactlyOnceWith(
+    'old-voice',
+    target.projectId,
+    expect.any(AbortSignal)
+  );
+  await act(async () => result.current.play());
+  expect(result.current.playing).toBe(true);
+  expect(
+    vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.voice === 'Puck')
+  ).toHaveLength(3);
+});
+
 test('prepares sixty seconds ahead and requests the next passage after advancing', async () => {
   const lesson = Array.from({ length: 8 }, (_, index) => ({ ...blocks[0], id: String(index) }));
   vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey: 'a'.repeat(64), blocks: lesson });

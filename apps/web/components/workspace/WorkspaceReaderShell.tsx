@@ -5,6 +5,7 @@ import {
   Suspense,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -37,6 +38,44 @@ function isLessonPlayable(
   );
 }
 
+function useReaderPlaybackSession(lessonKey: string | null, canPlayLesson: boolean) {
+  const initialSession = useMemo(
+    () => (lessonKey ? { current: new LessonPlaybackAudio() } : null),
+    [lessonKey]
+  );
+  const [player, setPlayer] = useState<{
+    lesson: RefObject<LessonPlaybackAudio>;
+    audioSessionRef: RefObject<LessonPlaybackAudio> | null;
+  } | null>(null);
+  const activePlayer = player?.lesson === initialSession ? player : null;
+  const prewarmSession = canPlayLesson ? initialSession : null;
+  const audioSessionRef = activePlayer ? activePlayer.audioSessionRef : prewarmSession;
+  const playerOpen = Boolean(activePlayer?.audioSessionRef);
+  const activeAudioSession = useRef<LessonPlaybackAudio | null>(null);
+  useEffect(() => {
+    const session = audioSessionRef?.current ?? null;
+    const activeSession = activeAudioSession;
+    activeSession.current = session;
+    return () => {
+      activeSession.current = null;
+      // A development effect reconnect can reclaim the same session before this runs.
+      queueMicrotask(() => {
+        if (activeSession.current !== session) session?.close();
+      });
+    };
+  }, [audioSessionRef]);
+  const open = () => {
+    if (!initialSession) return;
+    const session = audioSessionRef ?? { current: new LessonPlaybackAudio() };
+    unlockLessonPlaybackAudio(session.current);
+    setPlayer({ lesson: initialSession, audioSessionRef: session });
+  };
+  const close = () => {
+    if (initialSession) setPlayer({ lesson: initialSession, audioSessionRef: null });
+  };
+  return { audioSessionRef, playerOpen, open, close };
+}
+
 const WorkspaceReaderShell = memo(function WorkspaceReaderShell({
   banners,
   content,
@@ -47,45 +86,24 @@ const WorkspaceReaderShell = memo(function WorkspaceReaderShell({
   sidebar,
 }: WorkspaceReaderShellProps) {
   useAppLocale();
-  const [player, setPlayer] = useState<{
-    sectionId: string;
-    autoPlay: boolean;
-    audioSessionRef: RefObject<LessonPlaybackAudio>;
-  } | null>(null);
-  const activeAudioSession = useRef<LessonPlaybackAudio | null>(null);
-  useEffect(() => {
-    const session = player?.audioSessionRef.current ?? null;
-    const activeSession = activeAudioSession;
-    activeSession.current = session;
-    return () => {
-      activeSession.current = null;
-      // A development effect reconnect can reclaim the same session before this runs.
-      queueMicrotask(() => {
-        if (activeSession.current !== session) session?.close();
-      });
-    };
-  }, [player]);
+  const sectionId = sidebar.activeSectionId;
+  const projectId = content.projectId;
+  const lessonKey =
+    projectId && sectionId ? JSON.stringify([projectId, sectionId, content.sectionContent]) : null;
+  const canPlayLesson = isLessonPlayable(content, header);
+  const player = useReaderPlaybackSession(lessonKey, canPlayLesson);
   const hasBanners = Boolean(
     banners.lessonError ||
       banners.needsSourceFile ||
       banners.storageError ||
       banners.pdfMappingWarning
   );
-  const canPlayLesson = isLessonPlayable(content, header);
-  const openPlayer = (autoPlay: boolean) => {
-    if (!sidebar.activeSectionId || !content.projectId || !canPlayLesson) return;
+  const openPlayer = () => {
+    if (!lessonKey || !canPlayLesson) return;
     header.tts.onStop();
     overlays.onCloseContextAnswer();
     overlays.onCloseContextMenu();
-    const audioSession = new LessonPlaybackAudio();
-    if (autoPlay) {
-      unlockLessonPlaybackAudio(audioSession);
-    }
-    setPlayer({
-      sectionId: sidebar.activeSectionId,
-      autoPlay,
-      audioSessionRef: { current: audioSession },
-    });
+    player.open();
   };
   const { viewportHeight } = useMobileKeyboardOffset();
 
@@ -196,7 +214,7 @@ const WorkspaceReaderShell = memo(function WorkspaceReaderShell({
           className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-white/80 backdrop-blur dark:bg-zinc-800/80"
         />
       ) : null}
-      <WorkspaceReaderSidebar {...sidebarModel} onPlayLesson={() => openPlayer(true)} />
+      <WorkspaceReaderSidebar {...sidebarModel} onPlayLesson={openPlayer} />
 
       <div
         className="relative flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-x-hidden bg-paper-light transition-[margin] duration-300 dark:bg-paper-dark"
@@ -205,7 +223,7 @@ const WorkspaceReaderShell = memo(function WorkspaceReaderShell({
         <WorkspaceReaderHeader
           {...header}
           reserveSpace={hasBanners}
-          onPlayLesson={canPlayLesson ? () => openPlayer(true) : undefined}
+          onPlayLesson={canPlayLesson ? openPlayer : undefined}
         />
         <WorkspaceReaderBanners {...banners} />
         <div
@@ -216,18 +234,19 @@ const WorkspaceReaderShell = memo(function WorkspaceReaderShell({
           <WorkspaceReaderOverlays {...overlays} />
         </div>
       </div>
-      {player?.sectionId && player.sectionId === sidebar.activeSectionId && content.projectId ? (
+      {player.audioSessionRef && projectId && sectionId ? (
         <Suspense fallback={null}>
           <LessonPlayer
-            key={`${content.projectId}:${player.sectionId}:${content.sectionContent}`}
-            sectionId={player.sectionId}
-            projectId={content.projectId}
+            key={lessonKey}
+            sectionId={sectionId}
+            projectId={projectId}
             content={content}
             overlays={overlays}
             tts={header.tts}
-            autoPlay={player.autoPlay}
+            open={player.playerOpen}
+            autoPlay={player.playerOpen}
             audioSessionRef={player.audioSessionRef}
-            onClose={() => setPlayer(null)}
+            onClose={player.close}
           />
         </Suspense>
       ) : null}

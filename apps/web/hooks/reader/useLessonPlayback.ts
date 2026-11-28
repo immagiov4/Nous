@@ -23,6 +23,7 @@ import {
   type PlaybackRecording,
 } from '../../utils/reader/lessonPlaybackAudio.ts';
 import {
+  PLAYBACK_PREPARATION_CONCURRENCY,
   PlaybackPreparationQueue,
   playbackBufferIndexes,
   waitForPlaybackCancellation,
@@ -173,6 +174,7 @@ export function useLessonPlayback({
   voice,
   speed,
   initialBlocks,
+  prewarm = false,
   audioSessionRef,
   prepareVisuals,
 }: {
@@ -181,6 +183,7 @@ export function useLessonPlayback({
   voice: string;
   speed: number;
   initialBlocks: LessonPlaybackBlock[];
+  prewarm?: boolean;
   audioSessionRef?: RefObject<LessonPlaybackAudio>;
   prepareVisuals?: (blocks: readonly LessonPlaybackBlock[], signal: AbortSignal) => Promise<void>;
 }) {
@@ -200,6 +203,7 @@ export function useLessonPlayback({
     return audio;
   }, []);
   const playbackRef = useRef<Playback | null>(null);
+  const playbackRequest = useRef<{ signal: AbortSignal; pending: Promise<Playback> } | null>(null);
   const latestRecordingTimings = useRef<Playback | null>(null);
   const queue = useRef(new PlaybackPreparationQueue());
   const pending = useRef(new Map<string, Promise<PreparedPlayback | null>>());
@@ -258,7 +262,7 @@ export function useLessonPlayback({
   const loadedVoice = useRef<string | null>(null);
   const targetPosition = useRef({ offset: 0, relative: false });
   const latest = useRef({ voice, speed });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { voice, speed };
   }, [voice, speed]);
 
@@ -326,7 +330,11 @@ export function useLessonPlayback({
   }, [audioSessionRef, getAudio]);
 
   const beginPlaybackAttempt = useCallback((continuing = false) => {
-    if (continuing && preparationController.current)
+    if (
+      continuing &&
+      preparationController.current &&
+      !preparationController.current.signal.aborted
+    )
       return { epoch: intent.current.epoch, signal: preparationController.current.signal };
     stallSince.current = null;
     prefetchFailed.current = false;
@@ -336,6 +344,21 @@ export function useLessonPlayback({
     preparationController.current = controller;
     return { epoch: ++intent.current.epoch, signal: controller.signal };
   }, []);
+
+  const loadPlayback = useCallback(
+    (signal: AbortSignal) => {
+      if (playbackRef.current) return Promise.resolve(playbackRef.current);
+      if (playbackRequest.current?.signal === signal) return playbackRequest.current.pending;
+      const pending = getLessonPlayback({ projectId, sectionId }, signal).then(playback => {
+        signal.throwIfAborted();
+        playbackRef.current = playback;
+        return playback;
+      });
+      playbackRequest.current = { signal, pending };
+      return pending;
+    },
+    [projectId, sectionId]
+  );
 
   const prepare = useCallback(
     ({
@@ -362,8 +385,7 @@ export function useLessonPlayback({
         signal.throwIfAborted();
         if (epoch !== intent.current.epoch) return null;
         const target = { projectId, sectionId };
-        let playback = playbackRef.current ?? (await getLessonPlayback(target, signal));
-        playbackRef.current ??= playback;
+        let playback = playbackRef.current ?? (await loadPlayback(signal));
         const cacheKey = () => `${playback.lessonKey}:${blockIndex}:${requestedVoice}`;
         const isCurrentLesson = () =>
           !playbackRef.current || playbackRef.current.lessonKey === playback.lessonKey;
@@ -503,15 +525,45 @@ export function useLessonPlayback({
         return prepared;
       }, signal);
       pending.current.set(pendingKey, task);
-      // Retain a rejected task until the next user attempt so refill cannot repeat paid work.
+      // During playback, retain failed tasks until the next user attempt to prevent automatic retries.
       void task.then(
         () => pending.current.delete(pendingKey),
-        () => undefined
+        () => {
+          if (!started.current) pending.current.delete(pendingKey);
+        }
       );
       return task;
     },
-    [getAudio, prepareVisuals, projectId, sectionId]
+    [getAudio, loadPlayback, prepareVisuals, projectId, sectionId]
   );
+
+  useEffect(() => {
+    if (!prewarm || !initialBlocks.length || started.current) return;
+    const { epoch, signal } = beginPlaybackAttempt();
+    const warm = async () => {
+      const playback = await loadPlayback(signal);
+      if (signal.aborted || !playback.blocks.length) return;
+      const successors = playbackBufferIndexes(
+        playbackTimeline(playback.blocks, voice),
+        0,
+        latest.current.speed
+      );
+      // A lesson left open without listening starts at most one wave of preparations.
+      const indexes = [0, ...successors].slice(0, PLAYBACK_PREPARATION_CONCURRENCY);
+      for (const blockIndex of indexes) {
+        void prepare({ blockIndex, requestedVoice: voice, epoch, signal }).catch(error => {
+          if (!signal.aborted) console.warn('Lesson playback prewarm failed', error);
+        });
+      }
+    };
+    void warm().catch(error => {
+      if (!signal.aborted) {
+        console.warn('Could not load lesson playback for prewarm', error);
+        // A later Play can retry a failed background lookup.
+        if (!started.current) preparationController.current?.abort();
+      }
+    });
+  }, [beginPlaybackAttempt, initialBlocks.length, loadPlayback, prepare, prewarm, voice]);
 
   const bufferedRecordings = useCallback(() => {
     const playback = playbackRef.current;
@@ -610,11 +662,10 @@ export function useLessonPlayback({
           // Decorative paths can fail while the complete scene text remains available.
           console.error('Lesson scene icons could not be loaded.', error);
         });
-        if (!playbackRef.current)
-          playbackRef.current = await getLessonPlayback({ projectId, sectionId }, signal);
+        const playback = await loadPlayback(signal);
         signal.throwIfAborted();
-        setLessonKey(playbackRef.current.lessonKey);
-        const startingKey = playbackRef.current.lessonKey;
+        setLessonKey(playback.lessonKey);
+        const startingKey = playback.lessonKey;
         const current = prepare({ blockIndex, requestedVoice, epoch, signal });
         void refill.current();
         // A ready recording bypasses preparation while preserving the active attempt.
@@ -662,8 +713,7 @@ export function useLessonPlayback({
       pause,
       prepare,
       prepareVisuals,
-      projectId,
-      sectionId,
+      loadPlayback,
     ]
   );
 
@@ -678,7 +728,12 @@ export function useLessonPlayback({
       return;
     }
     const target = position ? { offset: position.time, relative: false } : targetPosition.current;
-    await start(position?.index ?? intent.current.index, target.offset, target.relative);
+    await start(
+      position?.index ?? intent.current.index,
+      target.offset,
+      target.relative,
+      !started.current
+    );
   }, [getAudio, start]);
 
   useEffect(() => {

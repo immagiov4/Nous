@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createRef, type RefObject } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { WorkspaceReaderShellProps } from '../../../components/workspace/shell/types.ts';
@@ -60,9 +60,20 @@ vi.mock('../../../components/workspace/shell/WorkspaceReaderSidebar.tsx', () => 
 }));
 
 vi.mock('../../../components/workspace/playback/LessonPlayer.tsx', () => ({
-  default: (props: { autoPlay: boolean; audioSessionRef: RefObject<LessonPlaybackAudio> }) => {
+  default: (props: {
+    open?: boolean;
+    autoPlay: boolean;
+    audioSessionRef: RefObject<LessonPlaybackAudio>;
+    onClose: () => void;
+  }) => {
     playerProps(props);
-    return <div role="dialog" data-autoplay={String(props.autoPlay)} />;
+    return props.open === false ? null : (
+      <div role="dialog" data-autoplay={String(props.autoPlay)}>
+        <button type="button" onClick={props.onClose}>
+          Close playback
+        </button>
+      </div>
+    );
   },
 }));
 
@@ -401,6 +412,32 @@ test.each([
   fireEvent.click(screen.getByTestId('workspace-sidebar'));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(props.header.tts.onStop).not.toHaveBeenCalled();
+});
+
+test.each([
+  'workspace-header',
+  'workspace-sidebar',
+])('%s opens the same playback session that prepared the lesson', async control => {
+  const props = buildProps();
+  props.sidebar.activeSectionId = 'lesson';
+  props.content.projectId = 'project';
+  props.content.sectionContent = 'Una frase.';
+  playerProps.mockClear();
+  render(<WorkspaceReaderShell {...props} />);
+  await waitFor(() =>
+    expect(playerProps).toHaveBeenCalledWith(
+      expect.objectContaining({ open: false, autoPlay: false })
+    )
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+  const preparing = playerProps.mock.lastCall?.[0];
+  fireEvent.click(screen.getByTestId(control));
+  await screen.findByRole('dialog');
+  expect(playerProps.mock.lastCall?.[0]).toMatchObject({ open: true, autoPlay: true });
+  expect(playerProps.mock.lastCall?.[0].audioSessionRef).toBe(preparing.audioSessionRef);
+  fireEvent.click(screen.getByRole('button', { name: 'Close playback' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(playerProps.mock.lastCall?.[0].open).toBe(true);
 });
 
 test('opening playback cancels paused legacy generation with an explicit stop', async () => {
