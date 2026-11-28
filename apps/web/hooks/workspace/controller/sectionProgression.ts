@@ -8,7 +8,9 @@ import {
 } from '../../../services/exercises/deliverables.ts';
 import {
   addExerciseAttachments,
+  hasSameExerciseDeliverable,
   markApplicationExercisePlanningFailed,
+  mergeApplicationExercisePlacements,
   updateApplicationExerciseInPlan,
   withExerciseFeedback,
   withGeneratedExerciseBrief,
@@ -103,6 +105,24 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
   const beginSublessonWorkflow = () =>
     beginLessonWorkflow('createLesson', t('Creazione approfondimento...'));
 
+  const patchExercisePlan = (learningPlan: LearningPlan, projectId: string | null) =>
+    projectLibrary.patchCurrentProject(
+      {
+        learningPlan,
+        activeSectionId: domain.getDomainState().activeSectionId,
+        state: AppState.READING,
+      },
+      projectId
+    );
+
+  const isExerciseRequestCurrent = (
+    projectId: string | null,
+    workflowId: 'loadSection' | 'generateExercise' | 'evaluateExercise',
+    requestId: number
+  ) =>
+    projectLibrary.getCurrentProjectId() === projectId &&
+    state.isWorkflowCurrent(workflowId, requestId);
+
   async function openExercise(exercise: ApplicationExerciseNode): Promise<void> {
     const learningPlan = domain.learningPlan;
     const needsBrief = !exercise.brief?.trim() && learningPlan !== null;
@@ -149,8 +169,7 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
       state.setGeneratingSectionId(projectId, generationToken, exercise.id);
       const requestId = state.beginWorkflow('loadSection', t('Controllo le lezioni precedenti...'));
       const isGenerationRequestCurrent = () =>
-        projectLibrary.getCurrentProjectId() === projectId &&
-        state.isWorkflowCurrent('loadSection', requestId);
+        isExerciseRequestCurrent(projectId, 'loadSection', requestId);
 
       try {
         const sourceText = await loadDocumentText(projectId, {
@@ -176,21 +195,16 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
           return;
         }
 
-        const updatedPlan = updateApplicationExerciseInPlan(learningPlan, exercise.id, node =>
+        const currentPlan = domain.getDomainState().learningPlan;
+        if (!currentPlan) return;
+        const updatedPlan = updateApplicationExerciseInPlan(currentPlan, exercise.id, node =>
           withGeneratedExerciseBrief(node, {
             brief: result.brief,
             groundingSources: result.groundingSources,
           })
         );
         domain.setLearningPlan(updatedPlan);
-        void projectLibrary.patchCurrentProject(
-          {
-            learningPlan: updatedPlan,
-            activeSectionId: exercise.id,
-            state: AppState.READING,
-          },
-          projectId
-        );
+        void patchExercisePlan(updatedPlan, projectId);
         state.succeedWorkflow('loadSection', requestId);
       } catch (error) {
         if (!isGenerationRequestCurrent()) {
@@ -235,6 +249,10 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
         'generateExercise',
         t('Scelgo dove inserire gli esercizi...')
       );
+      const isRepairCurrent = () =>
+        isExerciseRequestCurrent(projectId, 'generateExercise', requestId);
+      const getCurrentRepairPlan = () =>
+        isRepairCurrent() ? domain.getDomainState().learningPlan : null;
 
       try {
         const result = await openRouter.generateApplicationExercisePlacements({
@@ -251,50 +269,35 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
           },
         });
 
-        if (!state.isWorkflowCurrent('generateExercise', requestId)) {
-          return { outcome: 'noop' };
-        }
+        const currentPlan = getCurrentRepairPlan();
+        if (!currentPlan) return { outcome: 'noop' };
 
-        domain.setLearningPlan(result.plan);
-        const persistedProject = await projectLibrary.patchCurrentProject(
-          {
-            learningPlan: result.plan,
-            activeSectionId: domain.activeSectionId,
-            state: AppState.READING,
-          },
-          projectId
-        );
+        const repairedPlan = mergeApplicationExercisePlacements(currentPlan, result.plan);
+        domain.setLearningPlan(repairedPlan);
+        const persistedProject = await patchExercisePlan(repairedPlan, projectId);
         if (!persistedProject) {
           throw new Error(
             t('Non sono riuscito a salvare la pianificazione degli esercizi. Riprova.')
           );
         }
-        if (!state.isWorkflowCurrent('generateExercise', requestId)) return { outcome: 'noop' };
+        if (!isRepairCurrent()) return { outcome: 'noop' };
         state.succeedWorkflow('generateExercise', requestId);
         return { outcome: 'repaired' };
       } catch (error) {
-        if (!state.isWorkflowCurrent('generateExercise', requestId)) {
-          return { outcome: 'noop' };
-        }
+        const currentPlan = getCurrentRepairPlan();
+        if (!currentPlan) return { outcome: 'noop' };
 
         const attempts =
           typeof (error as { attempts?: unknown }).attempts === 'number'
             ? (error as { attempts: number }).attempts
             : 1;
         const failedPlan = markApplicationExercisePlanningFailed(
-          learningPlan,
+          currentPlan,
           error instanceof Error ? error : new Error(getErrorMessage(error)),
           attempts
         );
         domain.setLearningPlan(failedPlan);
-        void projectLibrary.patchCurrentProject(
-          {
-            learningPlan: failedPlan,
-            activeSectionId: domain.activeSectionId,
-            state: AppState.READING,
-          },
-          projectId
-        );
+        void patchExercisePlan(failedPlan, projectId);
         state.failWorkflow('generateExercise', requestId, getErrorMessage(error));
         throw error;
       }
@@ -307,17 +310,14 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
     exerciseId: string,
     updater: (exercise: ApplicationExerciseNode) => ApplicationExerciseNode
   ): Promise<void> {
-    if (!domain.learningPlan) {
+    const currentPlan = domain.getDomainState().learningPlan;
+    if (!currentPlan) {
       return;
     }
 
-    const updatedPlan = updateApplicationExerciseInPlan(domain.learningPlan, exerciseId, updater);
+    const updatedPlan = updateApplicationExerciseInPlan(currentPlan, exerciseId, updater);
     domain.setLearningPlan(updatedPlan);
-    await projectLibrary.patchCurrentProject({
-      learningPlan: updatedPlan,
-      activeSectionId: domain.activeSectionId,
-      state: AppState.READING,
-    });
+    await patchExercisePlan(updatedPlan, projectLibrary.getCurrentProjectId());
   }
 
   async function attachExerciseFiles(
@@ -329,6 +329,42 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
     );
   }
 
+  async function persistEvaluatedExerciseFeedback(args: {
+    exerciseId: string;
+    feedback: Awaited<ReturnType<typeof openRouter.generateApplicationExerciseFeedback>>;
+    getCurrentPlan: () => LearningPlan | null;
+    isCurrent: () => boolean;
+    projectId: string | null;
+    submittedExercise: ApplicationExerciseNode;
+  }): Promise<boolean> {
+    const planBeforeSave = args.getCurrentPlan();
+    if (!planBeforeSave) return false;
+    const applyFeedback = (plan: LearningPlan) =>
+      updateApplicationExerciseInPlan(plan, args.exerciseId, node =>
+        withExerciseFeedback(node, args.feedback, {
+          stale: !hasSameExerciseDeliverable(node, args.submittedExercise),
+        })
+      );
+    const updatedPlan = applyFeedback(planBeforeSave);
+    const savedProject = await patchExercisePlan(updatedPlan, args.projectId);
+    if (!savedProject) {
+      throw new Error('Application exercise feedback persistence failed');
+    }
+    const planAfterSave = args.getCurrentPlan();
+    if (!planAfterSave) return false;
+    if (planAfterSave === planBeforeSave) {
+      domain.setLearningPlan(updatedPlan);
+      return true;
+    }
+    const mergedPlan = applyFeedback(planAfterSave);
+    domain.setLearningPlan(mergedPlan);
+    const rePersisted = await patchExercisePlan(mergedPlan, args.projectId);
+    if (!rePersisted) {
+      throw new Error('Application exercise feedback persistence failed');
+    }
+    return args.isCurrent();
+  }
+
   async function evaluateApplicationExercise(
     exerciseId: string,
     internalText: string
@@ -336,7 +372,7 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
     errorMessage?: string;
     outcome: 'evaluated' | 'failed' | 'noop';
   }> {
-    const currentPlan = domain.learningPlan;
+    const currentPlan = domain.getDomainState().learningPlan;
     const exercise = findPathNodeById(currentPlan?.modules, exerciseId);
     if (exercise?.kind !== 'exercise' || !currentPlan) {
       return { outcome: 'noop' };
@@ -359,6 +395,10 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
 
     const requestId = state.beginWorkflow('evaluateExercise', t('Valuto la consegna…'));
     const projectId = projectLibrary.getCurrentProjectId();
+    const isEvaluationCurrent = () =>
+      isExerciseRequestCurrent(projectId, 'evaluateExercise', requestId);
+    const getCurrentEvaluationPlan = () =>
+      isEvaluationCurrent() ? domain.getDomainState().learningPlan : null;
     let deliverable: ExerciseDeliverableValidationResult;
 
     try {
@@ -391,43 +431,19 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
         },
       });
 
-      if (!state.isWorkflowCurrent('evaluateExercise', requestId)) {
-        return { outcome: 'noop' };
-      }
-
-      const updatedPlan = updateApplicationExerciseInPlan(
-        submittedPlan,
-        submittedExercise.id,
-        node => withExerciseFeedback(node, feedback)
-      );
-      const savedProject = await projectLibrary.patchCurrentProject(
-        {
-          learningPlan: updatedPlan,
-          activeSectionId: submittedExercise.id,
-          state: AppState.READING,
-        },
-        projectId
-      );
-      if (!savedProject) {
-        throw new Error('Application exercise feedback persistence failed');
-      }
-      if (
-        !state.isWorkflowCurrent('evaluateExercise', requestId) ||
-        projectLibrary.getCurrentProjectId() !== projectId
-      ) {
-        return { outcome: 'noop' };
-      }
-
-      domain.setLearningPlan(updatedPlan);
+      const persisted = await persistEvaluatedExerciseFeedback({
+        exerciseId,
+        feedback,
+        getCurrentPlan: getCurrentEvaluationPlan,
+        isCurrent: isEvaluationCurrent,
+        projectId,
+        submittedExercise,
+      });
+      if (!persisted) return { outcome: 'noop' };
       state.succeedWorkflow('evaluateExercise', requestId);
       return { outcome: 'evaluated' };
     } catch (error) {
-      if (
-        !state.isWorkflowCurrent('evaluateExercise', requestId) ||
-        projectLibrary.getCurrentProjectId() !== projectId
-      ) {
-        return { outcome: 'noop' };
-      }
+      if (!isEvaluationCurrent()) return { outcome: 'noop' };
       console.error('Application exercise feedback failed', error);
       const errorMessage = t('Non sono riuscito a valutare la consegna. Riprova.');
       state.failWorkflow('evaluateExercise', requestId, errorMessage);
