@@ -329,6 +329,42 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
     );
   }
 
+  async function persistEvaluatedExerciseFeedback(args: {
+    exerciseId: string;
+    feedback: Awaited<ReturnType<typeof openRouter.generateApplicationExerciseFeedback>>;
+    getCurrentPlan: () => LearningPlan | null;
+    isCurrent: () => boolean;
+    projectId: string | null;
+    submittedExercise: ApplicationExerciseNode;
+  }): Promise<boolean> {
+    const planBeforeSave = args.getCurrentPlan();
+    if (!planBeforeSave) return false;
+    const applyFeedback = (plan: LearningPlan) =>
+      updateApplicationExerciseInPlan(plan, args.exerciseId, node =>
+        withExerciseFeedback(node, args.feedback, {
+          stale: !hasSameExerciseDeliverable(node, args.submittedExercise),
+        })
+      );
+    const updatedPlan = applyFeedback(planBeforeSave);
+    const savedProject = await patchExercisePlan(updatedPlan, args.projectId);
+    if (!savedProject) {
+      throw new Error('Application exercise feedback persistence failed');
+    }
+    const planAfterSave = args.getCurrentPlan();
+    if (!planAfterSave) return false;
+    if (planAfterSave === planBeforeSave) {
+      domain.setLearningPlan(updatedPlan);
+      return true;
+    }
+    const mergedPlan = applyFeedback(planAfterSave);
+    domain.setLearningPlan(mergedPlan);
+    const rePersisted = await patchExercisePlan(mergedPlan, args.projectId);
+    if (!rePersisted) {
+      throw new Error('Application exercise feedback persistence failed');
+    }
+    return args.isCurrent();
+  }
+
   async function evaluateApplicationExercise(
     exerciseId: string,
     internalText: string
@@ -395,24 +431,15 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
         },
       });
 
-      const planBeforeSave = getCurrentEvaluationPlan();
-      if (!planBeforeSave) return { outcome: 'noop' };
-      const applyFeedback = (plan: LearningPlan) =>
-        updateApplicationExerciseInPlan(plan, exerciseId, node =>
-          withExerciseFeedback(node, feedback, {
-            stale: !hasSameExerciseDeliverable(node, submittedExercise),
-          })
-        );
-      const updatedPlan = applyFeedback(planBeforeSave);
-      const savedProject = await patchExercisePlan(updatedPlan, projectId);
-      if (!savedProject) {
-        throw new Error('Application exercise feedback persistence failed');
-      }
-      const planAfterSave = getCurrentEvaluationPlan();
-      if (!planAfterSave) return { outcome: 'noop' };
-      domain.setLearningPlan(
-        planAfterSave === planBeforeSave ? updatedPlan : applyFeedback(planAfterSave)
-      );
+      const persisted = await persistEvaluatedExerciseFeedback({
+        exerciseId,
+        feedback,
+        getCurrentPlan: getCurrentEvaluationPlan,
+        isCurrent: isEvaluationCurrent,
+        projectId,
+        submittedExercise,
+      });
+      if (!persisted) return { outcome: 'noop' };
       state.succeedWorkflow('evaluateExercise', requestId);
       return { outcome: 'evaluated' };
     } catch (error) {

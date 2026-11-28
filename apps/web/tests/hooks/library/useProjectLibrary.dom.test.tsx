@@ -3767,6 +3767,111 @@ describe('useProjectLibrary', () => {
     session.unmount();
   });
 
+  test('re-persists arrived exercise feedback when an exercise edit lands mid-save', async () => {
+    const userId = 'synthetic-exercise-midsave-learner';
+    const store = new InMemoryProjectStore();
+    const lesson = buildTestLesson({ id: 'lesson-1', content: 'Lesson body.' });
+    const exercise: ApplicationExerciseNode = {
+      kind: 'exercise',
+      id: 'exercise-1',
+      title: 'Practical exercise',
+      description: 'Use the method.',
+      assessedObjective: 'Explain your decision.',
+      brief: 'Explain your decision.',
+      attachments: [],
+      currentFeedback: null,
+      feedbackStale: false,
+      isCompleted: false,
+      updatedAt: '2026-04-02T10:00:00.000Z',
+    };
+    const plan = buildTestLearningPlan([lesson]);
+    plan.modules[0].children.push(exercise);
+    const initial = buildSnapshot('project-1', {
+      activeSectionId: exercise.id,
+      learningPlan: plan,
+    });
+    await store.saveProject(userId, initial as unknown as StoredProjectSnapshot);
+    const patchStarted = createDeferred();
+    const releaseFirstPatch = createDeferred();
+    let patchCount = 0;
+    repositoryMocks.listProjects.mockImplementation(() => store.listProjects(userId));
+    repositoryMocks.loadProjectWithRevision.mockImplementation(id =>
+      store.loadProjectWithRevision(userId, id)
+    );
+    repositoryMocks.patchProject.mockImplementation(async (id, patch, options) => {
+      patchCount += 1;
+      if (patchCount === 1) {
+        patchStarted.resolve();
+        await releaseFirstPatch.promise;
+      }
+      return store.patchProject(userId, id, patch, options);
+    });
+    repositoryMocks.touchProject.mockImplementation(id => store.touchProject(userId, id));
+
+    const feedback = {
+      evaluatedAt: '2026-04-02T10:05:00.000Z',
+      score: 84,
+      qualitativeLabel: 'Objective met',
+      summary: 'Good reasoning.',
+      strengths: [],
+      improvements: [],
+      caveats: [],
+    };
+    const provider = {
+      ...openRouter,
+      getExercisePrerequisiteGaps: () => [],
+      generateApplicationExerciseFeedback: async () => feedback,
+    };
+    const session = renderHook(() => {
+      const { domain, library } = useAnnotationSaveSession();
+      const controller = useWorkspaceController({
+        domain,
+        openRouter: provider,
+        projectLibrary: library,
+        stopAudio: () => {},
+      });
+      return { controller };
+    });
+    await waitFor(() => expect(session.result.current.controller.isLibraryLoading).toBe(false));
+    await act(async () => {
+      expect(await session.result.current.controller.openProject(initial.id)).toEqual({
+        outcome: 'opened',
+      });
+    });
+
+    let pendingEval: Promise<unknown> | undefined;
+    let pendingEdit: Promise<unknown> | undefined;
+    await act(async () => {
+      pendingEval = session.result.current.controller.evaluateApplicationExercise(
+        exercise.id,
+        'Submitted answer.'
+      );
+      await patchStarted.promise;
+      pendingEdit = session.result.current.controller.updateApplicationExercise(
+        exercise.id,
+        current => ({
+          ...current,
+          internalText: 'Mid-save edited answer.',
+        })
+      );
+      releaseFirstPatch.resolve();
+      expect(await pendingEval).toEqual({ outcome: 'evaluated' });
+      await pendingEdit;
+    });
+
+    const persisted = await store.loadProjectWithRevision(userId, initial.id);
+    const persistedExercise = findPathNodeById(
+      normalizeStoredProject(persisted?.snapshot)?.learningPlan?.modules,
+      exercise.id
+    );
+    expect(persistedExercise).toMatchObject({
+      internalText: 'Mid-save edited answer.',
+      currentFeedback: feedback,
+      feedbackStale: true,
+    });
+    session.unmount();
+  });
+
   test.each(
     (['note', 'artifact'] as const).flatMap(kind =>
       (['adopted', 'dirty', 'dirty-before-render', 'in-flight', 'later-dirty'] as const).map(
