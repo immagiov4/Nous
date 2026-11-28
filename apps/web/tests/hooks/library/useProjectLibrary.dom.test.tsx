@@ -3666,6 +3666,107 @@ describe('useProjectLibrary', () => {
     reloaded.unmount();
   });
 
+  test('marks arrived exercise feedback stale when the learner edits the answer while evaluation is pending', async () => {
+    const userId = 'synthetic-exercise-stale-learner';
+    const store = new InMemoryProjectStore();
+    const lesson = buildTestLesson({ id: 'lesson-1', content: 'Lesson body.' });
+    const exercise: ApplicationExerciseNode = {
+      kind: 'exercise',
+      id: 'exercise-1',
+      title: 'Practical exercise',
+      description: 'Use the method.',
+      assessedObjective: 'Explain your decision.',
+      brief: 'Explain your decision.',
+      attachments: [],
+      currentFeedback: null,
+      feedbackStale: false,
+      isCompleted: false,
+      updatedAt: '2026-04-02T10:00:00.000Z',
+    };
+    const plan = buildTestLearningPlan([lesson]);
+    plan.modules[0].children.push(exercise);
+    const initial = buildSnapshot('project-1', {
+      activeSectionId: exercise.id,
+      learningPlan: plan,
+    });
+    await store.saveProject(userId, initial as unknown as StoredProjectSnapshot);
+    repositoryMocks.listProjects.mockImplementation(() => store.listProjects(userId));
+    repositoryMocks.loadProjectWithRevision.mockImplementation(id =>
+      store.loadProjectWithRevision(userId, id)
+    );
+    repositoryMocks.patchProject.mockImplementation((id, patch, options) =>
+      store.patchProject(userId, id, patch, options)
+    );
+    repositoryMocks.touchProject.mockImplementation(id => store.touchProject(userId, id));
+
+    const started = createDeferred();
+    const finish = createDeferred();
+    const feedback = {
+      evaluatedAt: '2026-04-02T10:05:00.000Z',
+      score: 84,
+      qualitativeLabel: 'Objective met',
+      summary: 'Good reasoning.',
+      strengths: [],
+      improvements: [],
+      caveats: [],
+    };
+    const provider = {
+      ...openRouter,
+      getExercisePrerequisiteGaps: () => [],
+      generateApplicationExerciseFeedback: async () => {
+        started.resolve();
+        await finish.promise;
+        return feedback;
+      },
+    };
+    const session = renderHook(() => {
+      const { domain, library } = useAnnotationSaveSession();
+      const controller = useWorkspaceController({
+        domain,
+        openRouter: provider,
+        projectLibrary: library,
+        stopAudio: () => {},
+      });
+      return { controller };
+    });
+    await waitFor(() => expect(session.result.current.controller.isLibraryLoading).toBe(false));
+    await act(async () => {
+      expect(await session.result.current.controller.openProject(initial.id)).toEqual({
+        outcome: 'opened',
+      });
+    });
+
+    let pending: Promise<unknown> | undefined;
+    await act(async () => {
+      pending = session.result.current.controller.evaluateApplicationExercise(
+        exercise.id,
+        'Original submitted answer.'
+      );
+      await started.promise;
+    });
+    await act(async () => {
+      await session.result.current.controller.updateApplicationExercise(exercise.id, current => ({
+        ...current,
+        internalText: 'Revised answer saved while evaluation was pending.',
+      }));
+    });
+    await act(async () => {
+      finish.resolve();
+      expect(await pending).toEqual({ outcome: 'evaluated' });
+    });
+
+    const updatedExercise = findPathNodeById(
+      session.result.current.controller.learningPlan?.modules,
+      exercise.id
+    );
+    expect(updatedExercise).toMatchObject({
+      internalText: 'Revised answer saved while evaluation was pending.',
+      currentFeedback: feedback,
+      feedbackStale: true,
+    });
+    session.unmount();
+  });
+
   test.each(
     (['note', 'artifact'] as const).flatMap(kind =>
       (['adopted', 'dirty', 'dirty-before-render', 'in-flight', 'later-dirty'] as const).map(

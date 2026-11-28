@@ -8,6 +8,7 @@ import {
 } from '../../../services/exercises/deliverables.ts';
 import {
   addExerciseAttachments,
+  hasSameExerciseDeliverable,
   markApplicationExercisePlanningFailed,
   mergeApplicationExercisePlacements,
   updateApplicationExerciseInPlan,
@@ -398,7 +399,9 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
       if (!planBeforeSave) return { outcome: 'noop' };
       const applyFeedback = (plan: LearningPlan) =>
         updateApplicationExerciseInPlan(plan, exerciseId, node =>
-          withExerciseFeedback(node, feedback)
+          withExerciseFeedback(node, feedback, {
+            stale: !hasSameExerciseDeliverable(node, submittedExercise),
+          })
         );
       const updatedPlan = applyFeedback(planBeforeSave);
       const savedProject = await patchExercisePlan(updatedPlan, projectId);

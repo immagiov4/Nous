@@ -217,9 +217,18 @@ export const withGeneratedExerciseBrief = (
   updatedAt: timestampIso(),
 });
 
+export const hasSameExerciseDeliverable = (
+  left: Pick<ApplicationExerciseNode, 'attachments' | 'internalText'>,
+  right: Pick<ApplicationExerciseNode, 'attachments' | 'internalText'>
+): boolean =>
+  (left.internalText ?? '') === (right.internalText ?? '') &&
+  left.attachments.length === right.attachments.length &&
+  left.attachments.every((attachment, index) => attachment.id === right.attachments[index]?.id);
+
 export const withExerciseFeedback = (
   exercise: ApplicationExerciseNode,
-  feedback: ExerciseFeedback
+  feedback: ExerciseFeedback,
+  options?: { stale?: boolean }
 ): ApplicationExerciseNode => {
   const passed = feedback.score >= EXERCISE_PASS_THRESHOLD;
 
@@ -229,7 +238,7 @@ export const withExerciseFeedback = (
     bestScore: Math.max(exercise.bestScore ?? 0, feedback.score),
     completedAt: !exercise.isCompleted && passed ? feedback.evaluatedAt : exercise.completedAt,
     isCompleted: exercise.isCompleted || passed,
-    feedbackStale: false,
+    feedbackStale: options?.stale ?? false,
     updatedAt: timestampIso(),
   };
 };
