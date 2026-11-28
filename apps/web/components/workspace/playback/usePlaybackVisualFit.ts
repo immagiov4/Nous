@@ -105,12 +105,40 @@ export function usePlaybackVisualFit(
   return cardRef;
 }
 
+/** Vertical height images occupy in unscaled layout px, merging images that share a row. */
+function measuredImageHeight(images: readonly HTMLImageElement[], heights: readonly number[]) {
+  const spans: Array<readonly [number, number]> = [];
+  for (let index = 0; index < images.length; index++) {
+    const height = heights[index];
+    if (!height) continue;
+    const rect = images[index].getBoundingClientRect();
+    if (rect.height <= 0) continue;
+    // Normalize out any active CSS transform scale on the card so spans match offsetHeight.
+    const scale = rect.height / height;
+    spans.push([rect.top / scale, rect.bottom / scale]);
+  }
+  if (!spans.length) return heights.reduce((sum, height) => sum + height, 0);
+  spans.sort((left, right) => left[0] - right[0]);
+  let total = 0;
+  let [start, end] = spans[0];
+  for (let index = 1; index < spans.length; index++) {
+    const [top, bottom] = spans[index];
+    if (top <= end) {
+      end = Math.max(end, bottom);
+    } else {
+      total += end - start;
+      [start, end] = [top, bottom];
+    }
+  }
+  return total + (end - start);
+}
+
 /** Images yield height before the whole visual scales its native formula typography. */
 function fitImagesAroundText(card: HTMLElement, availableHeight: number) {
   const images = [...card.querySelectorAll<HTMLImageElement>('figure img, .prose img')];
   for (const image of images) image.style.maxHeight = '';
   const heights = images.map(image => image.offsetHeight);
-  const imageHeight = heights.reduce((sum, height) => sum + height, 0);
+  const imageHeight = measuredImageHeight(images, heights);
   if (!imageHeight) return;
   // A short stage can make the card's minimum height look like content.
   const minHeight = card.style.minHeight;

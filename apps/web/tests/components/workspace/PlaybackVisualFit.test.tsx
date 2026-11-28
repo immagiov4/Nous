@@ -40,7 +40,9 @@ beforeEach(() => {
     }
     const naturalHeight =
       Number(this.dataset.textHeight ?? 0) +
-      [...this.querySelectorAll('img')].reduce((sum, image) => sum + image.offsetHeight, 0);
+      (this.dataset.sharedImageRow === 'true'
+        ? Math.max(0, ...[...this.querySelectorAll('img')].map(image => image.offsetHeight))
+        : [...this.querySelectorAll('img')].reduce((sum, image) => sum + image.offsetHeight, 0));
     return Math.max(naturalHeight, Number.parseFloat(this.style.minHeight) || 0);
   });
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
@@ -196,4 +198,71 @@ test('an overflowing process reports its native scroll position and visible frac
     });
     expect(reportOverflow).toHaveBeenLastCalledWith(height < 1200);
   }
+});
+
+test('two side-by-side prose images share one vertical row budget without shrinking formulas', () => {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    if (this instanceof HTMLImageElement) {
+      const h = this.offsetHeight;
+      return {
+        top: 200,
+        bottom: 200 + h,
+        height: h,
+        left: 0,
+        right: 300,
+        width: 300,
+        x: 0,
+        y: 200,
+        toJSON: () => ({}),
+      };
+    }
+    return {
+      top: 0,
+      bottom: 0,
+      height: 0,
+      left: 0,
+      right: 0,
+      width: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    };
+  });
+  function TwoColumnScene() {
+    const ref = usePlaybackVisualFit(true);
+    return (
+      <section ref={ref} className="scene-host" data-text-height={200} data-shared-image-row="true">
+        <div className="prose">
+          <span className="katex">x = 1</span>
+          <table>
+            <tbody>
+              <tr>
+                <td>
+                  <img alt="Left" data-natural-height={600} />
+                </td>
+                <td>
+                  <img alt="Right" data-natural-height={600} />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    );
+  }
+  const view = render(
+    <div className="listening-stage" data-stage-height="600" style={{ padding: 0 }}>
+      <div className="captions" />
+      <div className="scene-fit">
+        <TwoColumnScene />
+      </div>
+    </div>
+  );
+  const card = view.container.querySelector<HTMLElement>('.scene-host');
+  const images = [...view.container.querySelectorAll('img')];
+  expect(images.map(image => image.style.maxHeight)).toEqual(['400px', '400px']);
+  expect(card?.style.getPropertyValue('--scene-scale')).toBe('1');
+  expect(card?.offsetHeight).toBe(600);
 });
