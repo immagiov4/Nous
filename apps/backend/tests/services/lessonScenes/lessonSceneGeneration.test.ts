@@ -383,7 +383,7 @@ test('uses one normalised source for the prompt and a valid quantitative claim',
   expect(confirmation.model).toBeDefined();
 });
 
-test('uses a repaired grounded board and avoids replacing it with the stale draft', async () => {
+test('stages a grounded repair and attributes its model call to the same decision', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage = whiteboardSource + ' Ada trasferisce 37 euro a Bruno.';
   const first = compactWhiteboard();
@@ -391,11 +391,12 @@ test('uses a repaired grounded board and avoids replacing it with the stale draf
   const repaired = compactWhiteboard();
   repaired.spec.relations[0].label = '37 euro';
   const onValidatedScene = vi.fn();
-  generateStructuredOutputMock
-    .mockResolvedValueOnce({ studio: 'none' })
-    .mockResolvedValueOnce(first)
-    .mockResolvedValueOnce(repaired)
-    .mockResolvedValueOnce({ supported: true });
+  const attributions: ReturnType<typeof currentWorkflowAiCallAttribution>[] = [];
+  const replies = [{ studio: 'none' }, first, repaired, { supported: true }];
+  generateStructuredOutputMock.mockImplementation(async () => {
+    attributions.push(currentWorkflowAiCallAttribution());
+    return replies.shift();
+  });
 
   await expect(
     generateLessonScene({
@@ -414,6 +415,14 @@ test('uses a repaired grounded board and avoids replacing it with the stale draf
     'lesson_whiteboard_repair',
     'lesson_whiteboard_source_review',
   ]);
+  expect(attributions.map(call => call?.role)).toEqual([
+    'studio-selection',
+    'studio-selection',
+    'studio-repair',
+    'studio-selection',
+  ]);
+  expect(attributions[0]?.decisionId).toEqual(expect.any(String));
+  expect(new Set(attributions.map(call => call?.decisionId)).size).toBe(1);
   expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
     stage: 'value',
     field: 'relations.0.label',
@@ -2463,12 +2472,15 @@ test.each(imageFitCases)('offers image first for the protected control $id', asy
   );
 });
 
-test('keeps a confident image and never asks for a diagram', async () => {
+test.each([
+  { label: 'explicit image fit', claim: { studio: 'none', imageFit: true } },
+  { label: 'omitted image fit', claim: { studio: 'none' } },
+])('keeps a confident image with $label and never asks for a diagram', async ({ claim }) => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
   const raster = createCanvas(7, 3).toBuffer('image/png');
   mockIllustrationFetch(new Response(new Uint8Array(raster)));
   generateStructuredOutputMock
-    .mockResolvedValueOnce({ studio: 'none', imageFit: true })
+    .mockResolvedValueOnce(claim)
     .mockResolvedValueOnce(commonsSceneProposal)
     .mockResolvedValueOnce({
       chosen: 1,
@@ -2477,7 +2489,8 @@ test('keeps a confident image and never asks for a diagram', async () => {
         alt: 'Linee convergenti',
         beats: [{ at: 'b1', region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
       },
-    });
+    })
+    .mockResolvedValue(sceneDraft(illustratorInput().lessonMarkdown));
   const onValidatedScene = vi.fn();
 
   await expect(

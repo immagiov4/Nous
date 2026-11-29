@@ -143,7 +143,7 @@ async function requestOutput<T extends z.ZodType>(
   const raw = await runWithWorkflowAiCallAttribution(
     {
       decisionId: input.decisionId,
-      role: 'studio-selection',
+      role: name === 'lesson_whiteboard_repair' ? 'studio-repair' : 'studio-selection',
     },
     () =>
       generateStructuredOutput<unknown>({
@@ -516,14 +516,14 @@ export async function selectLessonDiagram(input: DiagramRequest) {
   if (claimed.data.studio !== 'none')
     return { route: 'specialist' as const, studio: claimed.data.studio };
 
-  const imageUnavailable = claimed.data.imageFit === true;
-  if (imageUnavailable) {
+  const tryImagesFirst = claimed.data.imageFit !== false;
+  if (tryImagesFirst) {
     const scene = await input.tryImage();
     if (scene) return { route: 'scene' as const, scene };
     diagramDiagnostic(input, 'image fallback', { reason: 'no-confident-image' });
   }
 
-  return extractLessonDiagram(input, facts, imageUnavailable);
+  return extractLessonDiagram(input, facts, tryImagesFirst);
 }
 
 async function extractLessonDiagram(
