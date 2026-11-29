@@ -1544,7 +1544,8 @@ async function tryImageStudio(
   studio: StudioSelection,
   types: readonly LessonSceneType[],
   input: GenerateLessonSceneInput,
-  model: ReturnType<typeof resolveStudioSelectionModel>
+  model: ReturnType<typeof resolveStudioSelectionModel>,
+  recoverCatalog = true
 ): Promise<StudioSelectionOutcome> {
   if (!studio.imageAnnotate) return undefined;
   const subject = await selectImageSubject({ ...studio, model, signal: input.signal });
@@ -1577,7 +1578,7 @@ async function tryImageStudio(
       reason: result.reason,
       failedChecks: result.checks,
     });
-    if (studio.algorithm || studio.geometry) return undefined;
+    if (!recoverCatalog || studio.algorithm || studio.geometry) return undefined;
     return recoverStudioCatalog(input, studio, types, studioFallback('image-annotate'));
   }
   const reason = subject ? 'no-concrete-subject' : 'image-subject-unavailable';
@@ -1881,7 +1882,8 @@ function diagramSelection(
   enabled: Awaited<ReturnType<typeof getResolvedLessonSceneConfig>>['enabledStudios'],
   config: GlobalModelConfig,
   model: StudioModel,
-  offered: StudioSelection | undefined
+  offered: StudioSelection | undefined,
+  types: readonly LessonSceneType[]
 ) {
   const narration = input.studioNarration;
   if (
@@ -1894,29 +1896,30 @@ function diagramSelection(
     return undefined;
   return selectLessonDiagram({
     decisionId: offered?.decisionId ?? randomUUID(),
-    section: input.lessonMarkdown.slice(0, MAX_VISUAL_LESSON_CHARS),
+    section: input.lessonMarkdown,
     narration,
     config,
     model,
     signal: input.signal,
+    tryImage: async () => {
+      if (!offered?.imageAnnotate) return undefined;
+      const result = await tryImageStudio(
+        offered,
+        types,
+        { ...input, onValidatedScene: undefined },
+        model,
+        false
+      );
+      return result?.kind === 'scene' && result.scene.type === 'geometry'
+        ? result.scene
+        : undefined;
+    },
     target: input.plan && {
       concept: input.plan.concept,
       pedagogicalGoal: input.plan.pedagogicalGoal,
       factualRequirements: input.plan.factualRequirements,
     },
   });
-}
-
-function specialistIsAvailable(
-  specialist: string,
-  types: ReturnType<typeof catalogSelection>['types'],
-  offered: StudioSelection | undefined
-) {
-  if (specialist === 'formula-spotlight') return types.includes(specialist);
-  return (
-    offered?.geometry?.ids.some(id => id === specialist) ||
-    offered?.algorithm?.ids.some(id => id === specialist)
-  );
 }
 
 /** Generates and validates one lesson scene, then chooses its icons. */
@@ -1943,14 +1946,12 @@ export async function generateLessonScene(
     const bankOutcome = await tryBankGraph(offered, input, model);
     if (bankOutcome) return bankOutcome;
   }
-  const diagram = await diagramSelection(input, enabledStudios, config, model, offered);
-  if (diagram?.route === 'diagram') {
+  const diagram = await diagramSelection(input, enabledStudios, config, model, offered, types);
+  if (diagram?.route === 'scene') {
     input.onValidatedScene?.(diagram.scene);
     return { kind: 'scene', scene: diagram.scene };
   }
-  const specialist = diagram?.route === 'specialist' ? diagram.studio : undefined;
-  const enabledSpecialist = specialist && specialistIsAvailable(specialist, types, offered);
-  if (offered?.imageAnnotate && !enabledSpecialist) {
+  if (offered?.imageAnnotate && !diagram) {
     const imageOutcome = await tryImageStudio(offered, types, input, model);
     if (imageOutcome) return imageOutcome;
   }
@@ -1974,7 +1975,10 @@ export async function generateLessonScene(
       },
       prompt: correction ? `${prompt}\n\nSTUDIO REPAIR:\n${correction}` : prompt,
       signal: input.signal,
-      system,
+      system:
+        diagram?.route === 'specialist'
+          ? `Prefer the ${diagram.studio} specialist for this passage when offered. Use the catalog if the available specialist cannot express the source.\n\n${system}`
+          : system,
     });
   const response = await (offered
     ? runWithWorkflowAiCallAttribution(
