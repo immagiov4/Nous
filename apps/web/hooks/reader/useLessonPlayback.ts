@@ -440,6 +440,16 @@ export function useLessonPlayback({
       const timing: Record<string, number> = {};
       const isCurrentLesson = (playback: Playback) =>
         playbackRef.current?.lessonKey === playback.lessonKey;
+      const reportLateCancellation = (runId: string) => {
+        const abort = signal.reason;
+        tracePlayback('preparation', blockIndex, queuedAt, {
+          stage: 'server',
+          runId,
+          ownership: 'created',
+          outcome: 'cancellation-requested',
+          cancellationCause: abort instanceof PlaybackPreparationAbort ? abort.cause : undefined,
+        });
+      };
       const media = queue.current.run(async () => {
         timing.queueMs = performance.now() - queuedAt;
         signal.throwIfAborted();
@@ -473,17 +483,7 @@ export function useLessonPlayback({
             cancellations: playbackCancellations,
             key: preparationKey(),
             projectId,
-            onLateCancellation: runId => {
-              const abort = signal.reason;
-              tracePlayback('preparation', blockIndex, queuedAt, {
-                stage: 'server',
-                runId,
-                ownership: 'created',
-                outcome: 'cancellation-requested',
-                cancellationCause:
-                  abort instanceof PlaybackPreparationAbort ? abort.cause : undefined,
-              });
-            },
+            onLateCancellation: reportLateCancellation,
           });
         };
         const requestCurrent = async () => {
