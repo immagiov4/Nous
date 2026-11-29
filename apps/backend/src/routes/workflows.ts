@@ -1,3 +1,7 @@
+import {
+  PLAYBACK_CANCELLATION_CAUSE_HEADER,
+  PlaybackCancellationCauseSchema,
+} from '@shared/lessonPlaybackObservations';
 import { type NextFunction, type Request, type Response, Router } from 'express';
 import * as z from 'zod';
 
@@ -42,7 +46,7 @@ const routeParametersSchema = z.object({ runId: z.uuid() });
 const waitRouteParametersSchema = routeParametersSchema.extend({ waitId: z.uuid() });
 const cancellationBodySchema = z.preprocess(
   value => (value === undefined ? {} : value),
-  z.object({}).strict()
+  z.strictObject({})
 );
 const signalBodySchema = z
   .object({
@@ -224,6 +228,7 @@ export const createWorkflowRouter = (api: WorkflowRuntimeApi): Router => {
       }
 
       const cancellation = await api.requestCancellation({
+        ...readPlaybackCancellationCause(request),
         runId: parameters.data.runId,
         userId: getCurrentUser(request).id,
       });
@@ -254,3 +259,10 @@ export const createWorkflowRouter = (api: WorkflowRuntimeApi): Router => {
 
   return router;
 };
+
+function readPlaybackCancellationCause(request: Request) {
+  const cause = PlaybackCancellationCauseSchema.safeParse(
+    request.get(PLAYBACK_CANCELLATION_CAUSE_HEADER)
+  );
+  return cause.success ? { playbackCause: cause.data } : {};
+}

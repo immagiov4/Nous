@@ -12,6 +12,7 @@ import {
   getLessonPlayback,
   LessonPlaybackRequestError,
   prepareLessonPlayback,
+  reportLessonPlaybackStall,
   subscribeToPlaybackChanges,
   waitForLessonPlayback,
 } from '../../../services/openrouter/lessonPlaybackClient.ts';
@@ -32,6 +33,7 @@ vi.mock('../../../services/openrouter/lessonPlaybackClient.ts', async importOrig
   cancelLessonPlaybackPreparation,
   getLessonPlayback: vi.fn(),
   prepareLessonPlayback: vi.fn(),
+  reportLessonPlaybackStall: vi.fn().mockResolvedValue(undefined),
   waitForLessonPlayback: vi.fn(),
   subscribeToPlaybackChanges: vi.fn(() => () => {}),
 }));
@@ -81,6 +83,9 @@ let projectSequence = 0;
 class FakePlaybackAudio {
   position = { index: 0, time: 0, duration: 10 };
   paused = true;
+  get activePosition() {
+    return this.paused ? null : this.position;
+  }
   recordings: { index: number; buffer: AudioBuffer }[] = [];
   onPosition: ((position: FakePlaybackAudio['position']) => void) | null = null;
   onEnded: (() => void) | null = null;
@@ -120,6 +125,7 @@ vi.mock('../../../utils/reader/lessonPlaybackAudio.ts', () => ({
 }));
 
 beforeEach(() => {
+  vi.mocked(reportLessonPlaybackStall).mockClear();
   for (const event of ['preparation', 'passage', 'stall'])
     performance.clearMeasures(`nous.playback.${event}`);
   vi.mocked(loadSceneIconNodes).mockReset().mockResolvedValue({});
@@ -1412,6 +1418,29 @@ test('an underrun waits for the existing preparation and resumes at the next cli
     stage: 'server',
     runId: 'later-run',
   });
+  const decision = vi
+    .mocked(prepareLessonPlayback)
+    .mock.calls.find(([request]) => request.blockId === '2')?.[0].decision;
+  expect(decision).toMatchObject({
+    sessionId: expect.any(String),
+    epoch: expect.any(Number),
+    blockIndex: 2,
+    horizonSeconds: 60,
+    concurrency: 3,
+    queueWaitMs: expect.any(Number),
+  });
+  expect(reportLessonPlaybackStall).toHaveBeenCalledExactlyOnceWith(
+    { projectId: target.projectId, sectionId: target.sectionId },
+    expect.objectContaining({
+      sessionId: decision?.sessionId,
+      epoch: decision?.epoch,
+      blockIndex: 2,
+      blockedRunId: 'later-run',
+      boundaryAtMs: expect.any(Number),
+      readyAheadSeconds: 0,
+      stage: 'server',
+    })
+  );
   await act(async () => next.resolve());
   expect(result.current.loading).toBe(false);
   expect(result.current.playing).toBe(true);

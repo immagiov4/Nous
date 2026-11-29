@@ -332,11 +332,12 @@ export class PostgresWorkflowStepStore {
 
       await sql`
         insert into public.workflow_node_attempts (
-          run_id, node_instance_id, attempt_number, fencing_token, worker_id
-        ) values (
-          ${candidate.run_id}, ${candidate.node_instance_id}, ${node.attempt_count},
-          ${node.fencing_token}, ${input.workerId}
+          run_id, node_instance_id, attempt_number, fencing_token, worker_id, eligible_at, started_at
         )
+        select run_id, node_instance_id, attempt_count, fencing_token, worker_id,
+               available_at, clock_timestamp()
+        from public.workflow_node_runs
+        where run_id = ${candidate.run_id} and node_instance_id = ${candidate.node_instance_id}
       `;
       await sql`
         update public.workflow_runs

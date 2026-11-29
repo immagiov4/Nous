@@ -38,7 +38,7 @@ import { createCorrelationId } from '../requestObservability.js';
 import { parseStepFailure } from '../retryPolicy.js';
 import type { WorkflowRuntimeStore } from '../runtime/workflowRuntimeWorker.js';
 import { canonicalJson } from '../schemaFingerprint.js';
-import type { JsonValue, WorkflowRun, WorkflowStepPolicies } from '../types.js';
+import type { JsonValue, WorkflowRun, WorkflowStepClaim, WorkflowStepPolicies } from '../types.js';
 import type { WorkflowAiUsageRecord } from '../workflowAiMetering.js';
 import { PostgresWorkflowDefinitionReconciliationStore } from '../workflowDefinitionReconciler.js';
 import {
@@ -57,7 +57,12 @@ import {
   type WorkflowRunState,
   type WorkflowSignalWaitState,
 } from '../workflowReadModel.js';
+import type { PlaybackAttemptObservation } from '../workflowSubstageDiagnostics.js';
 import { PostgresDiagnosticSnapshotStore } from './postgresDiagnosticSnapshotStore.js';
+import {
+  createPostgresPlaybackObservations,
+  writePlaybackObservation,
+} from './postgresPlaybackObservations.js';
 
 interface WorkflowRunRow {
   cancellation_requested: boolean;
@@ -382,6 +387,7 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
   readonly projectAssetDeletions: PostgresProjectAssetDeletionQueue;
   readonly projectAssets: PostgresProjectAssetStore;
   readonly diagnosticSnapshots: PostgresDiagnosticSnapshotStore;
+  readonly playbackObservations: ReturnType<typeof createPostgresPlaybackObservations>;
   readonly providerEffects: WorkflowProviderEffectStore;
   readonly signals: PostgresWorkflowSignalStore;
   readonly steps: PostgresWorkflowStepStore;
@@ -408,6 +414,7 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
     this.ownsConnection = sqlClient === undefined;
     this.sql = sqlClient ?? postgres(databaseUrl as string, { max: 10 });
     this.diagnosticSnapshots = new PostgresDiagnosticSnapshotStore(this.sql);
+    this.playbackObservations = createPostgresPlaybackObservations(this.sql);
     this.cancellation = new PostgresWorkflowCancellationStore(this.sql, this.logger);
     this.courseGenerationPersistence = new PostgresCourseGenerationPersistence({ sql: this.sql });
     this.definitionReconciliation = new PostgresWorkflowDefinitionReconciliationStore(
@@ -678,6 +685,23 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
 
   async recordAiUsage(usage: WorkflowAiUsageRecord): Promise<void> {
     await insertWorkflowAiUsage(this.sql, [usage]);
+  }
+
+  async recordPlaybackAttempt(
+    claim: WorkflowStepClaim,
+    observation: PlaybackAttemptObservation
+  ): Promise<void> {
+    await writePlaybackObservation(this.sql, async transaction => {
+      await transaction`
+      update public.workflow_node_attempts
+      set playback_observation = ${transaction.json(asPostgresJson(observation))}
+      where run_id = ${claim.runId}
+        and node_instance_id = ${claim.nodeInstanceId}
+        and attempt_number = ${claim.attemptNumber}
+        and fencing_token = ${claim.fencingToken}
+        and playback_observation is null
+      `;
+    });
   }
 
   async checkpointStep(input: CheckpointWorkflowStepInput): Promise<WorkflowCheckpointResult> {

@@ -62,6 +62,15 @@ test('shares visual-only work across consumers and returns the persisted scene a
   expect(
     await Promise.all([prepareLessonPlaybackVisual(target), prepareLessonPlaybackVisual(target)])
   ).toEqual([prepared, prepared]);
+  const decision = {
+    sessionId: expect.any(String),
+    epoch: 0,
+    blockIndex: 0,
+    leadTimeMs: null,
+    horizonSeconds: 0,
+    concurrency: 3,
+    queueWaitMs: expect.any(Number),
+  };
   expect(prepare.mock.calls.map(([request]) => request)).toEqual([
     {
       projectId: 'project',
@@ -70,6 +79,7 @@ test('shares visual-only work across consumers and returns the persisted scene a
       blockId: block.id,
       voice: 'Zephyr',
       visualOnly: true,
+      decision,
     },
     {
       projectId: 'project',
@@ -78,6 +88,7 @@ test('shares visual-only work across consumers and returns the persisted scene a
       blockId: block.id,
       voice: 'Zephyr',
       visualOnly: true,
+      decision,
     },
   ]);
   expect(wait.mock.calls.map(([runId, projectId]) => [runId, projectId])).toEqual([

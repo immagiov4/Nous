@@ -1056,6 +1056,7 @@ export const createWorkflowRuntimeComposition = (
       (productionStore
         ? createLessonPlaybackApi({
             projectReader: getProjectStore(),
+            observations: productionStore.playbackObservations,
             registry,
             store: productionStore,
             publishTransientEvent,

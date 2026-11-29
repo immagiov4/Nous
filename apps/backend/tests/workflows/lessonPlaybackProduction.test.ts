@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { getPlaybackFormulaMarkdown } from '@shared/lessonPlayback';
 import { type LessonScene, STATIC_LESSON_SCENE_TYPES } from '@shared/lessonScene';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -33,7 +34,10 @@ vi.mock('../../src/services/lessonPlayback/playbackMotion.js', () => ({
   planPlaybackMotion: async () => [],
 }));
 
+import { modelTargetKey } from '../../src/services/modelProfileCatalog.js';
+import { ttsClient } from '../../src/services/ttsClient.js';
 import { createProductionLessonPlaybackServices } from '../../src/workflows/lessonPlaybackProduction.js';
+import { createWorkflowSubstageDiagnostics } from '../../src/workflows/workflowSubstageDiagnostics.js';
 import { guidedPathScene } from '../helpers/animatedLessonScenes';
 import {
   playbackAsset,
@@ -350,8 +354,21 @@ test('resumes an older formula passage using its authored Markdown and cached au
   expect(assets.stage).not.toHaveBeenCalled();
 });
 
-test('passes saved scene and motion into another voice request and stages only its audio', async () => {
+test('reuses the saved visuals for another voice and reports the resolved preparation targets', async () => {
   const { section, assets, services, context } = setup();
+  const diagnostics = createWorkflowSubstageDiagnostics(context.signal);
+  const liveModels = {
+    playbackPreparation: { provider: 'codex', model: 'gpt-preparation', reasoningEffort: 'high' },
+    scene: { provider: 'openrouter', model: 'openai/scene', reasoningEffort: 'medium' },
+    sceneIcon: {
+      provider: 'codex',
+      model: 'gpt-icon',
+      reasoningEffort: 'low',
+      serviceTier: 'fast',
+    },
+    studioSelection: { provider: 'openrouter', model: 'openai/studio', reasoningEffort: 'low' },
+    embedding: 'google/test-embedding',
+  } as const;
   const scene: LessonScene = {
     type: 'parts',
     title: 'Componenti',
@@ -385,6 +402,8 @@ test('passes saved scene and motion into another voice request and stages only i
   });
   const result = await services.preparePlayback({
     ...context,
+    config: { ...context.config, liveModels },
+    diagnostics,
     input: { ...context.input, voice: 'Puck' },
   });
   expect(prepare).toHaveBeenCalledWith(
@@ -405,6 +424,23 @@ test('passes saved scene and motion into another voice request and stages only i
   expect(result.block.audio).toHaveLength(1);
   expect(result.block.audio[0]?.voice).toBe('Puck');
   expect(result.block.prepared).toEqual(savedPrepared);
+  const voiceId = createHash('sha256')
+    .update(ttsClient.resolveVoice('tts-model', 'Puck'))
+    .digest('hex');
+  expect(diagnostics.playbackSnapshot()).toMatchObject({
+    targets: {
+      playbackPreparation: modelTargetKey('playbackPreparation', liveModels.playbackPreparation),
+      scene: modelTargetKey('scene', liveModels.scene),
+      sceneIcon: modelTargetKey('sceneIcon', liveModels.sceneIcon),
+      studioSelection: modelTargetKey('studioSelection', liveModels.studioSelection),
+      embedding: modelTargetKey('embedding', {
+        provider: 'openrouter',
+        model: liveModels.embedding,
+      }),
+      tts: modelTargetKey('tts', { provider: 'openrouter', model: 'tts-model', voiceId }),
+    },
+    ttsProviderCost: null,
+  });
 });
 
 test.each([

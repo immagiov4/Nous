@@ -15,7 +15,9 @@ vi.mock('../../../services/openrouter/config.ts', () => ({
 }));
 
 import {
+  LessonPlaybackRequestError,
   prepareLessonPlayback,
+  reportLessonPlaybackStall,
   waitForLessonPlayback,
 } from '../../../services/openrouter/lessonPlaybackClient.ts';
 
@@ -57,6 +59,15 @@ test('retains the active visual-only mode when an audio request joins it', async
       })
     )
   );
+  const decision = {
+    sessionId: 'd66d0827-550f-4e42-8592-9075166a26f9',
+    epoch: 1,
+    blockIndex: 2,
+    leadTimeMs: -350,
+    horizonSeconds: 60,
+    concurrency: 3,
+    queueWaitMs: 250,
+  };
   expect(
     await prepareLessonPlayback({
       projectId: 'project',
@@ -64,8 +75,42 @@ test('retains the active visual-only mode when an audio request joins it', async
       blockId: 'block',
       lessonKey: 'a'.repeat(64),
       voice: 'Kore',
+      decision,
     })
   ).toMatchObject({ runId: 'run', visualOnly: true });
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe(
+    'http://localhost:3301/api/projects/project/sections/section/playback/blocks/block/prepare'
+  );
+  expect(JSON.parse(init.headers['x-nous-playback-decision'])).toEqual(decision);
+  expect(JSON.parse(init.body)).toEqual({ lessonKey: 'a'.repeat(64), voice: 'Kore' });
+});
+
+test.each([
+  204, 401,
+])('reports a stall through authenticated keepalive transport (%s)', async status => {
+  const stall = {
+    sessionId: 'd66d0827-550f-4e42-8592-9075166a26f9',
+    epoch: 1,
+    blockIndex: 2,
+    lessonKey: 'a'.repeat(64),
+    boundaryAtMs: 1000,
+    readyAheadSeconds: 0,
+    stage: 'queue' as const,
+  };
+  fetchMock.mockResolvedValueOnce(new Response(null, { status }));
+  const reported = reportLessonPlaybackStall({ projectId: 'project', sectionId: 'section' }, stall);
+  if (status === 204) await expect(reported).resolves.toBeUndefined();
+  else await expect(reported).rejects.toMatchObject(new LessonPlaybackRequestError(401));
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+    'http://localhost:3301/api/projects/project/sections/section/playback/stalls',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(stall),
+      keepalive: true,
+    }
+  );
 });
 
 test.each([

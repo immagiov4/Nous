@@ -110,6 +110,8 @@ const splitSpeechText = (text: string): string[] => {
   return chunks;
 };
 
+export const normalizeSpeechText = (text: string): string => text.replaceAll(/\s+/g, ' ').trim();
+
 /** One provider request shape for prepared narration, independently of its presentation. */
 export const synthesizeSpeech = async (request: {
   readonly text: string;
@@ -118,7 +120,7 @@ export const synthesizeSpeech = async (request: {
   readonly signal?: AbortSignal;
   readonly speed?: number;
 }) => {
-  const text = request.text.replaceAll(/\s+/g, ' ').trim();
+  const text = normalizeSpeechText(request.text);
   const speed = request.speed ?? 1;
   if (text.length <= MAX_TTS_TEXT_CHARS)
     return ttsClient.generateSpeech({ ...request, text, speed });

@@ -1,4 +1,9 @@
 import {
+  PLAYBACK_DECISION_HEADER,
+  type PlaybackDecision,
+  type PlaybackStall,
+} from '@shared/lessonPlaybackObservations';
+import {
   LessonPlaybackResponseSchema,
   PrepareLessonPlaybackResponseSchema,
 } from '@shared/lessonPlaybackSchema';
@@ -44,6 +49,7 @@ export const prepareLessonPlayback = async (
     lessonKey: string;
     voice: string;
     visualOnly?: boolean;
+    decision?: PlaybackDecision;
   },
   signal?: AbortSignal,
   beforeSend?: () => void
@@ -52,7 +58,10 @@ export const prepareLessonPlayback = async (
     `${playbackUrl(target)}/blocks/${encodeURIComponent(target.blockId)}/prepare`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(target.decision ? { [PLAYBACK_DECISION_HEADER]: JSON.stringify(target.decision) } : {}),
+      },
       body: JSON.stringify({
         lessonKey: target.lessonKey,
         voice: target.voice,
@@ -68,6 +77,16 @@ export const prepareLessonPlayback = async (
   );
   if (!parsed.success) throw new Error(PLAYBACK_ERROR);
   return parsed.data;
+};
+
+export const reportLessonPlaybackStall = async (target: PlaybackTarget, stall: PlaybackStall) => {
+  const response = await fetchWithSupabaseAuth(`${playbackUrl(target)}/stalls`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(stall),
+    keepalive: true,
+  });
+  if (!response.ok) throw new LessonPlaybackRequestError(response.status);
 };
 
 const PlaybackRunSchema = z.object({

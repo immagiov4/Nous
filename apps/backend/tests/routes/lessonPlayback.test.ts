@@ -1,3 +1,4 @@
+import { PLAYBACK_DECISION_HEADER } from '@shared/lessonPlaybackObservations';
 import type { LessonScene } from '@shared/lessonScene';
 import request from 'supertest';
 import { describe, expect, test, vi } from 'vitest';
@@ -85,14 +86,132 @@ const setup = (ready = false, owner = 'local-user') => {
     ),
   };
   const createRun = vi.fn(async input => ({ created: true, run: { ...input, status: 'queued' } }));
+  const observations = {
+    recordDecision: vi.fn(async () => {}),
+    recordStall: vi.fn(async () => {}),
+  };
   const api = createLessonPlaybackApi({
     projectReader,
     registry,
     store: { createRun },
     resolveTtsModel: async () => 'tts-model',
+    observations,
   });
-  return { app: createApp({ lessonPlaybackApi: api }), section, createRun, projectReader };
+  return {
+    app: createApp({ lessonPlaybackApi: api }),
+    section,
+    createRun,
+    projectReader,
+    observations,
+  };
 };
+
+const sessionId = '33b25fa6-1ba9-4f20-99f8-44c444c49fcd';
+const decision = {
+  sessionId,
+  epoch: 2,
+  blockIndex: 0,
+  leadTimeMs: 12300,
+  horizonSeconds: 60,
+  concurrency: 3,
+  queueWaitMs: 200,
+};
+const stall = {
+  sessionId,
+  epoch: 2,
+  blockIndex: 0,
+  boundaryAtMs: 1_790_000_000_000,
+  readyAheadSeconds: 0,
+};
+
+test('correlates a preparation decision and early stall without putting diagnostics in workflow input', async () => {
+  const { app, section, observations, createRun } = setup();
+  const lessonKey = preparedPlayback(section).lessonKey;
+  expect(
+    (
+      await request(app)
+        .post(`${url}/stalls`)
+        .send({ ...stall, lessonKey })
+    ).status
+  ).toBe(204);
+  const preparation = await request(app)
+    .post(`${url}/blocks/0/prepare`)
+    .set(PLAYBACK_DECISION_HEADER, JSON.stringify(decision))
+    .send({ lessonKey, voice: 'Kore' });
+  expect(preparation.status).toBe(202);
+  expect(observations.recordStall).toHaveBeenCalledWith({
+    userId: 'local-user',
+    projectId: 'project-1',
+    sectionId: 'section-1',
+    incarnationId: 'incarnation-1',
+    blockId: '0',
+    lessonKey,
+    ...stall,
+  });
+  expect(observations.recordDecision).toHaveBeenCalledWith(
+    expect.objectContaining({
+      runId: preparation.body.runId,
+      ...decision,
+    })
+  );
+  expect(createRun.mock.calls[0][0].input).not.toHaveProperty('decision');
+});
+
+test('returns cached audio while its recording of the decision is still pending', async () => {
+  const { app, section, observations } = setup(true);
+  let finishRecording = () => {};
+  observations.recordDecision.mockReturnValueOnce(
+    new Promise<void>(resolve => {
+      finishRecording = resolve;
+    })
+  );
+  try {
+    const response = await request(app)
+      .post(`${url}/blocks/0/prepare`)
+      .set(PLAYBACK_DECISION_HEADER, JSON.stringify(decision))
+      .send({ lessonKey: preparedPlayback(section).lessonKey, voice: 'Kore' });
+    expect(response.status).toBe(200);
+    expect(observations.recordDecision).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ...decision,
+        projectId: 'project-1',
+        blockId: '0',
+        runId: undefined,
+      })
+    );
+  } finally {
+    finishRecording();
+  }
+});
+
+test('rejects stall payloads with content, changed lessons, or another owner', async () => {
+  const { app, section, observations } = setup();
+  const lessonKey = preparedPlayback(section).lessonKey;
+  expect(
+    (
+      await request(app)
+        .post(`${url}/stalls`)
+        .send({ ...stall, lessonKey, text: 'private' })
+    ).status
+  ).toBe(400);
+  expect(
+    (
+      await request(app)
+        .post(`${url}/stalls`)
+        .send({ ...stall, lessonKey: 'f'.repeat(64) })
+    ).status
+  ).toBe(409);
+  const foreign = setup(false, 'another-user');
+  expect(
+    (
+      await request(foreign.app)
+        .post(`${url}/stalls`)
+        .send({ ...stall, lessonKey })
+    ).status
+  ).toBe(404);
+  expect(observations.recordStall).not.toHaveBeenCalled();
+  expect(foreign.observations.recordStall).not.toHaveBeenCalled();
+});
 
 describe('lesson playback routes', () => {
   test('GET merges segmentation with saved blocks and never starts preparation', async () => {

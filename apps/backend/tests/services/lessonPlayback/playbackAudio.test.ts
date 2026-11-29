@@ -16,6 +16,7 @@ vi.mock('../../../src/config/modelConfig.js', () => ({ getResolvedGlobalModelCon
 import { preparePlaybackAudio } from '../../../src/services/lessonPlayback/playbackAudio.js';
 import { mp3DurationSeconds } from '../../../src/services/lessonPlayback/playbackMp3.js';
 import { MAX_TTS_TEXT_CHARS } from '../../../src/services/ttsClient.js';
+import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/workflowSubstageDiagnostics.js';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -48,6 +49,26 @@ const pcmWav = (channels = 1) => {
 };
 
 const request = () => ({ text: 'Una frase.', voice: 'Kore', signal: new AbortController().signal });
+
+test('observes separate provider and encoding stages and content-free speech counts', async () => {
+  generateSpeech.mockResolvedValue({
+    audioBuffer: pcmWav(),
+    contentType: 'audio/wav',
+    model: 'google/gemini-3.8-flash-tts',
+    voice: 'Kore',
+  });
+  const diagnostics = createWorkflowSubstageDiagnostics(new AbortController().signal);
+  await preparePlaybackAudio({ ...request(), diagnostics });
+  expect(diagnostics.playbackSnapshot()).toMatchObject({
+    stages: [
+      { name: 'playback-tts', outcome: 'succeeded', durationMs: expect.any(Number) },
+      { name: 'playback-encoding', outcome: 'succeeded', durationMs: expect.any(Number) },
+    ],
+    spokenCharacters: 10,
+    spokenSeconds: 1,
+  });
+  expect(JSON.stringify(diagnostics.playbackSnapshot())).not.toContain('Una frase.');
+});
 
 test.each([
   1, 2,

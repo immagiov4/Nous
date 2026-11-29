@@ -49,7 +49,10 @@ import {
   type WorkflowStepResolution,
   workflowStepIdempotencyKey,
 } from './workflowStepResolution.js';
-import { createWorkflowSubstageDiagnostics } from './workflowSubstageDiagnostics.js';
+import {
+  createWorkflowSubstageDiagnostics,
+  type PlaybackAttemptObservation,
+} from './workflowSubstageDiagnostics.js';
 
 export {
   DEFAULT_WORKFLOW_HEARTBEAT_INTERVAL_MS,
@@ -62,11 +65,16 @@ export interface WorkflowStepRunnerStore {
     commit?: (transaction: TransactionSql) => Promise<void>;
     definition: ErasedRegisteredWorkflow;
     output: unknown;
+    readPlaybackObservation?: () => PlaybackAttemptObservation | undefined;
   }): Promise<WorkflowCheckpointResult>;
   cancellation: {
     releaseClaim(claim: WorkflowStepClaim): Promise<void>;
   };
   recordAiUsage(usage: WorkflowAiUsageRecord): Promise<void>;
+  recordPlaybackAttempt?(
+    claim: WorkflowStepClaim,
+    observation: PlaybackAttemptObservation
+  ): Promise<void>;
   providerEffects: {
     getResult(
       input: Omit<RecordWorkflowProviderResultInput, 'output'>
@@ -563,6 +571,7 @@ const checkpointStepOutput = async <Services>(input: {
             commit: (transaction: TransactionSql) =>
               commit({
                 config: input.resolved.config,
+                diagnostics: input.attempt.diagnostics,
                 execution: Object.freeze({
                   nodeInstanceId: input.claim.nodeInstanceId,
                   runId: input.claim.runId,
@@ -576,6 +585,7 @@ const checkpointStepOutput = async <Services>(input: {
         : {}),
       definition: input.resolved.definition,
       output: input.output,
+      readPlaybackObservation: input.attempt.diagnostics.playbackSnapshot,
     });
 
   try {
@@ -636,6 +646,36 @@ export const runWorkflowStepClaim = async <Services>(
     services: input.services,
     store: input.store,
   });
+  let checkpointed = false;
+  try {
+    const result = await finishStepAttempt(input, resolution.value, attempt);
+    checkpointed = result.status === 'checkpointed' || result.status === 'already-checkpointed';
+    return result;
+  } finally {
+    if (!checkpointed) recordPlaybackAttempt(input, attempt);
+  }
+};
+
+function recordPlaybackAttempt<Services>(
+  input: WorkflowStepRunnerInput<Services>,
+  attempt: WorkflowStepAttemptResult
+) {
+  const playbackObservation = attempt.diagnostics.playbackSnapshot();
+  if (playbackObservation) {
+    void input.store.recordPlaybackAttempt?.(input.claim, playbackObservation).catch(() => {
+      console.warn('[lesson-playback] Attempt observation could not be stored.', {
+        runId: input.claim.runId,
+        attemptNumber: input.claim.attemptNumber,
+      });
+    });
+  }
+}
+
+async function finishStepAttempt<Services>(
+  input: WorkflowStepRunnerInput<Services>,
+  resolved: ResolvedWorkflowStep,
+  attempt: WorkflowStepAttemptResult
+): Promise<WorkflowStepRunnerResult> {
   if (
     attempt.runResult.status !== 'succeeded' ||
     attempt.timedOut ||
@@ -645,12 +685,12 @@ export const runWorkflowStepClaim = async <Services>(
       logger: input.logger,
       attempt,
       claim: input.claim,
-      definition: resolution.value.definition,
+      definition: resolved.definition,
       store: input.store,
     });
   }
 
-  const parsedOutput = parseStepOutput(resolution.value, attempt.runResult.value);
+  const parsedOutput = parseStepOutput(resolved, attempt.runResult.value);
   if (!parsedOutput.valid) {
     const interrupted = await stopForInterruption(
       input.store,
@@ -661,7 +701,7 @@ export const runWorkflowStepClaim = async <Services>(
     if (interrupted) return interrupted;
     return recordFailure({
       claim: input.claim,
-      definition: resolution.value.definition,
+      definition: resolved.definition,
       failure: invalidOutputFailure(parsedOutput.issue),
       store: input.store,
     });
@@ -672,8 +712,8 @@ export const runWorkflowStepClaim = async <Services>(
     attempt,
     claim: input.claim,
     output: parsedOutput.output,
-    resolved: resolution.value,
+    resolved,
     services: input.services,
     store: input.store,
   });
-};
+}

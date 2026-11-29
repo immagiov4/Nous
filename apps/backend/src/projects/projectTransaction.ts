@@ -30,6 +30,10 @@ export interface TransactionalProjectPatchInput {
   beforeRevisionWrite?: (snapshot: ProjectSnapshot) => Promise<void>;
   playbackWrite?: boolean;
   buildPatch: (project: LockedProjectSnapshot) => TransactionProjectPatch | null;
+  observe?: <Result>(
+    phase: 'load' | 'patch' | 'write',
+    operation: () => Promise<Result>
+  ) => Promise<Result>;
   projectId: string;
   updatedAt: string;
   userId: string;
@@ -139,18 +143,20 @@ export const patchProjectInTransaction = async (
 ): Promise<TransactionalProjectSaveResult> => {
   // Checkpoints already hold workflow rows; waiting behind project deletion would
   // invert the cascade lock order and deadlock both transactions.
-  const { currentRevision, currentSnapshot, row } = await lockProjectInTransaction(
-    transaction,
-    input
+  const observe = input.observe ?? ((_phase, operation) => operation());
+  const { currentRevision, currentSnapshot, row } = await observe('load', () =>
+    lockProjectInTransaction(transaction, input)
   );
-  const planned = planProjectPatch(
-    {
-      incarnationId: row.incarnation_id,
-      meta: row.meta,
-      revision: currentRevision,
-      snapshot: currentSnapshot,
-    },
-    input
+  const planned = await observe('patch', async () =>
+    planProjectPatch(
+      {
+        incarnationId: row.incarnation_id,
+        meta: row.meta,
+        revision: currentRevision,
+        snapshot: currentSnapshot,
+      },
+      input
+    )
   );
   if (!planned) {
     return {
@@ -160,15 +166,17 @@ export const patchProjectInTransaction = async (
     };
   }
   await input.beforeRevisionWrite?.(planned.snapshot);
-  const meta = await commitProjectRevision(transaction, {
-    playbackWrite: input.playbackWrite,
-    expectedRevision: currentRevision,
-    isNewProject: false,
-    meta: planned.meta,
-    projectId: input.projectId,
-    readPreviousSnapshot: async () => currentSnapshot,
-    snapshot: planned.snapshot,
-    userId: input.userId,
-  });
+  const meta = await observe('write', () =>
+    commitProjectRevision(transaction, {
+      playbackWrite: input.playbackWrite,
+      expectedRevision: currentRevision,
+      isNewProject: false,
+      meta: planned.meta,
+      projectId: input.projectId,
+      readPreviousSnapshot: async () => currentSnapshot,
+      snapshot: planned.snapshot,
+      userId: input.userId,
+    })
+  );
   return { projectChanged: true, meta, snapshot: planned.snapshot };
 };

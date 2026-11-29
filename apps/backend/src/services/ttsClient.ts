@@ -16,6 +16,7 @@ import type {
   VoiceProfile,
   VoiceProfilesConfig,
 } from '../types/index.js';
+import { buildSha256HexDigest } from '../utils/hash.js';
 import { isRecord } from '../utils/validation.js';
 import { readRetryAfterMs, WorkflowStepError } from '../workflows/retryPolicy.js';
 import { toWorkflowErrorDiagnostic } from '../workflows/workflowErrorDiagnostics.js';
@@ -29,6 +30,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 export { MAX_TTS_TEXT_CHARS };
+
+export const opaqueTtsVoiceId = (voice: string): string => buildSha256HexDigest(Buffer.from(voice));
 
 export const DEFAULT_TTS_MODEL =
   process.env.MODEL_TTS || process.env.TTS_MODEL_NAME || CONFIG_DEFAULT_TTS_MODEL;
@@ -341,9 +344,11 @@ class TTSClient {
     const model = normalizeOptionalText(request.model, DEFAULT_TTS_MODEL);
     const normalizedVoice = this.resolveVoice(model, request.voice);
 
-    console.log(
-      `[TTSClient] Generating OpenRouter speech for ${request.text.length} chars with model: ${model}, voice: ${normalizedVoice}`
-    );
+    console.log('[TTSClient] Generating OpenRouter speech', {
+      characters: request.text.length,
+      model,
+      voiceId: opaqueTtsVoiceId(normalizedVoice),
+    });
 
     return this.requestSpeech({
       signal: request.signal,

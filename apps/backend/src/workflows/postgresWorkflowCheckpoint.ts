@@ -26,6 +26,7 @@ import {
   emitWorkflowLog,
   type WorkflowLogger,
 } from './workflowObservability.js';
+import type { PlaybackAttemptObservation } from './workflowSubstageDiagnostics.js';
 
 export type WorkflowCheckpointResult =
   | { status: 'already-checkpointed' }
@@ -40,6 +41,7 @@ export interface CheckpointWorkflowStepInput {
   commit?: (transaction: TransactionSql) => Promise<void>;
   definition: ErasedRegisteredWorkflow;
   output: unknown;
+  readPlaybackObservation?: () => PlaybackAttemptObservation | undefined;
 }
 
 export interface CheckpointWorkflowStepOptions {
@@ -137,12 +139,14 @@ const finishAttempt = async (
   sql: TransactionSql,
   claim: WorkflowStepClaim,
   status: 'completed' | 'failed',
-  failure?: StepFailure
+  failure?: StepFailure,
+  playbackObservation?: PlaybackAttemptObservation
 ): Promise<void> => {
   const rows = await sql`
     update public.workflow_node_attempts
     set status = ${status},
         error = ${failure ? sql.json(asPostgresJson(failure)) : null},
+        playback_observation = ${playbackObservation ? sql.json(asPostgresJson(playbackObservation)) : null},
         finished_at = clock_timestamp()
     where run_id = ${claim.runId}
       and node_instance_id = ${claim.nodeInstanceId}
@@ -196,7 +200,13 @@ export const checkpointWorkflowStep = async (
       async update => {
         if (update.status !== 'completed') throw new Error('Expected a completed workflow step.');
         await updateOwnedCompletedNode(transaction, input.claim, update.output);
-        await finishAttempt(transaction, input.claim, 'completed');
+        await finishAttempt(
+          transaction,
+          input.claim,
+          'completed',
+          undefined,
+          input.readPlaybackObservation?.()
+        );
       }
     );
     return {

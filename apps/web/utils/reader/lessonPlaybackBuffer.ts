@@ -61,6 +61,20 @@ export function playbackBufferIndexes(
   return indexes;
 }
 
+/** Estimates when uninterrupted playback would reach the given block. */
+export function playbackLeadTimeMs(
+  position: { index: number; duration: number; time: number } | null,
+  timeline: readonly { duration: number }[] | undefined,
+  blockIndex: number,
+  speed: number
+): number | null {
+  if (!position || !timeline || blockIndex <= position.index) return null;
+  const interveningSeconds = timeline
+    .slice(position.index + 1, blockIndex)
+    .reduce((sum, block) => sum + block.duration, 0);
+  return ((position.duration - position.time + interveningSeconds) * 1000) / speed;
+}
+
 /** Stops waiting for obsolete cancellation without interrupting cancellation of the old provider run. */
 export async function waitForPlaybackCancellation(
   pending: Promise<void> | undefined,

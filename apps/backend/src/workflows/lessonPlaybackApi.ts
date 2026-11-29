@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { LessonPlaybackBlock, PlaybackContentBlock } from '@shared/lessonPlayback';
+import type { PlaybackDecision, PlaybackStall } from '@shared/lessonPlaybackObservations';
 import { isRetiredLessonScene } from '@shared/lessonScene';
 import { hasPreparedVisualSections } from '@shared/playbackVisualSections';
 import type { GlobalModelConfig, ModelProfileAssignment } from '../config/modelConfig.js';
@@ -27,6 +28,17 @@ interface PlaybackTarget {
   projectId: string;
   sectionId: string;
 }
+type PlaybackBoundaryTarget = PlaybackTarget & {
+  incarnationId: string;
+  blockId: string;
+  lessonKey: string;
+};
+export interface PlaybackObservationStore {
+  recordDecision(
+    input: PlaybackDecision & PlaybackBoundaryTarget & { runId?: string }
+  ): Promise<void>;
+  recordStall(input: PlaybackStall & PlaybackBoundaryTarget): Promise<void>;
+}
 type RecordedPlaybackResult = { block: LessonPlaybackBlock; voice: string; model: string };
 export type PlaybackPreparationResult =
   | RecordedPlaybackResult
@@ -39,6 +51,7 @@ export type PlaybackPreparationResult =
       visualOnly?: boolean;
     };
 export interface LessonPlaybackApi {
+  reportStall(stall: PlaybackStall & PlaybackTarget): Promise<void>;
   get(
     target: PlaybackTarget
   ): Promise<{ lessonKey: string; blocks: readonly LessonPlaybackBlock[] }>;
@@ -48,6 +61,7 @@ export interface LessonPlaybackApi {
       blockId: string;
       voice: string;
       visualOnly?: boolean;
+      decision?: PlaybackDecision;
     } & ModelProfileAssignment
   ): Promise<PlaybackPreparationResult>;
 }
@@ -77,6 +91,7 @@ export const createLessonPlaybackApi = (dependencies: {
   resolveModels?: (assignment: ModelProfileAssignment) => Promise<GlobalModelConfig>;
   registry: WorkflowRegistry;
   store: WorkflowRunCreator;
+  observations?: PlaybackObservationStore;
   publishTransientEvent?: WorkflowTransientEventPublisher;
   alignRecording?: (
     target: import('./lessonPlaybackWorkflow.js').LessonPlaybackInput,
@@ -97,11 +112,22 @@ export const createLessonPlaybackApi = (dependencies: {
     };
   };
   return {
+    reportStall: async input => {
+      const { project, playback } = await load(input);
+      if (playback.lessonKey !== input.lessonKey) throw new LessonPlaybackStaleError();
+      const block = playback.blocks[input.blockIndex];
+      if (!block) throw new LessonPlaybackTargetError();
+      await dependencies.observations?.recordStall({
+        ...input,
+        incarnationId: project.incarnationId,
+        blockId: block.id,
+      });
+    },
     get: async target => {
       const { playback } = await load(target);
       return { lessonKey: playback.lessonKey, blocks: playback.blocks };
     },
-    prepare: async input => {
+    prepare: async ({ decision, ...input }) => {
       if (!ttsClient.getVoiceProfiles().some(profile => profile.id === input.voice)) {
         throw new LessonPlaybackVoiceError();
       }
@@ -109,6 +135,21 @@ export const createLessonPlaybackApi = (dependencies: {
       if (playback.lessonKey !== input.lessonKey) throw new LessonPlaybackStaleError();
       const block = playback.blocks.find(candidate => candidate.id === input.blockId);
       if (!block) throw new LessonPlaybackTargetError();
+      const recordDecision = (runId?: string) => {
+        if (!decision || playback.blocks[decision.blockIndex]?.id !== block.id) return;
+        void dependencies.observations
+          ?.recordDecision({
+            ...decision,
+            userId: input.userId,
+            projectId: input.projectId,
+            sectionId: input.sectionId,
+            incarnationId: project.incarnationId,
+            lessonKey: playback.lessonKey,
+            blockId: block.id,
+            runId,
+          })
+          .catch(() => console.warn('[lesson-playback] Decision could not be stored.', { runId }));
+      };
       const models = await dependencies.resolveModels?.(input);
       const model = models?.ttsModel ?? (await dependencies.resolveTtsModel());
       const voice = ttsClient.resolveVoice(model, input.voice);
@@ -117,6 +158,7 @@ export const createLessonPlaybackApi = (dependencies: {
           ? isPlaybackVisualReady(block, sources)
           : isPlaybackBlockReady(block, voice, model)
       ) {
+        recordDecision();
         // Playback receives the saved audio immediately; alignment has its own durable run.
         if (!input.visualOnly)
           void dependencies
@@ -152,6 +194,7 @@ export const createLessonPlaybackApi = (dependencies: {
         publishTransientEvent: dependencies.publishTransientEvent,
       });
       const active = LessonPlaybackPreparationInputSchema.parse(run.input);
+      recordDecision(run.id);
       return {
         runId: run.id,
         blockId: active.blockId,
@@ -172,4 +215,5 @@ const unavailable = async (): Promise<never> => {
 export const unavailableLessonPlaybackApi: LessonPlaybackApi = {
   get: unavailable,
   prepare: unavailable,
+  reportStall: unavailable,
 };

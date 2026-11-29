@@ -1,5 +1,6 @@
 import type { TransactionSql } from 'postgres';
 import type { ZodType } from 'zod';
+import type { WorkflowSubstageDiagnostics } from './workflowSubstageDiagnostics.js';
 
 declare const UNSET_CONFIG_VALUE_TYPE: unique symbol;
 
@@ -97,7 +98,7 @@ export interface WorkflowProviderEffectExecutor {
 }
 
 export interface StepExecutionContext<Input, Config, Services> {
-  readonly diagnostics?: import('./workflowSubstageDiagnostics.js').WorkflowSubstageDiagnostics;
+  readonly diagnostics?: WorkflowSubstageDiagnostics;
   attemptNumber: number;
   config: DeepReadonly<Config>;
   readonly execution: WorkflowStepExecutionIdentity;
@@ -116,6 +117,7 @@ export interface StepExecutionContext<Input, Config, Services> {
 
 export interface StepCommitContext<Input, Output, Config, Services> {
   config: DeepReadonly<Config>;
+  readonly diagnostics?: WorkflowSubstageDiagnostics;
   readonly execution: WorkflowStepExecutionIdentity;
   input: Input;
   output: Output;
