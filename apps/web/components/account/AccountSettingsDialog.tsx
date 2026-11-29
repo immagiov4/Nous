@@ -137,15 +137,17 @@ export default function AccountSettingsDialog({
     try {
       const nextAccount = await requestSupabaseEmailChange(newEmail);
       onAccountChange(nextAccount);
-      setNewEmail('');
-      setSuccessMessage(t('Controlla la posta per confermare il nuovo indirizzo email.'));
     } catch (error) {
-      if (error instanceof SupabaseAccountSessionChangedError) return;
-      console.error('[Nous][Account] Email update failed.', error);
-      setErrorMessage(t('Cambio email non riuscito. Riprova.'));
+      if (!(error instanceof SupabaseAccountSessionChangedError && error.updateAccepted)) {
+        console.error('[Nous][Account] Email update failed.', error);
+        setErrorMessage(t('Cambio email non riuscito. Riprova.'));
+        return;
+      }
     } finally {
       setPendingAction(null);
     }
+    setNewEmail('');
+    setSuccessMessage(t('Controlla la posta per confermare il nuovo indirizzo email.'));
   };
 
   const handlePasswordChange = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -157,15 +159,17 @@ export default function AccountSettingsDialog({
     try {
       const nextAccount = await updateSupabasePassword(newPassword);
       onAccountChange(nextAccount);
-      setNewPassword('');
-      setSuccessMessage(t('Password aggiornata.'));
     } catch (error) {
-      if (error instanceof SupabaseAccountSessionChangedError) return;
-      console.error('[Nous][Account] Password update failed.', error);
-      setErrorMessage(t('Cambio password non riuscito. Riprova.'));
+      if (!(error instanceof SupabaseAccountSessionChangedError && error.updateAccepted)) {
+        console.error('[Nous][Account] Password update failed.', error);
+        setErrorMessage(t('Cambio password non riuscito. Riprova.'));
+        return;
+      }
     } finally {
       setPendingAction(null);
     }
+    setNewPassword('');
+    setSuccessMessage(t('Password aggiornata.'));
   };
 
   const handleRecovery = async () => {

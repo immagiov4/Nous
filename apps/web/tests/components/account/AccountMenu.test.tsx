@@ -230,6 +230,37 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('button', { name: 'Invia email di recupero' })).toBeNull();
   });
 
+  test('confirms an accepted email change without applying its account data to a newer session', async () => {
+    const user = userEvent.setup();
+    const update = createDeferred<Response>();
+    saveAccountSession(['email']);
+    fetchMock.mockResolvedValueOnce(accountResponse('email')).mockReturnValueOnce(update.promise);
+    render(<AccountMenu />);
+    await user.click(screen.getByRole('button', { name: /Apri menu account/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'Impostazioni' }));
+    await user.click(screen.getByRole('button', { name: 'Account e sicurezza' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Nuovo indirizzo email' }),
+      'requested@example.com'
+    );
+    await user.click(screen.getByRole('button', { name: 'Avvia cambio email' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      saveSupabaseSession({
+        accessToken: 'new-token',
+        user: { id: 'user-123', email: 'new@example.com', providers: ['email'] },
+      });
+      update.resolve(Response.json({ id: 'user-123', email: 'student@example.com' }));
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Controlla la posta');
+    expect(
+      screen.getByRole('button', { name: 'Apri menu account per new@example.com' })
+    ).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Nuovo indirizzo email' })).toHaveValue('');
+  });
+
   test('keeps AI provider controls out of the end-user account menu', async () => {
     const user = userEvent.setup();
     saveAccountSession(['email']);

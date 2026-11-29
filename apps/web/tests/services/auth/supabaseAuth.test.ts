@@ -299,6 +299,28 @@ describe('Supabase auth session storage', () => {
     );
   });
 
+  test('does not dispatch an account update after its unrefreshable bearer expires', async () => {
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    saveSupabaseSession({
+      accessToken: 'expiring-token',
+      expiresAt: Math.floor(start / 1000) + 60,
+      user: { id: 'user-123' },
+    });
+    fetchMock.mockResolvedValueOnce(Response.json({ id: 'user-123' }));
+
+    try {
+      const update = requestSupabaseEmailChange('updated@example.com');
+      clock.mockReturnValue(start + 31_000);
+
+      await expect(update).rejects.toThrow();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(readSupabaseSession()).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test('does not send a pending account update with a replacement session after refresh', async () => {
     saveSupabaseSession({
       accessToken: 'expired-token',

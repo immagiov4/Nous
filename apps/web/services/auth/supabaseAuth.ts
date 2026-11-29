@@ -45,7 +45,7 @@ export class SupabasePasswordSetupError extends Error {
 }
 
 export class SupabaseAccountSessionChangedError extends Error {
-  constructor() {
+  constructor(public readonly updateAccepted = false) {
     super('Account update failed.');
   }
 }
@@ -350,8 +350,10 @@ const observeSessionTokens = (session: SupabaseUserSession | null): void => {
 
 const readStoredSupabaseSession = ({
   allowExpired = false,
+  expectedGeneration,
 }: {
   readonly allowExpired?: boolean;
+  readonly expectedGeneration?: number;
 } = {}): SupabaseUserSession | null => {
   const storage = getStorage();
   const rawSession = storage?.getItem(SUPABASE_SESSION_STORAGE_KEY) ?? memorySession;
@@ -362,10 +364,13 @@ const readStoredSupabaseSession = ({
 
   try {
     const parsed = JSON.parse(rawSession) as SupabaseUserSession;
-    if (
-      !parsed.accessToken ||
-      (!allowExpired && isSessionExpired(parsed) && !parsed.refreshToken)
-    ) {
+    if (!parsed.accessToken) {
+      clearSupabaseSession();
+      return null;
+    }
+    observeSessionTokens(parsed);
+    if (expectedGeneration !== undefined && expectedGeneration !== sessionGeneration) return null;
+    if (!allowExpired && isSessionExpired(parsed) && !parsed.refreshToken) {
       clearSupabaseSession();
       return null;
     }
@@ -383,7 +388,6 @@ const readStoredSupabaseSession = ({
         memorySession = sanitizedRawSession;
       }
     }
-    observeSessionTokens(sanitizedSession);
     return sanitizedSession;
   } catch {
     clearSupabaseSession();
@@ -393,11 +397,11 @@ const readStoredSupabaseSession = ({
 
 export const readSupabaseSession = (): SupabaseUserSession | null => readStoredSupabaseSession();
 
-const getSessionInGeneration = (generation: number): SupabaseUserSession | null => {
-  // Expiry affects credential use. It does not change which session owns a completion.
-  const session = readStoredSupabaseSession({ allowExpired: true });
-  return generation === sessionGeneration ? session : null;
-};
+const getSessionInGeneration = (
+  generation: number,
+  options?: { readonly allowExpired?: boolean }
+): SupabaseUserSession | null =>
+  readStoredSupabaseSession({ ...options, expectedGeneration: generation });
 
 const ownsSupabaseSession = (session: SupabaseUserSession, generation: number): boolean =>
   hasSameSessionTokens(getSessionInGeneration(generation), session);
@@ -685,10 +689,10 @@ const requestCurrentSupabaseAccount = async (
 
   const payload = (await response.json()) as SupabaseAuthUserResponse;
   const currentSession = getSessionInGeneration(generation);
+  const account = normalizeSupabaseAccount(payload, currentSession?.user ?? session.user);
   if (!currentSession) {
-    throw new SupabaseAccountSessionChangedError();
+    throw new SupabaseAccountSessionChangedError(method === 'PUT');
   }
-  const account = normalizeSupabaseAccount(payload, currentSession.user);
   writeSupabaseSession({
     ...currentSession,
     user: account,
@@ -816,7 +820,7 @@ export const completeSupabasePasswordSetup = async (password: string): Promise<v
   }
 
   // The password grant uses the new password even if the invite token has since expired.
-  const setupSession = getSessionInGeneration(generation);
+  const setupSession = getSessionInGeneration(generation, { allowExpired: true });
   if (!setupSession) {
     throw new SupabasePasswordSetupError('retryable');
   }
@@ -828,7 +832,7 @@ export const completeSupabasePasswordSetup = async (password: string): Promise<v
 
   try {
     const signedInSession = await requestPasswordGrant({ email, password });
-    if (!getSessionInGeneration(generation)) {
+    if (!getSessionInGeneration(generation, { allowExpired: true })) {
       throw new SupabasePasswordSetupError('retryable');
     }
     finishPasswordSignIn(signedInSession);
