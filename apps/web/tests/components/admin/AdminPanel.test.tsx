@@ -380,6 +380,35 @@ describe('AdminPanel', () => {
     expect(listAdminUsers).toHaveBeenCalledTimes(1);
   });
 
+  test('reports both the invitation refresh failure and a separate magic-link send failure', async () => {
+    const user = userEvent.setup();
+    const refresh = createDeferred<void>();
+    vi.mocked(sendAdminAccessEmail).mockResolvedValue('invitation');
+    vi.mocked(sendAdminMagicLink).mockRejectedValueOnce(new Error('private link failure detail'));
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    vi.mocked(listAdminUsers).mockReturnValueOnce(
+      refresh.promise.then(() => {
+        throw new Error('private list failure detail');
+      })
+    );
+
+    await user.type(screen.getByLabelText('Email per invito o accesso'), 'new@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invia email' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Invito inviato a new@example.com.'
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Invia link di accesso a student@example.com' })
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invio magic link non riuscito.');
+
+    await act(async () => refresh.resolve());
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Invio magic link non riuscito.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
+  });
+
   test('keeps account creation success visible when the user list cannot refresh', async () => {
     const user = userEvent.setup();
     render(<AdminPanel />);
@@ -405,6 +434,9 @@ describe('AdminPanel', () => {
     expect(screen.queryByText('private list failure detail')).not.toBeInTheDocument();
     await act(async () => profilesRefresh.resolve());
     expect(screen.getByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Caricamento profili modelli non riuscito.'
+    );
   });
 
   test('lets admins set a user password manually', async () => {

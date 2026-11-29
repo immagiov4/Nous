@@ -90,6 +90,7 @@ export default function AdminPanel() {
   const [role, setRole] = useState<'admin' | 'user'>('user');
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [refreshErrors, setRefreshErrors] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [magicLinkUserId, setMagicLinkUserId] = useState<string | null>(null);
   const [isSendingAccessEmail, setIsSendingAccessEmail] = useState(false);
@@ -112,9 +113,14 @@ export default function AdminPanel() {
     setModelProfiles(await getAdminModelProfiles());
   }, []);
 
+  const clearErrors = useCallback(() => {
+    setErrorMessage('');
+    setRefreshErrors([]);
+  }, []);
+
   const loadAdminData = useCallback(async () => {
     setIsLoading(true);
-    setErrorMessage('');
+    clearErrors();
     setUserPage(1);
     try {
       await Promise.all([loadUsers(1), loadModelProfiles()]);
@@ -125,7 +131,7 @@ export default function AdminPanel() {
     } finally {
       setIsLoading(false);
     }
-  }, [loadModelProfiles, loadUsers]);
+  }, [clearErrors, loadModelProfiles, loadUsers]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -135,8 +141,7 @@ export default function AdminPanel() {
 
   const reportRefreshFailure = (message: string, diagnostic: string) => {
     console.warn(diagnostic);
-    // Keep an alert already shown if another request fails later.
-    setErrorMessage(current => current || message);
+    setRefreshErrors(current => (current.includes(message) ? current : [...current, message]));
   };
 
   const refreshUserManagementData = async (includeModelProfiles = false) => {
@@ -162,7 +167,7 @@ export default function AdminPanel() {
   };
 
   const createUser = async () => {
-    setErrorMessage('');
+    clearErrors();
     try {
       await createAdminUser({
         email,
@@ -195,7 +200,7 @@ export default function AdminPanel() {
       return;
     }
 
-    setErrorMessage('');
+    clearErrors();
     setStatusMessage('');
     setIsSendingAccessEmail(true);
     try {
@@ -220,7 +225,7 @@ export default function AdminPanel() {
   };
 
   const updateUser = async (user: AdminUser, patch: AdminUserPatch): Promise<boolean> => {
-    setErrorMessage('');
+    clearErrors();
     try {
       await updateAdminUser(user.id, patch);
     } catch (error) {
@@ -251,7 +256,7 @@ export default function AdminPanel() {
   };
 
   const handleMagicLinkSend = async (user: AdminUser) => {
-    setErrorMessage('');
+    clearErrors();
     setStatusMessage('');
     setMagicLinkUserId(user.id);
     try {
@@ -283,7 +288,7 @@ export default function AdminPanel() {
 
   const handleUserPageChange = async (nextPage: number) => {
     setIsLoading(true);
-    setErrorMessage('');
+    clearErrors();
     try {
       await loadUsers(nextPage);
       setUserPage(nextPage);
@@ -295,6 +300,8 @@ export default function AdminPanel() {
       setIsLoading(false);
     }
   };
+
+  const alertMessage = [errorMessage, ...refreshErrors].filter(Boolean).join(' ');
 
   return (
     <main className="min-h-screen bg-[#f8f7f4] px-3 py-4 text-stone-950 sm:px-5 sm:py-6 dark:bg-zinc-950 dark:text-zinc-100">
@@ -329,9 +336,9 @@ export default function AdminPanel() {
           </div>
         </header>
 
-        {errorMessage ? (
+        {alertMessage ? (
           <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-300">
-            {errorMessage}
+            {alertMessage}
           </p>
         ) : null}
         {statusMessage ? (
