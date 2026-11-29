@@ -290,7 +290,7 @@ function routeLink(
   const obstacles = [
     ...labels.map(label => ({ bounds: label.bounds, clearance })),
     ...[...nodes.values()].map(node => ({
-        bounds: deviceBounds(node),
+      bounds: deviceBounds(node),
       clearance: node === from || node === to ? 0 : chipClearance(node, clearance),
     })),
   ];
@@ -328,7 +328,7 @@ function routeLink(
 
 function chipClearance(node: PlacedNode, clearance: number) {
   // The label still owns the full text clearance inside the compact outline.
-  return node.chip ? 1 : clearance;
+  return node.chip ? PAD / 3 : clearance;
 }
 
 function crossRowRoutes(from: PlacedNode, to: PlacedNode, nodes: PlacedNode[], width: number) {
@@ -345,22 +345,25 @@ function crossRowRoutes(from: PlacedNode, to: PlacedNode, nodes: PlacedNode[], w
     const { top, bottom } = deviceBounds(node);
     const baseline = node.at[1];
     const row = rows.get(baseline);
-    rows.set(baseline, row
-      ? { top: Math.min(row.top, top), bottom: Math.max(row.bottom, bottom) }
-      : { top, bottom });
+    rows.set(
+      baseline,
+      row ? { top: Math.min(row.top, top), bottom: Math.max(row.bottom, bottom) } : { top, bottom }
+    );
   }
   const ordered = [...rows.values()].sort((a, b) => a.top - b.top);
   const aisles = ordered.slice(1).map((row, index) => (ordered[index].bottom + row.top) / 2);
   const targets = docks(to);
   return docks(from).flatMap(start =>
-    targets.flatMap(target => aisles.map((y): [Point, Point, Point, Point, Point, Point] => [
-      start.dock,
-      [start.x, start.dock[1]],
-      [start.x, y],
-      [target.x, y],
-      [target.x, target.dock[1]],
-      target.dock,
-    ]))
+    targets.flatMap(target =>
+      aisles.map((y): [Point, Point, Point, Point, Point, Point] => [
+        start.dock,
+        [start.x, start.dock[1]],
+        [start.x, y],
+        [target.x, y],
+        [target.x, target.dock[1]],
+        target.dock,
+      ])
+    )
   );
 }
 
@@ -495,7 +498,11 @@ function drawBoard(
   if (!beat) return;
   if (beat.kind === 'focus') {
     const target = paint.labels.find(label => label.containerId === beat.node);
-    if (target) paint.underline(target.bounds);
+    const node = nodes.get(beat.node);
+    if (target && node) {
+      const bottom = node.chip ? deviceBounds(node).bottom : target.bounds.bottom;
+      paint.underline({ ...target.bounds, bottom });
+    }
     return;
   }
   const link = spec.links.find(link => link.id === beat.link);

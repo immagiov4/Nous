@@ -1379,12 +1379,16 @@ function studioSelection(
     input.expandedStudioMechanisms !== false &&
     enabled !== 'all' &&
     enabled.has(BANK_GRAPH_STUDIO_OPTION);
-  const algorithm = offersNumbered && allowsAlgorithm ? algorithmSelection(allows, planBeats) : undefined;
-  const geometry = offersNumbered && allowsGeometry
-    ? geometrySelection(allowsGeometryStudio, planBeats, input.expandedStudioMechanisms)
-    : undefined;
+  const algorithm =
+    offersNumbered && allowsAlgorithm ? algorithmSelection(allows, planBeats) : undefined;
+  const geometry =
+    offersNumbered && allowsGeometry
+      ? geometrySelection(allowsGeometryStudio, planBeats, input.expandedStudioMechanisms)
+      : undefined;
   const imageAnnotate =
-    offersNumbered && allowsGeometry && allowsGeometryStudio('image-annotate') ? input.stageStudioImage : undefined;
+    offersNumbered && allowsGeometry && allowsGeometryStudio('image-annotate')
+      ? input.stageStudioImage
+      : undefined;
   if (!(algorithm || geometry || imageAnnotate || diagram)) return skip('no-compatible-studio');
   const numbered = phrases.map((phrase, index) => `${index + 1}. ${phrase}`).join('\n');
   const offered = [
@@ -1881,6 +1885,26 @@ function sceneDiagnostic(
   });
 }
 
+function selectOfferedDiagram(
+  offered: StudioSelection | undefined,
+  input: GenerateLessonSceneInput,
+  model: ReturnType<typeof resolveStudioSelectionModel>
+) {
+  if (!offered?.diagram) return undefined;
+  return resolveLessonDiagram({
+    decisionId: offered.decisionId,
+    narration: offered.narration,
+    section: input.lessonMarkdown.slice(0, MAX_VISUAL_LESSON_CHARS),
+    model,
+    signal: input.signal,
+    target: input.plan && {
+      concept: input.plan.concept,
+      pedagogicalGoal: input.plan.pedagogicalGoal,
+      factualRequirements: input.plan.factualRequirements,
+    },
+  });
+}
+
 /** Generates and validates one lesson scene, then chooses its icons. */
 export function generateLessonScene(
   input: GenerateLessonSceneInput & { allowTextFallback: true }
@@ -1905,30 +1929,20 @@ export async function generateLessonScene(
     const bankOutcome = await tryBankGraph(offered, input, model);
     if (bankOutcome) return bankOutcome;
   }
-  if (offered?.diagram) {
-    const scene = await resolveLessonDiagram({
-      decisionId: offered.decisionId,
-      narration: offered.narration,
-      section: input.lessonMarkdown.slice(0, MAX_VISUAL_LESSON_CHARS),
-      model,
-      signal: input.signal,
-      target: input.plan && {
-        concept: input.plan.concept,
-        pedagogicalGoal: input.plan.pedagogicalGoal,
-        factualRequirements: input.plan.factualRequirements,
-      },
+  const diagram = await selectOfferedDiagram(offered, input, model);
+  if (diagram?.kind === 'diagram') {
+    const { scene } = diagram;
+    console.info('[lesson-studio] selected', {
+      decisionId: offered?.decisionId,
+      studio: DIAGRAM_STUDIO_ID,
+      form: scene.geometryStudio.spec.kind,
     });
-    if (scene) {
-      console.info('[lesson-studio] selected', {
-        decisionId: offered.decisionId,
-        studio: DIAGRAM_STUDIO_ID,
-        form: scene.geometryStudio.spec.kind,
-      });
-      input.onValidatedScene?.(scene);
-      return { kind: 'scene', scene };
-    }
+    input.onValidatedScene?.(scene);
+    return { kind: 'scene', scene };
   }
-  if (offered?.imageAnnotate) {
+  const preferGraph =
+    diagram?.kind === 'graph-algorithm' && studio?.geometry?.ids.includes('graph');
+  if (offered?.imageAnnotate && !preferGraph) {
     const imageOutcome = await tryImageStudio(offered, types, input, model);
     if (imageOutcome) return imageOutcome;
   }

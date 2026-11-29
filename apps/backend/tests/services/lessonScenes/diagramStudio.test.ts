@@ -514,6 +514,26 @@ const containment = {
   ],
 } satisfies DiagramSpec;
 
+test('wraps a long dependency label and keeps the arrow and focus clear at phone sizes', () => {
+  const labels = [
+    'Earlier finish',
+    'Next start',
+    'Next start = maximum of the eligible earlier finish times plus one day',
+  ];
+  const lane = orderedLane('Dependencies', labels);
+  const spec = {
+    ...lane,
+    beats: [...lane.beats, { kind: 'focus', node: 'node-2' }],
+  } satisfies DiagramSpec;
+  for (const viewport of [diagramViewports.compactPhoneInline, phone]) {
+    for (let index = 0; index < spec.beats.length; index++) {
+      const { surface, problems } = renderDiagramFrame(spec, viewport, index, 0.5);
+      expect(problems).toEqual([]);
+      expect(labelText(surface).map(label => label.replaceAll('\n', ' '))).toEqual(labels);
+    }
+  }
+});
+
 test.each([
   topology,
   strip,

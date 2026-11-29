@@ -192,13 +192,16 @@ export function diagramInk(surface: VectorNode) {
     const from = points[points.length - 2];
     const to = points[points.length - 1];
     const angle = Math.atan2(from[1] - to[1], from[0] - to[0]);
+    const directionLength = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    const wingLength = Math.min(MIN_TEXT_GAP_PX, directionLength / 2);
     const wing = (direction: number): Point => [
-      to[0] + 8 * Math.cos(angle + direction),
-      to[1] + 8 * Math.sin(angle + direction),
+      to[0] + wingLength * Math.cos(angle + direction),
+      to[1] + wingLength * Math.sin(angle + direction),
     ];
-    drawOn(generator.linearPath(points, stroke(accent)), 'arrow', deviceIds);
+    const arrowStroke = () => ({ ...stroke(accent), maxRandomnessOffset: 1, bowing: 0.4 });
+    drawOn(generator.linearPath(points, arrowStroke()), 'arrow', deviceIds);
     drawOn(
-      generator.linearPath([wing(0.5), to, wing(-0.5)], stroke(accent)),
+      generator.linearPath([wing(0.5), to, wing(-0.5)], arrowStroke()),
       'arrowhead',
       deviceIds
     );

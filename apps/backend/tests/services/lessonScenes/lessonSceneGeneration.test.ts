@@ -270,13 +270,23 @@ const studioFallbackDraft = {
   ],
 };
 
-test('a disconnected Dijkstra scene concludes that the destination cannot be reached', async () => {
+test.each([
+  false,
+  true,
+])('an explicit disconnected Dijkstra stays with graph and reports no route (diagram offered: %s)', async diagramOffered => {
   const citations = [
     { field: 'algorithm.kind', quote: 'Applichiamo Dijkstra' },
     { field: 'algorithm.start', quote: 'Partiamo dal nodo 1' },
     { field: 'algorithm.target', quote: 'La destinazione è il nodo 2' },
   ];
   const passage = citations.map(({ quote }) => `${quote}.`).join(' ');
+  if (diagramOffered) {
+    vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
+    generateStructuredOutputMock.mockResolvedValueOnce({
+      route: 'other',
+      reason: 'graph-algorithm',
+    });
+  }
   generateStructuredOutputMock
     .mockResolvedValueOnce({
       type: 'geometry',
@@ -301,11 +311,17 @@ test('a disconnected Dijkstra scene concludes that the destination cannot be rea
     ...italianStudioInput(passage),
     studioBeatPolicy: 'engine',
     allowedSceneTypes: ['geometry', 'concepts'],
-    allowedGeometryStudios: ['graph'],
+    allowedGeometryStudios: diagramOffered ? ['graph', 'image-annotate', 'diagram'] : ['graph'],
+    stageStudioImage: () => Promise.reject(new Error('Unexpected image staging')),
   });
   expect(result).toMatchObject({ kind: 'scene', scene: { type: 'geometry', title: 'Dijkstra' } });
   if (result.kind !== 'scene') throw new Error('Expected a scene');
   expect(result.scene.narration).toMatch(/2 non è raggiungibile\.$/u);
+  expect(generateStructuredOutputMock.mock.calls.map(([input]) => input.output.name)).toEqual(
+    diagramOffered
+      ? ['lesson_diagram_selection', 'lesson_studio_selection']
+      : ['lesson_studio_selection']
+  );
 });
 
 test.each([

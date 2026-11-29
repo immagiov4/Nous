@@ -31,11 +31,13 @@ const extractionGuide = [
   'Choose other/graph-algorithm for a worked explicit algorithm instance. Choose other/unshaped for a list, claim or comparison with no spatial information. Choose other/unsupported-shape if the diagram fields cannot preserve the essential information.',
   'Prefer diagram over a static schematic of the same mechanism and values. A different address, direction or mechanism in an external figure is not a substitute.',
   'When a planned visual is supplied, use only the part of the lesson relevant to its goal. Source text supplies the facts.',
-  'Use membership in named regions and directed links with proof. Assign each node to a region when the board has regions. Use a lane in node order otherwise. Mark devices client, printer, router or server. A router can straddle two adjacent regions. Copy each interface address as a full IPv4 value.',
+  'Use membership in named regions and directed links with proof. A link evidence quote must be one contiguous verbatim span that names both endpoints and states the direction. Each node.regions entry is {region, evidence}. That quote must name the node and the region and state the membership. Pick short endpoint names actually used in the relationship quotes. For two nodes with the same name use their different addresses in the relationship quote.',
+  'Assign each node to a region when the board has regions. For nested containment, choose one stated parent and show its contents rather than implying that parent and child are siblings. Use a lane in node order otherwise. Mark devices client, printer, router or server. A router can straddle two adjacent regions. Copy each interface address as a full IPv4 value.',
   'Copy each field value word for word. Keep names and addresses separate even when the source states them together. Commands, paths, domain names and identifiers can be copied whole into a concept node. Do not combine text from separate spans, paraphrase it or insert separators. Use 200 OK or SERVIZIO OK as a field, without combining them. A source line break may wrap one label.',
   'For a packet, give one packet beat per hop. The next MAC recipient is the destination node on each link. Copy the fixed packetDestination exactly. Mark direct local delivery with a link beat. DNS and HTTP are distinct checks: show the name, record or address and the separate request path. Prefer verbatim short node names, such as record A or /prova.',
   'Use bit-strip only to compare two IPv4 last octets and a boundary explained by the passage. Give the actual decimal octets and prefix order. To circle the first differing host bit as it joins the network, the highlight index is the new prefix minus one, zero-based.',
   'Use one exact, unique, existing narration substring per beat. Anchor on a whole distinct phrase at the start of a spoken word. Use one visual action for each of a few distinct cues. Select the smallest complete mechanism. An ordered diagnostic can use one linked node per check with a stated handoff or location.',
+  'Choose a coherent start and finish. A request-and-reply explanation needs the result as well as the request if the result is its point. If multiple inputs determine an output, retain that relationship. A long excerpt can yield one local mechanism. Anchor each distinct change to a different spoken phrase and leave out unrelated topics.',
 ].join(' ');
 
 const reviewGuide = [
@@ -56,9 +58,6 @@ type DiagramRequest = {
   target?: { concept: string; pedagogicalGoal: string; factualRequirements: string[] };
 };
 
-// Diagram is optional. Leave the rest of the workflow window for existing studio and catalog routes.
-const DIAGRAM_SELECTION_TIMEOUT_MS = 60_000;
-
 async function requestDiagramOutput(
   { decisionId, signal, model }: DiagramRequest,
   output: { name: string; schema: Record<string, unknown> },
@@ -78,7 +77,7 @@ async function requestDiagramOutput(
   });
 }
 
-async function evaluateLessonDiagram(input: DiagramRequest) {
+export async function resolveLessonDiagram(input: DiagramRequest) {
   const { section, narration, decisionId, target } = input;
   const passage = JSON.stringify({ section, narration, target });
   const extracted = await requestDiagramOutput(
@@ -93,7 +92,12 @@ async function evaluateLessonDiagram(input: DiagramRequest) {
     return undefined;
   };
   if (!selection) return reject('extraction-unavailable');
-  if (selection.route === 'other') return reject(selection.reason);
+  if (selection.route === 'other') {
+    reject(selection.reason);
+    return selection.reason === 'graph-algorithm'
+      ? ({ kind: 'graph-algorithm' } as const)
+      : undefined;
+  }
   const { draft } = selection;
   console.info('[lesson-studio] diagram extracted', {
     decisionId,
@@ -132,21 +136,5 @@ async function evaluateLessonDiagram(input: DiagramRequest) {
   const failed = Object.entries(readers).filter(([, problems]) => problems.length > 0);
   console.info('[lesson-studio] diagram layout checked', { decisionId, readers });
   if (failed.length) return reject('diagram-layout');
-  return scene;
-}
-
-export async function resolveLessonDiagram(input: DiagramRequest) {
-  const deadline = AbortSignal.timeout(DIAGRAM_SELECTION_TIMEOUT_MS);
-  const signal = AbortSignal.any([input.signal, deadline]);
-  try {
-    return await evaluateLessonDiagram({ ...input, signal });
-  } catch (error) {
-    input.signal.throwIfAborted();
-    if (!deadline.aborted) throw error;
-    console.info('[lesson-studio] diagram skipped', {
-      decisionId: input.decisionId,
-      reason: 'diagram-timeout',
-    });
-    return undefined;
-  }
+  return { kind: 'diagram', scene } as const;
 }
