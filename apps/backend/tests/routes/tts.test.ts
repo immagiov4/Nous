@@ -142,21 +142,28 @@ describe('POST /api/tts', () => {
     ]);
   });
 
-  test('abandons catalog work when the reader disconnects during profile resolution', async () => {
+  test.each([
+    'before',
+    'during',
+  ] as const)('abandons catalog work when the reader disconnects %s profile resolution', async timing => {
     const config = await modelConfig.getResolvedModelConfigForUser({});
     const entered = Promise.withResolvers<void>();
     const resolved = Promise.withResolvers<typeof config>();
     const closed = Promise.withResolvers<void>();
     const resolveProfile = vi
       .spyOn(modelConfig, 'getResolvedModelConfigForUser')
-      .mockImplementationOnce(() => {
+      .mockImplementation(() => {
         entered.resolve();
         return resolved.promise;
       });
     const listModels = vi.spyOn(ttsClient, 'listModels');
     const app = express();
-    app.use((_req, res, next) => {
+    app.use(async (_req, res, next) => {
       res.once('close', () => closed.resolve());
+      if (timing === 'before') {
+        entered.resolve();
+        await closed.promise;
+      }
       next();
     });
     app.use(createApp());
@@ -173,6 +180,7 @@ describe('POST /api/tts', () => {
       const retry = await request(server).get('/api/tts/models');
       expect(retry.status).toBe(200);
       expect(listModels).toHaveBeenCalledOnce();
+      expect(resolveProfile).toHaveBeenCalledTimes(timing === 'before' ? 1 : 2);
     } finally {
       pending.abort();
       resolved.resolve(config);

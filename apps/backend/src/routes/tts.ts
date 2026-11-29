@@ -30,6 +30,7 @@ const TTS_AUDIO_CACHE_MAX_AGE_SECONDS = 3_600;
  * Describe the reader's profile-selected speech model.
  */
 router.get('/models', async (req: Request, res: Response) => {
+  if (res.destroyed) return;
   const controller = new AbortController();
   res.once('close', () => controller.abort());
   try {
