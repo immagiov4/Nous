@@ -45,7 +45,7 @@ export const generateSpeech = async ({
 export const getTTSModels = async (): Promise<{
   defaultModel: string;
   models: TtsModelSummary[];
-}> => {
+} | null> => {
   try {
     const payload = await requestTtsModels();
     return {
@@ -53,10 +53,7 @@ export const getTTSModels = async (): Promise<{
       models: payload.models || [],
     };
   } catch {
-    return {
-      defaultModel: DEFAULT_TTS_MODEL,
-      models: [],
-    };
+    return null;
   }
 };
 

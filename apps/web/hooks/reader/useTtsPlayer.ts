@@ -1060,6 +1060,7 @@ export const useTtsPlayer = ({
 
         if (!hasLoadedTtsModels) {
           const modelCatalog = await OpenRouterService.getTTSModels();
+          if (!modelCatalog) return;
           hasLoadedTtsModels = true;
           setAvailableModels(modelCatalog.models);
           if (!audioStateRef.current.currentModel) {

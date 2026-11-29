@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { getTTSModels } from '../../../services/openrouter/tts.ts';
 import { TtsRequestError } from '../../../services/openrouter/ttsClient.ts';
 
 const openRouterMocks = vi.hoisted(() => ({
@@ -8,6 +9,12 @@ const openRouterMocks = vi.hoisted(() => ({
   generateSpeech: vi.fn(),
   getTTSModels: vi.fn(),
   getTTSVoices: vi.fn(),
+  requestTtsModels: vi.fn(),
+}));
+
+vi.mock('../../../services/openrouter/ttsClient.ts', async original => ({
+  ...(await original<typeof import('../../../services/openrouter/ttsClient.ts')>()),
+  requestTtsModels: openRouterMocks.requestTtsModels,
 }));
 
 vi.mock('../../../services/openrouter', () => ({
@@ -134,6 +141,33 @@ describe('useTtsPlayer', () => {
       { id: 'Zephyr', label: 'Zephyr', language: 'it-IT' },
     ]);
     expect(result.current.availableModels).toHaveLength(1);
+  });
+
+  test('retries model discovery after a timeout while keeping speech ready', async () => {
+    vi.useFakeTimers();
+    try {
+      openRouterMocks.requestTtsModels.mockRejectedValueOnce(
+        new DOMException('Timed out', 'TimeoutError')
+      );
+      openRouterMocks.getTTSModels.mockImplementationOnce(getTTSModels);
+      const { result } = renderHook(() =>
+        useTtsPlayer({
+          projectId: 'project-1',
+          activeSectionId: 'lesson-1',
+          sectionContent: 'Lesson text',
+        })
+      );
+
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(result.current.ttsConnected).toBe(true);
+      expect(result.current.availableModels).toEqual([]);
+
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(result.current.ttsConnected).toBe(true);
+      expect(result.current.availableModels).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('polls TTS status without repeatedly fetching static voice metadata', async () => {
