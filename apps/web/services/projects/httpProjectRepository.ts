@@ -569,6 +569,7 @@ export class HttpProjectRepository implements ProjectRepository {
     id: ProjectId,
     options?: Pick<ProjectSaveOptions, 'onSourceProgress'> & {
       includeDocumentText?: boolean;
+      signal?: AbortSignal;
       waitForSourcePreparation?: boolean;
     }
   ): Promise<{
@@ -580,7 +581,8 @@ export class HttpProjectRepository implements ProjectRepository {
       revision?: number;
       preparation?: ApiResponse['preparation'];
     }>(
-      `/api/projects/projects/${encodeURIComponent(id)}${options?.includeDocumentText ? '?documentText=full' : ''}`
+      `/api/projects/projects/${encodeURIComponent(id)}${options?.includeDocumentText ? '?documentText=full' : ''}`,
+      { signal: options?.signal }
     );
     if (
       options?.waitForSourcePreparation !== false &&

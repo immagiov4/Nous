@@ -1174,6 +1174,22 @@ describe('PostgresProjectStore', () => {
     ).toBe(true);
   });
 
+  test('includes the project identity with its library revision', async () => {
+    const sqlClient = Object.assign(
+      vi.fn(async (strings: TemplateStringsArray) =>
+        strings.join('?').includes('select meta, revision, incarnation_id')
+          ? [{ meta: PROJECT_META, revision: 1, incarnation_id: 'replacement-project' }]
+          : []
+      ),
+      { begin: vi.fn(), json: vi.fn((value: unknown) => value) }
+    );
+    const store = createPostgresProjectStore(sqlClient);
+
+    await expect(store.listProjects('user-1')).resolves.toEqual([
+      { ...PROJECT_META, revision: 1, incarnationId: 'replacement-project' },
+    ]);
+  });
+
   test('returns the library while queued source deletion remains pending', async () => {
     const queuedPath = 'users/user-1/projects/project/source/hash/original';
     let finishDeletion!: () => void;

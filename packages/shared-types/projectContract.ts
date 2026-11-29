@@ -55,6 +55,8 @@ export interface SavedProjectMeta {
   coverLabel: string;
   isFavorite?: boolean;
   sourcePreparationStatus?: 'finalizing' | 'failed';
+  /** Server identity that changes when a deleted project is recreated under the same ID. */
+  incarnationId?: string;
   /** Monotonic server-side version used for optimistic concurrency and cross-session sync. */
   revision?: number;
 }

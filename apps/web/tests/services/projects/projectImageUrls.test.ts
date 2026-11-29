@@ -164,6 +164,24 @@ test('an older snapshot cannot revoke an image saved at a newer revision', async
   expect(download).toHaveBeenCalledOnce();
 });
 
+test('releases a raster omitted by a saved revision when its last viewer closes', async () => {
+  reconcileProjectImageUrls('project', 1, {});
+  const first = await lease();
+  const second = await lease();
+  // A newer revision can remove a previously saved raster before its intermediate revision is read.
+  reconcileProjectImageUrls('project', 3, {});
+
+  first.release();
+  first.release();
+  await Promise.resolve();
+  expect(revoke).not.toHaveBeenCalled();
+  expect(second.url).toBe(first.url);
+
+  second.release();
+  await Promise.resolve();
+  expect(revoke.mock.calls).toEqual([[first.url]]);
+});
+
 test('same-account reauthentication replaces the URL and keeps the saved reference baseline', async () => {
   reconcileProjectImageUrls('project', 1, { documentAssets: { usedImages: [{ asset }] } });
   const previousSession = await lease();

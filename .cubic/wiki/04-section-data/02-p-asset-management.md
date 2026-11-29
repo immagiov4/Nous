@@ -123,6 +123,8 @@ The system maintains data hygiene through a deletion queue. When a project is de
 
 A worker claims these paths using advisory locks to perform the actual deletion from Supabase Storage without blocking user-facing requests.
 
+The browser reuses verified object URLs for saved images within a signed-in session. A newer saved revision retires removed images. If it omits an image still open in a draft, the browser waits for the draft’s last view to close. Project deletion and session replacement release the affected URLs and cancel pending reads. The library uses the server identity to recognize a recreated project that reuses the original project ID.
+
 Sources: [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/tests/projects/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
 
 ## Observability

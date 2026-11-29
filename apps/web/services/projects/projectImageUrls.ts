@@ -17,6 +17,7 @@ type ImageWaiter = (result: ImageResult) => void;
 interface ImageScope {
   readonly assetId: string;
   readonly projectScope: string;
+  retireWhenUnused: boolean;
 }
 
 type PendingImage = ImageScope & {
@@ -25,7 +26,8 @@ type PendingImage = ImageScope & {
   waiters: Set<ImageWaiter>;
 };
 
-type ImageEntry = PendingImage | (Extract<ImageResult, { kind: 'ready' }> & ImageScope);
+type ReadyImage = Extract<ImageResult, { kind: 'ready' }> & ImageScope & { viewers: number };
+type ImageEntry = PendingImage | ReadyImage;
 
 const entries = new Map<string, ImageEntry>();
 const savedReferences = new Map<string, { revision: number; ids: Set<string> }>();
@@ -66,7 +68,7 @@ export function invalidateProjectImageUrls(projectId: string) {
   }
 }
 
-/** Only a previously saved reference can be retired by a newer snapshot. */
+/** Retire images omitted by a newer saved revision while allowing live drafts to finish. */
 export function reconcileProjectImageUrls(projectId: string, revision: number, snapshot: unknown) {
   synchronizeSession();
   const scope = projectImageScope(projectId.trim());
@@ -81,12 +83,13 @@ export function reconcileProjectImageUrls(projectId: string, revision: number, s
     return;
   }
   savedReferences.set(scope, { revision, ids: referenced });
-  if (!previous) return;
   for (const [key, entry] of entries) {
+    if (entry.projectScope !== scope) continue;
+    const retired = !referenced.has(entry.assetId);
+    entry.retireWhenUnused = retired;
     if (
-      entry.projectScope === scope &&
-      previous.ids.has(entry.assetId) &&
-      !referenced.has(entry.assetId)
+      retired &&
+      (previous?.ids.has(entry.assetId) || (entry.kind === 'ready' && entry.viewers === 0))
     ) {
       discard(key, entry);
     }
@@ -106,8 +109,16 @@ function startDownload(key: string, projectId: string, ref: ProjectAssetRef, ent
         new Blob([Uint8Array.from(bytes).buffer], { type: ref.mediaType })
       );
       const result = { kind: 'ready', url } as const;
-      entries.set(key, { ...result, assetId: entry.assetId, projectScope: entry.projectScope });
+      const ready: ReadyImage = {
+        ...result,
+        assetId: entry.assetId,
+        projectScope: entry.projectScope,
+        retireWhenUnused: entry.retireWhenUnused,
+        viewers: 0,
+      };
+      entries.set(key, ready);
       for (const settle of entry.waiters) settle(result);
+      scheduleUnusedRetirement(key, ready);
     })
     .catch((reason: unknown) => {
       if (entries.get(key) !== entry) return;
@@ -127,6 +138,7 @@ function beginImage(
     kind: 'pending',
     controller: new AbortController(),
     projectScope,
+    retireWhenUnused: false,
     waiters: new Set(),
   };
   entries.set(key, entry);
@@ -156,6 +168,13 @@ function waitForImage(key: string, entry: PendingImage, signal: AbortSignal): Pr
   });
 }
 
+function scheduleUnusedRetirement(key: string, entry: ReadyImage) {
+  if (!entry.retireWhenUnused || entry.viewers !== 0) return;
+  queueMicrotask(() => {
+    if (entry.retireWhenUnused && entry.viewers === 0) discard(key, entry);
+  });
+}
+
 /** Reuse verified raster URLs for the active session and cancel each abandoned view separately. */
 export async function acquireProjectImageUrl(
   projectId: string,
@@ -182,5 +201,13 @@ export async function acquireProjectImageUrl(
   if (current?.kind !== 'ready' || current.url !== url) {
     throw new DOMException('Project image session changed.', 'AbortError');
   }
-  return { url, release: () => {} };
+  current.viewers += 1;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    current.viewers -= 1;
+    scheduleUnusedRetirement(key, current);
+  };
+  return { url, release };
 }

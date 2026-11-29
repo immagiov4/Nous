@@ -509,6 +509,8 @@ describe('useProjectLibrary', () => {
           })
         ).toMatchObject({ saved: true });
       });
+      const supersededRead = repositoryMocks.loadProjectWithRevision.mock.lastCall?.[1]?.signal;
+      expect(supersededRead?.aborted).toBe(false);
       preview.release();
       repositoryMocks.loadProjectWithRevision
         .mockResolvedValueOnce({ revision: 2, snapshot: snapshot([visual]) })
@@ -526,6 +528,7 @@ describe('useProjectLibrary', () => {
       });
       delayedRead.resolve({ revision: 2, snapshot: snapshot([visual]) });
 
+      expect(supersededRead?.aborted).toBe(true);
       expect(revokeObjectURL).toHaveBeenCalledWith(preview.url);
     });
 
@@ -549,17 +552,26 @@ describe('useProjectLibrary', () => {
       image.release();
     });
 
-    test('a recreated project releases images cached for its previous revision history', async () => {
-      repositoryMocks.listProjects.mockResolvedValue([metadata(2)]);
+    test.each([
+      { previous: metadata(2), current: metadata(1) },
+      {
+        previous: { ...metadata(1), incarnationId: 'original-project' },
+        current: { ...metadata(1), incarnationId: 'replacement-project' },
+      },
+    ])('a recreated project releases images cached for its previous identity', async ({
+      previous,
+      current,
+    }) => {
+      repositoryMocks.listProjects.mockResolvedValue([previous]);
       const { result } = renderHook(useSession);
-      await waitFor(() => expect(result.current.library.savedProjects[0]?.revision).toBe(2));
+      await waitFor(() => expect(result.current.library.savedProjects).toEqual([previous]));
       const image = await loadImage();
       image.release();
 
-      repositoryMocks.listProjects.mockResolvedValue([metadata(1)]);
+      repositoryMocks.listProjects.mockResolvedValue([current]);
       await act(async () => result.current.library.refreshSavedProjects());
 
-      expect(result.current.library.savedProjects).toEqual([metadata(1)]);
+      expect(result.current.library.savedProjects).toEqual([current]);
       expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
     });
 

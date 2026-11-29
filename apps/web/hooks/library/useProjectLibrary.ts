@@ -8,6 +8,7 @@ import { IMPORT_REFRESH_WARNING, translateUiMessage as t } from '../../i18n/uiMe
 import {
   getSupabaseSessionGeneration,
   readSupabaseSession,
+  subscribeToSupabaseSession,
 } from '../../services/auth/supabaseAuth.ts';
 import { pushNousDebugTrace } from '../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../services/core/errorMessage.ts';
@@ -209,6 +210,18 @@ const haveSameProjectList = (
   left.length === right.length &&
   left.every((project, index) => haveSameProjectMetadata(project, right[index]));
 
+const isSameStoredProject = (previous: SavedProjectMeta, current?: SavedProjectMeta): boolean => {
+  if (!current) return false;
+  if (previous.incarnationId && current.incarnationId) {
+    return previous.incarnationId === current.incarnationId;
+  }
+  return (
+    current.revision === undefined ||
+    previous.revision === undefined ||
+    current.revision >= previous.revision
+  );
+};
+
 export const useProjectLibrary = ({
   domainState,
   getDomainState,
@@ -254,7 +267,13 @@ export const useProjectLibrary = ({
   const pendingImageReconciliationsRef = useRef(
     new Map<
       string,
-      { generation: number; revision: number; inFlight: boolean; retryAfterCatchUp: boolean }
+      {
+        controller: AbortController;
+        generation: number;
+        revision: number;
+        inFlight: boolean;
+        retryAfterCatchUp: boolean;
+      }
     >()
   );
   const loadedProjectRevisionRef = useRef<{ projectId: string | null; revision?: number }>({
@@ -262,6 +281,35 @@ export const useProjectLibrary = ({
   });
   const currentProjectIdRef = useRef<string | null>(null);
   useEffect(() => () => releaseDocumentText(currentProjectIdRef.current), []);
+
+  const cancelImageReconciliation = useCallback((projectId: string) => {
+    const pending = pendingImageReconciliationsRef.current;
+    const reconciliation = pending.get(projectId);
+    pending.delete(projectId);
+    reconciliation?.controller.abort();
+  }, []);
+
+  const retireProjectImages = useCallback(
+    (projectId: string) => {
+      invalidateProjectImageUrls(projectId);
+      cancelImageReconciliation(projectId);
+    },
+    [cancelImageReconciliation]
+  );
+
+  useEffect(() => {
+    const pending = pendingImageReconciliationsRef.current;
+    const unsubscribe = subscribeToSupabaseSession(() => {
+      const generation = getSupabaseSessionGeneration();
+      for (const [projectId, reconciliation] of pending) {
+        if (reconciliation.generation !== generation) cancelImageReconciliation(projectId);
+      }
+    });
+    return () => {
+      unsubscribe();
+      for (const projectId of pending.keys()) cancelImageReconciliation(projectId);
+    };
+  }, [cancelImageReconciliation]);
 
   const rememberProjectMetadata = useCallback(
     (project: Pick<ProjectSnapshot, 'id' | 'title' | 'extensions'>) => {
@@ -361,14 +409,17 @@ export const useProjectLibrary = ({
       const matching = previous?.generation === generation ? previous : undefined;
       if (matching?.inFlight && matching.revision >= minimumRevision) return;
       const reconciliation = {
+        controller: new AbortController(),
         generation,
         revision: Math.max(minimumRevision, matching?.revision ?? 0),
         inFlight: true,
         retryAfterCatchUp: false,
       };
+      cancelImageReconciliation(projectId);
       pending.set(projectId, reconciliation);
+      const { signal } = reconciliation.controller;
       void projectRepositoryRef.current
-        .loadProjectWithRevision(projectId, { waitForSourcePreparation: false })
+        .loadProjectWithRevision(projectId, { signal, waitForSourcePreparation: false })
         .then(project => {
           if (
             pending.get(projectId) === reconciliation &&
@@ -377,7 +428,10 @@ export const useProjectLibrary = ({
             pending.delete(projectId);
           }
         })
-        .catch(() => console.warn('[ProjectImage] Could not read the saved image references.'))
+        .catch(() => {
+          if (!signal.aborted)
+            console.warn('[ProjectImage] Could not read the saved image references.');
+        })
         .finally(() => {
           reconciliation.inFlight = false;
           if (
@@ -389,26 +443,20 @@ export const useProjectLibrary = ({
           }
         });
     },
-    [reconcileCurrentProjectImages]
+    [cancelImageReconciliation, reconcileCurrentProjectImages]
   );
 
   const reconcileCachedImageMembership = useCallback(
     (previousProjects: SavedProjectMeta[], projects: SavedProjectMeta[], generation: number) => {
       const currentProjects = new Map(projects.map(project => [project.id, project]));
       for (const previous of previousProjects) {
-        const current = currentProjects.get(previous.id);
-        const revisionRestarted =
-          current?.revision !== undefined &&
-          previous.revision !== undefined &&
-          current.revision < previous.revision;
-        if (!current || revisionRestarted) {
-          invalidateProjectImageUrls(previous.id);
-          pendingImageReconciliationsRef.current.delete(previous.id);
+        if (!isSameStoredProject(previous, currentProjects.get(previous.id))) {
+          retireProjectImages(previous.id);
         }
       }
       for (const [projectId, pending] of pendingImageReconciliationsRef.current) {
         if (!currentProjects.has(projectId) || pending.generation !== generation) {
-          pendingImageReconciliationsRef.current.delete(projectId);
+          cancelImageReconciliation(projectId);
         } else if (pending.inFlight) {
           pending.retryAfterCatchUp = true;
         } else {
@@ -416,7 +464,7 @@ export const useProjectLibrary = ({
         }
       }
     },
-    [reconcileImagesAfterProjectWrite]
+    [cancelImageReconciliation, reconcileImagesAfterProjectWrite, retireProjectImages]
   );
 
   const refreshProjectList = useCallback(async () => {
@@ -511,8 +559,12 @@ export const useProjectLibrary = ({
 
   const syncProjectMeta = useCallback(
     (meta: SavedProjectMeta) => {
-      const nextProjects = savedProjectsRef.current.filter(project => project.id !== meta.id);
-      nextProjects.push(meta);
+      const previousProjects = savedProjectsRef.current;
+      const incarnationId =
+        meta.incarnationId ??
+        previousProjects.find(project => project.id === meta.id)?.incarnationId;
+      const nextProjects = previousProjects.filter(project => project.id !== meta.id);
+      nextProjects.push(incarnationId === undefined ? meta : { ...meta, incarnationId });
       storeSavedProjects(nextProjects);
       const writes = projectWritesRef.current.get(meta.id);
       if (writes && !didRebaseOverRemoteRevision(writes.expectedRevision, meta.revision)) {
@@ -581,7 +633,7 @@ export const useProjectLibrary = ({
       if (deletedProjectIdsRef.current.has(projectId)) return;
 
       deletedProjectIdsRef.current.add(projectId);
-      invalidateProjectImageUrls(projectId);
+      retireProjectImages(projectId);
       const wasActive = currentProjectIdRef.current === projectId;
       if (wasActive) {
         if (autosaveTimeoutRef.current !== null) {
@@ -606,7 +658,7 @@ export const useProjectLibrary = ({
       setProjectSyncState({ kind: 'remoteDeleted', message, projectId, wasActive });
       markSyncError();
     },
-    [selectCurrentProject, storeSavedProjects]
+    [retireProjectImages, selectCurrentProject, storeSavedProjects]
   );
 
   const runDeletionAwareProjectAction = useCallback(
@@ -1729,7 +1781,7 @@ export const useProjectLibrary = ({
     const unsubscribe = projectRepository.subscribeToProjectRevisions(event => {
       if (event.deleted && event.projectId !== currentProjectIdRef.current) {
         const knownRevision = getExpectedRevision(event.projectId) ?? 0;
-        if (event.revision >= knownRevision) invalidateProjectImageUrls(event.projectId);
+        if (event.revision >= knownRevision) retireProjectImages(event.projectId);
       }
       if (event.projectId === currentProjectIdRef.current) {
         const pendingRevision = pendingRemoteRevisionRef.current?.revision || 0;
@@ -1740,7 +1792,7 @@ export const useProjectLibrary = ({
       requestRevisionCatchUp();
     }, requestRevisionCatchUp);
     return unsubscribe;
-  }, [getExpectedRevision, projectRepository, requestRevisionCatchUp]);
+  }, [getExpectedRevision, projectRepository, requestRevisionCatchUp, retireProjectImages]);
 
   useEffect(() => {
     if (globalThis.window === undefined) {
@@ -2071,7 +2123,7 @@ export const useProjectLibrary = ({
         await deletion;
         if (generation !== getSupabaseSessionGeneration()) return;
         deletedProjectIdsRef.current.add(projectId);
-        invalidateProjectImageUrls(projectId);
+        retireProjectImages(projectId);
         if (
           pendingRemoteRevisionRef.current?.projectId === projectId &&
           pendingRemoteRevisionRef.current.deleted
