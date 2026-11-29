@@ -74,6 +74,15 @@ describe('feedback API', () => {
     });
   });
 
+  test('preserves a PostgreSQL feedback UUID with a legacy variant', async () => {
+    const id = 'cc49c9bd-c90e-449a-c12d-7117d7f16d49';
+    fetchWithSupabaseAuthMock.mockResolvedValue(
+      Response.json({ success: true, feedback: { id, status: 'pending' } })
+    );
+
+    await expect(submitFeedback(privateInput)).resolves.toEqual({ id, status: 'pending' });
+  });
+
   test('distinguishes a rejected request without retaining its original error', async () => {
     const rejection = new TypeError(privateValues.join(' '));
     rejection.name = 'synthetic-access-token';

@@ -20,7 +20,8 @@ export interface SubmitFeedbackInput {
 const feedbackResponseSchema = z.object({
   success: z.literal(true),
   feedback: z.object({
-    id: z.uuid(),
+    // Match PostgreSQL's canonical UUID output, including legacy variants.
+    id: z.guid(),
     status: z.enum(['pending', 'submitted']),
   }),
 });
