@@ -1,5 +1,8 @@
 import type { WorkflowRegistry } from '../definition.js';
-import type { WorkflowCancellationRequestResult } from '../postgresWorkflowCancellationStore.js';
+import type {
+  WorkflowCancellationRequest,
+  WorkflowCancellationRequestResult,
+} from '../postgresWorkflowCancellationStore.js';
 import type {
   ReceiveWorkflowSignalInput,
   ReceiveWorkflowSignalResult,
@@ -30,10 +33,9 @@ export interface WorkflowRuntimeApi {
     userId: string;
     waitId: string;
   }): Promise<Pick<ReceiveWorkflowSignalResult, 'runId' | 'status'>>;
-  requestCancellation(input: {
-    runId: string;
-    userId: string;
-  }): Promise<WorkflowCancellationRequestResult>;
+  requestCancellation(
+    input: WorkflowCancellationRequest
+  ): Promise<WorkflowCancellationRequestResult>;
 }
 
 export class WorkflowRuntimeUnavailableError extends Error {
@@ -54,7 +56,7 @@ export const unavailableWorkflowRuntimeApi: WorkflowRuntimeApi = {
 
 export interface WorkflowRuntimeApiStore {
   cancellation: {
-    request(input: { runId: string; userId: string }): Promise<WorkflowCancellationRequestResult>;
+    request(input: WorkflowCancellationRequest): Promise<WorkflowCancellationRequestResult>;
   };
   getRunState(input: { runId: string; userId: string }): Promise<WorkflowRunState | null>;
   signals: {

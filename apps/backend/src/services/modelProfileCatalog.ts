@@ -87,9 +87,26 @@ const modelTargets = (profile: ModelProfile) => ({
 });
 const unchanged = (previous: unknown, next: unknown) =>
   JSON.stringify(previous) === JSON.stringify(next);
+export const modelTargetKey = (
+  slot: string,
+  {
+    provider,
+    model,
+    reasoningEffort,
+    serviceTier,
+    voiceId,
+  }: {
+    provider: string;
+    model: string;
+    reasoningEffort?: string;
+    serviceTier?: string;
+    voiceId?: string;
+  }
+): string =>
+  `${slot}:${JSON.stringify({ provider, model, reasoningEffort, serviceTier, voiceId })}`;
 const keyedTargets = (profile: ModelProfile) =>
   Object.entries(modelTargets(profile)).map(([slot, target]) => ({
-    key: `${slot}:${JSON.stringify(target)}`,
+    key: modelTargetKey(slot, target),
     target,
   }));
 

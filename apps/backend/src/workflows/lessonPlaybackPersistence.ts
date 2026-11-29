@@ -96,17 +96,23 @@ export const createLessonPlaybackPersistence =
     patchProject?: typeof patchProjectInTransaction;
     appendRevision?: typeof appendProjectRevisionNotification;
   }): LessonPlaybackServices['persistPlayback'] =>
-  async ({ execution, input, transaction }) => {
+  async ({ diagnostics, execution, input, transaction }) => {
+    diagnostics?.observePlayback?.({});
+    const run = <Result>(
+      name: Parameters<NonNullable<typeof diagnostics>['run']>[0],
+      operation: () => Promise<Result>
+    ) => diagnostics?.run(name, operation) ?? operation();
     const { target } = input;
-    const adoptAssets = async (nodeInstanceId: string, assetIds: readonly string[]) => {
-      await dependencies.assets.adoptNodeAssets(transaction, {
-        assetIds,
-        nodeInstanceId,
-        projectId: target.projectId,
-        runId: execution.runId,
-        userId: target.userId,
-      });
-    };
+    const adoptAssets = (nodeInstanceId: string, assetIds: readonly string[]) =>
+      run('playback-adopt-assets', () =>
+        dependencies.assets.adoptNodeAssets(transaction, {
+          assetIds,
+          nodeInstanceId,
+          projectId: target.projectId,
+          runId: execution.runId,
+          userId: target.userId,
+        })
+      );
     const { assetOwner, imageAssetIds } = input;
     const audioAssetIds = target.visualOnly ? [] : input.block.audio.map(audio => audio.asset.id);
     if (assetOwner && !target.visualOnly && !imageAssetIds?.length)
@@ -127,6 +133,7 @@ export const createLessonPlaybackPersistence =
             ]);
           },
         }),
+      observe: (phase, operation) => run(`playback-project-${phase}`, operation),
       playbackWrite: true,
       projectId: target.projectId,
       updatedAt: timestampIso(),
@@ -135,10 +142,13 @@ export const createLessonPlaybackPersistence =
     if (!saved.projectChanged) return;
     if (saved.meta.revision === undefined)
       throw new Error('The playback project revision is missing.');
-    await (dependencies.appendRevision ?? appendProjectRevisionNotification)(transaction, {
-      eventType: LESSON_PROJECT_REVISION_EVENT,
-      projectId: target.projectId,
-      revision: saved.meta.revision,
-      runId: execution.runId,
-    });
+    const revision = saved.meta.revision;
+    await run('playback-revision-event', () =>
+      (dependencies.appendRevision ?? appendProjectRevisionNotification)(transaction, {
+        eventType: LESSON_PROJECT_REVISION_EVENT,
+        projectId: target.projectId,
+        revision,
+        runId: execution.runId,
+      })
+    );
   };

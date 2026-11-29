@@ -122,10 +122,10 @@ import {
   type LessonPlaybackApi,
   unavailableLessonPlaybackApi,
 } from '../lessonPlaybackApi.js';
+import { LESSON_PLAYBACK_WORKFLOW_ID } from '../lessonPlaybackObservationContract.js';
 import { createProductionLessonPlaybackServices } from '../lessonPlaybackProduction.js';
 import {
   createLessonPlaybackWorkflow,
-  LESSON_PLAYBACK_WORKFLOW_ID,
   ProfiledLessonPlaybackConfigSchema,
 } from '../lessonPlaybackWorkflow.js';
 import {
@@ -1057,6 +1057,7 @@ export const createWorkflowRuntimeComposition = (
       (productionStore
         ? createLessonPlaybackApi({
             projectReader: getProjectStore(),
+            observations: productionStore.playbackObservations,
             registry,
             store: productionStore,
             publishTransientEvent,

@@ -46,7 +46,7 @@ import {
   generateLessonScene,
 } from '../lessonScenes/lessonSceneGeneration.js';
 import { resolveLessonVisualModelConfig } from '../lessonVisualModelConfig.js';
-import { prepareSpeech } from '../speechPreparation.js';
+import { normalizeSpeechText, prepareSpeech } from '../speechPreparation.js';
 import { resolvePlaybackAnimationCues } from './playbackAnimationCues.js';
 import {
   type PreparedPlaybackAudio,
@@ -229,6 +229,7 @@ const generateNarratedScene = async (
   let diagnostic: WorkflowErrorDiagnostic | undefined;
   for (let attempt = 0; attempt < MAX_PLAYBACK_PREPARATION_ATTEMPTS; attempt += 1) {
     signal.throwIfAborted();
+    input.diagnostics?.countPlaybackSceneAttempt?.();
     const outcome = await generatePlaybackScene({
       onValidatedScene,
       allowedSceneRelationKinds: input.allowedSceneRelationKinds,
@@ -480,6 +481,7 @@ const generateSectionScene = async (
   const allowTextFallback = !section.items && input.supportsTextOnlyVisuals !== false;
   let diagnostic: WorkflowErrorDiagnostic | undefined;
   for (let attempt = 0; attempt < MAX_PLAYBACK_PREPARATION_ATTEMPTS; attempt++) {
+    input.diagnostics?.countPlaybackSceneAttempt?.();
     const outcome = await generateLessonScene({
       config: resolveLessonVisualModelConfig(input.config),
       ...(input.config.liveModelTargets || input.config.modelProfile
@@ -530,6 +532,7 @@ export const prepareLessonPlaybackVisuals = async (
   const sources = input.lesson.sources ?? [];
   const sections =
     input.supportsVisualSections === false ? [] : playbackVisualSections(input.block, sources);
+  input.diagnostics?.observePlayback?.({ sectionCount: sections.length });
   if (!sections.length || (!force && hasPreparedVisualSections(input.block, sources)))
     return prepareVisuals(input, force);
   const preparedSections: NonNullable<
@@ -579,6 +582,7 @@ const prepareAudio = async (
       text: block.speech,
       voice,
       signal,
+      diagnostics: input.diagnostics,
       ...(input.ttsModel ? { model: input.ttsModel } : {}),
     });
   let audio: PreparedPlaybackAudio;
@@ -599,5 +603,9 @@ const prepareAudio = async (
   } else {
     audio = await generateAudio();
   }
+  input.diagnostics?.observePlayback?.({
+    spokenCharacters: normalizeSpeechText(block.speech).length,
+    spokenSeconds: audio.durationSeconds,
+  });
   return audio;
 };

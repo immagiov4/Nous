@@ -1,6 +1,9 @@
 import { type LessonPlaybackBlock, resolvePlaybackNarration } from '@shared/lessonPlayback';
 import { isRetiredLessonScene } from '@shared/lessonScene';
-import { playbackServerPreparations } from '../../utils/reader/lessonPlaybackBuffer.ts';
+import {
+  PLAYBACK_PREPARATION_CONCURRENCY,
+  playbackServerPreparations,
+} from '../../utils/reader/lessonPlaybackBuffer.ts';
 import { DEFAULT_TTS_VOICE } from '../audio/voiceProfile.ts';
 import {
   getLessonPlayback,
@@ -40,7 +43,9 @@ export const prepareLessonPlaybackVisual = async (
     return existing.result;
   }
   const listener = { signal };
+  const queuedAt = performance.now();
   const prepare = async () => {
+    const sessionId = globalThis.crypto?.randomUUID?.();
     const request = {
       projectId: target.projectId,
       sectionId: target.sectionId,
@@ -48,6 +53,17 @@ export const prepareLessonPlaybackVisual = async (
       blockId: block.id,
       voice: DEFAULT_TTS_VOICE,
       visualOnly: true,
+      decision: sessionId
+        ? {
+            sessionId,
+            epoch: 0,
+            blockIndex: playback.blocks.indexOf(block),
+            leadTimeMs: null,
+            horizonSeconds: 0,
+            concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
+            queueWaitMs: performance.now() - queuedAt,
+          }
+        : undefined,
     };
     const submit = () => {
       listener.signal.throwIfAborted();

@@ -2,8 +2,9 @@ import type { PlaybackAudio } from '@shared/lessonPlayback';
 
 import { getResolvedGlobalModelConfig } from '../../config/modelConfig.js';
 import { failPermanently } from '../../workflows/retryPolicy.js';
+import type { WorkflowSubstageDiagnostics } from '../../workflows/workflowSubstageDiagnostics.js';
 import { encodeSpeechAudio } from '../speechAudio.js';
-import { synthesizeSpeech } from '../speechPreparation.js';
+import { normalizeSpeechText, synthesizeSpeech } from '../speechPreparation.js';
 import { MAX_TTS_TEXT_CHARS } from '../ttsClient.js';
 
 export type PreparedPlaybackAudio = Omit<PlaybackAudio, 'asset'> & {
@@ -27,7 +28,9 @@ export const preparePlaybackAudio = async ({
   voice,
   signal,
   model: requestedModel,
+  diagnostics,
 }: {
+  readonly diagnostics?: WorkflowSubstageDiagnostics;
   readonly model?: string;
   readonly text: string;
   readonly voice: string;
@@ -37,10 +40,14 @@ export const preparePlaybackAudio = async ({
   validatePlaybackText(text);
   const model = requestedModel ?? (await getResolvedGlobalModelConfig()).ttsModel;
   signal.throwIfAborted();
-  const audio = await synthesizeSpeech({ model, signal, text, voice });
+  diagnostics?.observePlayback?.({ spokenCharacters: normalizeSpeechText(text).length });
+  const requestAudio = () => synthesizeSpeech({ model, signal, text, voice });
+  const audio = await (diagnostics?.run('playback-tts', requestAudio) ?? requestAudio());
   signal.throwIfAborted();
-  const prepared = await encodeSpeechAudio(audio);
+  const encode = () => encodeSpeechAudio(audio);
+  const prepared = await (diagnostics?.run('playback-encoding', encode) ?? encode());
   signal.throwIfAborted();
+  diagnostics?.observePlayback?.({ spokenSeconds: prepared.durationSeconds });
   return {
     ...prepared,
     mediaType: 'audio/mpeg',

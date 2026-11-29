@@ -108,11 +108,15 @@ export class LessonPlaybackAudio {
   }
 
   get position(): PlaybackPosition | null {
-    if (!this.anchor) return this.pausedPosition;
+    return this.activePosition ?? this.pausedPosition;
+  }
+
+  get activePosition(): PlaybackPosition | null {
+    if (!this.anchor) return null;
     const input = this.inputTime();
     const active =
       this.recordings.find(recording => recording.end > input) ?? this.recordings.at(-1);
-    if (!active) return this.pausedPosition;
+    if (!active) return null;
     return {
       index: active.index,
       duration: active.buffer.duration,

@@ -116,6 +116,7 @@ export interface StepExecutionContext<Input, Config, Services> {
 
 export interface StepCommitContext<Input, Output, Config, Services> {
   config: DeepReadonly<Config>;
+  readonly diagnostics?: StepExecutionContext<Input, Config, Services>['diagnostics'];
   readonly execution: WorkflowStepExecutionIdentity;
   input: Input;
   output: Output;
