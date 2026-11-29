@@ -523,7 +523,7 @@ export function useLessonPlayback({
         let result = await requestCurrent();
         signal.throwIfAborted();
         if (!result) return null;
-        let deliveredBy: Pick<PreparationProgress, 'runId' | 'ownership'> = {};
+        let lastWaitedRun: Pick<PreparationProgress, 'runId' | 'ownership'> = {};
         while ('runId' in result) {
           progress.runId = result.runId;
           progress.ownership = result.created ? 'created' : 'joined';
@@ -543,7 +543,7 @@ export function useLessonPlayback({
             ...progress,
             outcome: 'server-released',
           });
-          deliveredBy = { runId: progress.runId, ownership: progress.ownership };
+          lastWaitedRun = { runId: progress.runId, ownership: progress.ownership };
           if (recorded) {
             result = recorded;
             break;
@@ -555,7 +555,7 @@ export function useLessonPlayback({
           if (!result) return null;
         }
         if (!isCurrentLesson(playback)) return null;
-        Object.assign(progress, deliveredBy);
+        Object.assign(progress, lastWaitedRun);
         const deliveredAt = performance.now();
         timing.serverMs = deliveredAt - requestedAt;
         progress.stage = 'download-decode';
