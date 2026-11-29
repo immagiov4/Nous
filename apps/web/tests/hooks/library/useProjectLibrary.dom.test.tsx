@@ -460,6 +460,20 @@ describe('useProjectLibrary', () => {
       expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
     });
 
+    test('catch-up releases images for a course deleted remotely while it is closed', async () => {
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
+      const image = await loadImage();
+      image.release();
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+
+      repositoryMocks.listProjects.mockResolvedValue([]);
+      act(() => revisionListener?.({ projectId, revision: 2, deleted: true }));
+
+      await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(0));
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+    });
+
     test('reimporting a course retires images absent from the returned saved snapshot', async () => {
       const { result } = renderHook(useSession);
       await waitFor(() => expect(result.current.library.isLibraryLoading).toBe(false));

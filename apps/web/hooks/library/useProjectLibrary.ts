@@ -111,6 +111,18 @@ const getStorageErrorMessage = (error: unknown, { logUnexpectedError = true } = 
   return t('Operazione non riuscita. Riprova.');
 };
 
+function retireUnlistedProjectImages(
+  previousProjects: SavedProjectMeta[],
+  projects: SavedProjectMeta[],
+  currentProjectId: string | null,
+  imageSession: number
+) {
+  const listed = new Set(projects.map(project => project.id));
+  for (const { id } of previousProjects) {
+    if (id !== currentProjectId && !listed.has(id)) invalidateProjectImageUrls(id, imageSession);
+  }
+}
+
 const isNavigationOnlyProjectOverride = (overrides: Partial<ProjectSnapshot>): boolean =>
   overrides.activeSectionId !== undefined &&
   Object.keys(overrides).every(key => key === 'activeSectionId' || key === 'state');
@@ -1507,10 +1519,14 @@ export const useProjectLibrary = ({
   const reconcileProjectRevisions = useCallback(async (): Promise<void> => {
     const refreshVersion = libraryRefreshVersionRef.current;
     const imageSession = getSupabaseSessionGeneration();
+    const previousProjects = savedProjectsRef.current;
     const projects = await projectRepositoryRef.current.listProjects();
     if (refreshVersion !== libraryRefreshVersionRef.current) return;
-    storeSavedProjects(projects);
     const projectId = currentProjectIdRef.current;
+    if (previousProjects === savedProjectsRef.current) {
+      retireUnlistedProjectImages(previousProjects, projects, projectId, imageSession);
+    }
+    storeSavedProjects(projects);
     if (!projectId) {
       setStorageError(null);
       return;

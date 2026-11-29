@@ -19,6 +19,43 @@ interface ResolvedPdfImageProps extends Omit<ComponentPropsWithoutRef<'img'>, 's
   readonly onUnavailable?: (imageId: string) => void;
 }
 
+function DecodedPdfImage({
+  alt,
+  onDecodeError,
+  onError,
+  onLoad,
+  src,
+  style,
+  ...props
+}: ComponentPropsWithoutRef<'img'> & { src: string; onDecodeError: () => void }) {
+  const [decoded, setDecoded] = useState(false);
+  return (
+    <img
+      {...props}
+      alt={alt}
+      aria-busy={!decoded}
+      src={src}
+      style={{ ...style, opacity: decoded ? (style?.opacity ?? 1) : 0 }}
+      onLoad={event => {
+        onLoad?.(event);
+        const node = event.currentTarget;
+        void node.decode().then(
+          () => {
+            if (node.isConnected && node.getAttribute('src') === src) setDecoded(true);
+          },
+          () => {
+            if (node.isConnected && node.getAttribute('src') === src) onDecodeError();
+          }
+        );
+      }}
+      onError={event => {
+        onError?.(event);
+        onDecodeError();
+      }}
+    />
+  );
+}
+
 const ResolvedPdfImage = ({
   alt,
   className,
@@ -33,7 +70,6 @@ const ResolvedPdfImage = ({
   useLayoutEffect(() => {
     currentResult.current = result;
   }, [result]);
-  const [decodedSrc, setDecodedSrc] = useState<string>();
   const [failedImage, setFailedImage] = useState<ResolvedProjectDocumentImage>();
   const src = result?.src;
   const failedThisAttempt = 'asset' in image ? failedImage === result : failedImage?.src === src;
@@ -54,40 +90,19 @@ const ResolvedPdfImage = ({
     const markImageFailed = () => {
       const displayed = currentResult.current;
       if (displayed?.src !== src) return;
-      setDecodedSrc(undefined);
       setFailedImage(displayed);
     };
     return (
-      <img
+      <DecodedPdfImage
+        key={src}
         width={image.intrinsicWidth}
         height={image.intrinsicHeight}
         {...imageProps}
         alt={alt}
-        aria-busy={decodedSrc !== src}
         className={`resolved-pdf-image ${className ?? ''}`}
         src={src}
-        style={{
-          ...placeholderStyle,
-          ...imageProps.style,
-          opacity: decodedSrc === src ? (imageProps.style?.opacity ?? 1) : 0,
-        }}
-        onLoad={event => {
-          imageProps.onLoad?.(event);
-          const node = event.currentTarget;
-          // The element must finish decoding before the frame is visible.
-          void node.decode().then(
-            () => {
-              if (node.isConnected && node.getAttribute('src') === src) setDecodedSrc(src);
-            },
-            () => {
-              if (node.isConnected && node.getAttribute('src') === src) markImageFailed();
-            }
-          );
-        }}
-        onError={event => {
-          imageProps.onError?.(event);
-          markImageFailed();
-        }}
+        style={{ ...placeholderStyle, ...imageProps.style }}
+        onDecodeError={markImageFailed}
       />
     );
   }
