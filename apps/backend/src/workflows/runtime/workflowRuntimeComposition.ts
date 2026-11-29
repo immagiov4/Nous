@@ -796,6 +796,9 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   registry.register({
     current: createTextOnlyPlayback(sceneSchema, true, true, true, true),
     previous: [
+      ...profiledSceneSchemas
+        .slice(1)
+        .map(schema => createTextOnlyPlayback(schema, true, true, true, true)),
       createTextOnlyPlayback(sceneSchema, true, true, true),
       ...profiledSceneSchemas
         .slice(1)
