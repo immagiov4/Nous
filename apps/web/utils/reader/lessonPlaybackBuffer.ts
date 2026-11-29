@@ -39,6 +39,9 @@ export class PlaybackPreparationQueue {
   }
 }
 
+// Each submitted preparation holds its slot across player and stage replacements.
+export const playbackServerPreparations = new PlaybackPreparationQueue();
+
 /** Includes the clip that reaches the buffer horizon; playback speed consumes it faster. */
 export function playbackBufferIndexes(
   durations: readonly { duration: number }[],

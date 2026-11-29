@@ -15,6 +15,11 @@ vi.mock('../../../services/openrouter/lessonPlaybackClient.ts', () => ({
 
 import { prepareLessonPlaybackVisual } from '../../../services/openrouter/lessonPlaybackVisualClient.ts';
 
+import {
+  PLAYBACK_PREPARATION_CONCURRENCY,
+  playbackServerPreparations,
+} from '../../../utils/reader/lessonPlaybackBuffer.ts';
+
 const block = segmentLessonPlayback([
   { type: 'markdown', markdown: 'DNS trova il controller. Il controller verifica le credenziali.' },
 ])[0];
@@ -145,4 +150,27 @@ test.each([
     'Playback visual source changed.'
   );
   expect(prepare).not.toHaveBeenCalled();
+});
+
+test('an obsolete visual request cannot bypass three occupied server slots', async () => {
+  let releaseAudio = () => {};
+  const audio = new Promise<void>(resolve => {
+    releaseAudio = resolve;
+  });
+  const signal = new AbortController().signal;
+  const occupied = Array.from({ length: PLAYBACK_PREPARATION_CONCURRENCY }, () =>
+    playbackServerPreparations.run(() => audio, signal)
+  );
+  const visual = new AbortController();
+  try {
+    const obsolete = prepareLessonPlaybackVisual(target, visual.signal);
+    await Promise.resolve();
+    expect(prepare).not.toHaveBeenCalled();
+    visual.abort();
+    await expect(obsolete).rejects.toMatchObject({ name: 'AbortError' });
+    expect(prepare).not.toHaveBeenCalled();
+  } finally {
+    releaseAudio();
+    await Promise.all(occupied);
+  }
 });

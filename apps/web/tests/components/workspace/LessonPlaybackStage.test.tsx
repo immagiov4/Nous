@@ -1027,12 +1027,15 @@ test.each([
   expect(container.querySelector('.captions')?.textContent).toContain(speech);
   await waitFor(() => {
     expect(prepareLessonPlaybackVisual).toHaveBeenCalledTimes(1);
-    expect(prepareLessonPlaybackVisual).toHaveBeenCalledWith({
-      projectId: 'project',
-      sectionId: 'section',
-      lessonKey: 'lesson-key',
-      block: expect.objectContaining({ speech }),
-    });
+    expect(prepareLessonPlaybackVisual).toHaveBeenCalledWith(
+      {
+        projectId: 'project',
+        sectionId: 'section',
+        lessonKey: 'lesson-key',
+        block: expect.objectContaining({ speech }),
+      },
+      expect.any(AbortSignal)
+    );
   });
   await act(async () => complete({ scene, motion: [] }));
   await waitFor(() =>
