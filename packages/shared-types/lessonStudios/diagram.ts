@@ -1,6 +1,7 @@
 import { diagram as stage } from './chart';
 import { readerStudioViewports, type StudioViewport } from './chartDimensions';
 import { diagramCopy as copy } from './diagram.copy.it';
+import { placeCompactLane } from './diagramCompactLane';
 import { DIAGRAM_PACKET_FOOTPRINT, type DiagramInk, diagramInk } from './diagramInk';
 import { crossesLabel } from './diagramRoute';
 import {
@@ -42,12 +43,23 @@ type PlacedNode = {
   at: Point;
   label: string;
   size: number;
+  chip?: { width: number; height: number };
   region?: { left: number; right: number };
 };
 
 function glyphBounds({ at: [x, y], size }: PlacedNode) {
   const radius = size / 2;
   return { left: x - radius, top: y - radius, right: x + radius, bottom: y + radius };
+}
+
+function deviceRadius(node: PlacedNode): Point {
+  return node.chip ? [node.chip.width / 2, node.chip.height / 2] : [node.size / 2, node.size / 2];
+}
+
+function deviceBounds(node: PlacedNode) {
+  const [x, y] = node.at;
+  const [rx, ry] = deviceRadius(node);
+  return { left: x - rx, top: y - ry, right: x + rx, bottom: y + ry };
 }
 
 function glyphSizeForRows(preferred: number, rowHeight: number) {
@@ -149,6 +161,8 @@ function placeLane(spec: DiagramBoard, width: number, top: number, bottom: numbe
     1,
     Math.min(spec.nodes.length, Math.floor((width - 2 * PAD) / (widest + 2 * PAD)))
   );
+  if (!spec.packetDestination && (spec.nodes.length > 2 * columns || widest > width - 2 * PAD))
+    return placeCompactLane(spec.nodes, { width, top, bottom });
   const packetRow = columns < spec.nodes.length ? packetLaneRow(spec, width) : [];
   const reserved = new Set(packetRow.map(node => node.id));
   const otherNodes = spec.nodes.filter(node => !reserved.has(node.id));
@@ -262,15 +276,22 @@ function routeLink(
   }
 ) {
   const angle = Math.atan2(to.at[1] - from.at[1], to.at[0] - from.at[0]);
-  const offset = (node: PlacedNode, direction: number): Point => [
-    node.at[0] + Math.cos(angle) * (node.size / 2 + PAD / 2) * direction,
-    node.at[1] + Math.sin(angle) * (node.size / 2 + PAD / 2) * direction,
-  ];
+  const speed: Point = [Math.cos(angle), Math.sin(angle)];
+  const offset = (node: PlacedNode, direction: number): Point => {
+    const radius = deviceRadius(node);
+    const distance = node.chip
+      ? Math.min(...radius.map((value, axis) => (value + PAD / 3) / Math.abs(speed[axis])))
+      : node.size / 2 + PAD / 2;
+    return [
+      node.at[0] + speed[0] * distance * direction,
+      node.at[1] + speed[1] * distance * direction,
+    ];
+  };
   const obstacles = [
     ...labels.map(label => ({ bounds: label.bounds, clearance })),
     ...[...nodes.values()].map(node => ({
-      bounds: glyphBounds(node),
-      clearance: node === from || node === to ? 0 : clearance,
+        bounds: deviceBounds(node),
+      clearance: node === from || node === to ? 0 : chipClearance(node, clearance),
     })),
   ];
   const clear = (points: [Point, Point, ...Point[]]) =>
@@ -301,20 +322,61 @@ function routeLink(
       if (route) return route;
     }
   }
+  if (from.chip && to.chip)
+    return crossRowRoutes(from, to, [...nodes.values()], viewport.width).find(clear);
+}
+
+function chipClearance(node: PlacedNode, clearance: number) {
+  // The label still owns the full text clearance inside the compact outline.
+  return node.chip ? 1 : clearance;
+}
+
+function crossRowRoutes(from: PlacedNode, to: PlacedNode, nodes: PlacedNode[], width: number) {
+  const gutter = PAD / 3;
+  const docks = (node: PlacedNode) => {
+    const { left, right } = deviceBounds(node);
+    return [
+      { dock: [left - gutter, node.at[1]] as Point, x: gutter },
+      { dock: [right + gutter, node.at[1]] as Point, x: width - gutter },
+    ];
+  };
+  const rows = new Map<number, { top: number; bottom: number }>();
+  for (const node of nodes) {
+    const { top, bottom } = deviceBounds(node);
+    const baseline = node.at[1];
+    const row = rows.get(baseline);
+    rows.set(baseline, row
+      ? { top: Math.min(row.top, top), bottom: Math.max(row.bottom, bottom) }
+      : { top, bottom });
+  }
+  const ordered = [...rows.values()].sort((a, b) => a.top - b.top);
+  const aisles = ordered.slice(1).map((row, index) => (ordered[index].bottom + row.top) / 2);
+  const targets = docks(to);
+  return docks(from).flatMap(start =>
+    targets.flatMap(target => aisles.map((y): [Point, Point, Point, Point, Point, Point] => [
+      start.dock,
+      [start.x, start.dock[1]],
+      [start.x, y],
+      [target.x, y],
+      [target.x, target.dock[1]],
+      target.dock,
+    ]))
+  );
 }
 
 function railRoutes(from: PlacedNode, to: PlacedNode, axis: 0 | 1, coordinate: number) {
   const other = axis === 0 ? 1 : 0;
   const docks = (node: PlacedNode) => {
-    const offset = node.size / 2 + PAD / 2;
+    const radius = deviceRadius(node);
+    const margin = node.chip ? PAD / 3 : PAD / 2;
     const across: Point = [...node.at];
-    across[axis] += Math.sign(coordinate - across[axis]) * offset;
+    across[axis] += Math.sign(coordinate - across[axis]) * (radius[axis] + margin);
     const above: Point = [...node.at];
-    above[other] -= offset;
+    above[other] -= radius[other] + margin;
     const below: Point = [...node.at];
-    below[other] += offset;
+    below[other] += radius[other] + margin;
     const topCorner: Point = [across[0], across[1]];
-    topCorner[other] -= node.size / 2;
+    topCorner[other] -= radius[other];
     return [across, topCorner, above, below];
   };
   const align = (point: Point): Point =>
@@ -325,6 +387,14 @@ function railRoutes(from: PlacedNode, to: PlacedNode, axis: 0 | 1, coordinate: n
   );
 }
 
+function drawChip(paint: DiagramInk, placed: PlacedNode, owner: string) {
+  const bounds = deviceBounds(placed);
+  const text = studioTextShape(placed.label, 'diagram-label', 'middle').bounds;
+  paint.box(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
+  paint.label(placed.label, [placed.at[0], placed.at[1] - (text.top + text.bottom) / 2], { owner });
+  paint.marks.push({ id: owner, bounds, mark: true });
+}
+
 function drawDevices(
   paint: DiagramInk,
   spec: DiagramBoard,
@@ -333,6 +403,10 @@ function drawDevices(
   for (const node of spec.nodes) {
     const placed = nodes.get(node.id);
     if (!placed) continue;
+    if (placed.chip) {
+      drawChip(paint, placed, node.id);
+      continue;
+    }
     const [x, y] = placed.at;
     const size = placed.size;
     if (node.regions.length > 1)
