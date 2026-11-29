@@ -2,7 +2,10 @@ import type { ProjectAssetRef } from '@shared/projectAsset';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { fetchWithSupabaseAuth } from '../../../services/auth/supabaseAuth.ts';
-import { downloadProjectAssetBytes } from '../../../services/projects/projectAssetClient.ts';
+import {
+  downloadProjectAssetBytes,
+  ProjectAssetDownloadError,
+} from '../../../services/projects/projectAssetClient.ts';
 
 vi.mock('../../../services/auth/supabaseAuth.ts', () => ({
   fetchWithSupabaseAuth: vi.fn(),
@@ -10,6 +13,12 @@ vi.mock('../../../services/auth/supabaseAuth.ts', () => ({
 
 const PROJECT_ID = 'project/with scope';
 const bytes = new TextEncoder().encode('project asset');
+const PRIVATE_URL = 'https://example.invalid/asset?token=synthetic-secret';
+const PRIVATE_CONTENT = 'synthetic private content';
+const REQUEST_FAILURE = {
+  code: 'asset-request-failed',
+  message: 'Project asset download failed: asset-request-failed.',
+};
 
 const hashBytes = async (value: Uint8Array): Promise<string> => {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', Uint8Array.from(value).buffer);
@@ -49,6 +58,129 @@ describe('projectAssetClient', () => {
       code: 'asset-reference-invalid',
     });
     expect(fetchWithSupabaseAuth).not.toHaveBeenCalled();
+  });
+
+  test.each([400, 404, 503])('reports HTTP %i without retaining the response', async status => {
+    const ref = await createAssetRef();
+    const response = new Response(bytes, { status, statusText: PRIVATE_CONTENT });
+    Object.defineProperty(response, 'url', { value: PRIVATE_URL });
+    vi.mocked(fetchWithSupabaseAuth).mockResolvedValue(response);
+
+    const error: unknown = await downloadProjectAssetBytes(PROJECT_ID, ref).catch(
+      (failure: unknown) => failure
+    );
+
+    expect(error).toBeInstanceOf(ProjectAssetDownloadError);
+    expect(error).toMatchObject({
+      ...REQUEST_FAILURE,
+      cause: undefined,
+      failureKind: 'http',
+      httpStatus: status,
+    });
+    const diagnostics = JSON.stringify(Object.getOwnPropertyDescriptors(error));
+    expect(diagnostics).not.toContain(PRIVATE_URL);
+    expect(diagnostics).not.toContain(PRIVATE_CONTENT);
+    expect(diagnostics).not.toContain(JSON.stringify(bytes));
+    expect(response.bodyUsed).toBe(false);
+  });
+
+  test.each([
+    new TypeError(`${PRIVATE_URL}: ${PRIVATE_CONTENT}`),
+    new Error(`${PRIVATE_URL}: ${PRIVATE_CONTENT}`),
+    { url: PRIVATE_URL, content: PRIVATE_CONTENT, bytes },
+  ])('reports a bounded cause for a transport rejection (%#)', async rejection => {
+    const ref = await createAssetRef();
+    vi.mocked(fetchWithSupabaseAuth).mockRejectedValue(rejection);
+
+    const error: unknown = await downloadProjectAssetBytes(PROJECT_ID, ref).catch(
+      (failure: unknown) => failure
+    );
+
+    expect(error).toBeInstanceOf(ProjectAssetDownloadError);
+    expect(error).toMatchObject({
+      ...REQUEST_FAILURE,
+      cause: 'authenticated-fetch-rejected',
+      failureKind: 'transport',
+      httpStatus: undefined,
+    });
+    const diagnostics = JSON.stringify(Object.getOwnPropertyDescriptors(error));
+    expect(diagnostics).not.toContain(PRIVATE_URL);
+    expect(diagnostics).not.toContain(PRIVATE_CONTENT);
+    expect(diagnostics).not.toContain(JSON.stringify(bytes));
+  });
+
+  test('preserves the transport diagnostic when the rejection cannot be inspected', async () => {
+    const getPrototypeOf = vi.fn(() => {
+      throw new Error(PRIVATE_CONTENT);
+    });
+    vi.mocked(fetchWithSupabaseAuth).mockRejectedValue(new Proxy({}, { getPrototypeOf }));
+
+    await expect(
+      downloadProjectAssetBytes(PROJECT_ID, await createAssetRef())
+    ).rejects.toMatchObject({
+      ...REQUEST_FAILURE,
+      cause: 'authenticated-fetch-rejected',
+      failureKind: 'transport',
+    });
+    expect(getPrototypeOf).not.toHaveBeenCalled();
+  });
+
+  test('propagates the original rejection when the signal aborts', async () => {
+    const controller = new AbortController();
+    const cancellation = new DOMException('Request aborted', 'AbortError');
+    vi.mocked(fetchWithSupabaseAuth).mockImplementationOnce(async () => {
+      controller.abort(cancellation);
+      throw cancellation;
+    });
+
+    await expect(
+      downloadProjectAssetBytes(PROJECT_ID, await createAssetRef(), controller.signal)
+    ).rejects.toBe(cancellation);
+  });
+
+  test('reports a bounded transport failure when the response body breaks after headers', async () => {
+    const ref = await createAssetRef();
+    const rejection = Object.assign(new TypeError(`${PRIVATE_URL}: ${PRIVATE_CONTENT}`), { bytes });
+    const body = new ReadableStream(
+      { pull: stream => stream.error(rejection) },
+      { highWaterMark: 0 }
+    );
+    vi.mocked(fetchWithSupabaseAuth).mockResolvedValue(new Response(body));
+
+    const error: unknown = await downloadProjectAssetBytes(PROJECT_ID, ref).catch(
+      (failure: unknown) => failure
+    );
+
+    expect(error).toBeInstanceOf(ProjectAssetDownloadError);
+    expect(error).toMatchObject({
+      ...REQUEST_FAILURE,
+      cause: 'response-body-read-failed',
+      failureKind: 'transport',
+      httpStatus: undefined,
+    });
+    const diagnostics = JSON.stringify(Object.getOwnPropertyDescriptors(error));
+    expect(diagnostics).not.toContain(PRIVATE_URL);
+    expect(diagnostics).not.toContain(PRIVATE_CONTENT);
+    expect(diagnostics).not.toContain(JSON.stringify(bytes));
+  });
+
+  test('propagates the original body rejection when the signal aborts during the read', async () => {
+    const controller = new AbortController();
+    const cancellation = new DOMException('Request aborted', 'AbortError');
+    const body = new ReadableStream(
+      {
+        pull: stream => {
+          controller.abort(cancellation);
+          stream.error(cancellation);
+        },
+      },
+      { highWaterMark: 0 }
+    );
+    vi.mocked(fetchWithSupabaseAuth).mockResolvedValue(new Response(body));
+
+    await expect(
+      downloadProjectAssetBytes(PROJECT_ID, await createAssetRef(), controller.signal)
+    ).rejects.toBe(cancellation);
   });
 
   test('rejects bytes that do not match the durable reference', async () => {

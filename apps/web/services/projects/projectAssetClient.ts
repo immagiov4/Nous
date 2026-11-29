@@ -7,17 +7,41 @@ import {
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';
 import { getBackendUrl } from '../openrouter/config.ts';
 
+type TransportFailureCause = 'authenticated-fetch-rejected' | 'response-body-read-failed';
+
+type RequestFailure =
+  | { failureKind: 'http'; httpStatus: number; cause?: never }
+  | { failureKind: 'transport'; cause: TransportFailureCause; httpStatus?: never };
+
 export class ProjectAssetDownloadError extends Error {
+  readonly failureKind?: RequestFailure['failureKind'];
+  readonly httpStatus?: number;
+  readonly cause?: RequestFailure['cause'];
+
   constructor(
     readonly code:
       | 'asset-content-invalid'
       | 'asset-reference-invalid'
       | 'asset-request-failed'
-      | 'project-id-missing'
+      | 'project-id-missing',
+    failure?: RequestFailure
   ) {
     super(`Project asset download failed: ${code}.`);
     this.name = 'ProjectAssetDownloadError';
+    this.failureKind = failure?.failureKind;
+    this.httpStatus = failure?.httpStatus;
+    this.cause = failure?.cause;
   }
+}
+
+function throwTransportFailure(
+  error: unknown,
+  signal: AbortSignal | undefined,
+  cause: TransportFailureCause
+): never {
+  if (signal?.aborted) throw error;
+  // Rejection values can contain request URLs or private content.
+  throw new ProjectAssetDownloadError('asset-request-failed', { failureKind: 'transport', cause });
 }
 
 const sha256 = async (bytes: Uint8Array): Promise<string> => {
@@ -42,11 +66,21 @@ export const downloadProjectAssetBytes = async (
       signal ? { signal } : undefined
     );
   } catch (error) {
-    if (signal?.aborted) throw error;
-    throw new ProjectAssetDownloadError('asset-request-failed');
+    throwTransportFailure(error, signal, 'authenticated-fetch-rejected');
   }
-  if (!response.ok) throw new ProjectAssetDownloadError('asset-request-failed');
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!response.ok) {
+    throw new ProjectAssetDownloadError('asset-request-failed', {
+      failureKind: 'http',
+      httpStatus: response.status,
+    });
+  }
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await response.arrayBuffer();
+  } catch (error) {
+    throwTransportFailure(error, signal, 'response-body-read-failed');
+  }
+  const bytes = new Uint8Array(buffer);
   if (
     bytes.byteLength !== ref.byteSize ||
     normalizeProjectAssetMediaType(response.headers.get('content-type')) !==
