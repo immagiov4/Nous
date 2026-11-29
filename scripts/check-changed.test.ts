@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -23,8 +23,6 @@ function fixture() {
   git('add', '.');
   git('commit', '--quiet', '-m', 'baseline');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  mkdirSync(join(directory, 'scripts'));
-  copyFileSync(resolve('scripts/check-changed.mjs'), join(directory, 'scripts/check-changed.mjs'));
   mkdirSync(join(directory, 'config'));
   for (const config of ['eslint.config.mjs', 'eslint.sonar.config.mjs']) {
     writeFileSync(join(directory, 'config', config), 'export default [];');
@@ -47,12 +45,12 @@ function fixture() {
     mkdirSync(join(directory, file, '..'), { recursive: true });
     writeFileSync(join(directory, file), reporter);
   }
-  writeFileSync(join(directory, '.gitignore'), 'node_modules/\nscripts/\nobserved.jsonl\n');
+  writeFileSync(join(directory, '.gitignore'), 'node_modules/\nobserved.jsonl\n');
   git('add', '.gitignore', 'config');
   git('commit', '--quiet', '-m', 'fixture ignores');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   const run = (environment = {}) =>
-    spawnSync(process.execPath, ['scripts/check-changed.mjs'], {
+    spawnSync(process.execPath, [resolve('scripts/check-changed.mjs')], {
       cwd: directory,
       windowsHide: true,
       env: { ...process.env, ...environment },
@@ -126,6 +124,44 @@ test('a failed check fails the command', () => {
   const { directory, run } = fixture();
   writeFileSync(join(directory, 'working.ts'), 'change');
   expect(run({ FIXTURE_EXIT: '7' }).status).toBe(7);
+});
+
+test('warns only for new and growing crowded directories without failing the check', () => {
+  const { directory, git, run } = fixture();
+  for (const folder of ['crossing', 'growing', 'steady', 'split', 'apps/backend/tests/mirror']) {
+    mkdirSync(join(directory, folder), { recursive: true });
+    const files = folder === 'crossing' ? 21 : 24;
+    for (let index = 0; index < files; index++) {
+      writeFileSync(join(directory, folder, `file-${index}.ts`), `${folder}-${index}`);
+    }
+  }
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'directory baseline');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+
+  writeFileSync(join(directory, 'crossing', 'extra.ts'), 'untracked');
+  writeFileSync(join(directory, 'growing', 'extra.ts'), 'staged');
+  git('add', 'growing/extra.ts');
+  writeFileSync(join(directory, 'steady', 'file-0.ts'), 'edit');
+  writeFileSync(join(directory, 'apps/backend/tests/mirror', 'extra.ts'), 'mirror grows');
+  mkdirSync(join(directory, 'split/domain'));
+  mkdirSync(join(directory, 'new-crowded'));
+  for (let index = 0; index < 23; index++) {
+    renameSync(
+      join(directory, `split/file-${index}.ts`),
+      join(directory, `split/domain/file-${index}.ts`)
+    );
+    writeFileSync(join(directory, `new-crowded/file-${index}.ts`), 'new');
+  }
+
+  const result = run();
+  expect(result.status, result.stderr).toBe(0);
+  const warnings = result.stdout.split(/\r?\n/).filter(line => line.includes('directory crowding'));
+  expect(warnings).toEqual([
+    expect.stringContaining('"crossing": 21 → 22'),
+    expect.stringContaining('"growing": 24 → 25'),
+    expect.stringContaining('"new-crowded": 0 → 23'),
+  ]);
 });
 
 test('checks every file when the path list exceeds the Windows command-line capacity', () => {
