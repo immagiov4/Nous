@@ -2,7 +2,7 @@ import type { LessonPlaybackBlock } from '@shared/lessonPlayback';
 import * as z from 'zod';
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';
 import { getBackendUrl } from './config.ts';
-import type { TtsModelsResponse, TtsStatusResponse, TtsVoiceDescriptor } from './types.ts';
+import type { TtsModelsResponse, TtsStatusResponse } from './types.ts';
 
 const TTS_DISCOVERY_REQUEST_TIMEOUT_MS = 5_000;
 
@@ -26,9 +26,9 @@ const TtsErrorResponseSchema = z.object({
   maxRetryDelayMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
 });
 
-interface TtsVoicesResponse {
-  voices?: TtsVoiceDescriptor[];
-}
+const TtsVoicesResponseSchema = z.object({
+  voices: z.array(z.object({ id: z.string(), name: z.string(), language: z.string() })),
+});
 
 export class TtsRequestError extends Error {
   constructor(
@@ -84,18 +84,17 @@ export const requestTtsStatus = async (): Promise<TtsStatusResponse> => {
   return (await response.json()) as TtsStatusResponse;
 };
 
-export const requestTtsVoices = async (): Promise<TtsVoiceDescriptor[]> => {
+export const requestTtsVoices = async () => {
   const response = await fetchWithSupabaseAuth(`${getBackendUrl()}/api/voices`, {
     method: 'GET',
     signal: AbortSignal.timeout(TTS_DISCOVERY_REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
-    return [];
+    throw new Error(`TTS voice discovery failed: ${response.status}`);
   }
 
-  const data = (await response.json()) as TtsVoicesResponse;
-  return data.voices || [];
+  return TtsVoicesResponseSchema.parse(await response.json()).voices;
 };
 
 export const requestTtsModels = async (): Promise<TtsModelsResponse> => {
