@@ -37,6 +37,7 @@ import type {
   UserProfile,
   WorkspaceDomainState,
 } from '../../../types.ts';
+import type { DeleteStoredProjectOptions } from '../../library/useProjectLibrary.ts';
 import type { AssessmentSessionState } from './assessmentSession.ts';
 
 type OpenRouterServiceModule = typeof import('../../../services/openrouter/index.ts');
@@ -106,7 +107,7 @@ export interface WorkspaceProjectLibraryAdapter {
   currentProjectId: string | null;
   getCurrentActiveSectionId: () => string | null;
   getCurrentProjectId: () => string | null;
-  deleteStoredProject: (projectId: string) => Promise<void>;
+  deleteStoredProject: (projectId: string, options?: DeleteStoredProjectOptions) => Promise<void>;
   deleteFolder: (folderId: string) => Promise<void>;
   downloadProject: (projectId?: string) => Promise<void>;
   importProjectData: (

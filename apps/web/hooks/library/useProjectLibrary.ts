@@ -88,9 +88,17 @@ interface UseProjectLibraryArgs {
   setSource: (source: ProjectSource | null) => void;
 }
 
-const getStorageErrorMessage = (error: unknown): string => {
+interface LibraryRefreshOptions {
+  afterImport?: boolean;
+  onRefreshError?: (error: unknown) => void;
+}
+
+/** Handles a reload failure after the deletion has already been confirmed. */
+export type DeleteStoredProjectOptions = Pick<LibraryRefreshOptions, 'onRefreshError'>;
+
+const getStorageErrorMessage = (error: unknown, { logUnexpectedError = true } = {}): string => {
   if (error instanceof ProjectStorageError) return error.message;
-  console.warn('[Nous] Project storage operation failed', error);
+  if (logUnexpectedError) console.warn('[Nous] Project storage operation failed', error);
   return t('Operazione non riuscita. Riprova.');
 };
 
@@ -313,7 +321,7 @@ export const useProjectLibrary = ({
   }, []);
 
   const refreshLibraryState = useCallback(
-    async (options?: { afterImport?: boolean }) => {
+    async (options?: LibraryRefreshOptions) => {
       const refreshVersion = ++libraryRefreshVersionRef.current;
       if (options?.afterImport) {
         setStorageError(null);
@@ -347,14 +355,17 @@ export const useProjectLibrary = ({
           setImportRefreshWarning(message);
           setProjectSyncState({ kind: 'load', message, phase: 'failed' });
         } else {
-          const message = getStorageErrorMessage(error);
+          const message = getStorageErrorMessage(error, {
+            logUnexpectedError: !options?.onRefreshError,
+          });
           setProjectSyncState(current =>
             current.kind === 'load' && current.phase === 'pending'
               ? { ...current, message: current.message ?? message, phase: 'failed' }
               : current
           );
         }
-        throw error;
+        if (!options?.onRefreshError) throw error;
+        options.onRefreshError(error);
       }
     },
     [refreshLibraryOrganization, refreshSavedProjects]
@@ -1835,7 +1846,7 @@ export const useProjectLibrary = ({
     currentProjectId,
     getCurrentActiveSectionId: () => domainStateRef.current.activeSectionId,
     getCurrentProjectId: () => currentProjectIdRef.current,
-    deleteStoredProject: async (projectId: string) => {
+    deleteStoredProject: async (projectId: string, options?: DeleteStoredProjectOptions) => {
       const writeState = getProjectWriteState(projectId);
       const deletion = writeState.queue.then(async () => {
         try {
@@ -1867,7 +1878,7 @@ export const useProjectLibrary = ({
           void processPendingRemoteRevisionRef.current();
         }
       }
-      await refreshLibraryState();
+      await refreshLibraryState(options);
     },
     deleteFolder: async (folderId: string) => {
       await projectRepositoryRef.current.deleteFolder(folderId);

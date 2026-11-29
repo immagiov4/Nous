@@ -34,15 +34,20 @@ export const reportLibraryArchiveImportFailure = async (
   }
 };
 
-/** Report transport diagnostics without response bodies, user content or credentials. */
-export const warnImportRefreshFailed = (error: unknown): void => {
+/** Describe archive operation failures without response bodies, user content or credentials. */
+export const getArchiveOperationErrorDiagnostic = (error: unknown) => {
+  if (error instanceof ProjectStorageError) {
+    return { code: error.code, httpStatus: error.httpStatus };
+  }
   let errorType = 'Error';
   if (error instanceof TypeError) errorType = 'TypeError';
   else if (error instanceof SyntaxError) errorType = 'SyntaxError';
+  return { code: 'unknown', errorType };
+};
+
+export const warnImportRefreshFailed = (error: unknown): void => {
   console.warn(
     '[Projects] Library reload failed after committed import.',
-    error instanceof ProjectStorageError
-      ? { code: error.code, httpStatus: error.httpStatus }
-      : { code: 'unknown', errorType }
+    getArchiveOperationErrorDiagnostic(error)
   );
 };

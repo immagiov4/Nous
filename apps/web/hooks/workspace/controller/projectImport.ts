@@ -1,4 +1,7 @@
-import { warnImportRefreshFailed } from '../../../services/projects/libraryArchiveDiagnostics.ts';
+import {
+  getArchiveOperationErrorDiagnostic,
+  warnImportRefreshFailed,
+} from '../../../services/projects/libraryArchiveDiagnostics.ts';
 import {
   hasZipFileSignature,
   inspectProjectArchiveData,
@@ -68,23 +71,40 @@ const restoreWorkspaceAfterFailedImport = (
 
 const rollbackFailedArchiveImport = async (
   context: ProjectImportContext,
-  archiveTargetProjectId: string | undefined,
-  previousWorkspace: PreviousWorkspaceState | null,
-  didHydrateImportedSnapshot: boolean
+  {
+    archiveTargetProjectId,
+    workspaceToRestore,
+    importError,
+  }: {
+    archiveTargetProjectId: string | undefined;
+    workspaceToRestore: PreviousWorkspaceState | null;
+    importError: unknown;
+  }
 ): Promise<void> => {
   if (!archiveTargetProjectId) return;
 
   try {
-    await context.projectLibrary.deleteStoredProject(archiveTargetProjectId);
-  } catch (cleanupError) {
+    await context.projectLibrary.deleteStoredProject(archiveTargetProjectId, {
+      onRefreshError: refreshError => {
+        console.warn('[Projects] Library reload failed after project import rollback.', {
+          projectId: archiveTargetProjectId,
+          importError: getArchiveOperationErrorDiagnostic(importError),
+          refreshError: getArchiveOperationErrorDiagnostic(refreshError),
+        });
+      },
+    });
+  } catch (rollbackError) {
     console.error('[Projects] Failed to roll back an incomplete project import.', {
       projectId: archiveTargetProjectId,
-      rollbackError: cleanupError,
+      importError: getArchiveOperationErrorDiagnostic(importError),
+      rollbackError: getArchiveOperationErrorDiagnostic(rollbackError),
     });
-    throw new Error('Importazione non riuscita e rimozione del corso incompleta.');
+    throw new Error('Importazione non riuscita e rimozione del corso incompleta.', {
+      cause: new AggregateError([importError, rollbackError]),
+    });
   } finally {
-    if (didHydrateImportedSnapshot && previousWorkspace) {
-      restoreWorkspaceAfterFailedImport(context, previousWorkspace);
+    if (workspaceToRestore) {
+      restoreWorkspaceAfterFailedImport(context, workspaceToRestore);
     }
   }
 };
@@ -138,14 +158,13 @@ export const importProjectBackupFile = async (
     }
 
     return preparedSnapshot;
-  } catch (error) {
-    await rollbackFailedArchiveImport(
-      context,
+  } catch (importError) {
+    await rollbackFailedArchiveImport(context, {
       archiveTargetProjectId,
-      previousWorkspace,
-      didHydrateImportedSnapshot
-    );
-    throw error;
+      workspaceToRestore: didHydrateImportedSnapshot ? previousWorkspace : null,
+      importError,
+    });
+    throw importError;
   }
 };
 
