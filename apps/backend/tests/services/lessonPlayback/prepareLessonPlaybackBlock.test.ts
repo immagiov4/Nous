@@ -56,6 +56,7 @@ import {
 import { MAX_TTS_TEXT_CHARS } from '../../../src/services/ttsClient.js';
 import { toStepFailure } from '../../../src/workflows/retryPolicy.js';
 import type { WorkflowProviderEffectExecutor } from '../../../src/workflows/types.js';
+import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/workflowSubstageDiagnostics.js';
 import { guidedPathScene, proportionalScene } from '../../helpers/animatedLessonScenes';
 
 const scene: LessonScene = {
@@ -425,6 +426,33 @@ test('prepares a scene and audio when additional authoring context exceeds the e
       lessonMarkdown: expect.stringMatching(/^Introduction\./u),
       narration: raw.speech,
     })
+  );
+});
+
+test('reports ready audio while the visual branch is still drawing', async () => {
+  const request = input();
+  const diagnostics = createWorkflowSubstageDiagnostics(request.signal);
+  const icons = Promise.withResolvers<void>();
+  sceneGeneration.mockImplementationOnce(async () => {
+    await icons.promise;
+    return { kind: 'scene', scene };
+  });
+  const preparation = prepareLessonPlaybackBlock({ ...request, diagnostics });
+  try {
+    await vi.waitFor(() =>
+      expect(diagnostics.snapshot()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'playback-audio', outcome: 'succeeded' }),
+          expect.objectContaining({ name: 'playback-visuals', outcome: 'running' }),
+        ])
+      )
+    );
+  } finally {
+    icons.resolve();
+    await preparation;
+  }
+  expect(diagnostics.snapshot()).toContainEqual(
+    expect.objectContaining({ name: 'playback-visuals', outcome: 'succeeded' })
   );
 });
 

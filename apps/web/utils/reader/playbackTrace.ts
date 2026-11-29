@@ -3,7 +3,7 @@ export function tracePlayback(
   event: 'preparation' | 'passage' | 'stall',
   index: number,
   start: number,
-  timing: Record<string, number>
+  timing: Record<string, number | string | undefined>
 ) {
   const name = `nous.playback.${event}`;
   try {

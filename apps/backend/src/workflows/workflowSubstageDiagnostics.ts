@@ -3,6 +3,9 @@ import { toWorkflowErrorDiagnostic } from './workflowErrorDiagnostics.js';
 
 export type WorkflowSubstageName =
   | 'load-project'
+  | 'playback-speech'
+  | 'playback-audio'
+  | 'playback-visuals'
   | 'extract-pdf-images'
   | 'stage-assets'
   | 'caption-images'
