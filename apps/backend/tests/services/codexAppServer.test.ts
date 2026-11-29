@@ -25,6 +25,7 @@ import {
   runWithWorkflowAiCallAttribution,
   runWithWorkflowAttemptMetering,
 } from '../../src/workflows/workflowAiMetering.js';
+import { toWorkflowErrorDiagnostic } from '../../src/workflows/workflowErrorDiagnostics.js';
 
 vi.mock('../../../../scripts/git-identity.js', () => ({
   readGitIdentity: () => ({ commitSha: 'fixture-commit', dirty: false }),
@@ -123,6 +124,44 @@ describe('Codex app-server protocol client', () => {
   afterEach(() => {
     vi.useRealTimers();
     delete process.env.CODEX_APP_SERVER_ENABLED;
+  });
+
+  test('tags requests after process exit with their own RPC methods', async () => {
+    const process = new FakeCodexProcess(() => undefined);
+    const client = new CodexJsonRpcClient(process);
+    process.emit('exit', 7);
+
+    await expect(client.request('account/read')).rejects.toMatchObject({
+      code: 'process',
+      stage: 'account/read',
+    });
+    await expect(client.request('thread/start')).rejects.toMatchObject({
+      code: 'process',
+      stage: 'thread/start',
+    });
+    expect(process.received).toEqual([]);
+    expect(process.kill).toHaveBeenCalledTimes(1);
+  });
+
+  test('preserves the safe parser cause and caller cancellation on a closed client', async () => {
+    const process = new FakeCodexProcess(() => undefined);
+    const client = new CodexJsonRpcClient(process);
+    process.stderr.write(`${PARSER_DIAGNOSTIC} PRIVATE_SOURCE\n`);
+
+    const error: unknown = await client.request('turn/start').catch(reason => reason);
+    const diagnostic = toWorkflowErrorDiagnostic(error, { includeContent: false });
+    expect(diagnostic).toMatchObject({
+      code: 'protocol',
+      errorStage: 'turn/start',
+      cause: { code: 'jsonrpc_deserialization_failed' },
+    });
+    expect(JSON.stringify(diagnostic)).not.toContain('PRIVATE_SOURCE');
+
+    const cancellation = new Error('Caller cancelled.');
+    await expect(
+      client.request('turn/start', {}, { signal: AbortSignal.abort(cancellation) })
+    ).rejects.toBe(cancellation);
+    expect(process.received).toEqual([]);
   });
 
   test('recognizes parser rejection at every stderr chunk boundary and cleans up immediately', async () => {
