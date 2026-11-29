@@ -104,6 +104,27 @@ function hasMissingMotionTargets(
   return events.some(event => event.targets.some(target => !elements.has(target)));
 }
 
+function drawSceneMotionTargets(
+  elements: ReturnType<typeof sceneElements>,
+  states: ReturnType<typeof motionStates>,
+  hideUnrevealedCards: boolean
+) {
+  for (const [id, targets] of elements) {
+    const state = states.get(id);
+    if (!state) throw new Error('Motion target state must exist');
+    for (const target of targets) {
+      target.dataset.motionId = id;
+      target.classList.add('motion-target');
+      target.style.opacity = String(state.opacity);
+      target.style.setProperty('--motion-emphasis', String(state.emphasis));
+      if (hideUnrevealedCards) {
+        // An unrevealed card may contain a keyboard-scrollable formula.
+        target.style.visibility = state.opacity === 0 ? 'hidden' : '';
+      }
+    }
+  }
+}
+
 function captionTag(word: CaptionWord) {
   if (word.code && !word.mathHtml) return 'code';
   return word.bold ? 'strong' : 'span';
@@ -223,21 +244,7 @@ function PlaybackScene({
       if (frameKey === previousFrame) return;
       previousFrame = frameKey;
       const states = motionStates(Array.from(elements.keys()), events, voiceTime, !animate, 0);
-      for (const [id, targets] of elements) {
-        const state = states.get(id);
-        if (!state) throw new Error('Motion target state must exist');
-        for (const target of targets) {
-          target.dataset.motionId = id;
-          target.classList.add('motion-target');
-          target.style.opacity = String(state.opacity);
-          if (conceptGrid) {
-            // An unrevealed card may contain a keyboard-scrollable formula.
-            const visibility = state.opacity === 0 ? 'hidden' : '';
-            if (target.style.visibility !== visibility) target.style.visibility = visibility;
-          }
-          target.style.setProperty('--motion-emphasis', String(state.emphasis));
-        }
-      }
+      drawSceneMotionTargets(elements, states, conceptGrid);
       if (!scrollport || scrollport.closest('[inert]')) return;
       const { onset, targets: targetIds } = activeFocusCue(events, voiceTime);
       const key = `${current.seekRevision}:${onset}:${targetIds.join(',')}`;
