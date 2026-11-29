@@ -25,6 +25,7 @@ type DrawingPart = WhiteboardDrawingSpec['parts'][number];
 type LinePart = Extract<DrawingPart, { from: Point; to: Point }>;
 type PathPart = Extract<DrawingPart, { points: Point[] }>;
 type MarkPart = Extract<DrawingPart, { arms: [Point, Point, Point] }>;
+type RoundPart = Extract<DrawingPart, { rx: number }>;
 type TextPart = Extract<DrawingPart, { text: string }>;
 
 const sketch = rough.generator();
@@ -42,6 +43,11 @@ const FILL = {
 };
 const margin = MIN_TEXT_GAP_PX;
 const geometryPadding = MIN_TEXT_PX + margin;
+const FULL_TURN = 2 * Math.PI;
+const ROUGH_ARC_ANGLE_JITTER = 0.1;
+// Inverting a cubic at one-third and two-thirds gives this padding for its control points
+// when the entire curve lies inside the stage.
+const CUBIC_CONTROL_PADDING = 7 / 3;
 
 function position(viewport: Size, world: [number, number]) {
   const scale = Math.min(
@@ -53,6 +59,13 @@ function position(viewport: Size, world: [number, number]) {
   return {
     scale,
     point: ([x, y]: Point): Point => [left + x * scale, top + y * scale],
+    contains(points: readonly Point[], padding = 0) {
+      const dx = viewport.width * padding;
+      const dy = viewport.height * padding;
+      return points.every(
+        ([x, y]) => x >= -dx && x <= viewport.width + dx && y >= -dy && y <= viewport.height + dy
+      );
+    },
     left,
     top,
     right: left + world[0] * scale,
@@ -191,24 +204,30 @@ type DrawingContext = {
   p: Projection;
   progress: number;
   obstruction: Box[];
+  arrowRoutes: Point[][];
 };
 
-function drawLine(part: LinePart, p: Projection, draw: DrawShape, options: SketchOptions) {
+function drawLine(
+  part: LinePart,
+  p: Projection,
+  draw: DrawShape,
+  options: SketchOptions
+): StudioCheck | undefined {
   let endpoint = part.to;
   if (part.kind === 'ray' && part.clip) {
     const hit = rayMeetingCircle(part.from, part.to, part.clip.center, part.clip.radius);
-    if (!hit) return false;
+    if (!hit) return 'label-association';
     endpoint = hit;
   }
   let a = p.point(part.from);
   let b = p.point(endpoint);
   if (part.kind === 'line') {
     const span = infiniteLine(a, b, p);
-    if (!span) return false;
+    if (!span) return 'label-association';
     [a, b] = span;
   }
+  if (!p.contains([a, b])) return 'overlap';
   draw(sketch.line(a[0], a[1], b[0], b[1], options));
-  return true;
 }
 
 function addTravelBounds(points: Point[], obstruction: Box[]) {
@@ -231,17 +250,19 @@ function addTravelBounds(points: Point[], obstruction: Box[]) {
 
 function drawPath(
   part: PathPart,
-  { surface, p, progress, obstruction }: DrawingContext,
+  { surface, p, progress, obstruction, arrowRoutes }: DrawingContext,
   draw: DrawShape,
   options: SketchOptions
-) {
+): StudioCheck | undefined {
   const points = part.points.map(p.point);
+  if (!p.contains(points)) return 'overlap';
   if (part.kind === 'polygon' || part.kind === 'triangle') {
     draw(sketch.polygon(points, options));
     return;
   }
   draw(sketch.linearPath(points, options));
   if (part.kind !== 'arrow') return;
+  arrowRoutes.push(points);
   const tip = points[points.length - 1];
   const from = points[points.length - 2];
   draw(sketch.linearPath([arrowWing(tip, from, -1), tip, arrowWing(tip, from, 1)], options));
@@ -253,7 +274,77 @@ function drawPath(
   addTravelBounds(points, obstruction);
 }
 
-function drawGeometry(part: DrawingPart, context: DrawingContext, icons: DiagramIconNodes) {
+function sketchArc([x, y]: Point, [rx, ry]: Point, [start, end]: Point, options: SketchOptions) {
+  const sweep = end - start;
+  if (sweep <= 0) return;
+  const wrappedStart = start < 0 ? (FULL_TURN + (start % FULL_TURN)) % FULL_TURN : start;
+  const from = sweep > FULL_TURN ? 0 : wrappedStart;
+  const to = from + Math.min(sweep, FULL_TURN);
+  const halfSweep = (to - from) / 2;
+  if (to + halfSweep === to) return;
+  // Rough.js adds angular jitter before stepping through the sweep. Limit it to one half-step.
+  const roughness = Math.min(options.roughness, halfSweep / 2 / ROUGH_ARC_ANGLE_JITTER);
+  return sketch.arc(x, y, 2 * rx, 2 * ry, from, to, false, { ...options, roughness });
+}
+
+function arcFitsStage(arc: ReturnType<typeof sketch.arc>, p: Projection) {
+  return arc.sets.every(({ ops }) =>
+    ops.every(({ op, data }) => {
+      const end: Point = [data[data.length - 2], data[data.length - 1]];
+      return (
+        p.contains([end]) &&
+        (op !== 'bcurveTo' ||
+          p.contains(
+            [
+              [data[0], data[1]],
+              [data[2], data[3]],
+            ],
+            CUBIC_CONTROL_PADDING
+          ))
+      );
+    })
+  );
+}
+
+function drawRoundPart(part: RoundPart, p: Projection, draw: DrawShape, options: SketchOptions) {
+  const center = p.point(part.at);
+  const [x, y] = center;
+  const rx = part.rx * p.scale;
+  const ry = (part.ry ?? part.rx) * p.scale;
+  if (part.kind === 'arc') {
+    if (![x, y, 2 * rx, 2 * ry].every(Number.isFinite)) return 'overlap';
+    const arc = sketchArc(center, [rx, ry], part.arc ?? [0, Math.PI], options);
+    if (!arc) return 'label-association';
+    if (!arcFitsStage(arc, p)) return 'overlap';
+    draw(arc);
+    return;
+  }
+  if (
+    !p.contains([
+      [x - rx, y - ry],
+      [x + rx, y + ry],
+    ])
+  )
+    return 'overlap';
+  draw(sketch.ellipse(x, y, 2 * rx, 2 * ry, options));
+}
+
+function drawRelation(part: MarkPart, p: Projection, draw: DrawShape, options: SketchOptions) {
+  const points = relationMark(part, p);
+  if (!points) return 'label-association';
+  if (!p.contains(points)) return 'overlap';
+  if (part.kind === 'parallel') {
+    const markOptions = { ...options, roughness: 0.7, strokeWidth: 1.8 };
+    draw(sketch.linearPath(points.slice(0, 3), markOptions));
+    draw(sketch.linearPath(points.slice(-3), markOptions));
+  } else draw(sketch.linearPath(points, options));
+}
+
+function drawGeometry(
+  part: DrawingPart,
+  context: DrawingContext,
+  icons: DiagramIconNodes
+): StudioCheck | undefined {
   const { surface, p, progress, obstruction } = context;
   const options = sketchOptions(part);
   const draw = (shape: ReturnType<typeof sketch.line>) =>
@@ -261,13 +352,15 @@ function drawGeometry(part: DrawingPart, context: DrawingContext, icons: Diagram
   switch (part.kind) {
     case 'point': {
       const at = p.point(part.at);
+      if (!p.contains([at])) return 'overlap';
       draw(sketch.circle(at[0], at[1], 7, { ...options, fill: options.stroke }));
-      return true;
+      return;
     }
     case 'rect': {
       const [a, b] = [p.point(part.from), p.point(part.to)];
+      if (!p.contains([a, b])) return 'overlap';
       draw(sketch.rectangle(a[0], a[1], b[0] - a[0], b[1] - a[1], options));
-      return true;
+      return;
     }
     case 'segment':
     case 'line':
@@ -275,24 +368,17 @@ function drawGeometry(part: DrawingPart, context: DrawingContext, icons: Diagram
       return drawLine(part, p, draw, options);
     case 'circle':
     case 'ellipse':
-    case 'arc': {
-      const [x, y] = p.point(part.at);
-      const rx = part.rx * p.scale,
-        ry = (part.ry ?? part.rx) * p.scale;
-      if (part.kind === 'arc') {
-        const [start, end] = part.arc ?? [0, Math.PI];
-        draw(sketch.arc(x, y, 2 * rx, 2 * ry, start, end, false, options));
-      } else draw(sketch.ellipse(x, y, 2 * rx, 2 * ry, options));
-      return true;
-    }
+    case 'arc':
+      return drawRoundPart(part, p, draw, options);
     case 'polyline':
     case 'arrow':
     case 'triangle':
     case 'polygon':
-      drawPath(part, context, draw, options);
-      return true;
+      return drawPath(part, context, draw, options);
     case 'curve': {
-      const parts = smoothSegments(part.points.map(p.point));
+      const points = part.points.map(p.point);
+      if (!p.contains(points)) return 'overlap';
+      const parts = smoothSegments(points);
       const d =
         'M ' +
         parts[0][0].join(' ') +
@@ -300,38 +386,36 @@ function drawGeometry(part: DrawingPart, context: DrawingContext, icons: Diagram
           .map(([, c1, c2, end]) => ` C ${c1.join(' ')} ${c2.join(' ')} ${end.join(' ')}`)
           .join('');
       draw(sketch.path(d, { ...options, preserveVertices: true }));
-      return true;
+      return;
     }
     case 'angle':
     case 'tick':
     case 'parallel':
-    case 'perpendicular': {
-      const points = relationMark(part, p);
-      if (!points) return false;
-      if (part.kind === 'parallel') {
-        const marks = points.slice(0, 3);
-        draw(sketch.linearPath(marks, { ...options, roughness: 0.7, strokeWidth: 1.8 }));
-        draw(sketch.linearPath(points.slice(-3), { ...options, roughness: 0.7, strokeWidth: 1.8 }));
-      } else draw(sketch.linearPath(points, options));
-      return true;
-    }
+    case 'perpendicular':
+      return drawRelation(part, p, draw, options);
     case 'icon': {
       const [x, y] = p.point(part.at);
       const size = (part.size ?? 1.5) * p.scale;
+      const left = x - size / 2;
+      const top = y - size / 2;
+      const right = x + size / 2;
+      const bottom = y + size / 2;
+      if (
+        !p.contains([
+          [left, top],
+          [right, bottom],
+        ])
+      )
+        return 'overlap';
       const initialCount = surface.children.length;
       const glyph = Object.hasOwn(icons, part.keyword) ? icons[part.keyword] : undefined;
-      diagramInk(surface).symbol([x - size / 2, y - size / 2], size, glyph);
+      diagramInk(surface).symbol([left, top], size, glyph);
       for (const child of surface.children.slice(initialCount)) child.opacity = progress;
-      obstruction.push({
-        left: x - size / 2,
-        top: y - size / 2,
-        right: x + size / 2,
-        bottom: y + size / 2,
-      });
-      return true;
+      obstruction.push({ left, top, right, bottom });
+      return;
     }
     default:
-      return true;
+      return;
   }
 }
 
@@ -447,11 +531,19 @@ function drawingPose(
   const shown = drawingPartsAt(drawing, index);
   const activating = new Set(drawing.beats[index]?.show ?? []);
   const obstacles: Box[] = [];
+  const arrowRoutes: Point[][] = [];
   const problems = new Set<StudioCheck>();
   const progressFor = (part: DrawingPart) => (activating.has(part.id) ? progress : 1);
   for (const part of shown) {
-    const context = { surface, p, progress: progressFor(part), obstruction: obstacles };
-    if (!drawGeometry(part, context, icons)) problems.add('label-association');
+    const context = {
+      surface,
+      p,
+      progress: progressFor(part),
+      obstruction: obstacles,
+      arrowRoutes,
+    };
+    const problem = drawGeometry(part, context, icons);
+    if (problem) problems.add(problem);
   }
   if (
     obstacles.some(
@@ -474,8 +566,12 @@ function drawingPose(
     obstacles.push(place.bounds);
   }
   surface.setAttribute('aria-label', [drawing.title, ...labels].join('. '));
-  const paths = shown.flatMap(part => (part.kind === 'arrow' ? [part.points] : []));
-  return { surface, problems: [...problems], missingLabels, crossings: countRouteCrossings(paths) };
+  return {
+    surface,
+    problems: [...problems],
+    missingLabels,
+    crossings: countRouteCrossings(arrowRoutes),
+  };
 }
 
 export function renderWhiteboardDrawing(

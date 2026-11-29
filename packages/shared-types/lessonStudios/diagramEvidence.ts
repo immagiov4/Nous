@@ -6,8 +6,28 @@ export type DiagramRelationCitation = DiagramCitation &
 const token = /[\p{L}\p{N}_]/u;
 const sentence = new Intl.Segmenter(undefined, { granularity: 'sentence' });
 const listJoin = /(?:^|\s)(?:e|o|ed|oppure|and|or)(?=\s|$)/iu;
+const unsignedNumberStart = /^[.,]?\d/u;
+const signedNumberStart = /^(?:[-+−]|meno\s+)[.,]?\d/iu;
+const signAtEnd = /(?:[-+−]|meno\s+)$/iu;
+const binaryLeftOperand = /[\d)\]}]\s*$/u;
 
+const normalizeMinusGlyph = (text: string) =>
+  text.replaceAll(/(^|[^\p{L}\p{N}_])−(?=[.,]?\d)/gu, '$1-');
 export const normalizeDiagramText = (text: string) => text.replaceAll(/\s+/gu, ' ').trim();
+
+function hasUnarySignBefore(prefix: string) {
+  const sign = prefix.match(signAtEnd)?.[0];
+  if (!sign) return false;
+  const left = prefix.slice(0, -sign.length);
+  return !token.test(left[left.length - 1] ?? '') && !binaryLeftOperand.test(left);
+}
+
+function completeNumericToken(value: string, prefix: string, suffix: string) {
+  if (unsignedNumberStart.test(value) && hasUnarySignBefore(prefix)) return false;
+  if (signedNumberStart.test(value) && binaryLeftOperand.test(prefix)) return false;
+  if (/^\d/u.test(value) && /\d[.,]$/u.test(prefix)) return false;
+  return !(/\d$/u.test(value) && /^[.,]\d/u.test(suffix));
+}
 
 function literalOffset(text: string, value: string, start = 0, limit = text.length) {
   if (!value) return -1;
@@ -18,9 +38,7 @@ function literalOffset(text: string, value: string, start = 0, limit = text.leng
   ) {
     const end = offset + value.length;
     if (token.test(text[offset - 1] ?? '') || token.test(text[end] ?? '')) continue;
-    const insideDecimal = /^\d/u.test(value) && /\d[.,]$/u.test(text.slice(0, offset));
-    const truncatedDecimal = /\d$/u.test(value) && /^[.,]\d/u.test(text.slice(end));
-    if (!insideDecimal && !truncatedDecimal) return offset;
+    if (completeNumericToken(value, text.slice(0, offset), text.slice(end))) return offset;
   }
   return -1;
 }
@@ -31,7 +49,7 @@ function hasLiteral(text: string, value: string) {
   );
 }
 
-function quoteNames(context: string, quote: string, names: readonly string[]) {
+function quoteNames(context: string, quote: string, names: readonly string[], foldMinus = false) {
   if (!quote) return false;
   for (
     let offset = context.indexOf(quote);
@@ -41,7 +59,8 @@ function quoteNames(context: string, quote: string, names: readonly string[]) {
     const before = context.slice(0, offset).replaceAll(/\s+/gu, ' ');
     const span = quote.replaceAll(/\s+/gu, ' ');
     const after = context.slice(offset + quote.length).replaceAll(/\s+/gu, ' ');
-    const text = before + span + after;
+    const normalized = before + span + after;
+    const text = foldMinus ? normalizeMinusGlyph(normalized) : normalized;
     if (
       names.every(
         name => literalOffset(text, name, before.length, before.length + span.length) >= 0
@@ -53,7 +72,8 @@ function quoteNames(context: string, quote: string, names: readonly string[]) {
 }
 
 export function citeDiagramText(value: string, evidence: DiagramCitation, source: DiagramSource) {
-  return quoteNames(source[evidence.source], evidence.quote, [normalizeDiagramText(value)]);
+  const literal = normalizeMinusGlyph(normalizeDiagramText(value));
+  return quoteNames(source[evidence.source], evidence.quote, [literal], true);
 }
 
 function connects(

@@ -5,7 +5,7 @@ import {
   diagramViewports,
   renderDiagramFrame,
 } from '@shared/lessonStudios/diagram';
-import { citeDiagramText } from '@shared/lessonStudios/diagramEvidence';
+import { citeDiagramRelation, citeDiagramText } from '@shared/lessonStudios/diagramEvidence';
 import { planDiagram } from '@shared/lessonStudios/diagramPlan';
 import { countRouteCrossings } from '@shared/lessonStudios/diagramRoute';
 import {
@@ -119,6 +119,64 @@ test('does not treat an excerpt cut inside an identifier as its complete value',
   const section = 'Indirizzo 10.0.0.7.';
   expect(citeDiagramText('10.0.0', cite('10.0.0'), { section, narration })).toBe(false);
   expect(citeDiagramText('10.0.0.7', cite('10.0.0.7'), { section, narration })).toBe(true);
+});
+
+test.each([
+  ['-1', '1'],
+  ['−1', '1'],
+  ['+3', '3'],
+  ['meno 1', '1'],
+])('keeps the sign in a citation of %s', (signed, unsigned) => {
+  const context = { section: `Il valore è ${signed}.`, narration };
+  expect(citeDiagramText(signed, cite(signed), context)).toBe(true);
+  expect(citeDiagramText(unsigned, cite(unsigned, signed), context)).toBe(false);
+  expect(citeDiagramText(unsigned, cite(unsigned), context)).toBe(false);
+});
+
+test('matches equivalent minus glyphs without accepting the opposite sign', () => {
+  const context = { section: 'Il valore è −1.', narration };
+  expect(citeDiagramText('-1', cite('-1', '−1'), context)).toBe(true);
+  expect(citeDiagramText('+1', cite('+1', '−1'), context)).toBe(false);
+});
+
+test.each(['2+3=5', 'Livelli 1-3.'])('cites unsigned 3 in %s', section => {
+  expect(citeDiagramText('3', cite('3'), { section, narration })).toBe(true);
+});
+
+test.each([
+  ['1', '2 meno 1 fa uno.'],
+  ['3', '2 +3 = 5'],
+  ['3', 'Livelli 1 -3.'],
+])('cites the unsigned operand %s in %s', (value, section) => {
+  expect(citeDiagramText(value, cite(value), { section, narration })).toBe(true);
+});
+
+test('keeps subtraction and identifier punctuation literal', () => {
+  expect(citeDiagramText('-1', cite('-1', '−1'), { section: '(2)−1=1', narration })).toBe(false);
+  expect(
+    citeDiagramText('SKU-1', cite('SKU-1', 'SKU−1'), { section: 'Il codice è SKU−1.', narration })
+  ).toBe(false);
+});
+
+test('keeps exact endpoint spellings when citing a relation', () => {
+  const clause = 'After −1, -1 precedes Ada.';
+  expect(
+    citeDiagramRelation(evidence('precedes', clause), { section: clause, narration }, ['-1', 'Ada'])
+  ).toBe(true);
+  const repeated = '−1 precede −1.';
+  expect(
+    citeDiagramRelation(evidence('precede', repeated), { section: repeated, narration }, [
+      '-1',
+      '−1',
+    ])
+  ).toBe(false);
+});
+
+test('preserves distinct signed labels when opening a saved whiteboard', () => {
+  const spec = getBoard();
+  spec.nodes[0].label = '-1';
+  spec.nodes[1].label = '−1';
+  expect(isPlayableDiagram(spec)).toBe(true);
 });
 
 test('rejects endpoints that are only co-located in unrelated clauses', () => {
@@ -373,6 +431,92 @@ test('counts crossing connectors at a bend and allows shared terminal points', (
     [10, 3],
   ] as const;
   expect(countRouteCrossings([crossed, throughBend, sharedTip])).toBe(1);
+});
+
+test('counts arrows that cross after projecting a small drawing to the stage', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Crossing arrows',
+    world: [0.00001, 0.00001],
+    parts: [
+      {
+        id: 'up',
+        kind: 'arrow',
+        points: [
+          [0, 0],
+          [0.00001, 0.00001],
+        ],
+      },
+      {
+        id: 'down',
+        kind: 'arrow',
+        points: [
+          [0, 0.00001],
+          [0.00001, 0],
+        ],
+      },
+    ],
+    beats: [{ show: ['up', 'down'] }],
+  });
+  for (const viewport of Object.values(diagramViewports)) {
+    const frame = renderDiagramFrame(spec, viewport, 0, 1);
+    expect(frame.problems).toEqual([]);
+    expect(frame.crossings).toBe(1);
+  }
+});
+
+test('rejects a saved drawing off stage without constructing its ink', () => {
+  const scene = GeometryDataSchema.parse({
+    type: 'geometry',
+    autoplay: true,
+    narration: 'Raggi.',
+    studioCues: [{ anchor: 'Raggi.' }],
+    geometryStudio: {
+      id: 'diagram',
+      spec: {
+        kind: 'drawing',
+        title: 'Raggi',
+        world: [0.1, 0.1],
+        parts: [{ id: 'ray', kind: 'segment', from: [40, 35], to: [48, 48] }],
+        beats: [{ show: ['ray'] }],
+      },
+    },
+  });
+  if (scene.geometryStudio.id !== 'diagram') throw new Error('Expected diagram');
+  for (const viewport of Object.values(diagramViewports)) {
+    const drawing = buildDiagram(scene.geometryStudio.spec, viewport, [0], 1000);
+    expect(drawing.checks).toContain('overlap');
+    expect([...descendants(drawing.surface)].some(node => node.tag === 'path')).toBe(false);
+  }
+});
+
+test('renders the visible sweep of an arc whose full ellipse does not fit', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Arc',
+    world: [12, 6],
+    parts: [{ id: 'arc', kind: 'arc', at: [6, 0], rx: 2, arc: [0.5, 2.5] }],
+    beats: [{ show: ['arc'] }],
+  });
+  const frame = renderDiagramFrame(spec, diagramViewports.briefDesktop, 0, 1);
+  expect(frame.problems).toEqual([]);
+  expect([...descendants(frame.surface)].some(node => node.tag === 'path')).toBe(true);
+});
+
+test('starts a full-turn arc from its authored angle', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Arc',
+    world: [12, 6],
+    parts: [{ id: 'arc', kind: 'arc', at: [6, 3], rx: 2, arc: [Math.PI, 3 * Math.PI] }],
+    beats: [{ show: ['arc'] }],
+  });
+  const viewport = diagramViewports.briefDesktop;
+  const frame = renderDiagramFrame(spec, viewport, 0, 0.5);
+  const path = frame.surface.children.find(node => node.tag === 'path');
+  const firstX = Number(String(path?.attrs.d).match(/^M\s*([\d.-]+)/u)?.[1]);
+  expect(frame.problems).toEqual([]);
+  expect(firstX).toBeLessThan(viewport.width / 2);
 });
 
 test('seeks a narrated drawing from the saved diagram contract', () => {

@@ -25,12 +25,12 @@ export type WhiteboardTimeline = {
   durationMs: number;
 };
 
-export function whiteboardTimeline(
-  { cueTimes, durationMs }: SceneAnimationFrame,
-  readerCues: readonly number[]
-): WhiteboardTimeline | undefined {
-  // A playback window can end before all the cues; it retains its existing mapped clock.
-  if (cueTimes?.length === readerCues.length) return { starts: cueTimes, durationMs };
+export function whiteboardTimeline({
+  cueTimes,
+  durationMs,
+}: SceneAnimationFrame): WhiteboardTimeline | undefined {
+  // A clipped recording supplies only the cues that can play in its window.
+  if (cueTimes) return { starts: cueTimes, durationMs };
 }
 
 function validHold(spec: DiagramSpec, index: number, cue: StudioNarrationCue) {
@@ -67,15 +67,25 @@ export function whiteboardHasDeadStage({
   cues,
   starts,
   durationMs,
-}: WhiteboardTimeline & { spec: DiagramSpec; cues: readonly StudioNarrationCue[] }) {
+  allowPartial = false,
+}: WhiteboardTimeline & {
+  spec: DiagramSpec;
+  cues: readonly StudioNarrationCue[];
+  allowPartial?: boolean;
+}) {
   const firstMeaningfulMs = starts[0];
+  const clipped = starts.length < cues.length;
   if (
-    starts.length !== spec.beats.length ||
-    starts.length !== cues.length ||
-    firstMeaningfulMs === undefined ||
-    !Number.isFinite(durationMs)
+    spec.beats.length !== cues.length ||
+    starts.length > cues.length ||
+    (!allowPartial && clipped) ||
+    !Number.isFinite(durationMs) ||
+    durationMs <= 0
   )
     return true;
+  if (firstMeaningfulMs === undefined) return !allowPartial;
+  // The player owns the lead-in of a clipped window. Validate its stage from the first cue.
+  const windowStart = clipped ? firstMeaningfulMs : 0;
   const active: StudioActiveWindow[] = [];
   for (const [index, startMs] of starts.entries()) {
     const next = starts[index + 1] ?? durationMs;
@@ -83,7 +93,12 @@ export function whiteboardHasDeadStage({
     const cue = cues[index];
     if (cue.hold && !validHold(spec, index, cue)) return true;
     // Visible ink keeps explaining the passage after the movement settles.
-    if (hasVisiblePose(spec, index)) active.push({ startMs, endMs: next });
+    if (hasVisiblePose(spec, index))
+      active.push({ startMs: startMs - windowStart, endMs: next - windowStart });
   }
-  return hasDeadStage({ firstMeaningfulMs: active[0]?.startMs ?? Infinity, durationMs, active });
+  return hasDeadStage({
+    firstMeaningfulMs: active[0]?.startMs ?? Infinity,
+    durationMs: durationMs - windowStart,
+    active,
+  });
 }
