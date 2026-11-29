@@ -64,6 +64,25 @@ const loadTablerIcons = (): Promise<TablerIcon[]> => {
   return tablerIconsPromise;
 };
 
+const outlineKeyword = (keyword: string) => keyword.trim().toLowerCase().replaceAll(/\s+/gu, '-');
+
+/** Resolve an unambiguous keyword across the installed outline catalog without a model request. */
+export async function resolveTablerOutlineKeywords(keywords: readonly string[]) {
+  const catalog = await loadTablerIcons().catch(() => []);
+  const names = new Set(catalog.map(icon => icon.name));
+  const matches = new Map<string, string>();
+  for (const keyword of new Set(keywords)) {
+    const query = outlineKeyword(keyword);
+    if (names.has(query)) {
+      matches.set(keyword, query);
+      continue;
+    }
+    const tagged = catalog.filter(icon => icon.tags.some(tag => outlineKeyword(tag) === query));
+    if (tagged.length === 1) matches.set(keyword, tagged[0].name);
+  }
+  return matches;
+}
+
 /** What the chooser reads about a candidate: its name plus category and leading tags. */
 export const describeTablerIcon = (icon: TablerIcon): string =>
   `${icon.name} [${icon.category || '-'}: ${icon.tags.slice(0, DESCRIBED_TAG_COUNT).join(', ')}]`;

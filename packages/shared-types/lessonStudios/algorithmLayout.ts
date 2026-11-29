@@ -14,6 +14,7 @@ import {
   studioStage,
 } from './chartDimensions';
 import { buildDiagram, checkDiagram } from './diagram';
+import type { DiagramIconNodes } from './diagramInk';
 import { buildFunctionPlot } from './functionPlot';
 import { buildGraph } from './graph';
 import { buildHeap } from './heapLayout';
@@ -38,6 +39,7 @@ import {
 import { buildTrajectories } from './trajectories';
 import { enclosingBoxes, isLayoutBackdrop, vectorOpacity } from './vectorBounds';
 import { VectorNode } from './vectorScene';
+import { whiteboardHasDeadStage } from './whiteboardTiming';
 
 const FRAMES_PER_SECOND = 20;
 
@@ -46,6 +48,7 @@ type StudioEngines = {
   readonly paintColors?: Space3dColors;
   readonly staff?: BuildMusicStaff;
   readonly imageUrl?: string;
+  readonly diagramIcons?: DiagramIconNodes;
 };
 
 export function needsMusicStaff(scene: StudioLessonScene) {
@@ -86,7 +89,7 @@ function buildGeometry(
 export function buildAlgorithmLayout(
   scene: StudioLessonScene,
   viewport?: StudioViewport,
-  { space3d, paintColors, staff, imageUrl }: StudioEngines = {}
+  { space3d, paintColors, staff, imageUrl, diagramIcons }: StudioEngines = {}
 ) {
   const durationMs = automaticDuration(scene);
   const cues = studioReaderCues(scene);
@@ -95,7 +98,8 @@ export function buildAlgorithmLayout(
       scene.geometryStudio.spec,
       viewport ?? readerStudioViewports.desktop,
       cues,
-      durationMs
+      durationMs,
+      diagramIcons
     );
     return {
       surface: drawing.surface,
@@ -327,8 +331,20 @@ export function checkAlgorithmGeometry(
 ) {
   if (scene.type === 'geometry' && scene.geometryStudio.id === 'image-annotate')
     return checkImageAnnotation(scene.geometryStudio.spec, studioReaderCues(scene), viewport);
-  if (scene.type === 'geometry' && scene.geometryStudio.id === 'diagram')
-    return checkDiagram(scene.geometryStudio.spec, viewport);
+  if (scene.type === 'geometry' && scene.geometryStudio.id === 'diagram') {
+    const { spec } = scene.geometryStudio;
+    const checks = checkDiagram(spec, viewport);
+    if (
+      whiteboardHasDeadStage({
+        spec,
+        cues: scene.studioCues,
+        starts: studioReaderCues(scene),
+        durationMs: automaticDuration(scene),
+      })
+    )
+      checks.push('dead-stage');
+    return checks;
+  }
   const layout = buildAlgorithmLayout(scene, viewport, engines);
   try {
     return checkStudioFrames(scene, layout, { viewport, requireBeatSync });

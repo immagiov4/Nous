@@ -21,19 +21,3 @@ export function crossesLabel(from: Point, to: Point, bounds: LayoutBounds, clear
   }
   return true;
 }
-
-export function pointOnPath(points: readonly [Point, Point, ...Point[]], progress: number): Point {
-  const segments = points.slice(1).map((to, index) => {
-    const from = points[index];
-    return { from, to, length: Math.hypot(to[0] - from[0], to[1] - from[1]) };
-  });
-  let remaining = progress * segments.reduce((sum, segment) => sum + segment.length, 0);
-  for (const { from, to, length } of segments) {
-    if (remaining <= length && length > 0) {
-      const fraction = remaining / length;
-      return [from[0] + (to[0] - from[0]) * fraction, from[1] + (to[1] - from[1]) * fraction];
-    }
-    remaining -= length;
-  }
-  return points[points.length - 1];
-}

@@ -9,6 +9,8 @@ import type { StudioViewport } from '@shared/lessonStudios/chartDimensions';
 import type { BuildMusicStaff } from '@shared/lessonStudios/music';
 import { StudioLayoutError } from '@shared/lessonStudios/studioLayoutError';
 import { openingCueDelay } from '@shared/lessonStudios/traceTiming';
+import { whiteboardHasDeadStage } from '@shared/lessonStudios/whiteboardTiming';
+import { loadSceneIconNodes, readSceneIconNodes } from '@/utils/visuals/sceneIconNodes';
 import { mountStudio } from './paintStudio.ts';
 import type { mountSpace3d } from './space3dMesh';
 import './algorithmStudio.css';
@@ -72,6 +74,7 @@ export function algorithmRenderer(
   let lastFrame: SceneAnimationFrame | undefined;
   let previousTime: number | undefined;
   let previousPlaybackTime: number | undefined;
+  let timelineKey: string | undefined;
   function showCatalogFallback(reason: string) {
     drawing.replaceChildren();
     drawing.hidden = true;
@@ -111,8 +114,27 @@ export function algorithmRenderer(
       fail();
     }
   }
+  function diagramTimelineAccepted(frame: SceneAnimationFrame) {
+    if (scene.type !== 'geometry' || scene.geometryStudio.id !== 'diagram') return true;
+    if (frame.cueTimes?.length !== scene.studioCues.length) return true;
+    const key = JSON.stringify([frame.durationMs, frame.cueTimes, frame.cueEndTimes]);
+    if (timelineKey === key) return true;
+    timelineKey = key;
+    return !whiteboardHasDeadStage({
+      spec: scene.geometryStudio.spec,
+      cues: scene.studioCues,
+      starts: frame.cueTimes,
+      cueEnds: frame.cueEndTimes,
+      durationMs: frame.durationMs,
+    });
+  }
+
   function paintFrame(frame: SceneAnimationFrame) {
     if (!layout || !paint) return;
+    if (!diagramTimelineAccepted(frame)) {
+      showCatalogFallback('dead-stage');
+      return;
+    }
     const mapped = layoutClock(frame, layout.cues, layout.durationMs);
     const firstCue = frame.cueTimes?.[0];
     const time = diagram && firstCue !== undefined && frame.elapsedMs < firstCue ? -1 : mapped.time;
@@ -149,6 +171,7 @@ export function algorithmRenderer(
         paintColors: adapter?.getSpace3dColors(drawing),
         staff,
         imageUrl,
+        diagramIcons: readSceneIconNodes() ?? undefined,
       });
     } catch (error) {
       if (!(error instanceof StudioLayoutError) || error.code !== 'music-stage-too-small')
@@ -181,6 +204,7 @@ export function algorithmRenderer(
     delete root.dataset.imageLayoutChecks;
     paint = mountStudio(drawing, layout.surface, spatial);
     previousTime = undefined;
+    timelineKey = undefined;
     if (lastFrame) paintFrame(lastFrame);
   }
   let fitFrame: number | undefined;
@@ -212,6 +236,21 @@ export function algorithmRenderer(
       () => {
         if (!disposed) showCatalogFallback('music-staff-unavailable');
       }
+    );
+  }
+  if (
+    scene.type === 'geometry' &&
+    scene.geometryStudio.id === 'diagram' &&
+    scene.geometryStudio.spec.nodes.some(node => node.icon) &&
+    !readSceneIconNodes()
+  ) {
+    void loadSceneIconNodes().then(
+      () => {
+        if (disposed) return;
+        viewport = undefined;
+        scheduleFit();
+      },
+      () => {}
     );
   }
   if (spatial) {
