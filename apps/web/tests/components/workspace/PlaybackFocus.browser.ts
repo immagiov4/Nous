@@ -36,19 +36,21 @@ async function exerciseMobileModal(page: Page, url: string) {
     const chunks = [
       { type: 'start', messageId: 'reply' },
       { type: 'start-step' },
-      {
-        type: 'tool-input-available',
-        toolCallId: 'example',
-        toolName: 'getCurrentLessonArtifacts',
-        input: { renderMode: 'attachments' },
-        providerExecuted: true,
-      },
-      {
-        type: 'tool-output-available',
-        toolCallId: 'example',
-        output: { renderMode: 'attachments', artifacts: [{ id: 'focus-example' }] },
-        providerExecuted: true,
-      },
+      ...['focus-example', 'focus-alternate'].flatMap(id => [
+        {
+          type: 'tool-input-available',
+          toolCallId: id,
+          toolName: 'getCurrentLessonArtifacts',
+          input: { renderMode: 'attachments' },
+          providerExecuted: true,
+        },
+        {
+          type: 'tool-output-available',
+          toolCallId: id,
+          output: { renderMode: 'attachments', artifacts: [{ id }] },
+          providerExecuted: true,
+        },
+      ]),
       { type: 'finish-step' },
       { type: 'finish' },
     ];
@@ -98,10 +100,17 @@ async function exerciseMobileModal(page: Page, url: string) {
   assert(await closeAnswer.isVisible());
 
   await openPreview.tap();
+  await player.getByRole('button', { name: 'Apri Another example', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  const secondPreview = player.getByRole('dialog', { name: 'Another example', exact: true });
+  await secondPreview.waitFor();
   await player.evaluate(element => {
     if (!(element instanceof HTMLDialogElement)) throw new Error('Expected playback dialog');
     element.requestClose();
   });
+  await secondPreview.waitFor({ state: 'detached' });
+  assert(await preview.isVisible(), 'Native cancel dismisses only the top preview');
+  await page.keyboard.press('Escape');
   await preview.waitFor({ state: 'detached' });
   assert(await closeAnswer.isVisible());
 

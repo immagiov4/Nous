@@ -9,7 +9,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { type Dispatch, memo, type SetStateAction, useEffect, useMemo, useState } from 'react';
+import {
+  type Dispatch,
+  memo,
+  type SetStateAction,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
@@ -193,6 +201,7 @@ const ArtifactOverlay = ({
     request: ChatArtifactActionRequest
   ) => Promise<ChatArtifactActionResult | undefined>;
 }) => {
+  const overlayRef = useRef<HTMLDivElement>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isRegenerationFormOpen, setIsRegenerationFormOpen] = useState(false);
@@ -212,9 +221,16 @@ const ArtifactOverlay = ({
 
   useEffect(() => {
     const parentDialog = portalContainer?.closest('dialog');
+    // Previews share a portal and z-index, so the last sibling is the one on top.
+    const ownsDismissal = (event: Event) =>
+      !event.defaultPrevented &&
+      Array.from(
+        portalContainer?.querySelectorAll(':scope > [data-artifact-target="overlay"]') ?? []
+      ).at(-1) === overlayRef.current;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (parentDialog) {
+          if (!ownsDismissal(event)) return;
           event.preventDefault();
           event.stopPropagation();
         }
@@ -226,7 +242,7 @@ const ArtifactOverlay = ({
       return () => window.removeEventListener('keydown', handleKeyDown);
     }
     const handleCancel = (event: Event) => {
-      if (event.target !== parentDialog || !event.cancelable) return;
+      if (event.target !== parentDialog || !event.cancelable || !ownsDismissal(event)) return;
       event.preventDefault();
       onClose();
     };
@@ -324,7 +340,9 @@ const ArtifactOverlay = ({
 
   return (
     <div
+      ref={overlayRef}
       role="presentation"
+      data-artifact-target="overlay"
       data-playtest-overlay
       className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 p-3 sm:p-6"
     >

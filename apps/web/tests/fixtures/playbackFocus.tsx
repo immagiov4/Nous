@@ -68,6 +68,10 @@ const example: LearningArtifactRenderPayload = {
     createdAt: '',
   },
 };
+const anotherExample: LearningArtifactRenderPayload = {
+  summary: { ...example.summary, id: 'focus-alternate', title: 'Another example' },
+  visual: { ...example.visual, id: 'focus-alternate', title: 'Another example' },
+};
 
 function Fixture() {
   const [opener, setOpener] = useState<HTMLButtonElement | null>(null);
@@ -101,7 +105,7 @@ function Fixture() {
           }}
           overlays={{
             contextAnswerSize: { width: 480, height: 400 },
-            currentLessonArtifactPayloads: [example],
+            currentLessonArtifactPayloads: [example, anotherExample],
             libraryAssistantDataSource: {
               attachedContextRefs: [],
               folders: [],
