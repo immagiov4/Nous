@@ -13,6 +13,7 @@ import {
   type StudioViewport,
   studioStage,
 } from './chartDimensions';
+import { buildDiagram, checkDiagram } from './diagram';
 import { buildFunctionPlot } from './functionPlot';
 import { buildGraph } from './graph';
 import { buildHeap } from './heapLayout';
@@ -60,7 +61,10 @@ export async function loadMusicStaff() {
 }
 
 function buildGeometry(
-  studio: Exclude<GeometryLessonScene['geometryStudio'], { id: 'image-annotate' | 'space-3d' }>,
+  studio: Exclude<
+    GeometryLessonScene['geometryStudio'],
+    { id: 'diagram' | 'image-annotate' | 'space-3d' }
+  >,
   root: VectorNode,
   cues: number[],
   staff?: BuildMusicStaff
@@ -86,6 +90,22 @@ export function buildAlgorithmLayout(
 ) {
   const durationMs = automaticDuration(scene);
   const cues = studioReaderCues(scene);
+  if (scene.type === 'geometry' && scene.geometryStudio.id === 'diagram') {
+    const drawing = buildDiagram(
+      scene.geometryStudio.spec,
+      viewport ?? readerStudioViewports.desktop,
+      cues
+    );
+    return {
+      surface: drawing.surface,
+      checks: drawing.checks,
+      durationMs,
+      cues,
+      cuts: drawing.cuts,
+      holds: [],
+      seek: (elapsedMs: number, reduced = false) => drawing.seek(elapsedMs / 1000, reduced),
+    };
+  }
   if (scene.type === 'geometry' && scene.geometryStudio.id === 'image-annotate') {
     const drawing = drawImageAnnotation(
       scene.geometryStudio.spec,
@@ -153,6 +173,8 @@ function buildStudio(
     if (scene.geometryStudio.id === 'image-annotate')
       throw new Error('Image annotation draws directly in reader pixels');
     if (scene.geometryStudio.id === 'space-3d') throw new Error('Space 3D engine must be loaded');
+    if (scene.geometryStudio.id === 'diagram')
+      throw new Error('Diagram draws directly in reader pixels');
     return buildGeometry(scene.geometryStudio, root, cues, staff);
   }
   const { studio } = scene;
@@ -304,6 +326,8 @@ export function checkAlgorithmGeometry(
 ) {
   if (scene.type === 'geometry' && scene.geometryStudio.id === 'image-annotate')
     return checkImageAnnotation(scene.geometryStudio.spec, studioReaderCues(scene), viewport);
+  if (scene.type === 'geometry' && scene.geometryStudio.id === 'diagram')
+    return checkDiagram(scene.geometryStudio.spec, viewport);
   const layout = buildAlgorithmLayout(scene, viewport, engines);
   try {
     return checkStudioFrames(scene, layout, { viewport, requireBeatSync });

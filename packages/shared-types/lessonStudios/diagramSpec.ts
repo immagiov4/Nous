@@ -1,0 +1,117 @@
+import * as z from 'zod';
+import { studioEntityId as id } from './geometryStudioSpec';
+
+const label = z.string().min(1).regex(/\S/u);
+const prefix = z.int().min(0).max(32);
+const octet = z.int().min(0).max(255);
+const ipv4 = z
+  .string()
+  .regex(/^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/u);
+const glyph = z.enum(['client', 'printer', 'router', 'server', 'concept']);
+
+const region = z.object({ id, label });
+const node = z.object({
+  id,
+  label,
+  glyph,
+  regions: z.array(id),
+  ports: z.array(z.object({ region: id, label })).optional(),
+});
+const link = z.object({ id, from: id, to: id });
+const boardBeat = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('focus'), node: id }),
+  z.object({ kind: z.literal('link'), link: id }),
+  z.object({ kind: z.literal('packet'), link: id }),
+]);
+
+const DiagramBoardSchema = z.object({
+  kind: z.literal('board'),
+  title: label,
+  regions: z.array(region),
+  nodes: z.array(node).min(1),
+  links: z.array(link),
+  packetDestination: ipv4.optional(),
+  beats: z.array(boardBeat).min(1),
+});
+
+const DiagramBitStripSchema = z.object({
+  kind: z.literal('bit-strip'),
+  title: label,
+  octets: z.array(octet).length(2),
+  beats: z.array(z.object({ prefix, highlight: z.int().min(24).max(31).optional() })).min(1),
+});
+
+export const DiagramSpecSchema = z.discriminatedUnion('kind', [
+  DiagramBoardSchema,
+  DiagramBitStripSchema,
+]);
+export const DiagramDraftSchema = z.strictObject({
+  spec: DiagramSpecSchema,
+  anchors: z.array(label),
+  evidence: z
+    .array(
+      z.strictObject({
+        source: z.enum(['section', 'narration']),
+        quote: label,
+      })
+    )
+    .min(1),
+});
+export const DIAGRAM_STUDIO_ID = 'diagram';
+
+export type DiagramSpec = z.infer<typeof DiagramSpecSchema>;
+export type DiagramBoard = z.infer<typeof DiagramBoardSchema>;
+export type DiagramBitStrip = z.infer<typeof DiagramBitStripSchema>;
+
+export function octetBits(value: number) {
+  return value.toString(2).padStart(8, '0');
+}
+
+function hasUniqueIds(entries: readonly { id: string }[]) {
+  return new Set(entries.map(entry => entry.id)).size === entries.length;
+}
+
+function hasValidBoardReferences(spec: DiagramBoard) {
+  if (![spec.regions, spec.nodes, spec.links].every(hasUniqueIds)) return false;
+  const regions = new Set(spec.regions.map(region => region.id));
+  const nodes = new Set(spec.nodes.map(node => node.id));
+  const links = new Map(spec.links.map(link => [link.id, link]));
+  if (
+    spec.nodes.some(
+      node =>
+        node.regions.some(region => !regions.has(region)) ||
+        new Set(node.regions).size !== node.regions.length ||
+        node.ports?.some(port => !node.regions.includes(port.region)) ||
+        new Set(node.ports?.map(port => port.region)).size !== (node.ports?.length ?? 0)
+    )
+  )
+    return false;
+  if (
+    spec.links.some(link => link.from === link.to || !nodes.has(link.from) || !nodes.has(link.to))
+  )
+    return false;
+  let previousHop: string | undefined;
+  for (const beat of spec.beats) {
+    if (beat.kind === 'focus') {
+      if (!nodes.has(beat.node)) return false;
+      continue;
+    }
+    const link = links.get(beat.link);
+    if (!link) return false;
+    if (beat.kind === 'packet') {
+      if (!spec.packetDestination || (previousHop && link.from !== previousHop)) return false;
+      previousHop = link.to;
+    }
+  }
+  return Boolean(spec.packetDestination) === Boolean(previousHop);
+}
+
+export function isPlayableDiagram(spec: DiagramSpec): boolean {
+  if (spec.kind === 'board') return hasValidBoardReferences(spec);
+  const [left, right] = spec.octets.map(octetBits);
+  return spec.beats.every(
+    ({ prefix, highlight }) =>
+      highlight === undefined ||
+      (highlight === prefix - 1 && left[highlight - 24] !== right[highlight - 24])
+  );
+}

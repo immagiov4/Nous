@@ -8,6 +8,7 @@ import {
 import {
   FrozenComparisonIntegrationSceneSchema,
   FrozenConceptLayoutSceneSchema,
+  FrozenPreDiagramStudioSceneSchema,
   FrozenUnlinkedFormulaSceneSchema,
   supportsComparisonRelations,
 } from '@shared/lessonScene';
@@ -189,7 +190,7 @@ const DEFAULT_WORKFLOW_STEP_CONCURRENCY = 4;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 27;
+export const WORKFLOW_SET_VERSION = 28;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -297,10 +298,12 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     maxAttempts: VISUAL_WORKFLOW_MAX_ATTEMPTS,
     timeoutMs: VISUAL_WORKFLOW_TIMEOUT_MS,
   };
+  // Diagram shipped only with profiled workflows. The earlier policies keep their
+  // original latest catalog and every catalog they previously supported.
   const sceneSchemas = [
-    sceneSchema,
-    ...[LessonSceneSchema, ...HistoricalLessonSceneSchemas].filter(
-      schema => !schemasMatch(schema, sceneSchema)
+    FrozenPreDiagramStudioSceneSchema,
+    ...HistoricalLessonSceneSchemas.filter(
+      schema => !schemasMatch(schema, FrozenPreDiagramStudioSceneSchema)
     ),
   ];
   // Pre-studio policies were never published with studio fields. Rebuild them only from the
@@ -320,9 +323,12 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     visual,
   };
   // The first profiled workflow set shipped with the built-in catalog.
-  const profiledSceneSchemas = schemasMatch(sceneSchema, LessonSceneSchema)
-    ? [sceneSchema]
-    : [sceneSchema, LessonSceneSchema];
+  const profiledSceneSchemas = [
+    sceneSchema,
+    ...[LessonSceneSchema, FrozenPreDiagramStudioSceneSchema].filter(
+      schema => !schemasMatch(schema, sceneSchema)
+    ),
+  ];
   const [profiledScenes, ...historicalProfiledScenes] = profiledSceneSchemas.map(schema => {
     const contract = createSceneLessonVisualContractSchemas(schema, true, true);
     return {
@@ -799,11 +805,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       ...profiledSceneSchemas
         .slice(1)
         .map(schema => createTextOnlyPlayback(schema, true, true, true, true)),
-      createTextOnlyPlayback(sceneSchema, true, true, true),
-      ...profiledSceneSchemas
-        .slice(1)
-        .map(schema => createTextOnlyPlayback(schema, true, true, true)),
-      createTextOnlyPlayback(sceneSchema, true, true),
+      createTextOnlyPlayback(FrozenPreDiagramStudioSceneSchema, true, true, true),
+      createTextOnlyPlayback(FrozenPreDiagramStudioSceneSchema, true, true),
       // Rebuild text-only playback for the published catalogs after new scene fields are added.
       ...[
         FrozenUnlinkedFormulaSceneSchema,
@@ -811,9 +814,7 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
         FrozenComparisonIntegrationSceneSchema,
       ].map(catalog => createTextOnlyPlayback(catalog)),
       createTextOnlyPlayback(FrozenComparisonIntegrationSceneSchema, true),
-      ...(!schemasMatch(sceneSchema, FrozenComparisonIntegrationSceneSchema)
-        ? [createTextOnlyPlayback(FrozenComparisonIntegrationSceneSchema, true, true)]
-        : []),
+      createTextOnlyPlayback(FrozenComparisonIntegrationSceneSchema, true, true),
       ...sceneSchemas
         .slice(1)
         .filter(catalog => catalog.shape.type.options.includes('algorithm'))

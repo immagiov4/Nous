@@ -2,6 +2,17 @@
   stroke: var(--ink);
   opacity: 0.08;
 }
+.lesson-diagram {
+  --diagram-ink: var(--ink);
+  --diagram-paper: var(--surface);
+  --diagram-accent: var(--chart-0);
+  --diagram-region-a: color-mix(in srgb, var(--chart-0) 12%, var(--surface));
+  --diagram-region-b: color-mix(in srgb, var(--chart-1) 12%, var(--surface));
+}
+.lesson-diagram .diagram-label,
+.lesson-diagram .diagram-data {
+  fill: var(--diagram-ink);
+}
 .lesson-studio .tick,
 .lesson-studio .axis-label {
   fill: var(--muted);

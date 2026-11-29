@@ -56,6 +56,7 @@ export function algorithmRenderer(
   root.append(drawing);
   const spatial = drawing.dataset.studio === 'space-3d';
   const music = drawing.dataset.studio === 'music';
+  const diagram = drawing.dataset.studio === 'diagram';
   const notation = needsMusicStaff(scene);
   let staff: BuildMusicStaff | undefined;
   let catalogFallback: boolean | undefined;
@@ -152,7 +153,11 @@ export function algorithmRenderer(
       showCatalogFallback(error.code);
       return;
     }
-    if (music && catalogFallback !== false) {
+    if (diagram && layout.checks?.length) {
+      showCatalogFallback(layout.checks.join(' '));
+      return;
+    }
+    if ((music || diagram) && catalogFallback !== false) {
       catalogFallback = false;
       drawing.hidden = false;
       onCatalogFallback?.(false);

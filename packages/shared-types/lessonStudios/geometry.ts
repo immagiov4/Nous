@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { ProjectAssetRefSchema } from '../projectAssetRefSchema';
 import { AlgorithmDataSchema } from './algorithm';
+import { DIAGRAM_STUDIO_ID, DiagramSpecSchema, isPlayableDiagram } from './diagramSpec';
 import { checkFunctionPlotSpec, FunctionPlotSpecSchema } from './functionPlotSpec';
 import {
   checkGraphSpec,
@@ -64,10 +65,14 @@ export const PreBankGeometryStudioSchema = z.discriminatedUnion('id', [
   ...imageAndPlaneStudios,
   musicStudio,
 ]);
-const GeometryStudioSchema = z.discriminatedUnion('id', [
+export const PreDiagramGeometryStudioSchema = z.discriminatedUnion('id', [
   graphStudio,
   ...imageAndPlaneStudios,
   musicStudio,
+]);
+const GeometryStudioSchema = z.discriminatedUnion('id', [
+  ...PreDiagramGeometryStudioSchema.options,
+  z.object({ id: z.literal(DIAGRAM_STUDIO_ID), spec: DiagramSpecSchema }),
 ]);
 export type GeometryStudioId = z.infer<typeof GeometryStudioSchema>['id'];
 
@@ -89,6 +94,8 @@ export function findGeometryProblems(scene: unknown, narration?: string): string
     distinctTimes: true,
     checkSpec() {
       if (geometryStudio.id === 'graph') checkGraphSpec(geometryStudio.spec);
+      if (geometryStudio.id === DIAGRAM_STUDIO_ID && !isPlayableDiagram(geometryStudio.spec))
+        throw new Error('Invalid diagram references or beats.');
       if (geometryStudio.id === 'function-plot') checkFunctionPlotSpec(geometryStudio.spec);
       if (geometryStudio.id === 'plane') checkPlaneSpec(geometryStudio.spec);
       if (geometryStudio.id === 'music') checkMusicSpec(geometryStudio.spec);
