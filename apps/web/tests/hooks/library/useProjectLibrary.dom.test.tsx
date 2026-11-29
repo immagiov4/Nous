@@ -15,6 +15,7 @@ import { useReaderShellProps } from '../../../app/useReaderShellProps.ts';
 import AccountSettingsDialog from '../../../components/account/AccountSettingsDialog.tsx';
 import { NewHomeView } from '../../../components/newHome/NewHomeView.tsx';
 import { importProjectBackupFile } from '../../../hooks/workspace/controller/projectImport.ts';
+import { useWorkspaceControllerState } from '../../../hooks/workspace/controller/state.ts';
 import { useWorkspaceController } from '../../../hooks/workspace/useWorkspaceController.ts';
 import { useWorkspaceDomain } from '../../../hooks/workspace/useWorkspaceDomain';
 import { useWorkspaceReaderActions } from '../../../hooks/workspace/useWorkspaceReaderActions.ts';
@@ -1396,6 +1397,163 @@ describe('useProjectLibrary', () => {
     });
     expect(result.current.storageError).toBeNull();
     expect(result.current.projectSyncState).toEqual({ kind: 'idle' });
+  });
+
+  test.each([
+    'deletion fails',
+    'deletion fails before the course is listed',
+    'refresh fails',
+    'superseded refresh fails',
+    'cleanup succeeds',
+  ] as const)('restores the workspace after a failed course archive import when %s', async cleanupOutcome => {
+    const previous = buildSnapshot('previous-course');
+    const archived = buildSnapshot('archived-course', { state: AppState.ASSESSMENT });
+    const file = new File([await createProjectArchiveBlob(archived)], 'course.nous.zip');
+    const importError = new ProjectStorageError('Private import detail', 'revision-conflict', {
+      status: 409,
+    });
+    const deletionError = new ProjectStorageError('Private deletion detail', 'persistence-failed', {
+      status: 502,
+    });
+    const refreshError = new TypeError('Private refresh detail');
+    refreshError.name = 'Private error name';
+    const importStillPending = cleanupOutcome === 'deletion fails before the course is listed';
+    const deletionFails = cleanupOutcome === 'deletion fails' || importStillPending;
+    const rollbackRefreshStarted = createDeferred();
+    const failSupersededRefresh = createDeferred();
+    const stored = new Map([[previous.id, buildMeta(previous.id, previous.updatedAt)]]);
+    repositoryMocks.loadProject.mockResolvedValue(previous);
+    repositoryMocks.listProjects.mockImplementation(async () => [...stored.values()]);
+    repositoryMocks.importProjectArchive.mockImplementation(async (_file, id: string) => {
+      if (importStillPending) throw importError;
+      const meta = buildMeta(id, archived.updatedAt);
+      stored.set(id, meta);
+      return { snapshot: { ...archived, id }, meta };
+    });
+    repositoryMocks.touchProject.mockRejectedValue(importError);
+    repositoryMocks.deleteProject.mockImplementation(async (id: string) => {
+      if (importStillPending) repositoryMocks.listFolders.mockRejectedValueOnce(refreshError);
+      if (deletionFails) throw deletionError;
+      stored.delete(id);
+      if (cleanupOutcome === 'refresh fails') {
+        repositoryMocks.listFolders.mockRejectedValueOnce(refreshError);
+      } else if (cleanupOutcome === 'superseded refresh fails') {
+        repositoryMocks.listFolders.mockImplementationOnce(async () => {
+          rollbackRefreshStarted.resolve();
+          await failSupersededRefresh.promise;
+          throw refreshError;
+        });
+      }
+    });
+
+    const { result } = renderHook(() => {
+      const { domain, library } = useSession();
+      const { stateAdapter } = useWorkspaceControllerState();
+      return {
+        domain,
+        projectLibrary: library,
+        state: stateAdapter,
+        persistHydratedSnapshot: (snapshot: ProjectSnapshot) => {
+          domain.hydrateSnapshot(snapshot);
+          library.setCurrentProjectId(snapshot.id);
+          stateAdapter.setScreenState(snapshot.state);
+        },
+      };
+    });
+    await waitFor(() => expect(result.current.projectLibrary.isLibraryLoading).toBe(false));
+    act(() => result.current.persistHydratedSnapshot(previous));
+
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warnLog = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      let failure: unknown;
+      await act(async () => {
+        const operation = importProjectBackupFile(result.current, file).catch(error => {
+          failure = error;
+        });
+        if (cleanupOutcome === 'superseded refresh fails') {
+          await rollbackRefreshStarted.promise;
+          await result.current.projectLibrary.refreshLibraryState();
+          failSupersededRefresh.resolve();
+        }
+        await operation;
+      });
+      const targetId = repositoryMocks.importProjectArchive.mock.calls[0]?.[1];
+      expect(targetId).toEqual(expect.any(String));
+      expect(repositoryMocks.touchProject).toHaveBeenCalledTimes(importStillPending ? 0 : 1);
+      expect(repositoryMocks.deleteProject).toHaveBeenCalledExactlyOnceWith(targetId);
+      expect(result.current.projectLibrary.getCurrentProjectId()).toBe(previous.id);
+      expect(result.current.state.getScreenState()).toBe(previous.state);
+      expect(stored.has(targetId)).toBe(cleanupOutcome === 'deletion fails');
+
+      if (deletionFails) {
+        expect(failure).toBeInstanceOf(Error);
+        expect(failure).toMatchObject({
+          message: 'Importazione non riuscita e rimozione del corso incompleta.',
+          cause: {
+            errors: [importError, deletionError],
+            importError,
+            rollbackError: deletionError,
+          },
+        });
+        expect(errorLog).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+          projectId: targetId,
+          importError: { code: 'revision-conflict', httpStatus: 409 },
+          rollbackError: { code: 'persistence-failed', httpStatus: 502 },
+        });
+      } else {
+        expect(failure).toBe(importError);
+        expect(errorLog).not.toHaveBeenCalled();
+        if (cleanupOutcome !== 'cleanup succeeds') {
+          expect(warnLog.mock.calls).toEqual([
+            [
+              expect.any(String),
+              {
+                projectId: targetId,
+                importError: { code: 'revision-conflict', httpStatus: 409 },
+                refreshError: { code: 'unknown', errorType: 'TypeError' },
+              },
+            ],
+          ]);
+        } else {
+          expect(warnLog).not.toHaveBeenCalled();
+        }
+        expect(result.current.projectLibrary.savedProjects.map(project => project.id)).toEqual([
+          previous.id,
+        ]);
+      }
+    } finally {
+      errorLog.mockRestore();
+      warnLog.mockRestore();
+    }
+  });
+
+  test.each([
+    ['confirmed', false],
+    ['its response is lost', true],
+  ])('ordinary deletion refreshes the project list and rejects a failed library read when %s', async (_scenario, responseLost) => {
+    const projectId = 'deleted-course';
+    const refreshError = new ProjectStorageError('Library unavailable', 'persistence-failed');
+    repositoryMocks.listProjects.mockResolvedValue([
+      buildMeta(projectId, '2026-04-02T10:00:00.000Z'),
+    ]);
+    const { result } = renderHook(() =>
+      useProjectLibrary({
+        domainState: createEmptyWorkspaceDomainState(),
+        hydrateSnapshot: vi.fn(),
+      })
+    );
+    await waitFor(() => expect(result.current.savedProjects).toHaveLength(1));
+    repositoryMocks.deleteProject.mockImplementation(async () => {
+      repositoryMocks.listProjects.mockResolvedValue([]);
+      repositoryMocks.listFolders.mockRejectedValueOnce(refreshError);
+      if (responseLost) throw new Error('Delete response lost');
+    });
+
+    await act(async () => {
+      await expect(result.current.deleteStoredProject(projectId)).rejects.toBe(refreshError);
+    });
+    expect(result.current.savedProjects).toEqual([]);
   });
 
   test.each([

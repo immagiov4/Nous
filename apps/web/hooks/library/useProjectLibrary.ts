@@ -88,9 +88,19 @@ interface UseProjectLibraryArgs {
   setSource: (source: ProjectSource | null) => void;
 }
 
-const getStorageErrorMessage = (error: unknown): string => {
+/** Archive rollback requires an acknowledged deletion and handles later reload failures separately. */
+export interface ArchiveRollbackDeleteOptions {
+  onRefreshError: (error: unknown) => void;
+}
+
+interface LibraryRefreshOptions {
+  afterImport?: boolean;
+  onRefreshError?: ArchiveRollbackDeleteOptions['onRefreshError'];
+}
+
+const getStorageErrorMessage = (error: unknown, { logUnexpectedError = true } = {}): string => {
   if (error instanceof ProjectStorageError) return error.message;
-  console.warn('[Nous] Project storage operation failed', error);
+  if (logUnexpectedError) console.warn('[Nous] Project storage operation failed', error);
   return t('Operazione non riuscita. Riprova.');
 };
 
@@ -313,7 +323,7 @@ export const useProjectLibrary = ({
   }, []);
 
   const refreshLibraryState = useCallback(
-    async (options?: { afterImport?: boolean }) => {
+    async (options?: LibraryRefreshOptions) => {
       const refreshVersion = ++libraryRefreshVersionRef.current;
       if (options?.afterImport) {
         setStorageError(null);
@@ -341,20 +351,25 @@ export const useProjectLibrary = ({
         setImportRefreshWarning(null);
         setProjectSyncState(current => (current.kind === 'load' ? { kind: 'idle' } : current));
       } catch (error) {
+        // Rollback diagnostics belong to this read even when a newer refresh owns the state.
+        const reportRefreshError = options?.onRefreshError;
+        reportRefreshError?.(error);
         if (refreshVersion !== libraryRefreshVersionRef.current) return;
         if (options?.afterImport) {
           const message = t(IMPORT_REFRESH_WARNING);
           setImportRefreshWarning(message);
           setProjectSyncState({ kind: 'load', message, phase: 'failed' });
         } else {
-          const message = getStorageErrorMessage(error);
+          const message = getStorageErrorMessage(error, {
+            logUnexpectedError: !reportRefreshError,
+          });
           setProjectSyncState(current =>
             current.kind === 'load' && current.phase === 'pending'
               ? { ...current, message: current.message ?? message, phase: 'failed' }
               : current
           );
         }
-        throw error;
+        if (!reportRefreshError) throw error;
       }
     },
     [refreshLibraryOrganization, refreshSavedProjects]
@@ -1835,12 +1850,14 @@ export const useProjectLibrary = ({
     currentProjectId,
     getCurrentActiveSectionId: () => domainStateRef.current.activeSectionId,
     getCurrentProjectId: () => currentProjectIdRef.current,
-    deleteStoredProject: async (projectId: string) => {
+    deleteStoredProject: async (projectId: string, rollback?: ArchiveRollbackDeleteOptions) => {
       const writeState = getProjectWriteState(projectId);
       const deletion = writeState.queue.then(async () => {
         try {
           await projectRepositoryRef.current.deleteProject(projectId);
         } catch (deletionError) {
+          // An import still finalizing may not be listed yet.
+          if (rollback) throw deletionError;
           const projects = await projectRepositoryRef.current.listProjects().catch(() => null);
           if (!projects || projects.some(project => project.id === projectId)) {
             throw deletionError;
@@ -1867,7 +1884,7 @@ export const useProjectLibrary = ({
           void processPendingRemoteRevisionRef.current();
         }
       }
-      await refreshLibraryState();
+      await refreshLibraryState(rollback);
     },
     deleteFolder: async (folderId: string) => {
       await projectRepositoryRef.current.deleteFolder(folderId);
