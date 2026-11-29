@@ -1,0 +1,98 @@
+import type { Sql, TransactionSql } from 'postgres';
+import {
+  LESSON_PLAYBACK_WORKFLOW_ID,
+  type PlaybackObservationStore,
+} from '../lessonPlaybackObservationContract.js';
+import { asPostgresJson } from '../postgresWorkflowPersistence.js';
+import type { WorkflowStepClaim } from '../types.js';
+import { DEFAULT_WORKFLOW_LEASE_MS } from '../workflowStepAttempt.js';
+import type { PlaybackAttemptObservation } from '../workflowSubstageDiagnostics.js';
+
+// Observation IDs are validated at ingestion. Keeping them as values avoids
+// taking project and run row locks on behalf of a browser observation.
+const writePlaybackObservation = async (
+  sql: Sql,
+  write: (transaction: TransactionSql) => Promise<void>
+): Promise<void> => {
+  await sql.begin(async transaction => {
+    await transaction`select set_config('statement_timeout', ${String(DEFAULT_WORKFLOW_LEASE_MS)}, true)`;
+    await write(transaction);
+  });
+};
+
+export const createPostgresPlaybackObservations = (sql: Sql) => {
+  const pending = new Set<Promise<void>>();
+  const write = (operation: (transaction: TransactionSql) => Promise<void>) => {
+    const result = writePlaybackObservation(sql, operation);
+    pending.add(result);
+    const forget = () => pending.delete(result);
+    void result.then(forget, forget);
+    return result;
+  };
+  return {
+    async drain() {
+      while (pending.size > 0) await Promise.allSettled(pending);
+    },
+    async recordAttempt(claim: WorkflowStepClaim, observation: PlaybackAttemptObservation) {
+      await write(async transaction => {
+        await transaction`
+        update public.workflow_node_attempts
+        set playback_observation = ${transaction.json(asPostgresJson(observation))}
+        where run_id = ${claim.runId}
+          and node_instance_id = ${claim.nodeInstanceId}
+          and attempt_number = ${claim.attemptNumber}
+          and fencing_token = ${claim.fencingToken}
+          and playback_observation is null
+      `;
+      });
+    },
+    async recordDecision(input) {
+      await write(async transaction => {
+        await transaction`
+      insert into public.lesson_playback_decisions (
+        user_id, project_id, section_id, incarnation_id, lesson_key, block_id,
+        run_id, session_id, epoch, block_index, lead_time_ms, horizon_seconds, concurrency,
+        queue_wait_ms
+      )
+      select p.user_id, p.id, ${input.sectionId}, ${input.incarnationId},
+        ${input.lessonKey}, ${input.blockId}, ${input.runId ?? null},
+        ${input.sessionId}, ${input.epoch}, ${input.blockIndex},
+        ${input.leadTimeMs}, ${input.horizonSeconds}, ${input.concurrency}, ${input.queueWaitMs}
+      from public.projects p
+      where p.user_id = ${input.userId} and p.id = ${input.projectId}
+      on conflict do nothing
+      `;
+      });
+    },
+    async recordStall(input) {
+      await write(async transaction => {
+        await transaction`
+      insert into public.lesson_playback_stalls (
+        user_id, project_id, section_id, incarnation_id, lesson_key, block_id, session_id,
+        epoch, block_index, boundary_at_ms, ready_ahead_seconds, blocked_run_id, client_stage
+      )
+      select p.user_id, p.id, ${input.sectionId}, ${input.incarnationId},
+        ${input.lessonKey}, ${input.blockId}, ${input.sessionId}, ${input.epoch},
+        ${input.blockIndex}, ${input.boundaryAtMs}, ${input.readyAheadSeconds},
+        (
+          select id from public.workflow_runs
+          where id = ${input.blockedRunId ?? null}
+            and user_id = ${input.userId} and project_id = ${input.projectId}
+            and workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
+            and input ->> 'sectionId' = ${input.sectionId}
+            and input ->> 'incarnationId' = ${input.incarnationId}
+            and input ->> 'lessonKey' = ${input.lessonKey}
+            and input ->> 'blockId' = ${input.blockId}
+        ),
+        ${input.stage ?? null}
+      from public.projects p
+      where p.user_id = ${input.userId} and p.id = ${input.projectId}
+      on conflict do nothing
+      `;
+      });
+    },
+  } satisfies PlaybackObservationStore & {
+    drain(): Promise<void>;
+    recordAttempt(claim: WorkflowStepClaim, observation: PlaybackAttemptObservation): Promise<void>;
+  };
+};

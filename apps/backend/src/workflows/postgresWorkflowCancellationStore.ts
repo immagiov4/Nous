@@ -1,5 +1,7 @@
+import type { PlaybackCancellationCause } from '@shared/lessonPlaybackObservations';
 import type { Sql, TransactionSql } from 'postgres';
 
+import { LESSON_PLAYBACK_WORKFLOW_ID } from './lessonPlaybackObservationContract.js';
 import { asPostgresJson, insertWorkflowAiUsage } from './postgresWorkflowPersistence.js';
 import type { StepFailure, WorkflowRun, WorkflowStepClaim } from './types.js';
 import type { WorkflowAiUsageRecord } from './workflowAiMetering.js';
@@ -37,6 +39,12 @@ export type WorkflowCancellationRequestResult = {
   runStatus: WorkflowRun['status'];
   status: 'already-requested' | 'requested' | 'terminal';
 };
+
+export interface WorkflowCancellationRequest {
+  runId: string;
+  userId: string;
+  playbackCause?: PlaybackCancellationCause;
+}
 
 export type WorkflowTerminalReconciliationResult = {
   cleanupStatus: WorkflowRun['cleanupStatus'];
@@ -187,10 +195,7 @@ export class PostgresWorkflowCancellationStore {
     private readonly logger: WorkflowLogger = consoleWorkflowLogger
   ) {}
 
-  async request(input: {
-    runId: string;
-    userId: string;
-  }): Promise<WorkflowCancellationRequestResult> {
+  async request(input: WorkflowCancellationRequest): Promise<WorkflowCancellationRequestResult> {
     const outcome = await this.sql.begin(async sql => {
       const run = await lockOwnedRun(sql, input.runId, input.userId);
       if (['cancelled', 'completed', 'expired', 'failed'].includes(run.status)) {
@@ -207,7 +212,13 @@ export class PostgresWorkflowCancellationStore {
       }
       await sql`
         update public.workflow_runs
-        set cancellation_requested = true, updated_at = clock_timestamp(), version = version + 1
+        set cancellation_requested = true,
+            playback_cancellation_cause = case when workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
+              then ${input.playbackCause ?? null} end,
+            playback_cancellation_requested_at = case when workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
+              then clock_timestamp() end,
+            updated_at = clock_timestamp(),
+            version = version + 1
         where id = ${input.runId}
       `;
       await sql`select pg_notify('workflow_cleanup', ${input.runId})`;

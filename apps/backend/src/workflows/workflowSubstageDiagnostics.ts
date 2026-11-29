@@ -5,7 +5,14 @@ export type WorkflowSubstageName =
   | 'load-project'
   | 'playback-speech'
   | 'playback-audio'
+  | 'playback-tts'
+  | 'playback-encoding'
   | 'playback-visuals'
+  | 'playback-project-load'
+  | 'playback-project-patch'
+  | 'playback-project-write'
+  | 'playback-adopt-assets'
+  | 'playback-revision-event'
   | 'extract-pdf-images'
   | 'stage-assets'
   | 'caption-images'
@@ -15,7 +22,22 @@ export type WorkflowSubstageName =
 
 export interface WorkflowSubstageDiagnostics {
   run<Output>(name: WorkflowSubstageName, operation: () => Promise<Output>): Promise<Output>;
+  observePlayback?(metrics: PlaybackMetrics): void;
+  countPlaybackSceneAttempt?(): void;
 }
+
+type PlaybackMetrics = {
+  targets?: Readonly<Record<string, string>>;
+  ttsProviderCost?: null;
+  sectionCount?: number;
+  spokenCharacters?: number;
+  spokenSeconds?: number;
+};
+
+export type PlaybackAttemptObservation = PlaybackMetrics & {
+  sceneAttemptCount: number;
+  stages: Omit<SubstageSnapshotEntry, 'diagnostic'>[];
+};
 
 interface SubstageObservation {
   diagnostic?: WorkflowErrorDiagnostic;
@@ -28,6 +50,8 @@ interface SubstageObservation {
 /** Snapshots in-flight work at the runner boundary, even when a dependency ignores abort. */
 export const createWorkflowSubstageDiagnostics = (signal: AbortSignal) => {
   const observations: SubstageObservation[] = [];
+  let playbackMetrics: PlaybackMetrics | undefined;
+  let sceneAttemptCount = 0;
   let interruptedAt = signal.aborted ? Date.now() : undefined;
   signal.addEventListener(
     'abort',
@@ -38,7 +62,13 @@ export const createWorkflowSubstageDiagnostics = (signal: AbortSignal) => {
   );
   const durationSince = (startedAt: number) =>
     Math.max(0, (interruptedAt ?? Date.now()) - startedAt);
-  return {
+  const diagnostics = {
+    observePlayback(metrics: PlaybackMetrics) {
+      playbackMetrics = { ...playbackMetrics, ...metrics };
+    },
+    countPlaybackSceneAttempt() {
+      sceneAttemptCount += 1;
+    },
     async run<Output>(
       name: WorkflowSubstageName,
       operation: () => Promise<Output>
@@ -83,6 +113,17 @@ export const createWorkflowSubstageDiagnostics = (signal: AbortSignal) => {
         if (!entry.diagnostic && observation.diagnostic) entry.diagnostic = observation.diagnostic;
       }
       return [...entries.values()];
+    },
+  };
+  return {
+    ...diagnostics,
+    playbackSnapshot(): PlaybackAttemptObservation | undefined {
+      if (!playbackMetrics) return undefined;
+      return {
+        ...playbackMetrics,
+        sceneAttemptCount,
+        stages: diagnostics.snapshot().map(({ diagnostic: _diagnostic, ...stage }) => stage),
+      };
     },
   };
 };

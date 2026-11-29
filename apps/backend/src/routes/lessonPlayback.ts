@@ -1,3 +1,8 @@
+import {
+  PLAYBACK_DECISION_HEADER,
+  PlaybackDecisionSchema,
+  PlaybackStallSchema,
+} from '@shared/lessonPlaybackObservations';
 import { Router } from 'express';
 import * as z from 'zod';
 
@@ -27,6 +32,15 @@ const INVALID_REQUEST = {
   code: 'lesson_playback_request_invalid',
   error: 'Richiesta di ascolto non valida.',
 };
+
+function readDecision(header: string | undefined) {
+  if (!header) return undefined;
+  try {
+    return PlaybackDecisionSchema.safeParse(JSON.parse(header)).data;
+  } catch {
+    return undefined;
+  }
+}
 
 export const createLessonPlaybackRouter = (api: LessonPlaybackApi): Router => {
   const router = Router();
@@ -61,6 +75,16 @@ export const createLessonPlaybackRouter = (api: LessonPlaybackApi): Router => {
     })
   );
   router.post(
+    '/:projectId/sections/:sectionId/playback/stalls',
+    asyncRoute(async (request, response) => {
+      const params = targetSchema.safeParse(request.params);
+      const body = PlaybackStallSchema.safeParse(request.body);
+      if (!params.success || !body.success) return response.status(400).json(INVALID_REQUEST);
+      await api.reportStall({ ...params.data, ...body.data, userId: getCurrentUser(request).id });
+      return response.status(204).end();
+    })
+  );
+  router.post(
     '/:projectId/sections/:sectionId/playback/blocks/:blockId/prepare',
     asyncRoute(async (request, response) => {
       response.setHeader('Cache-Control', 'private, no-store');
@@ -71,6 +95,7 @@ export const createLessonPlaybackRouter = (api: LessonPlaybackApi): Router => {
       const result = await api.prepare({
         ...params.data,
         ...body.data,
+        decision: readDecision(request.get(PLAYBACK_DECISION_HEADER)),
         userId: user.id,
         ...(user.modelProfileId === undefined ? {} : { modelProfileId: user.modelProfileId }),
         ...(user.aiProvider === undefined ? {} : { aiProvider: user.aiProvider }),

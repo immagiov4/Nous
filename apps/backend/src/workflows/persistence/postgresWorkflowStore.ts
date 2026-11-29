@@ -58,6 +58,7 @@ import {
   type WorkflowSignalWaitState,
 } from '../workflowReadModel.js';
 import { PostgresDiagnosticSnapshotStore } from './postgresDiagnosticSnapshotStore.js';
+import { createPostgresPlaybackObservations } from './postgresPlaybackObservations.js';
 
 interface WorkflowRunRow {
   cancellation_requested: boolean;
@@ -382,6 +383,7 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
   readonly projectAssetDeletions: PostgresProjectAssetDeletionQueue;
   readonly projectAssets: PostgresProjectAssetStore;
   readonly diagnosticSnapshots: PostgresDiagnosticSnapshotStore;
+  readonly playbackObservations: ReturnType<typeof createPostgresPlaybackObservations>;
   readonly providerEffects: WorkflowProviderEffectStore;
   readonly signals: PostgresWorkflowSignalStore;
   readonly steps: PostgresWorkflowStepStore;
@@ -408,6 +410,7 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
     this.ownsConnection = sqlClient === undefined;
     this.sql = sqlClient ?? postgres(databaseUrl as string, { max: 10 });
     this.diagnosticSnapshots = new PostgresDiagnosticSnapshotStore(this.sql);
+    this.playbackObservations = createPostgresPlaybackObservations(this.sql);
     this.cancellation = new PostgresWorkflowCancellationStore(this.sql, this.logger);
     this.courseGenerationPersistence = new PostgresCourseGenerationPersistence({ sql: this.sql });
     this.definitionReconciliation = new PostgresWorkflowDefinitionReconciliationStore(
@@ -463,6 +466,7 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
 
   async close(): Promise<void> {
     await this.projectRevisionInbox.stop();
+    await this.playbackObservations.drain();
     if (this.ownsConnection) await this.sql.end();
   }
 

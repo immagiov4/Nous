@@ -27,6 +27,7 @@ import { readLessonSpeechProvenance } from '../services/lessonSpeechSource.js';
 import { ttsClient } from '../services/ttsClient.js';
 import { isPlaybackBlockReady, isPlaybackVisualReady } from './lessonPlaybackApi.js';
 import { createLessonPlaybackPersistence } from './lessonPlaybackPersistence.js';
+import { lessonPlaybackTargetKeys } from './lessonPlaybackTargets.js';
 import type { LessonPlaybackServices } from './lessonPlaybackWorkflow.js';
 import { resolveLiveWorkflowModels } from './profiledWorkflowModels.js';
 import { failPermanently } from './retryPolicy.js';
@@ -66,6 +67,8 @@ function playbackStageDiagnostics({
   signal,
 }: PlaybackStepContext): WorkflowSubstageDiagnostics {
   return {
+    observePlayback: diagnostics?.observePlayback,
+    countPlaybackSceneAttempt: diagnostics?.countPlaybackSceneAttempt,
     async run<T>(stage: WorkflowSubstageName, operation: () => Promise<T>): Promise<T> {
       const startedAt = Date.now();
       const start = performance.now();
@@ -112,7 +115,11 @@ export const createProductionLessonPlaybackServices = (
     prepareStudios = false
   ) => {
     const { config, input, signal, execution, idempotencyKey, providerEffect } = context;
-    const project = await projectStore.loadProjectWithRevision(input.userId, input.projectId);
+    const diagnostics = playbackStageDiagnostics(context);
+    diagnostics.observePlayback?.({});
+    const project = await diagnostics.run('load-project', () =>
+      projectStore.loadProjectWithRevision(input.userId, input.projectId)
+    );
     const section = project && findProjectLessonSection(project.snapshot, input.sectionId);
     const playback = section && readLessonPlayback(section);
     const block = playback?.blocks.find(candidate => candidate.id === input.blockId);
@@ -158,7 +165,11 @@ export const createProductionLessonPlaybackServices = (
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     }
     if (!providerEffect) throw new Error('Playback preparation requires durable provider results.');
-    const diagnostics = playbackStageDiagnostics(context);
+    const models = await resolveLiveWorkflowModels(config.liveModels);
+    diagnostics.observePlayback?.({
+      targets: await lessonPlaybackTargetKeys(models, input),
+      ...(input.visualOnly ? {} : { ttsProviderCost: null }),
+    });
     const preparationInput: Parameters<typeof prepareLessonPlaybackVisuals>[0] = {
       diagnostics,
       userId: input.userId,
@@ -201,7 +212,7 @@ export const createProductionLessonPlaybackServices = (
         ...lesson,
         sourceProvenance: readLessonSpeechProvenance(project.snapshot, input.sectionId),
       },
-      config: await resolveLiveWorkflowModels(config.liveModels),
+      config: models,
       voice: input.voice,
       ttsModel: input.model,
       providerEffect,

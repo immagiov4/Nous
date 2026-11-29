@@ -32,7 +32,7 @@ export const insertMaterializedNode = async (
     insert into public.workflow_node_runs (
       run_id, node_instance_id, node_definition_id, parent_instance_id, item_key,
       kind, status, input, output, runtime_state, max_attempts, timeout_ms, has_undo,
-      completed_at
+      completed_at, available_at
     ) values (
       ${runId}, ${node.instanceId}, ${node.definitionId}, ${node.parentInstanceId ?? null},
       ${node.itemKey ?? null}, ${node.kind}, ${node.status},
@@ -40,7 +40,7 @@ export const insertMaterializedNode = async (
       ${node.output === undefined ? null : sql.json(asPostgresJson(node.output))},
       ${node.runtimeState === undefined ? null : sql.json(asPostgresJson(node.runtimeState))},
       ${node.maxAttempts}, ${node.timeoutMs}, ${node.hasUndo},
-      ${node.status === 'completed' ? sql`clock_timestamp()` : null}
+      ${node.status === 'completed' ? sql`clock_timestamp()` : null}, clock_timestamp()
     )
   `;
 };

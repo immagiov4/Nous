@@ -1,3 +1,4 @@
+import { PLAYBACK_CANCELLATION_CAUSE_HEADER } from '@shared/lessonPlaybackObservations';
 import request from 'supertest';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp } from '../../src/index.js';
@@ -155,6 +156,18 @@ describe('/api/workflows', () => {
     expect(response.body).toEqual({
       cancellation: { runStatus: 'running', status: 'requested' },
       success: true,
+    });
+  });
+  test('accepts an allowlisted playback cancellation cause', async () => {
+    const response = await request(createApp({ workflowRuntimeApi: api }))
+      .post(`/api/workflows/runs/${RUN_ID}/cancellation`)
+      .set(PLAYBACK_CANCELLATION_CAUSE_HEADER, 'seek')
+      .send({});
+    expect(response.status).toBe(200);
+    expect(api.requestCancellation).toHaveBeenCalledWith({
+      runId: RUN_ID,
+      userId: 'local-user',
+      playbackCause: 'seek',
     });
   });
 

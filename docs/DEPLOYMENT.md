@@ -152,6 +152,64 @@ Frontend/backend health endpoints are `/health`. The official self-hosted gatewa
 
 Deployment builds from a clean Git checkout bake its full commit SHA into the backend image. Builds from modified checkouts or source archives still run and report that a release SHA is unavailable. The frontend's public `GET /health` reports the backend commit when available, and its local `HEAD /health` checks frontend readiness. See [Previous production upgrade](TESTING.md#previous-production-upgrade) for how CI uses the reported commit.
 
+When public `GET /health` returns only `status`, Hermes compares the direct backend response with the deployment job's `deployed-sha`. If the backend omits the commit, check `NOUS_RELEASE_COMMIT` in the running image and the Git state used to build it. Use the normal release procedure from a clean Git checkout to restore the build identity. If the backend reports its commit, check that the frontend can reach `NOUS_BACKEND_HEALTH_URL` and confirm that public health reports the same SHA.
+
+### Diagnose lesson playback stalls
+
+From the deployed database, Hermes can read the newest stall for an owner and project together with the preceding or late-arriving preparation decisions and worker attempts. Substitute the owner UUID and project ID into `$1` and `$2`.
+
+```sql
+with stall as (
+  select *
+  from public.lesson_playback_stalls
+  where user_id = $1 and project_id = $2
+  order by received_at desc
+  limit 1
+), matching_decisions as (
+  select d.*
+  from stall s
+  join public.lesson_playback_decisions d
+    on (d.user_id, d.project_id, d.section_id, d.incarnation_id, d.lesson_key, d.block_id,
+        d.session_id, d.epoch, d.block_index)
+     = (s.user_id, s.project_id, s.section_id, s.incarnation_id, s.lesson_key, s.block_id,
+        s.session_id, s.epoch, s.block_index)
+)
+select s.boundary_at_ms, s.block_index, s.client_stage, s.ready_ahead_seconds, d.received_at as decision_received_at,
+       d.lead_time_ms, d.horizon_seconds, d.concurrency, d.queue_wait_ms,
+       r.id as run_id, n.node_definition_id as step, a.attempt_number, a.status,
+       extract(epoch from (a.started_at - a.eligible_at)) * 1000 as claim_wait_ms,
+       extract(epoch from (a.finished_at - a.started_at)) * 1000 as execution_ms,
+       r.playback_cancellation_cause,
+       case when a.status in ('cancelled', 'lost')
+                  and r.playback_cancellation_requested_at between a.started_at and a.finished_at
+            then extract(epoch from (r.playback_cancellation_requested_at - a.started_at)) * 1000
+       end as execution_before_cancellation_ms,
+       a.playback_observation
+from stall s
+left join lateral (
+  select run_id, received_at, lead_time_ms, horizon_seconds, concurrency, queue_wait_ms
+  from matching_decisions
+  union all
+  select s.blocked_run_id, null, null, null, null, null
+  where s.blocked_run_id is not null
+    and not exists (select 1 from matching_decisions where run_id = s.blocked_run_id)
+) d on true
+left join public.workflow_runs r
+  on r.id = d.run_id
+ and r.user_id = s.user_id and r.project_id = s.project_id
+ and r.workflow_id = 'prepare-lesson-playback-block'
+ and r.input ->> 'incarnationId' = s.incarnation_id
+ and r.input ->> 'sectionId' = s.section_id
+ and r.input ->> 'lessonKey' = s.lesson_key
+ and r.input ->> 'blockId' = s.block_id
+left join public.workflow_node_runs n on n.run_id = r.id
+left join public.workflow_node_attempts a
+  on a.run_id = n.run_id and a.node_instance_id = n.node_instance_id
+order by a.started_at, r.id, d.received_at;
+```
+
+Filter attempts for a resolved model target with `playback_observation is not null and playback_observation -> 'targets' @> $1::jsonb`, binding an object containing one slot and its recorded target key. The recording begins with this release. Earlier attempts have null eligibility or timing details. See the [playback observability contract](../.cubic/wiki/03-section-features/04-p-multimedia.md#-observability) for how to interpret cached work, parallel stages and unknown costs.
+
 ### Resume automatic deployment after a rejected release
 
 Keep the five-minute cron job paused while investigating a failure. The Linux job in `deploy/host/nous-deploy-pull.sh` takes the existing deployment lock, fast-forwards `main`, and calls `sh deploy/nous.sh redeploy`. It retains the last successful SHA in `deployed-sha`.

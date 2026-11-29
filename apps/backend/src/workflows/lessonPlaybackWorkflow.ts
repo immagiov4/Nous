@@ -6,6 +6,7 @@ import * as z from 'zod';
 
 import { WorkflowExecutionDefaultsSchema } from './config.js';
 import { sequence, step, workflow } from './definition.js';
+import { LESSON_PLAYBACK_WORKFLOW_ID } from './lessonPlaybackObservationContract.js';
 import { type ProfiledLiveModels, ProfiledLiveModelsSchema } from './profiledWorkflowModels.js';
 import {
   LESSON_PROJECT_REVISION_EVENT,
@@ -18,7 +19,6 @@ import type {
   WorkflowExecutionDefaults,
 } from './types.js';
 
-export const LESSON_PLAYBACK_WORKFLOW_ID = 'prepare-lesson-playback-block';
 export const LessonPlaybackInputSchema = z.object({
   userId: z.string().min(1),
   projectId: z.string().min(1),
