@@ -945,6 +945,48 @@ describe('AdminPanel', () => {
     expect(screen.getByText('Pagina 1')).toBeInTheDocument();
   });
 
+  test('keeps the visible page when a mutation started from another page finishes later', async () => {
+    const user = userEvent.setup();
+    const roleUpdate = createDeferred<Awaited<ReturnType<typeof updateAdminUser>>>();
+    const invitedPage = createDeferred<Awaited<ReturnType<typeof listAdminUsers>>>();
+    vi.mocked(updateAdminUser).mockReturnValueOnce(roleUpdate.promise);
+    vi.mocked(sendAdminAccessEmail).mockResolvedValue('invitation');
+    vi.mocked(listAdminUsers)
+      .mockResolvedValueOnce({
+        hasMore: true,
+        page: 1,
+        pageSize: 8,
+        users: [{ id: 'user-1', email: 'student@example.com' }],
+      })
+      .mockResolvedValueOnce({
+        hasMore: false,
+        page: 2,
+        pageSize: 8,
+        users: [{ id: 'user-9', email: 'student9@example.com' }],
+      });
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    await user.selectOptions(screen.getByLabelText('Ruolo per student@example.com'), 'admin');
+    await user.click(screen.getByRole('button', { name: 'Pagina successiva' }));
+    await screen.findByText('student9@example.com');
+    vi.mocked(listAdminUsers).mockReturnValueOnce(invitedPage.promise);
+    await user.type(screen.getByLabelText('Email per invito o accesso'), 'new@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invia email' }));
+
+    await act(async () => roleUpdate.resolve({ id: 'user-1', email: 'student@example.com' }));
+    await act(async () =>
+      invitedPage.resolve({
+        hasMore: false,
+        page: 2,
+        pageSize: 8,
+        users: [{ id: 'user-10', email: 'new@example.com' }],
+      })
+    );
+
+    expect(screen.getByText('new@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Pagina 2')).toBeInTheDocument();
+  });
+
   test('shows feedback diagnostics and retries failed GitHub delivery', async () => {
     const user = userEvent.setup();
     vi.mocked(listAdminFeedback).mockResolvedValue({

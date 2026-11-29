@@ -116,6 +116,7 @@ export default function AdminPanel() {
   const refreshRequestVersion = useRef(0);
   const lastSuccessfulRefresh = useRef<Partial<Record<AdminRefreshTarget, number>>>({});
   const latestUserListNavigation = useRef(0);
+  const visibleUserPage = useRef(userPage);
   const sessionAccessToken = useRef<string | undefined>(undefined);
 
   const userQuery = userSearch.trim().toLowerCase();
@@ -147,13 +148,21 @@ export default function AdminPanel() {
       } = {}
     ) => {
       const result = await listAdminUsers(page, USERS_PER_PAGE);
-      if (version < latestUserListNavigation.current) return false;
-      if (!navigate && version < (lastSuccessfulRefresh.current.users ?? 0)) return false;
-      if (navigate) latestUserListNavigation.current = version;
+      if (version < latestUserListNavigation.current) return;
+      if (
+        !navigate &&
+        (page !== visibleUserPage.current || version < (lastSuccessfulRefresh.current.users ?? 0))
+      ) {
+        return;
+      }
+      if (navigate) {
+        latestUserListNavigation.current = version;
+        visibleUserPage.current = page;
+        setUserPage(page);
+      }
       setUsers(result.users);
       setUserHasMore(result.hasMore);
       recordRefreshSuccess('users', version);
-      return true;
     },
     [recordRefreshSuccess]
   );
@@ -171,7 +180,6 @@ export default function AdminPanel() {
   const loadAdminData = useCallback(async () => {
     setIsLoading(true);
     setErrorMessage('');
-    setUserPage(1);
     try {
       await Promise.all([loadUsers(1, { navigate: true }), loadModelProfiles()]);
     } catch (error) {
@@ -374,7 +382,7 @@ export default function AdminPanel() {
     setIsLoading(true);
     setErrorMessage('');
     try {
-      if (await loadUsers(nextPage, { navigate: true })) setUserPage(nextPage);
+      await loadUsers(nextPage, { navigate: true });
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : t('Caricamento utenti non riuscito.')
