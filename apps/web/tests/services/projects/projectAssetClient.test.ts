@@ -85,10 +85,10 @@ describe('projectAssetClient', () => {
   });
 
   test.each([
-    [new TypeError(`${PRIVATE_URL}: ${PRIVATE_CONTENT}`), 'TypeError'],
-    [new Error(`${PRIVATE_URL}: ${PRIVATE_CONTENT}`), 'Error'],
-    [{ url: PRIVATE_URL, content: PRIVATE_CONTENT, bytes }, 'unknown'],
-  ])('reports a bounded cause for a transport rejection (%#)', async (rejection, cause) => {
+    new TypeError(`${PRIVATE_URL}: ${PRIVATE_CONTENT}`),
+    new Error(`${PRIVATE_URL}: ${PRIVATE_CONTENT}`),
+    { url: PRIVATE_URL, content: PRIVATE_CONTENT, bytes },
+  ])('reports a bounded cause for a transport rejection (%#)', async rejection => {
     const ref = await createAssetRef();
     vi.mocked(fetchWithSupabaseAuth).mockRejectedValue(rejection);
 
@@ -99,7 +99,7 @@ describe('projectAssetClient', () => {
     expect(error).toBeInstanceOf(ProjectAssetDownloadError);
     expect(error).toMatchObject({
       ...REQUEST_FAILURE,
-      cause,
+      cause: 'authenticated-fetch-rejected',
       failureKind: 'transport',
       httpStatus: undefined,
     });
@@ -110,17 +110,19 @@ describe('projectAssetClient', () => {
   });
 
   test('preserves the transport diagnostic when the rejection cannot be inspected', async () => {
-    const { proxy, revoke } = Proxy.revocable({}, {});
-    revoke();
-    vi.mocked(fetchWithSupabaseAuth).mockRejectedValue(proxy);
+    const getPrototypeOf = vi.fn(() => {
+      throw new Error(PRIVATE_CONTENT);
+    });
+    vi.mocked(fetchWithSupabaseAuth).mockRejectedValue(new Proxy({}, { getPrototypeOf }));
 
     await expect(
       downloadProjectAssetBytes(PROJECT_ID, await createAssetRef())
     ).rejects.toMatchObject({
       ...REQUEST_FAILURE,
-      cause: 'unknown',
+      cause: 'authenticated-fetch-rejected',
       failureKind: 'transport',
     });
+    expect(getPrototypeOf).not.toHaveBeenCalled();
   });
 
   test('propagates the original rejection when the signal aborts', async () => {

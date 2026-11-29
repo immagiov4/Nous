@@ -7,15 +7,14 @@ import {
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';
 import { getBackendUrl } from '../openrouter/config.ts';
 
-type TransportCause = 'TypeError' | 'Error' | 'unknown';
 type RequestFailure =
   | { failureKind: 'http'; httpStatus: number; cause?: never }
-  | { failureKind: 'transport'; cause: TransportCause; httpStatus?: never };
+  | { failureKind: 'transport'; cause: 'authenticated-fetch-rejected'; httpStatus?: never };
 
 export class ProjectAssetDownloadError extends Error {
   readonly failureKind?: RequestFailure['failureKind'];
   readonly httpStatus?: number;
-  readonly cause?: TransportCause;
+  readonly cause?: RequestFailure['cause'];
 
   constructor(
     readonly code:
@@ -32,17 +31,6 @@ export class ProjectAssetDownloadError extends Error {
     this.cause = failure?.cause;
   }
 }
-
-// Rejection values and their messages can contain request URLs or private content.
-const classifyTransportCause = (error: unknown): TransportCause => {
-  try {
-    if (error instanceof TypeError) return 'TypeError';
-    if (error instanceof Error) return 'Error';
-  } catch {
-    // A rejection can be a proxy that throws during prototype inspection.
-  }
-  return 'unknown';
-};
 
 const sha256 = async (bytes: Uint8Array): Promise<string> => {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', Uint8Array.from(bytes).buffer);
@@ -67,9 +55,10 @@ export const downloadProjectAssetBytes = async (
     );
   } catch (error) {
     if (signal?.aborted) throw error;
+    // Rejection values can contain request URLs or private content.
     throw new ProjectAssetDownloadError('asset-request-failed', {
       failureKind: 'transport',
-      cause: classifyTransportCause(error),
+      cause: 'authenticated-fetch-rejected',
     });
   }
   if (!response.ok) {
