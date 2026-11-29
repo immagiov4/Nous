@@ -438,6 +438,124 @@ test('repairs the recorded incomplete identifier in a title before display', asy
   });
 });
 
+test.each([
+  {
+    world: [12, 6],
+    field: 'parts.0.points',
+    reason: 'Keep the travel path inside the drawing world',
+  },
+  { world: [0.5, 0.5], field: 'world', reason: 'Use a grid at least one unit wide and tall' },
+])('repairs an invalid drawing projection at $field before staging a scene', async ({
+  world,
+  field,
+  reason,
+}) => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const drawing = {
+    kind: 'drawing',
+    title: 'Consegna del modulo',
+    world,
+    parts: [
+      {
+        id: 'path',
+        kind: 'arrow',
+        travel: true,
+        points: [
+          [1, 2],
+          [20, 2],
+        ],
+      },
+    ],
+    beats: [{ show: ['path'] }],
+  };
+  const repaired = compactWhiteboard();
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce({ route: 'diagram', spec: drawing })
+    .mockResolvedValueOnce(repaired)
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } },
+  });
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
+    stage: 'geometry',
+    field,
+    reason,
+  });
+});
+
+test('keeps a sourced containment caption on the staged board', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage =
+    'La domanda resta nella coda di revisione per 3 giorni. La coda la contiene fino alla decisione.';
+  const draft = {
+    route: 'diagram',
+    spec: {
+      kind: 'whiteboard',
+      title: 'Coda di revisione',
+      entities: [
+        { id: 'queue', label: 'Coda' },
+        { id: 'request', label: 'Domanda' },
+      ],
+      relations: [{ kind: 'contains', from: 'queue', to: 'request', label: '3 giorni' }],
+    },
+  };
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: {
+      geometryStudio: {
+        id: 'diagram',
+        spec: { callouts: [{ target: 'request', label: '3 giorni' }] },
+      },
+    },
+  });
+});
+
+test('compiles a diagram when a source entity ID resembles a connector ID', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const draft = compactWhiteboard();
+  draft.spec.entities[0].id = 'edge-0';
+  draft.spec.relations[0].from = 'edge-0';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram', spec: { links: [{ from: 'edge-0' }] } } },
+  });
+});
+
+test('uses the catalog when the reader clock cannot identify separate spoken words', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'アダはブルーノに書類を送る。';
+  generateStructuredOutputMock.mockResolvedValueOnce(sceneDraft(passage));
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+      studioLanguage: 'ja',
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  expect(whiteboardRoles()).toEqual(['lesson_scene']);
+});
+
 test('does not claim a symbolically listed path where only even indices have the parent edge', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
   const passage =

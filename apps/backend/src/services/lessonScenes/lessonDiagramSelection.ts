@@ -7,7 +7,10 @@ import {
 import type { StudioNarrationCue } from '@shared/lessonSceneAnimation';
 import { diagramViewports, renderDiagramFrame } from '@shared/lessonStudios/diagram';
 import { type DiagramSpec, isPlayableDiagram } from '@shared/lessonStudios/diagramSpec';
-import { WhiteboardDrawingSpecSchema } from '@shared/lessonStudios/whiteboardDrawingSpec';
+import {
+  type WhiteboardDrawingSpec,
+  WhiteboardDrawingSpecSchema,
+} from '@shared/lessonStudios/whiteboardDrawingSpec';
 import type { WhiteboardSpec } from '@shared/lessonStudios/whiteboardSpec';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
@@ -87,7 +90,7 @@ const specialistGuide = [
 
 const extractionGuide = [
   'Draw one real relation that helps explain the central teaching point in the passage. For whiteboard give two to four short entity labels and one to three relations among them; code chooses the layout, order and timing. For example, replace a long noun phrase with a two-word label. Copy quantities, addresses, specific names and formulas accurately. List each displayed code or device identifier in identifiers. Keep every identifier complete and exact. Choose a short title without clipping a word. Labels may paraphrase or translate ordinary terms.',
-  'Select arrow for stated direction, association for a nondirectional relationship, and contains from container to member. Captions are optional. Choose a compact English iconConcept by meaning or omit it. If plane drawing is more helpful, use drawing for its geometry with illustrative grid coordinates. Show an example only if the passage states one.',
+  'Select arrow for stated direction, association for a nondirectional relationship, and contains from container to member. Captions are optional. On contains, use a caption only for a quantity attached to that membership, such as a duration. Choose a compact English iconConcept by meaning or omit it. If plane drawing is more helpful, use drawing for its geometry with illustrative grid coordinates. Show an example only if the passage states one.',
   'Leave photos, physical appearance, anatomy, geographic maps and artwork to images. If imageUnavailable is true, the image attempt already failed and you may draw a supported relationship without inventing appearance. Leave a plain list or attribute comparison to the catalog. Avoid inventing facts or values. If feedback is present, correct that issue in the new proposal; the earlier draft is discarded.',
 ].join(' ');
 
@@ -301,7 +304,7 @@ async function compileBoard(
       ? []
       : [
           {
-            id: `edge-${index}`,
+            id: `edge_${index}`,
             from: edge.from,
             to: edge.to,
             arrow: edge.kind === 'arrow',
@@ -309,14 +312,26 @@ async function compileBoard(
           },
         ]
   );
+  const callouts = spec.relations.flatMap((relation, index) =>
+    relation.kind === 'contains' && relation.label && valuesIn(relation.label).length
+      ? [
+          {
+            id: `note_${index}`,
+            target: relation.to,
+            label: relation.label,
+            style: 'callout' as const,
+          },
+        ]
+      : []
+  );
   return {
     kind: 'whiteboard',
     title: spec.title,
     layout: 'row',
     nodes,
     links,
-    callouts: [],
-    beats: [...nodes, ...links].map(item => ({ kind: 'reveal', target: item.id })),
+    callouts,
+    beats: [...nodes, ...links, ...callouts].map(item => ({ kind: 'reveal', target: item.id })),
   };
 }
 
@@ -329,6 +344,30 @@ async function compileDrawing(spec: z.infer<typeof WhiteboardDrawingSpecSchema>)
       part.kind === 'icon' ? { ...part, keyword: icons.get(part.keyword) ?? 'point' } : part
     ),
   };
+}
+
+function drawingProjectionProblem(spec: WhiteboardDrawingSpec): Feedback | undefined {
+  const [width, height] = spec.world;
+  const minimumGridSize = 1;
+  if (width < minimumGridSize || height < minimumGridSize)
+    return {
+      stage: 'geometry',
+      field: 'world',
+      reason: 'Use a grid at least one unit wide and tall',
+    };
+  // The renderer samples the travelling token across every projected segment.
+  const outside = spec.parts.findIndex(
+    part =>
+      part.kind === 'arrow' &&
+      part.travel &&
+      part.points.some(([x, y]) => x < 0 || x > width || y < 0 || y > height)
+  );
+  if (outside >= 0)
+    return {
+      stage: 'geometry',
+      field: `parts.${outside}.points`,
+      reason: 'Keep the travel path inside the drawing world',
+    };
 }
 
 function readerChecks(spec: DiagramSpec) {
@@ -368,7 +407,8 @@ async function compile(
   const fields = displayFields(proposalSpec);
   const invalid =
     firstMissingValue(fields, section) ??
-    firstInvalidIdentifier(fields, section, planned.identifiers ?? []);
+    firstInvalidIdentifier(fields, section, planned.identifiers ?? []) ??
+    (proposalSpec.kind === 'drawing' ? drawingProjectionProblem(proposalSpec) : undefined);
   if (invalid) return { feedback: invalid };
   const spec = await (proposalSpec.kind === 'whiteboard'
     ? compileBoard(proposalSpec)

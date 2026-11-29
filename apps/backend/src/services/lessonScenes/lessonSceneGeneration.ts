@@ -1887,7 +1887,9 @@ function diagramSelection(
 ) {
   const narration = input.studioNarration;
   if (
-    !narration?.trim() ||
+    !narration ||
+    // The reader clock needs separate spoken words for the first two reveals.
+    !/\S\s+\S/u.test(narration) ||
     enabled === 'all' ||
     !enabled.has(DIAGRAM_STUDIO_ID) ||
     !input.allowedSceneTypes?.includes('geometry') ||
