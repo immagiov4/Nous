@@ -128,7 +128,14 @@ test('a failed check fails the command', () => {
 
 test('warns only for new and growing crowded directories without failing the check', () => {
   const { directory, git, run } = fixture();
-  for (const folder of ['crossing', 'growing', 'steady', 'split', 'apps/backend/tests/mirror']) {
+  for (const folder of [
+    'crossing',
+    'growing',
+    'steady',
+    'split',
+    'nested-split',
+    'apps/backend/tests/mirror',
+  ]) {
     mkdirSync(join(directory, folder), { recursive: true });
     const files = folder === 'crossing' ? 21 : 24;
     for (let index = 0; index < files; index++) {
@@ -145,11 +152,16 @@ test('warns only for new and growing crowded directories without failing the che
   writeFileSync(join(directory, 'steady', 'file-0.ts'), 'edit');
   writeFileSync(join(directory, 'apps/backend/tests/mirror', 'extra.ts'), 'mirror grows');
   mkdirSync(join(directory, 'split/domain'));
+  mkdirSync(join(directory, 'nested-split/domain/models'), { recursive: true });
   mkdirSync(join(directory, 'new-crowded'));
   for (let index = 0; index < 23; index++) {
     renameSync(
       join(directory, `split/file-${index}.ts`),
       join(directory, `split/domain/file-${index}.ts`)
+    );
+    renameSync(
+      join(directory, `nested-split/file-${index}.ts`),
+      join(directory, `nested-split/domain/models/file-${index}.ts`)
     );
     writeFileSync(join(directory, `new-crowded/file-${index}.ts`), 'new');
   }

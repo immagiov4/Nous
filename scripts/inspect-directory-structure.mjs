@@ -57,16 +57,17 @@ function width(entries) {
   return entries ? entries.files.size + entries.folders.size : 0;
 }
 
-function redistributesParentFiles(path, entries, before, after) {
-  const parent = posix.dirname(path);
-  const previousParent = before.get(parent);
-  const currentParent = after.get(parent);
+function redistributesExistingFiles(path, entries, before, after) {
+  if (entries.folders.size > 0) return false;
+  let source = posix.dirname(path);
+  while (source !== '.' && !before.has(source)) source = posix.dirname(source);
+  const previousSource = before.get(source);
+  const currentSource = after.get(source);
   // A split keeps filenames and reduces the width of their original directory.
   return (
-    entries.folders.size === 0 &&
-    width(currentParent) < width(previousParent) &&
+    width(currentSource) < width(previousSource) &&
     [...entries.files].every(
-      name => previousParent.files.has(name) && !currentParent.files.has(name)
+      name => previousSource.files.has(name) && !currentSource.files.has(name)
     )
   );
 }
@@ -81,7 +82,7 @@ function directoryGrowth(beforePaths, afterPaths) {
     const previous = width(before.get(path));
     const current = width(entries);
     if (current <= NAVIGATION_WIDTH || current <= previous) continue;
-    if (!before.has(path) && redistributesParentFiles(path, entries, before, after)) continue;
+    if (!before.has(path) && redistributesExistingFiles(path, entries, before, after)) continue;
     warnings.push({ path, previous, current });
   }
   return warnings;
