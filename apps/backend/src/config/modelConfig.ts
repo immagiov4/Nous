@@ -737,7 +737,7 @@ function readEnabledLessonStudios(): 'all' | ReadonlySet<string> {
     return legacy === 'true' ? 'all' : new Set<string>();
   }
   return new Set(
-    (enabled ?? 'images,graph')
+    (enabled ?? 'images,graph,diagram')
       .split(',')
       .map(entry => {
         const id = entry.trim();

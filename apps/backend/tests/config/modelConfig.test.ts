@@ -33,7 +33,7 @@ import {
 } from '../../src/config/modelConfig.js';
 
 test.each([
-  { setting: undefined, legacy: undefined, expected: ['image-annotate', 'graph'] },
+  { setting: undefined, legacy: undefined, expected: ['image-annotate', 'graph', 'diagram'] },
   { setting: '', legacy: 'true', expected: [] },
 ] as const)('resolves the enabled scene studios for $setting', async ({
   setting,

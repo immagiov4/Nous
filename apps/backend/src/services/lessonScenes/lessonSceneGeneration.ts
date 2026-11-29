@@ -25,6 +25,7 @@ import {
   supportsComparisonRelations,
 } from '@shared/lessonScene';
 import { interactiveSelectionRules } from '@shared/lessonSceneAnimation';
+import { DIAGRAM_STUDIO_ID } from '@shared/lessonStudios/diagramSpec';
 import type { GeometryStudioId } from '@shared/lessonStudios/geometry';
 import { BANK_GRAPH_STUDIO_OPTION } from '@shared/lessonStudios/graphSpec';
 import type { StudioCheck } from '@shared/lessonStudios/layoutValidation';
@@ -58,6 +59,7 @@ import {
   generateStructuredOutput,
   type StructuredGenerationRequest,
 } from '../structuredGeneration.js';
+import { selectLessonDiagram } from './lessonDiagramSelection.js';
 import {
   resolveImageAnnotation,
   type StageStudioImage,
@@ -1542,7 +1544,8 @@ async function tryImageStudio(
   studio: StudioSelection,
   types: readonly LessonSceneType[],
   input: GenerateLessonSceneInput,
-  model: ReturnType<typeof resolveStudioSelectionModel>
+  model: ReturnType<typeof resolveStudioSelectionModel>,
+  recoverCatalog = true
 ): Promise<StudioSelectionOutcome> {
   if (!studio.imageAnnotate) return undefined;
   const subject = await selectImageSubject({ ...studio, model, signal: input.signal });
@@ -1575,7 +1578,7 @@ async function tryImageStudio(
       reason: result.reason,
       failedChecks: result.checks,
     });
-    if (studio.algorithm || studio.geometry) return undefined;
+    if (!recoverCatalog || studio.algorithm || studio.geometry) return undefined;
     return recoverStudioCatalog(input, studio, types, studioFallback('image-annotate'));
   }
   const reason = subject ? 'no-concrete-subject' : 'image-subject-unavailable';
@@ -1874,6 +1877,53 @@ function sceneDiagnostic(
   });
 }
 
+function diagramSelection(
+  input: GenerateLessonSceneInput,
+  enabled: Awaited<ReturnType<typeof getResolvedLessonSceneConfig>>['enabledStudios'],
+  config: GlobalModelConfig,
+  model: StudioModel,
+  offered: StudioSelection | undefined,
+  types: readonly LessonSceneType[]
+) {
+  const narration = input.studioNarration;
+  if (
+    !narration ||
+    // The reader clock needs separate spoken words for the first two reveals.
+    !/\S\s+\S/u.test(narration) ||
+    enabled === 'all' ||
+    !enabled.has(DIAGRAM_STUDIO_ID) ||
+    !input.allowedSceneTypes?.includes('geometry') ||
+    !input.allowedGeometryStudios?.includes(DIAGRAM_STUDIO_ID)
+  )
+    return undefined;
+  return selectLessonDiagram({
+    decisionId: offered?.decisionId ?? randomUUID(),
+    section: input.lessonMarkdown,
+    narration,
+    config,
+    model,
+    signal: input.signal,
+    tryImage: async () => {
+      if (!offered?.imageAnnotate) return undefined;
+      const result = await tryImageStudio(
+        offered,
+        types,
+        { ...input, onValidatedScene: undefined },
+        model,
+        false
+      );
+      return result?.kind === 'scene' && result.scene.type === 'geometry'
+        ? result.scene
+        : undefined;
+    },
+    target: input.plan && {
+      concept: input.plan.concept,
+      pedagogicalGoal: input.plan.pedagogicalGoal,
+      factualRequirements: input.plan.factualRequirements,
+    },
+  });
+}
+
 /** Generates and validates one lesson scene, then chooses its icons. */
 export function generateLessonScene(
   input: GenerateLessonSceneInput & { allowTextFallback: true }
@@ -1898,7 +1948,12 @@ export async function generateLessonScene(
     const bankOutcome = await tryBankGraph(offered, input, model);
     if (bankOutcome) return bankOutcome;
   }
-  if (offered?.imageAnnotate) {
+  const diagram = await diagramSelection(input, enabledStudios, config, model, offered, types);
+  if (diagram?.route === 'scene') {
+    input.onValidatedScene?.(diagram.scene);
+    return { kind: 'scene', scene: diagram.scene };
+  }
+  if (offered?.imageAnnotate && !diagram) {
     const imageOutcome = await tryImageStudio(offered, types, input, model);
     if (imageOutcome) return imageOutcome;
   }
@@ -1922,7 +1977,10 @@ export async function generateLessonScene(
       },
       prompt: correction ? `${prompt}\n\nSTUDIO REPAIR:\n${correction}` : prompt,
       signal: input.signal,
-      system,
+      system:
+        diagram?.route === 'specialist'
+          ? `Prefer the ${diagram.studio} specialist for this passage when offered. Use the catalog if the available specialist cannot express the source.\n\n${system}`
+          : system,
     });
   const response = await (offered
     ? runWithWorkflowAiCallAttribution(

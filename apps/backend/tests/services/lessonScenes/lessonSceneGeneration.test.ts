@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createCanvas } from '@napi-rs/canvas';
 import { MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
 import { segmentLessonPlayback } from '@shared/lessonPlayback';
@@ -140,6 +141,540 @@ const studioFallbackDraft = {
     { label: 'Dopo', items: ['Tre e quattro'], iconQueries: [queries], verdict: 'none' },
   ],
 };
+
+const whiteboardSource = 'Consegna. Ada prepara il modulo. Poi lo manda a Bruno. Il modulo arriva.';
+const whiteboardInput = {
+  ...italianStudioInput(whiteboardSource),
+  studioBeatPolicy: 'engine' as const,
+  allowedSceneTypes: ['concepts', 'geometry', 'formula-spotlight'] as const,
+  allowedGeometryStudios: ['graph', 'image-annotate', 'diagram'] as const,
+};
+const whiteboardRoles = () =>
+  generateStructuredOutputMock.mock.calls.map(([call]) => call.output.name);
+const compactWhiteboard = () => ({
+  route: 'diagram',
+  spec: {
+    kind: 'whiteboard',
+    title: 'Trasmissione',
+    entities: [
+      { id: 'ada', label: 'Ada' },
+      { id: 'bruno', label: 'Bruno' },
+    ],
+    relations: [{ from: 'ada', to: 'bruno', kind: 'arrow', label: 'Modulo' }],
+  },
+});
+
+test('keeps a specialised passage out of the whiteboard even when its engine is disabled', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'La densità è f(x) = 3/4 sul tratto da −1 a 1.';
+  generateStructuredOutputMock.mockResolvedValueOnce({ studio: 'function-plot' });
+  generateStructuredOutputMock.mockResolvedValueOnce(sceneDraft(passage));
+  await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: passage,
+    studioNarration: passage,
+  });
+  expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_scene']);
+});
+
+test('offers an enabled specialist before Commons when both are eligible', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
+  const stageStudioImage = vi.fn(async () => undefined);
+  generateStructuredOutputMock.mockResolvedValueOnce({ studio: 'graph' });
+  generateStructuredOutputMock.mockResolvedValue(sceneDraft(whiteboardSource));
+  await generateLessonScene({ ...whiteboardInput, stageStudioImage });
+  expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_studio_selection']);
+  expect(stageStudioImage).not.toHaveBeenCalled();
+});
+
+test('lets the graph planner claim an explicitly rooted path before asking for a diagram', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
+  const passage =
+    'Cammino: sequenza di nodi <n0, n1, …, nk> dove il nodo ni è padre del nodo ni+1, per 0 ≤ i < k. Il livello della radice è 0.';
+  const stageStudioImage = vi.fn(async () => undefined);
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'graph', imageFit: false })
+    .mockResolvedValue(sceneDraft(passage));
+
+  await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: passage,
+    studioNarration: passage,
+    stageStudioImage,
+  });
+
+  expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_studio_selection']);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[0][0].prompt).rootedPathCandidate).toBe(
+    true
+  );
+  expect(stageStudioImage).not.toHaveBeenCalled();
+});
+
+test('reads the correction to a quoted rooted path before reserving the graph studio', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
+  const passage = [
+    'Esaminiamo un esempio di definizione errata.',
+    'Cammino: sequenza di nodi <n0, n1, …, nk> dove il nodo ni è padre del nodo ni+1, per 0 ≤ i < k.',
+    'Si dice anche che il livello della radice è 0.',
+    'Questa definizione non si applica: la sequenza descritta qui non rappresenta un albero.',
+  ].join('\n');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValue(sceneDraft(passage));
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_studio_selection',
+  ]);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[0][0].prompt).section).toBe(passage);
+});
+
+test('uses a shared prefix when the first sentence exceeds the selection cap', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const firstWords = 'Ada trasferisce 37 euro a Bruno, ';
+  const filler = 'a condizione che la richiesta sia valida, ';
+  const passage = firstWords + filler.repeat(Math.ceil(MAX_VISUAL_LESSON_CHARS / filler.length));
+  const draft = compactWhiteboard();
+  draft.spec.relations[0].label = '37 euro';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, lessonMarkdown: passage })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram' } },
+  });
+  const [claim, extraction, review] = generateStructuredOutputMock.mock.calls.map(
+    ([call]) => JSON.parse(call.prompt).section
+  );
+  expect(claim).toMatch(/^Ada trasferisce 37 euro a Bruno,/u);
+  expect(claim.length).toBeGreaterThan(MAX_VISUAL_LESSON_CHARS - filler.length);
+  expect(claim.length).toBeLessThanOrEqual(MAX_VISUAL_LESSON_CHARS);
+  expect(extraction).toBe(claim);
+  expect(review).toBe(claim);
+});
+
+test('only offers the whiteboard when both the workflow and the opt-in enable it', async () => {
+  for (const [enabled, allowedGeometryStudios] of [
+    ['images,graph', ['graph', 'image-annotate', 'diagram']],
+    ['diagram', ['graph']],
+  ] as const) {
+    vi.stubEnv('LESSON_STUDIOS_ENABLED', enabled);
+    generateStructuredOutputMock.mockReset();
+    generateStructuredOutputMock.mockResolvedValue(sceneDraft(whiteboardSource));
+    await generateLessonScene({ ...whiteboardInput, allowedGeometryStudios });
+    expect(whiteboardRoles()).not.toContain('lesson_specialist_claim');
+  }
+});
+
+test('renders a paraphrase and a relationship explained across the passage with code-owned cues', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce({ supported: true });
+  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { title: 'Trasmissione', geometryStudio: { id: 'diagram' } },
+  });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_source_review',
+  ]);
+});
+
+test('falls back when the semantic diagram review contradicts the shown relation', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce({ supported: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce(sceneDraft(whiteboardSource));
+  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { type: 'concepts' },
+  });
+  expect(whiteboardRoles().at(-1)).toBe('lesson_scene');
+});
+
+test.each([
+  '37 euro',
+  '192.168.10.5',
+])('rejects an invented displayed value before semantic review: %s', async label => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const draft = compactWhiteboard();
+  draft.spec.relations[0].label = label;
+  const passage = `${whiteboardSource} L'importo è di 370 euro e l'indirizzo è 192.168.10.50.`;
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce(sceneDraft(passage));
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_repair',
+    'lesson_scene',
+  ]);
+});
+
+test('leaves disconnected labels with the catalog', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const draft = compactWhiteboard();
+  draft.spec.relations = [];
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce(sceneDraft(whiteboardSource));
+  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { type: 'concepts' },
+  });
+  expect(whiteboardRoles()).not.toContain('lesson_whiteboard_source_review');
+});
+
+test('uses one normalised source for the prompt and a valid quantitative claim', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = whiteboardSource + '\r\nAda trasferisce 37\u00a0euro a Bruno.';
+  const proposal = compactWhiteboard();
+  proposal.spec.relations[0].label = '37 euro';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(proposal)
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { geometryStudio: { id: 'diagram' } } });
+
+  const extraction = generateStructuredOutputMock.mock.calls[1][0];
+  const confirmation = generateStructuredOutputMock.mock.calls[2][0];
+  expect(JSON.parse(extraction.prompt).section).toBe(
+    whiteboardSource + '\nAda trasferisce 37 euro a Bruno.'
+  );
+  expect(JSON.parse(confirmation.prompt).section).toBe(JSON.parse(extraction.prompt).section);
+  expect(extraction.slot).toBe('scene');
+  expect(confirmation.model).toBeDefined();
+});
+
+test('stages a grounded repair and attributes its model call to the same decision', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = whiteboardSource + ' Ada trasferisce 37 euro a Bruno.';
+  const first = compactWhiteboard();
+  first.spec.relations[0].label = '99 euro';
+  const repaired = compactWhiteboard();
+  repaired.spec.relations[0].label = '37 euro';
+  const onValidatedScene = vi.fn();
+  const attributions: ReturnType<typeof currentWorkflowAiCallAttribution>[] = [];
+  const replies = [{ studio: 'none' }, first, repaired, { supported: true }];
+  generateStructuredOutputMock.mockImplementation(async () => {
+    attributions.push(currentWorkflowAiCallAttribution());
+    return replies.shift();
+  });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+      onValidatedScene,
+    })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram', spec: { links: [{ label: '37 euro' }] } } },
+  });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_repair',
+    'lesson_whiteboard_source_review',
+  ]);
+  expect(attributions.map(call => call?.role)).toEqual([
+    'studio-selection',
+    'studio-selection',
+    'studio-repair',
+    'studio-selection',
+  ]);
+  expect(attributions[0]?.decisionId).toEqual(expect.any(String));
+  expect(new Set(attributions.map(call => call?.decisionId)).size).toBe(1);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
+    stage: 'value',
+    field: 'relations.0.label',
+    value: '99',
+  });
+  expect(onValidatedScene).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ geometryStudio: expect.objectContaining({ id: 'diagram' }) })
+  );
+});
+
+test('stores a semantic drawing with illustrative geometry and leaves the spoken words intact', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'Urna. La biglia entra dalla bocca e resta dentro.';
+  const drawing = {
+    kind: 'drawing',
+    title: 'Inserimento',
+    world: [12, 6],
+    parts: [
+      { id: 'rim', kind: 'ellipse', at: [8, 3], rx: 2, ry: 1 },
+      {
+        id: 'path',
+        kind: 'arrow',
+        points: [
+          [2, 2],
+          [6, 2],
+          [6, 3],
+        ],
+        travel: true,
+      },
+    ],
+    beats: [{ show: ['rim'] }, { show: ['path'] }],
+  };
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce({ route: 'diagram', spec: drawing })
+    .mockResolvedValueOnce({ supported: true });
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { narration: passage, geometryStudio: { id: 'diagram', spec: drawing } },
+  });
+});
+
+test('repairs the recorded incomplete identifier in a title before display', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage =
+    'La procedura ordina salva il parametro per chiamare la procedura scambia. Ada manda il modulo a Bruno.';
+  const broken = compactWhiteboard();
+  broken.spec.title = 'Salvare i parametri di ordina per chiamare sc (c';
+  const repaired = compactWhiteboard();
+  repaired.spec.title = 'Chiamata alla procedura scambia';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(broken)
+    .mockResolvedValueOnce(repaired)
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { title: 'Chiamata alla procedura scambia', geometryStudio: { id: 'diagram' } },
+  });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_repair',
+    'lesson_whiteboard_source_review',
+  ]);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
+    stage: 'identifier',
+    field: 'title',
+    value: 'sc',
+  });
+});
+
+test('keeps a sourced containment caption on the staged board', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage =
+    'La domanda resta nella coda di revisione per 3 giorni. La coda la contiene fino alla decisione.';
+  const draft = {
+    route: 'diagram',
+    spec: {
+      kind: 'whiteboard',
+      title: 'Coda di revisione',
+      entities: [
+        { id: 'queue', label: 'Coda' },
+        { id: 'request', label: 'Domanda' },
+      ],
+      relations: [{ kind: 'contains', from: 'queue', to: 'request', label: '3 giorni' }],
+    },
+  };
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: {
+      geometryStudio: {
+        id: 'diagram',
+        spec: { callouts: [{ target: 'request', label: '3 giorni' }] },
+      },
+    },
+  });
+});
+
+test('repairs competing containment parents before any source review', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const draft = compactWhiteboard();
+  draft.spec.entities.push({ id: 'ufficio', label: 'Ufficio' });
+  draft.spec.relations = [
+    { from: 'ada', to: 'bruno', kind: 'contains', label: 'Membro' },
+    { from: 'ufficio', to: 'bruno', kind: 'contains', label: 'Membro' },
+  ];
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram', spec: { links: [{ from: 'ada', to: 'bruno' }] } } },
+  });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_repair',
+    'lesson_whiteboard_source_review',
+  ]);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
+    stage: 'geometry',
+    field: 'relations.1.to',
+  });
+});
+
+test('compiles a diagram when a source entity ID resembles a connector ID', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const draft = compactWhiteboard();
+  draft.spec.entities[0].id = 'edge-0';
+  draft.spec.relations[0].from = 'edge-0';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram', spec: { links: [{ from: 'edge-0' }] } } },
+  });
+});
+
+test('uses the catalog when the reader clock cannot identify separate spoken words', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'アダはブルーノに書類を送る。';
+  generateStructuredOutputMock.mockResolvedValueOnce(sceneDraft(passage));
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+      studioLanguage: 'ja',
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  expect(whiteboardRoles()).toEqual(['lesson_scene']);
+});
+
+test('does not claim a symbolically listed path where only even indices have the parent edge', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
+  const passage =
+    'Cammino: sequenza di nodi <n0, n1, …, nk> dove il nodo ni è padre del nodo ni+1 solo per i pari. Il livello della radice è 0.';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce(sceneDraft(passage));
+  await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: passage,
+    studioNarration: passage,
+  });
+  expect(whiteboardRoles()[0]).toBe('lesson_specialist_claim');
+});
+
+test.each([
+  ['1 euro', 'Ada trasferisce 1e5 euro a Bruno.'],
+  ['12 euro', 'Ada trasferisce 12\u202f000 euro a Bruno.'],
+  [
+    '1 euro',
+    `${'x'.repeat(MAX_VISUAL_LESSON_CHARS - ' Ada versa 1'.length)} Ada versa 1\u202f000 euro a Bruno.`,
+  ],
+  [
+    '1 euro',
+    whiteboardSource +
+      ' ' +
+      'x'.repeat(MAX_VISUAL_LESSON_CHARS - whiteboardSource.length - ' Ada versa 1'.length - 1) +
+      ' Ada versa 10 euro a Bruno.',
+  ],
+])('rejects the prefix of a source quantity: %s', async (shown, passage) => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const draft = compactWhiteboard();
+  draft.spec.relations[0].label = shown;
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce(sceneDraft(whiteboardSource));
+  await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: passage,
+    studioNarration: whiteboardSource,
+  });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_repair',
+    'lesson_scene',
+  ]);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback.stage).toBe(
+    'value'
+  );
+});
+
+test('draws the connected meaning without an unrelated entity', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const draft = compactWhiteboard();
+  draft.spec.entities.push({ id: 'unrelated', label: 'Voce estranea 75' });
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ supported: true });
+  const outcome = await generateLessonScene(whiteboardInput);
+  expect(outcome).toMatchObject({ kind: 'scene', scene: { geometryStudio: { id: 'diagram' } } });
+  expect(JSON.stringify(outcome)).not.toContain('Voce estranea');
+});
 
 test('a disconnected Dijkstra scene concludes that the destination cannot be reached', async () => {
   const citations = [
@@ -1885,6 +2420,94 @@ function mockIllustrationFetch(media: Response, license = 'Public domain') {
   vi.stubGlobal('fetch', fetch);
   return fetch;
 }
+
+const imageFitCases = (() => {
+  const fixture = process.env.NOUS_WHITEBOARD_IMAGE_CONTROLS_FILE;
+  if (fixture) {
+    const schema = z.array(z.object({ id: z.string(), passage: z.string(), expected: z.string() }));
+    const cases = schema
+      .parse(JSON.parse(readFileSync(fixture, 'utf8')))
+      .filter(item => item.expected === 'image-fit');
+    if (cases.length !== 6) throw new Error('Expected six frozen image controls.');
+    return cases;
+  }
+  return [
+    { id: 'doppini', passage: 'La fotografia mostra come sono avvolte le coppie dei conduttori.' },
+    { id: 'fibra', passage: 'La luce attraversa un dispositivo con una fibra ottica.' },
+    { id: 'retina', passage: 'La sezione mostra il cristallino e le cellule della retina.' },
+    { id: 'prensione', passage: 'L’immagine mostra come il bambino tiene un oggetto nella mano.' },
+    { id: 'orecchio', passage: 'La figura mostra la struttura dell’orecchio del neonato.' },
+    {
+      id: 'vocali',
+      passage: 'La figura mostra come si muovono la lingua e la mandibola per produrre le vocali.',
+    },
+  ];
+})();
+
+test.each(imageFitCases)('offers image first for the protected control $id', async ({
+  passage,
+}) => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: true })
+    .mockResolvedValueOnce({ type: 'catalog' })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce(sceneDraft(passage));
+
+  await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: passage,
+    studioNarration: passage,
+    stageStudioImage: illustratorInput().stageStudioImage,
+  });
+
+  expect(whiteboardRoles().slice(0, 3)).toEqual([
+    'lesson_specialist_claim',
+    'lesson_image_subject',
+    'lesson_whiteboard_extraction',
+  ]);
+  expect(whiteboardRoles().filter(name => name === 'lesson_image_subject')).toHaveLength(1);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).imageUnavailable).toBe(
+    true
+  );
+});
+
+test.each([
+  { label: 'explicit image fit', claim: { studio: 'none', imageFit: true } },
+  { label: 'omitted image fit', claim: { studio: 'none' } },
+])('keeps a confident image with $label and never asks for a diagram', async ({ claim }) => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
+  const raster = createCanvas(7, 3).toBuffer('image/png');
+  mockIllustrationFetch(new Response(new Uint8Array(raster)));
+  generateStructuredOutputMock
+    .mockResolvedValueOnce(claim)
+    .mockResolvedValueOnce(commonsSceneProposal)
+    .mockResolvedValueOnce({
+      chosen: 1,
+      annotation: {
+        title: 'Punto di fuga',
+        alt: 'Linee convergenti',
+        beats: [{ at: 'b1', region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
+      },
+    })
+    .mockResolvedValue(sceneDraft(illustratorInput().lessonMarkdown));
+  const onValidatedScene = vi.fn();
+
+  await expect(
+    generateLessonScene({
+      ...illustratorInput(),
+      allowedGeometryStudios: ['graph', 'image-annotate', 'diagram'],
+      studioBeatPolicy: 'engine',
+      onValidatedScene,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { geometryStudio: { id: 'image-annotate' } } });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_image_subject',
+    'lesson_image_annotation',
+  ]);
+  expect(onValidatedScene).toHaveBeenCalledTimes(1);
+});
 
 test.each([
   'skip',
