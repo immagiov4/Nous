@@ -912,6 +912,39 @@ describe('AdminPanel', () => {
     expect(screen.getByText('Pagina 2')).toBeInTheDocument();
   });
 
+  test('shows a successful invitation refresh even when switching pages fails', async () => {
+    const user = userEvent.setup();
+    const refreshedUsers = createDeferred<Awaited<ReturnType<typeof listAdminUsers>>>();
+    vi.mocked(sendAdminAccessEmail).mockResolvedValue('invitation');
+    vi.mocked(listAdminUsers).mockResolvedValueOnce({
+      hasMore: true,
+      page: 1,
+      pageSize: 8,
+      users: [{ id: 'user-1', email: 'student@example.com' }],
+    });
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    vi.mocked(listAdminUsers)
+      .mockReturnValueOnce(refreshedUsers.promise)
+      .mockRejectedValueOnce(new Error('Pagina non disponibile.'));
+
+    await user.type(screen.getByLabelText('Email per invito o accesso'), 'new@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invia email' }));
+    await user.click(screen.getByRole('button', { name: 'Pagina successiva' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pagina non disponibile.');
+    await act(async () =>
+      refreshedUsers.resolve({
+        hasMore: true,
+        page: 1,
+        pageSize: 8,
+        users: [{ id: 'user-2', email: 'new@example.com' }],
+      })
+    );
+
+    expect(screen.getByText('new@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Pagina 1')).toBeInTheDocument();
+  });
+
   test('shows feedback diagnostics and retries failed GitHub delivery', async () => {
     const user = userEvent.setup();
     vi.mocked(listAdminFeedback).mockResolvedValue({

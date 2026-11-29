@@ -146,10 +146,10 @@ export default function AdminPanel() {
         navigate?: boolean;
       } = {}
     ) => {
-      if (navigate) latestUserListNavigation.current = version;
       const result = await listAdminUsers(page, USERS_PER_PAGE);
       if (version < latestUserListNavigation.current) return false;
       if (!navigate && version < (lastSuccessfulRefresh.current.users ?? 0)) return false;
+      if (navigate) latestUserListNavigation.current = version;
       setUsers(result.users);
       setUserHasMore(result.hasMore);
       recordRefreshSuccess('users', version);
