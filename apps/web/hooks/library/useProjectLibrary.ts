@@ -1690,11 +1690,18 @@ export const useProjectLibrary = ({
   );
   const loadStoredProjectWithRevision = useCallback(
     async (projectId: string) => {
+      const imageSession = getSupabaseSessionGeneration();
       const queuedAt = performance.now();
       await getProjectWriteState(projectId).queue;
       const queueWaitMs = performance.now() - queuedAt;
       const project = await projectRepositoryRef.current.loadProjectWithRevision(projectId);
       if (project) {
+        const listedRevision = savedProjectsRef.current.find(
+          meta => meta.id === projectId
+        )?.revision;
+        reconcileProjectImageUrls(projectId, project.revision, project.snapshot, imageSession, {
+          minimumRevision: listedRevision,
+        });
         pushNousDebugTrace('project:queue', {
           requestId: getProjectRequestId(project.snapshot),
           queueWaitMs,

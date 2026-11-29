@@ -415,13 +415,16 @@ describe('useProjectLibrary', () => {
       vi.unstubAllGlobals();
     });
 
-    test('opening a newer saved revision retires only images no longer referenced', async () => {
+    test.each([
+      'validateStoredProjectForOpen',
+      'loadStoredProjectWithRevision',
+    ] as const)('%s retires only images no longer referenced by a newer saved revision', async load => {
       const { result } = renderHook(useSession);
       await waitFor(() => expect(result.current.library.isLibraryLoading).toBe(false));
-      await result.current.library.validateStoredProjectForOpen(projectId);
+      await result.current.library[load](projectId);
       const image = await loadImage();
       image.release();
-      await result.current.library.validateStoredProjectForOpen(projectId);
+      await result.current.library[load](projectId);
       expect(revokeObjectURL).not.toHaveBeenCalled();
 
       repositoryMocks.loadProjectWithRevision.mockResolvedValue({ revision: 2, snapshot: stored });
@@ -429,11 +432,11 @@ describe('useProjectLibrary', () => {
       await act(async () => {
         await result.current.library.refreshSavedProjects();
       });
-      await result.current.library.validateStoredProjectForOpen(projectId);
+      await result.current.library[load](projectId);
       expect(revokeObjectURL).not.toHaveBeenCalled();
 
       repositoryMocks.loadProjectWithRevision.mockResolvedValue({ revision: 3, snapshot: stored });
-      await result.current.library.validateStoredProjectForOpen(projectId);
+      await result.current.library[load](projectId);
       expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
     });
 

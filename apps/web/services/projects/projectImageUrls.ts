@@ -1,4 +1,8 @@
-import { isValidProjectAssetRef, type ProjectAssetRef } from '@shared/projectAsset';
+import {
+  isValidProjectAssetRef,
+  normalizeProjectAssetMediaType,
+  type ProjectAssetRef,
+} from '@shared/projectAsset';
 import {
   collectProjectAssetReferences,
   InvalidProjectBackupAssetError,
@@ -188,14 +192,19 @@ export async function acquireProjectImageUrl(
   if (!isValidProjectAssetRef(ref)) throw new ProjectAssetDownloadError('asset-reference-invalid');
   synchronizeSession();
   const scope = projectImageScope(normalizedProjectId);
-  const key = JSON.stringify([scope, ref.id, ref.hash, ref.mediaType, ref.byteSize]);
+  const mediaType = normalizeProjectAssetMediaType(ref.mediaType);
+  const key = JSON.stringify([scope, ref.id, ref.hash, mediaType, ref.byteSize]);
   const cached = entries.get(key);
   const cache = cached?.kind === 'ready' ? 'hit' : (cached?.kind ?? 'miss');
   console.debug('[ProjectImage] Asset URL', { cache });
   const url =
     cached?.kind === 'ready'
       ? cached.url
-      : await waitForImage(key, cached ?? beginImage(key, scope, normalizedProjectId, ref), signal);
+      : await waitForImage(
+          key,
+          cached ?? beginImage(key, scope, normalizedProjectId, { ...ref, mediaType }),
+          signal
+        );
   signal.throwIfAborted();
   synchronizeSession();
   const current = entries.get(key);

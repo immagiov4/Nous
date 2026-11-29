@@ -124,6 +124,19 @@ test('uses one request for the same normalized project ID', async () => {
   second.release();
 });
 
+test('equivalent media types share the verified image request and URL', async () => {
+  const equivalent = { ...asset, mediaType: ' IMAGE/PNG ; charset=binary ' };
+  const [first, second] = await Promise.all([
+    lease(),
+    acquireProjectImageUrl('project', equivalent, new AbortController().signal),
+  ]);
+
+  expect(download).toHaveBeenCalledOnce();
+  expect(second.url).toBe(first.url);
+  first.release();
+  second.release();
+});
+
 test('deleting a project revokes its URLs and aborts unfinished reads without disturbing others', async () => {
   const removed = await lease('project');
   const retained = await lease('other-project');

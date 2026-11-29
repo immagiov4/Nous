@@ -171,3 +171,22 @@ test('reports an image decoding failure to its owner and preserves the caller er
   expect(onUnavailable).toHaveBeenCalledWith('pdf-image-logical-1');
   expect(onError.mock.calls[0]?.[0].target).toBe(image);
 });
+
+test('retries a transient image error when a new resolution reuses the verified URL', async () => {
+  const src = 'blob:retained-figure';
+  vi.mocked(resolveProjectDocumentImage)
+    .mockResolvedValueOnce({ release: vi.fn(), src })
+    .mockResolvedValueOnce({ release: vi.fn(), src });
+  const rendered = render(
+    <ResolvedPdfImage alt="Figura" image={durableImage} projectId="project-1" />
+  );
+
+  fireEvent.error(await screen.findByRole('img', { name: 'Figura' }));
+  expect(screen.getByRole('img', { name: 'Immagine non disponibile' })).toBeVisible();
+
+  rendered.rerender(
+    <ResolvedPdfImage alt="Figura" image={{ ...durableImage }} projectId="project-1" />
+  );
+
+  expect(await screen.findByRole('img', { name: 'Figura' })).toHaveAttribute('src', src);
+});
