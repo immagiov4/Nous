@@ -296,6 +296,25 @@ function drawDevices(
   }
 }
 
+function drawPacketFields(
+  paint: DiagramInk,
+  {
+    destination,
+    receiver,
+    y,
+    width,
+  }: {
+    destination: string;
+    receiver: string;
+    y: number;
+    width: number;
+  }
+) {
+  paint.box(PAD, y, width - 2 * PAD, PACKET_HEIGHT - PAD);
+  paint.label(copy.packetIp(destination), [width / 2, y + MIN_TEXT_PX], { data: true });
+  paint.label(copy.packetMac(receiver), [width / 2, y + 2 * MIN_TEXT_PX + PAD], { data: true });
+}
+
 function drawBoard(
   paint: DiagramInk,
   spec: DiagramBoard,
@@ -325,20 +344,14 @@ function drawBoard(
   const route = routeLink(from, to, { labels: paint.labels, nodes, viewport: { width, height } });
   if (!route) return 'label-placement';
   paint.arrow(route, packet);
-  if (packet && spec.packetDestination) {
-    const y = spec.regions.length ? bottom + PAD : PAD;
-    paint.box(PAD, y, width - 2 * PAD, PACKET_HEIGHT - PAD);
-    paint.label(copy.packetIp(spec.packetDestination), [width / 2, y + MIN_TEXT_PX], {
-      data: true,
+  const destination = packet ? spec.packetDestination : undefined;
+  if (destination)
+    drawPacketFields(paint, {
+      destination,
+      receiver: to.label.split('\n', 1)[0],
+      y: height - bottom > PAD ? bottom + PAD : PAD,
+      width,
     });
-    paint.label(
-      copy.packetMac(to.label.split('\n', 1)[0]),
-      [width / 2, y + 2 * MIN_TEXT_PX + PAD],
-      {
-        data: true,
-      }
-    );
-  }
 }
 
 export function renderDiagramFrame(
