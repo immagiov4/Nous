@@ -545,6 +545,7 @@ export class InMemoryProjectStore implements ProjectStore {
         snapshot: clone(existing.snapshot),
       };
     }
+    if (input.beforeRevisionWrite) await input.beforeRevisionWrite(planned.snapshot);
     const meta = { ...planned.meta, revision: existing.meta.revision + 1 };
     projects.set(input.projectId, {
       incarnationId: existing.incarnationId,

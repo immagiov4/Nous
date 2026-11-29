@@ -4,12 +4,12 @@ import { collectProjectAssetReferences } from '@shared/projectBackupAssets';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
-import { buildProjectMeta } from '../../src/projects/projectMeta.js';
 import { applyProjectPatch } from '../../src/projects/projectPatch.js';
 import {
   buildLessonPlaybackCommitPatch,
   createLessonPlaybackPersistence,
 } from '../../src/workflows/lessonPlaybackPersistence.js';
+import { InMemoryProjectStore } from '../helpers/inMemoryProjectStore.js';
 import {
   playbackProject,
   playbackResult,
@@ -349,43 +349,26 @@ test.each([
         }
       : previous;
   const base = playbackResult(section);
+  const store = new InMemoryProjectStore();
+  const { userId, projectId } = base.target;
+  store.seedProject(userId, playbackProject(section));
+  const before = await store.loadProjectWithRevision(userId, projectId);
+  if (!before) throw new Error('Expected a seeded project.');
   const input = {
     ...base,
-    target: { ...base.target, visualOnly },
+    target: { ...base.target, incarnationId: before.incarnationId, visualOnly },
     imageAssetIds: [image.id],
     block: { ...base.block, prepared: { motion: [], scene } },
   };
   const transaction = {} as TransactionSql;
-  const adoptNodeAssets = vi.fn(async () => []);
-  const patchProject: NonNullable<
-    Parameters<typeof createLessonPlaybackPersistence>[0]['patchProject']
-  > = async (tx, request) => {
-    const snapshot = playbackProject(section);
-    const patch = request.buildPatch({ snapshot, revision: 5, incarnationId: 'incarnation-1' });
-    const saved = applyProjectPatch(snapshot, patch, snapshot.updatedAt);
-    await request.beforeRevisionWrite?.(saved);
-    const keepsImage = mode !== 'already-prepared';
-    expect(collectProjectAssetReferences(saved).some(asset => asset.id === image.id)).toBe(
-      keepsImage
-    );
-    expect(adoptNodeAssets).toHaveBeenCalledWith(
-      tx,
-      expect.objectContaining({
-        assetIds: [
-          ...(visualOnly ? [] : [base.block.audio[0]?.asset.id]),
-          ...(keepsImage ? [image.id] : []),
-        ],
-      })
-    );
-    return {
-      snapshot: saved,
-      meta: { ...buildProjectMeta(saved), revision: 6 },
-      projectChanged: true,
-    };
-  };
+  const adoptNodeAssets = vi.fn(async () => {
+    await Promise.resolve();
+    expect(await store.loadProjectWithRevision(userId, projectId)).toEqual(before);
+    return [];
+  });
   await createLessonPlaybackPersistence({
     assets: { adoptNodeAssets },
-    patchProject,
+    patchProject: store.patchProjectInTransaction,
     appendRevision: async () => undefined,
   })({
     transaction,
@@ -395,4 +378,20 @@ test.each([
     config: { maxAttempts: 3, timeoutMs: 60_000 },
     services: {} as never,
   });
+  const keepsImage = mode !== 'already-prepared';
+  expect(adoptNodeAssets).toHaveBeenCalledExactlyOnceWith(
+    transaction,
+    expect.objectContaining({
+      assetIds: [
+        ...(visualOnly ? [] : [base.block.audio[0]?.asset.id]),
+        ...(keepsImage ? [image.id] : []),
+      ],
+    })
+  );
+  const saved = await store.loadProjectWithRevision(userId, projectId);
+  if (!saved) throw new Error('Expected a saved project.');
+  expect(saved.revision).toBe(before.revision + 1);
+  expect(collectProjectAssetReferences(saved.snapshot).some(asset => asset.id === image.id)).toBe(
+    keepsImage
+  );
 });
