@@ -1932,6 +1932,7 @@ export const useProjectLibrary = ({
     downloadLibraryBackup,
     importLibraryBackup,
     importProjectArchive: async (archive: Blob, targetProjectId: string) => {
+      const imageSession = getSupabaseSessionGeneration();
       setProjectSyncState({ kind: 'import', phase: 'pending' });
       try {
         const imported = await projectRepositoryRef.current.importProjectArchive(
@@ -1940,6 +1941,14 @@ export const useProjectLibrary = ({
         );
         libraryRefreshVersionRef.current += 1;
         committedImportVersionRef.current += 1;
+        if (imported.meta.revision !== undefined) {
+          reconcileProjectImageUrls(
+            imported.snapshot.id,
+            imported.meta.revision,
+            imported.snapshot,
+            imageSession
+          );
+        }
         rememberProjectMetadata(imported.snapshot);
         setProjectSyncState({ kind: 'idle' });
         return imported;
@@ -1949,6 +1958,7 @@ export const useProjectLibrary = ({
       }
     },
     importProjectData: async (data: unknown) => {
+      const imageSession = getSupabaseSessionGeneration();
       setProjectSyncState({ kind: 'import', phase: 'pending' });
       try {
         const importedProjectId = normalizeStoredProject(data).id;
@@ -1963,6 +1973,14 @@ export const useProjectLibrary = ({
         const imported = await importOperation;
         libraryRefreshVersionRef.current += 1;
         committedImportVersionRef.current += 1;
+        if (imported.meta.revision !== undefined) {
+          reconcileProjectImageUrls(
+            imported.snapshot.id,
+            imported.meta.revision,
+            imported.snapshot,
+            imageSession
+          );
+        }
         rememberProjectMetadata(imported.snapshot);
         deletedProjectIdsRef.current.delete(imported.snapshot.id);
         try {

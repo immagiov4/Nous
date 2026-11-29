@@ -456,6 +456,24 @@ describe('useProjectLibrary', () => {
       });
       expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
     });
+
+    test('reimporting a course retires images absent from the returned saved snapshot', async () => {
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.isLibraryLoading).toBe(false));
+      await result.current.library.validateStoredProjectForOpen(projectId);
+      const image = await loadImage();
+      image.release();
+
+      repositoryMocks.importProject.mockResolvedValueOnce({
+        meta: buildMeta(projectId, stored.updatedAt, 2),
+        snapshot: stored,
+      });
+      await act(async () => {
+        await result.current.library.importProjectData(stored);
+      });
+
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+    });
   });
 
   test('releases fetched document text on project change, close and unmount', async () => {

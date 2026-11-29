@@ -30,7 +30,7 @@ type ReadyImage = Extract<ImageResult, { kind: 'ready' }> & ImageScope & { viewe
 type ImageEntry = PendingImage | ReadyImage;
 
 const entries = new Map<string, ImageEntry>();
-const savedReferences = new Map<string, { revision: number; ids: Set<string> }>();
+const reconciledRevisions = new Map<string, number>();
 let sessionGeneration: number | undefined;
 
 const projectImageScope = (projectId: string) => JSON.stringify([getBackendUrl(), projectId]);
@@ -54,7 +54,7 @@ function synchronizeSession() {
   if (sessionGeneration === generation) return;
   if (sessionGeneration === undefined) subscribeToSupabaseSession(synchronizeSession);
   sessionGeneration = generation;
-  savedReferences.clear();
+  reconciledRevisions.clear();
   for (const [key, entry] of entries) discard(key, entry);
 }
 
@@ -62,7 +62,7 @@ export function invalidateProjectImageUrls(projectId: string, generation: number
   synchronizeSession();
   if (sessionGeneration !== generation) return;
   const scope = projectImageScope(projectId.trim());
-  savedReferences.delete(scope);
+  reconciledRevisions.delete(scope);
   for (const [key, entry] of entries) {
     if (entry.projectScope === scope) discard(key, entry);
   }
@@ -79,8 +79,7 @@ export function reconcileProjectImageUrls(
   synchronizeSession();
   if (sessionGeneration !== generation || revision < minimumRevision) return;
   const scope = projectImageScope(projectId.trim());
-  const previous = savedReferences.get(scope);
-  if (previous && revision <= previous.revision) return;
+  if (revision <= (reconciledRevisions.get(scope) ?? 0)) return;
   let referenced: Set<string>;
   try {
     referenced = new Set(collectProjectAssetReferences(snapshot).map(asset => asset.id));
@@ -89,7 +88,7 @@ export function reconcileProjectImageUrls(
     console.warn('[ProjectImage] Could not reconcile stored image references.');
     return;
   }
-  savedReferences.set(scope, { revision, ids: referenced });
+  reconciledRevisions.set(scope, revision);
   for (const [key, entry] of entries) {
     if (entry.projectScope !== scope) continue;
     entry.retained = referenced.has(entry.assetId);
@@ -134,13 +133,13 @@ function beginImage(
   projectId: string,
   ref: ProjectAssetRef
 ): PendingImage {
-  const saved = savedReferences.get(projectScope);
   const entry: PendingImage = {
     assetId: ref.id,
     kind: 'pending',
     controller: new AbortController(),
     projectScope,
-    retained: !saved || saved.ids.has(ref.id),
+    // New downloads may belong to a saved section patch newer than the last full snapshot.
+    retained: true,
     waiters: new Set(),
   };
   entries.set(key, entry);

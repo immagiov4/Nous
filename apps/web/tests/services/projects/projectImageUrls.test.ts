@@ -195,18 +195,19 @@ test('releases a raster omitted by a saved revision when its last viewer closes'
 
   const reopened = await lease();
   reopened.release();
+  recordSavedReferences(4, {});
   await Promise.resolve();
   expect(revoke.mock.calls).toEqual([[first.url], [reopened.url]]);
 });
 
-test('a saved draft becomes reusable after its view closes', async () => {
+test('a raster added since the last full snapshot remains reusable when its view closes', async () => {
   recordSavedReferences(1, {});
   const image = await lease();
-  recordSavedReferences(2, { documentAssets: { usedImages: [{ asset }] } });
   image.release();
   await Promise.resolve();
 
   const reopened = await lease();
+  recordSavedReferences(2, { documentAssets: { usedImages: [{ asset }] } });
   expect(reopened.url).toBe(image.url);
   expect(download).toHaveBeenCalledOnce();
   expect(revoke).not.toHaveBeenCalled();
