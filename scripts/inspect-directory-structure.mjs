@@ -76,7 +76,11 @@ function directoryGrowth(beforePaths, afterPaths) {
   const before = inventory(beforePaths);
   const after = inventory(afterPaths);
   const warnings = [];
-  for (const path of [...after.keys()].sort()) {
+  const paths = [...after.keys()].sort((left, right) => {
+    if (left === right) return 0;
+    return left < right ? -1 : 1;
+  });
+  for (const path of paths) {
     if (isExcludedDirectory(path)) continue;
     const entries = after.get(path);
     const previous = width(before.get(path));
@@ -122,17 +126,18 @@ function prefixClusters(paths) {
   );
 }
 
-if (import.meta.main) {
-  const args = process.argv.slice(2);
+export function reportPrefixClusters(args, directory = process.cwd()) {
   if (args.includes('--help') || args.length > 1 || args[0]?.startsWith('-')) {
     console.log('Usage: bun scripts/inspect-directory-structure.mjs [revision]');
-    process.exitCode = args.includes('--help') ? 0 : 1;
-  } else {
-    console.log(
-      `Directories with more than ${PREFIX_CLUSTER_SIZE} files sharing a first name segment:`
-    );
-    for (const { path, prefix, count } of prefixClusters(trackedPaths(args[0]))) {
-      console.log(`${JSON.stringify(path)}: ${prefix}* (${count} files)`);
-    }
+    return args.includes('--help') ? 0 : 1;
   }
+  console.log(
+    `Directories with more than ${PREFIX_CLUSTER_SIZE} files sharing a first name segment:`
+  );
+  for (const { path, prefix, count } of prefixClusters(trackedPaths(args[0], directory))) {
+    console.log(`${JSON.stringify(path)}: ${prefix}* (${count} files)`);
+  }
+  return 0;
 }
+
+if (import.meta.main) process.exitCode = reportPrefixClusters(process.argv.slice(2));

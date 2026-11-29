@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { main } from './check-changed.mjs';
+import { reportPrefixClusters } from './inspect-directory-structure.mjs';
 
 const directories: string[] = [];
 
@@ -61,6 +62,7 @@ function fixture() {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 });
@@ -127,7 +129,7 @@ test('a failed check fails the command', () => {
 });
 
 test('warns only for new and growing crowded directories without failing the check', () => {
-  const { directory, git, run } = fixture();
+  const { directory, git } = fixture();
   for (const folder of [
     'crossing',
     'growing',
@@ -135,6 +137,7 @@ test('warns only for new and growing crowded directories without failing the che
     'split',
     'nested-split',
     'apps/backend/tests/mirror',
+    'apps/web/public/source-shelf',
   ]) {
     mkdirSync(join(directory, folder), { recursive: true });
     const files = folder === 'crossing' ? 21 : 24;
@@ -164,16 +167,62 @@ test('warns only for new and growing crowded directories without failing the che
       join(directory, `nested-split/domain/models/file-${index}.ts`)
     );
     writeFileSync(join(directory, `new-crowded/file-${index}.ts`), 'new');
+    writeFileSync(
+      join(directory, `apps/web/public/source-shelf/preparation-${index}.png`),
+      'generated'
+    );
   }
 
-  const result = run();
-  expect(result.status, result.stderr).toBe(0);
-  const warnings = result.stdout.split(/\r?\n/).filter(line => line.includes('directory crowding'));
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  expect(main(directory)).toBe(0);
+  const warnings = log.mock.calls.flat().filter(line => line.includes('directory crowding'));
   expect(warnings).toEqual([
     expect.stringContaining('"crossing": 21 → 22'),
     expect.stringContaining('"growing": 24 → 25'),
     expect.stringContaining('"new-crowded": 0 → 23'),
   ]);
+});
+
+test('reports only large domain prefix groups from the index or a requested revision', () => {
+  const { directory, git } = fixture();
+  for (const [folder, prefix, count] of [
+    ['services', 'PDFPage', 12],
+    ['services', 'coursePlan', 11],
+    ['services', 'lessonPlan', 11],
+    ['workflows', 'coursePlan', 11],
+    ['services', 'graphNode', 10],
+    ['services', 'runJob', 11],
+    ['services', '123-', 11],
+    ['supabase/migrations', 'coursePlan', 11],
+  ] as const) {
+    mkdirSync(join(directory, folder), { recursive: true });
+    for (let index = 0; index < count; index++) {
+      writeFileSync(join(directory, folder, `${prefix}${index}.ts`), 'fixture');
+    }
+  }
+  git('add', '.');
+  writeFileSync(join(directory, 'services', 'graphNode10.ts'), 'untracked');
+
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  expect(reportPrefixClusters([], directory)).toBe(0);
+  expect(log.mock.calls.flat().slice(1)).toEqual([
+    '"services": pdf* (12 files)',
+    '"services": course* (11 files)',
+    '"services": lesson* (11 files)',
+    '"workflows": course* (11 files)',
+  ]);
+  log.mockClear();
+  expect(reportPrefixClusters(['HEAD'], directory)).toBe(0);
+  expect(log.mock.calls.flat()).toEqual([
+    'Directories with more than 10 files sharing a first name segment:',
+  ]);
+  log.mockClear();
+  expect(reportPrefixClusters(['--help'], directory)).toBe(0);
+  expect(reportPrefixClusters(['HEAD', 'extra'], directory)).toBe(1);
+  expect(reportPrefixClusters(['--invalid'], directory)).toBe(1);
+  expect(log.mock.calls.flat()).toEqual(
+    Array(3).fill('Usage: bun scripts/inspect-directory-structure.mjs [revision]')
+  );
 });
 
 test('checks every file when the path list exceeds the Windows command-line capacity', () => {
