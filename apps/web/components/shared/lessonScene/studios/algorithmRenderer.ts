@@ -47,6 +47,16 @@ function layoutClock(frame: SceneAnimationFrame, cues: number[], durationMs: num
   };
 }
 
+function positionImageCredit(
+  root: HTMLElement,
+  { imageCreditRight, imageCreditTop }: Record<string, string>
+) {
+  if (imageCreditRight !== undefined)
+    root.style.setProperty('--image-credit-right', `${imageCreditRight}px`);
+  if (imageCreditTop !== undefined)
+    root.style.setProperty('--image-credit-top', `${imageCreditTop}px`);
+}
+
 /** Reader and playback share the same renderer. Only the owner of the clock changes. */
 export function algorithmRenderer(
   root: HTMLElement,
@@ -166,11 +176,7 @@ export function algorithmRenderer(
         : undefined;
     layout.seek(time, !animate, { frame, musicClock });
     if (layout.spatial) canvas?.paint(layout.spatial.mesh);
-    const creditRight = layout.surface.data.imageCreditRight;
-    if (creditRight !== undefined)
-      root.style.setProperty('--image-credit-right', `${creditRight}px`);
-    const creditTop = layout.surface.data.imageCreditTop;
-    if (creditTop !== undefined) root.style.setProperty('--image-credit-top', `${creditTop}px`);
+    positionImageCredit(root, layout.surface.data);
     paint();
   }
   function layoutStage() {
