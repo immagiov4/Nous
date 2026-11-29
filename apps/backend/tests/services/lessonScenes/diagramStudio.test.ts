@@ -201,8 +201,9 @@ test('composes the device name and address from separate cited fields', () => {
     nodes: [{ label: 'Stampante\n192.168.10.50' }],
   });
   expect(planDiagram(example, { section: narration, narration })).toBeUndefined();
-  const withoutName = { section: section.replaceAll('stampante', 'periferica'), narration };
-  expect(planDiagram(example, withoutName)).toBeUndefined();
+  const unsupportedName = structuredClone(example);
+  unsupportedName.spec.nodes[0].name.value = 'Stampante laser';
+  expect(planDiagram(unsupportedName, { section, narration })).toBeUndefined();
   const unsupportedAddress = structuredClone(example);
   unsupportedAddress.spec.nodes[0].address.value = '192.168.10.51';
   expect(planDiagram(unsupportedAddress, { section, narration })).toBeUndefined();
@@ -334,6 +335,70 @@ test('rejects interior IPv4 bytes as host octets', () => {
   expect(
     planDiagram({ spec, anchors: [narration] }, { section: narration, narration })
   ).toBeUndefined();
+});
+
+test('grounds an address cited independently of its device name without admitting another address', () => {
+  const narration = 'Per il servizio, il client passa dal gateway.';
+  const section = `${narration} Sul primo tratto la destinazione IP è 192.168.20.80.`;
+  const example = {
+    spec: {
+      kind: 'board',
+      title: 'Percorso verso il servizio',
+      regions: [],
+      nodes: [
+        {
+          id: 'server',
+          name: cite('servizio', narration),
+          address: cite('192.168.20.80', 'la destinazione IP è 192.168.20.80'),
+          glyph: 'server',
+          regions: [],
+        },
+      ],
+      links: [],
+      beats: [{ kind: 'focus', node: 'server' }],
+    },
+    anchors: [narration],
+  };
+  expect(planDiagram(example, { section, narration })?.geometryStudio.spec).toMatchObject({
+    nodes: [{ label: 'servizio\n192.168.20.80' }],
+  });
+  example.spec.nodes[0].address.value = '192.168.20.81';
+  expect(planDiagram(example, { section, narration })).toBeUndefined();
+});
+
+test('preserves a verbatim command and a name split by source wrapping', () => {
+  const narration = 'Esegui ping 192.168.10.1. Controlla la tabella in memoria centrale.';
+  const section = 'Esegui ping 192.168.10.1. Controlla la tabella in memoria\ncentrale.';
+  const draft = {
+    spec: {
+      kind: 'board',
+      title: 'Verifiche',
+      regions: [],
+      nodes: [
+        {
+          id: 'ping',
+          name: cite('ping 192.168.10.1', 'ping 192.168.10.1'),
+          glyph: 'concept',
+          regions: [],
+        },
+        {
+          id: 'table',
+          name: cite('tabella in memoria centrale', 'tabella in memoria\ncentrale'),
+          glyph: 'concept',
+          regions: [],
+        },
+      ],
+      links: [],
+      beats: [
+        { kind: 'focus', node: 'ping' },
+        { kind: 'focus', node: 'table' },
+      ],
+    },
+    anchors: ['Esegui ping 192.168.10.1.', 'Controlla la tabella in memoria centrale.'],
+  };
+  expect(planDiagram(draft, { section, narration })?.geometryStudio.spec).toMatchObject({
+    nodes: [{ label: 'ping 192.168.10.1' }, { label: 'tabella in memoria centrale' }],
+  });
 });
 
 test('rejects two anchors in one spoken token and repeated bit states', () => {

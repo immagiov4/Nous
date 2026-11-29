@@ -8,11 +8,12 @@ import {
   isPlayableDiagram,
 } from './diagramSpec';
 
-const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase('it');
+const normalize = (value: string) => value.replace(/\s+/gu, ' ').toLocaleLowerCase('it');
 const token = /[\p{L}\p{N}_]/u;
 type DiagramSource = { section: string; narration: string };
 type Citation = { source: keyof DiagramSource; quote: string };
 type BoardDraft = Extract<DiagramDraft['spec'], { kind: 'board' }>;
+const lastOctetRole = /\bultim[oi]\s+ottett[oi]\b/iu;
 
 function followsAddress(text: string, start: number, literal: string) {
   if (!/^[./]\d/u.test(literal)) return false;
@@ -23,7 +24,7 @@ function followsAddress(text: string, start: number, literal: string) {
   );
 }
 
-function boundedValueOffset(excerpt: string, literal: string, lower: number, upper: number) {
+function boundedValueOffset(excerpt: string, literal: string, lower = 0, upper = excerpt.length) {
   for (
     let start = excerpt.indexOf(literal, lower);
     start >= 0 && start + literal.length <= upper;
@@ -69,6 +70,14 @@ function areCited(citation: Citation, source: DiagramSource, literal: string, ot
   return false;
 }
 
+function hasVerbatimField(value: string, source: DiagramSource) {
+  const literal = normalize(value);
+  return (
+    boundedValueOffset(normalize(source.section), literal) >= 0 ||
+    boundedValueOffset(normalize(source.narration), literal) >= 0
+  );
+}
+
 function boardNode(
   node: BoardDraft['nodes'][number],
   source: DiagramSource,
@@ -76,9 +85,10 @@ function boardNode(
   portLabels: ReadonlyMap<string, string>
 ) {
   const { name, address, ports, regions, ...data } = node;
-  if (/[\r\n]|(?:\d{1,3}\.){3}\d{1,3}/u.test(name.value)) return undefined;
-  if (!areCited(name, source, name.value)) return undefined;
-  if (address && !areCited(address, source, address.value, name.value)) return undefined;
+  const composedDevice = node.glyph !== 'concept' && /(?:\d{1,3}\.){3}\d{1,3}/u.test(name.value);
+  if (/[\r\n]/u.test(name.value) || composedDevice) return undefined;
+  if (!hasVerbatimField(name.value, source)) return undefined;
+  if (address && !hasVerbatimField(address.value, source)) return undefined;
   for (const { region, evidence } of regions) {
     const regionName = relationship.regions.get(region);
     if (
@@ -88,9 +98,7 @@ function boardNode(
     )
       return undefined;
   }
-  for (const port of ports ?? []) {
-    if (!areCited(port.address, source, port.address.value, name.value)) return undefined;
-  }
+  if (ports?.some(port => !hasVerbatimField(port.address.value, source))) return undefined;
   return {
     ...data,
     label: address ? copy.nodeAddress(name.value, address.value) : name.value,
@@ -144,15 +152,16 @@ function distinctPortLabels(nodes: BoardDraft['nodes']) {
 
 function compileBoard(spec: BoardDraft, source: DiagramSource): DiagramSpec | undefined {
   const { nodes, regions, links, packetDestination, ...data } = spec;
-  if (regions.some(({ name }) => !areCited(name, source, name.value))) return undefined;
+  const shownLinks = new Set(spec.beats.flatMap(beat => (beat.kind === 'focus' ? [] : [beat.link])));
+  const visibleLinks = links.filter(link => shownLinks.has(link.id));
+  if (regions.some(({ name }) => !hasVerbatimField(name.value, source))) return undefined;
   const nodeNames = nodeReferences(nodes);
-  for (const link of links) {
+  for (const link of visibleLinks) {
     const from = nodeNames.get(link.from);
     const to = nodeNames.get(link.to);
     if (!from || !to || !areCited(link.evidence, source, from, to)) return undefined;
   }
-  if (packetDestination && !areCited(packetDestination, source, packetDestination.value))
-    return undefined;
+  if (packetDestination && !hasVerbatimField(packetDestination.value, source)) return undefined;
   const portLabels = distinctPortLabels(nodes);
   const uniqueRegion = uniqueReferences(regions.map(({ name }) => name.value));
   const regionNames = new Map(regions.map(({ id, name }) => [id, uniqueRegion(name.value)]));
@@ -164,15 +173,17 @@ function compileBoard(spec: BoardDraft, source: DiagramSource): DiagramSpec | un
     ...data,
     regions: regions.map(({ id, name }) => ({ id, label: name.value })),
     nodes: compiled.filter(node => node !== undefined),
-    links: links.map(({ id, from, to }) => ({ id, from, to })),
+    links: visibleLinks.map(({ id, from, to }) => ({ id, from, to })),
     packetDestination: packetDestination?.value,
   };
 }
 
 function compileSpec(spec: DiagramDraft['spec'], source: DiagramSource): DiagramSpec | undefined {
   if (spec.kind === 'board') return compileBoard(spec, source);
-  if (spec.octets.some(octet => !areCited(octet, source, copy.octet(octet.value))))
-    return undefined;
+  const citedOctet = (octet: (typeof spec.octets)[number]) =>
+    areCited(octet, source, copy.octet(octet.value)) ||
+    (lastOctetRole.test(octet.quote) && areCited(octet, source, String(octet.value)));
+  if (spec.octets.some(octet => !citedOctet(octet))) return undefined;
   if (spec.beats.some(({ prefix }) => !areCited(prefix, source, copy.prefix(prefix.value))))
     return undefined;
   return {

@@ -218,7 +218,7 @@ test('rejects a reversed route with the same cited labels and recovers the catal
   ]);
 });
 
-test('rejects a cited IP address stated in a negated device role before source review', async () => {
+test('rejects a verbatim address after independent review of its negated role', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const negated = 'La bottiglia non ha l’indirizzo 192.168.10.50.';
   const draft = structuredClone(diagramRouteDraft);
@@ -228,6 +228,12 @@ test('rejects a cited IP address stated in a negated device role before source r
   };
   generateStructuredOutputMock
     .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({
+      assessment: 'wrong-role',
+      reason: 'role',
+      field: 'nodes.bottle.address',
+      quote: negated,
+    })
     .mockResolvedValueOnce(sceneDraft(cubbyNarration));
   await expect(
     generateLessonScene({
@@ -237,6 +243,7 @@ test('rejects a cited IP address stated in a negated device role before source r
   ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
   expect(generateStructuredOutputMock.mock.calls.map(([call]) => call.output.name)).toEqual([
     'lesson_diagram_selection',
+    'lesson_diagram_source_review',
     'lesson_scene',
   ]);
 });

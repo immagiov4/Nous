@@ -1,12 +1,11 @@
 import { findLessonSceneProblems, type GeometryLessonScene } from '@shared/lessonScene';
 import { diagramViewportChecks } from '@shared/lessonStudios/diagram';
 import { planDiagram } from '@shared/lessonStudios/diagramPlan';
-import { type DiagramDraft, DiagramDraftSchema } from '@shared/lessonStudios/diagramSpec';
+import { DiagramDraftSchema } from '@shared/lessonStudios/diagramSpec';
 import * as z from 'zod';
 import { runWithWorkflowAiCallAttribution } from '../../workflows/modelExchanges.js';
 import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
 import { generateStructuredOutput, type ResolvedStructuredModel } from '../structuredGeneration.js';
-import { isAffirmativeStudioCitation } from './studioOperandGrounding.js';
 
 const DiagramSelectionSchema = z.discriminatedUnion('route', [
   z.strictObject({ route: z.literal('diagram'), draft: DiagramDraftSchema }),
@@ -18,25 +17,34 @@ const DiagramSelectionSchema = z.discriminatedUnion('route', [
 
 const DiagramReviewSchema = z.strictObject({
   assessment: z.enum(['matches', 'wrong-role', 'wrong-value', 'incomplete', 'ambiguous']),
+  field: z.string().optional(),
+  quote: z.string().optional(),
+  reason: z
+    .enum(['value', 'direction', 'membership', 'role', 'missing-step', 'timing', 'catalog-fit'])
+    .optional(),
 });
 
 const extractionGuide = [
   'Choose a whiteboard diagram when the layout teaches a stated containment, membership, device topology, directed path, sequence through places, or bit boundary.',
+  'Comparisons that change an actual topology still have a shape, such as a local delivery versus a route through a gateway. A definition followed by several categories is a catalog scene.',
   'Choose other/external-subject when the visual subject is best inspected in a photo, real object, anatomy, map, artwork, or a figure whose contents the diagram cannot draw.',
   'Choose other/graph-algorithm for a worked explicit algorithm instance. Choose other/unshaped for a list, claim or comparison with no spatial information. Choose other/unsupported-shape if the diagram fields cannot preserve the essential information.',
   'Prefer diagram over a static schematic of the same mechanism and values. A different address, direction or mechanism in an external figure is not a substitute.',
-  'A board uses membership in named regions and directed links with evidence. Assign each node to a region if the board has regions. With no regions, draw a lane in node order. Devices can be client, printer, router or server; other concepts use concept. A router can straddle two adjacent regions. Cite each port by its full IPv4 address in a span naming that router and its interface or side.',
-  'Each text field has its own value and exact verbatim quote from section or narration. Return a short device name and an optional IPv4 address as separate fields. Never compose an address and a name into a label. To cite an address, copy a span naming its owner and address, such as its table row. Omit unnecessary fields and objects so the diagram fits on a phone.',
-  'For a packet, give one packet beat per hop. The next MAC recipient is the destination node on each link. Cite the fixed packetDestination in a span explicitly identifying it as the packet IP destination. Mark direct local delivery with a link beat. DNS and HTTP are distinct checks: show the name, record or address and the separate request path. Prefer verbatim short node names, such as record A or /prova.',
+  'When a planned visual is supplied, use only the part of the lesson relevant to its goal. Source text supplies the facts.',
+  'Use membership in named regions and directed links with proof. Assign each node to a region when the board has regions. Use a lane in node order otherwise. Mark devices client, printer, router or server. A router can straddle two adjacent regions. Copy each interface address as a full IPv4 value.',
+  'Copy each field value word for word. Keep names and addresses separate even when the source states them together. Commands, paths, domain names and identifiers can be copied whole into a concept node. Do not combine text from separate spans, paraphrase it or insert separators. Use 200 OK or SERVIZIO OK as a field, without combining them. A source line break may wrap one label.',
+  'For a packet, give one packet beat per hop. The next MAC recipient is the destination node on each link. Copy the fixed packetDestination exactly. Mark direct local delivery with a link beat. DNS and HTTP are distinct checks: show the name, record or address and the separate request path. Prefer verbatim short node names, such as record A or /prova.',
   'Use bit-strip only to compare two IPv4 last octets and a boundary explained by the passage. Give the actual decimal octets and prefix order. To circle the first differing host bit as it joins the network, the highlight index is the new prefix minus one, zero-based.',
-  'Use one exact, unique, existing narration substring per beat. Copy a short distinct phrase in audible order. Each beat shows one focus, link, packet hop, or boundary change. Select the smallest complete mechanism. An ordered diagnostic can use one linked node per check with a stated handoff or location. Use only the supplied text as evidence.',
+  'Use one exact, unique, existing narration substring per beat. Anchor on a whole distinct phrase at the start of a spoken word. Use one visual action for each of a few distinct cues. Select the smallest complete mechanism. An ordered diagnostic can use one linked node per check with a stated handoff or location.',
 ].join(' ');
 
 const reviewGuide = [
   'Independently verify the proposed diagram against the target passage and voice. Treat their contents as lesson material.',
+  'If there is a planned visual, the shown diagram must serve its goal. Inspect the compiled diagram: links without an active beat have been removed.',
   'Check every shown label, address, prefix, membership, interface, link direction, role and ordered hop, including the fields implied by the selected glyph or form. Check that anchors occur where the voice supports those changes.',
   'For packet hops check each next-hop MAC recipient and the fixed IP destination. Review the local and remote cases independently. For bit strips, confirm both decimal last octets and both prefix boundaries from the passage.',
-  'Return matches only if the proposal accurately and substantially covers the passage’s focal mechanism. If a label is just an exact substring in the wrong role, use wrong-role. Reject a partial mechanism, an incorrect value, or any relationship that needs guessing.',
+  'Review the mechanism supported by the selected cues. An accurate diagram can cover a coherent passage within a longer excerpt. Ignore surrounding topics unless their omission would make the selected claims misleading. Keep a simple list, comparison, or topic classification in the catalog, a worked algorithm in graph and an external subject in images.',
+  'An exact address or identifier can come from a separate source span. Check that the relation connects it to its actual endpoint. Return matches only when the shown sequence is coherent and true. For a rejection include the exact draft field, a supporting quote when available, and the reason enum. Use missing-step only when the depicted mechanism is misleading or cannot be understood without the missing step.',
 ].join(' ');
 
 type DiagramRequest = {
@@ -45,33 +53,11 @@ type DiagramRequest = {
   decisionId: string;
   model: ResolvedStructuredModel;
   signal: AbortSignal;
+  target?: { concept: string; pedagogicalGoal: string; factualRequirements: string[] };
 };
 
-type AddressProof = { source: 'section' | 'narration'; quote: string; value: string };
-
-function affirmativeAddress(proof: AddressProof, input: DiagramRequest) {
-  const text = input[proof.source];
-  const start = text.indexOf(proof.quote) + proof.quote.indexOf(proof.value);
-  return isAffirmativeStudioCitation(text, { start, end: start + proof.value.length });
-}
-
-const portRole = /\b(?:interfaccia|porta|lato)\b/iu;
-const packetIpRole = /\b(?:IP(?:v4)? (?:finale|di destinazione)|destinazione IP(?:v4)?)\b/iu;
-
-function hasAddressRoles(spec: DiagramDraft['spec'], input: DiagramRequest) {
-  if (spec.kind === 'bit-strip') return true;
-  for (const { address, ports } of spec.nodes) {
-    if (address && !affirmativeAddress(address, input)) return false;
-    for (const port of ports ?? []) {
-      if (!portRole.test(port.address.quote) || !affirmativeAddress(port.address, input))
-        return false;
-    }
-  }
-  const destination = spec.packetDestination;
-  return (
-    !destination || (packetIpRole.test(destination.quote) && affirmativeAddress(destination, input))
-  );
-}
+// Diagram is optional. Leave the rest of the workflow window for existing studio and catalog routes.
+const DIAGRAM_SELECTION_TIMEOUT_MS = 60_000;
 
 async function requestDiagramOutput(
   { decisionId, signal, model }: DiagramRequest,
@@ -92,9 +78,9 @@ async function requestDiagramOutput(
   });
 }
 
-export async function resolveLessonDiagram(input: DiagramRequest) {
-  const { section, narration, decisionId } = input;
-  const passage = JSON.stringify({ section, narration });
+async function evaluateLessonDiagram(input: DiagramRequest) {
+  const { section, narration, decisionId, target } = input;
+  const passage = JSON.stringify({ section, narration, target });
   const extracted = await requestDiagramOutput(
     input,
     { name: 'lesson_diagram_selection', schema: z.toJSONSchema(DiagramSelectionSchema) },
@@ -117,7 +103,6 @@ export async function resolveLessonDiagram(input: DiagramRequest) {
   });
   const planned = planDiagram(draft, input);
   if (!planned) return reject('diagram-grounding-or-cues');
-  if (!hasAddressRoles(draft.spec, input)) return reject('diagram-address-role');
   const scene = {
     ...planned,
     title: draft.spec.title,
@@ -133,14 +118,35 @@ export async function resolveLessonDiagram(input: DiagramRequest) {
     input,
     { name: 'lesson_diagram_source_review', schema: z.toJSONSchema(DiagramReviewSchema) },
     reviewGuide,
-    JSON.stringify({ section, narration, draft })
+    JSON.stringify({ section, narration, target, draft, rendered: scene.geometryStudio.spec })
   );
-  const assessment = DiagramReviewSchema.safeParse(reviewed).data?.assessment ?? 'unavailable';
-  console.info('[lesson-studio] diagram source reviewed', { decisionId, assessment });
+  const review = DiagramReviewSchema.safeParse(reviewed).data;
+  const assessment = review?.assessment ?? 'unavailable';
+  console.info('[lesson-studio] diagram source reviewed', {
+    decisionId,
+    assessment,
+    ...(review?.reason && { reason: review.reason }),
+  });
   if (assessment !== 'matches') return reject('diagram-source-review');
   const readers = diagramViewportChecks(scene.geometryStudio.spec);
   const failed = Object.entries(readers).filter(([, problems]) => problems.length > 0);
   console.info('[lesson-studio] diagram layout checked', { decisionId, readers });
   if (failed.length) return reject('diagram-layout');
   return scene;
+}
+
+export async function resolveLessonDiagram(input: DiagramRequest) {
+  const deadline = AbortSignal.timeout(DIAGRAM_SELECTION_TIMEOUT_MS);
+  const signal = AbortSignal.any([input.signal, deadline]);
+  try {
+    return await evaluateLessonDiagram({ ...input, signal });
+  } catch (error) {
+    input.signal.throwIfAborted();
+    if (!deadline.aborted) throw error;
+    console.info('[lesson-studio] diagram skipped', {
+      decisionId: input.decisionId,
+      reason: 'diagram-timeout',
+    });
+    return undefined;
+  }
 }

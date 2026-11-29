@@ -1365,8 +1365,13 @@ function studioSelection(
   const allows = (id: string) => enabled === 'all' || enabled.has(id);
   const allowsGeometryStudio = (id: GeometryStudioId) =>
     allows(id) && (input.allowedGeometryStudios?.includes(id) ?? true);
+  const diagram = allowsGeometry && enabled !== 'all' && allowsGeometryStudio(DIAGRAM_STUDIO_ID);
+  const phrases = segmentStudioPhrases(narration);
+  if (!phrases.length && !diagram) return skip('no-numbered-phrases');
+  const offersNumbered = phrases.length > 0;
   const planBeats = input.studioBeatPolicy !== 'authored';
   const bankGraphForms =
+    offersNumbered &&
     allowsGeometry &&
     allowsGeometryStudio('graph') &&
     planBeats &&
@@ -1374,16 +1379,13 @@ function studioSelection(
     input.expandedStudioMechanisms !== false &&
     enabled !== 'all' &&
     enabled.has(BANK_GRAPH_STUDIO_OPTION);
-  const algorithm = allowsAlgorithm ? algorithmSelection(allows, planBeats) : undefined;
-  const geometry = allowsGeometry
+  const algorithm = offersNumbered && allowsAlgorithm ? algorithmSelection(allows, planBeats) : undefined;
+  const geometry = offersNumbered && allowsGeometry
     ? geometrySelection(allowsGeometryStudio, planBeats, input.expandedStudioMechanisms)
     : undefined;
   const imageAnnotate =
-    allowsGeometry && allowsGeometryStudio('image-annotate') ? input.stageStudioImage : undefined;
-  const diagram = allowsGeometry && enabled !== 'all' && allowsGeometryStudio(DIAGRAM_STUDIO_ID);
+    offersNumbered && allowsGeometry && allowsGeometryStudio('image-annotate') ? input.stageStudioImage : undefined;
   if (!(algorithm || geometry || imageAnnotate || diagram)) return skip('no-compatible-studio');
-  const phrases = segmentStudioPhrases(narration);
-  if (!phrases.length) return skip('no-numbered-phrases');
   const numbered = phrases.map((phrase, index) => `${index + 1}. ${phrase}`).join('\n');
   const offered = [
     ...(algorithm?.ids ?? []),
@@ -1910,6 +1912,11 @@ export async function generateLessonScene(
       section: input.lessonMarkdown.slice(0, MAX_VISUAL_LESSON_CHARS),
       model,
       signal: input.signal,
+      target: input.plan && {
+        concept: input.plan.concept,
+        pedagogicalGoal: input.plan.pedagogicalGoal,
+        factualRequirements: input.plan.factualRequirements,
+      },
     });
     if (scene) {
       console.info('[lesson-studio] selected', {
@@ -2002,7 +2009,7 @@ async function resolveSceneResult(
     if (offered) {
       console.info('[lesson-studio] catalog selected', {
         decisionId: offered.decisionId,
-        reason: studio ? 'studio-not-chosen' : 'image-subject-decision',
+        reason: offered.imageAnnotate && !studio ? 'image-subject-decision' : 'studio-not-chosen',
         sceneType: catalogOutcome.kind === 'scene' ? catalogOutcome.scene.type : 'text',
       });
     }
