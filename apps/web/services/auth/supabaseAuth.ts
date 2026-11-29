@@ -397,6 +397,9 @@ const readStoredSupabaseSession = ({
 
 export const readSupabaseSession = (): SupabaseUserSession | null => readStoredSupabaseSession();
 
+/** Changes on session replacement and survives token refresh. */
+export const getSupabaseSessionGeneration = (): number => sessionGeneration;
+
 const getSessionInGeneration = (
   generation: number,
   options?: { readonly allowExpired?: boolean }
@@ -652,7 +655,7 @@ export const subscribeToSupabaseSession = (
 
   const handleSessionChange = () => listener(readSupabaseSession());
   const handleStorageChange = (event: StorageEvent) => {
-    if (event.key === SUPABASE_SESSION_STORAGE_KEY) {
+    if (event.key === SUPABASE_SESSION_STORAGE_KEY || event.key === null) {
       handleSessionChange();
     }
   };

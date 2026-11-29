@@ -1,6 +1,7 @@
 import { isProjectAssetId, type ProjectAssetRef } from '@shared/projectAsset';
 import type { Sql, TransactionSql } from 'postgres';
 
+import { measureRequestPhase } from '../workflows/requestObservability.js';
 import {
   type AdoptProjectNodeAssetsInput,
   buildProjectAssetDescriptor,
@@ -241,11 +242,13 @@ export class PostgresProjectAssetStore implements ProjectAssetReader, ProjectAss
     `;
     const row = rows[0];
     if (!row) return null;
-    const bytes = await this.storage.download(row.object_path, {
-      byteSize: Number(row.byte_size),
-      hash: row.content_hash,
-      mimeType: row.media_type,
-    });
+    const bytes = await measureRequestPhase('assetStorage', () =>
+      this.storage.download(row.object_path, {
+        byteSize: Number(row.byte_size),
+        hash: row.content_hash,
+        mimeType: row.media_type,
+      })
+    );
     return Object.freeze({ bytes, mediaType: row.media_type });
   }
 

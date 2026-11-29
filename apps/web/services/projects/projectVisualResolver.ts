@@ -8,6 +8,7 @@ import {
 import type { LessonGeneratedVisual, StoredLessonVisual } from '../../types.ts';
 import { isProjectLessonVisual } from '../../utils/visuals/storedLessonVisual.ts';
 import { downloadProjectAssetBytes } from './projectAssetClient.ts';
+import { acquireProjectImageUrl } from './projectImageUrls.ts';
 
 type ResolutionErrorCode =
   | 'asset-reference-invalid'
@@ -46,16 +47,7 @@ const createObjectUrl = (asset: DownloadedProjectAsset): string =>
     new Blob([Uint8Array.from(asset.bytes).buffer], { type: asset.ref.mediaType })
   );
 
-export async function resolveProjectImageAsset(
-  projectId: string,
-  ref: ProjectAssetRef,
-  signal: AbortSignal
-) {
-  const asset = await downloadProjectAsset(projectId, ref, signal);
-  signal.throwIfAborted();
-  const url = createObjectUrl(asset);
-  return { url, release: () => URL.revokeObjectURL(url) };
-}
+export { acquireProjectImageUrl as resolveProjectImageAsset } from './projectImageUrls.ts';
 
 const toLegacyVisual = (
   visual: ProjectLessonVisual,
@@ -152,7 +144,7 @@ export const resolveProjectVisual = async ({
     };
   }
 
-  const { url, release } = await resolveProjectImageAsset(projectId, visual.render.asset, signal);
+  const { url, release } = await acquireProjectImageUrl(projectId, visual.render.asset, signal);
   return {
     release,
     trustedImageUrl: true,

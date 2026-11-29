@@ -6,6 +6,7 @@ import {
   type ProjectAssetReader,
   ProjectAssetReaderUnavailableError,
 } from '../projects/projectAssetReader.js';
+import { getRequestTimings } from '../workflows/requestObservability.js';
 
 const getRouteParam = (value: string | string[] | undefined): string =>
   Array.isArray(value) ? value[0] || '' : value || '';
@@ -25,9 +26,16 @@ export const createProjectAssetRouter = (reader: ProjectAssetReader): Router => 
       return;
     }
 
+    const readStarted = performance.now();
     try {
       const userId = getCurrentUser(req).id;
       const asset = await reader.readActive({ assetId, projectId, userId });
+      const timings = [`asset-read;dur=${(performance.now() - readStarted).toFixed(2)}`];
+      const storageReadMs = getRequestTimings()?.assetStorage;
+      if (storageReadMs !== undefined) {
+        timings.push(`asset-storage;dur=${storageReadMs.toFixed(2)}`);
+      }
+      res.set('Server-Timing', timings.join(', '));
       if (!asset) {
         res.status(404).json({
           code: 'project_asset_not_found',
@@ -48,6 +56,7 @@ export const createProjectAssetRouter = (reader: ProjectAssetReader): Router => 
         assetId,
         errorType: error instanceof Error ? error.name : 'UnknownError',
         projectId,
+        readMs: Math.round(performance.now() - readStarted),
       });
       res.status(unavailable ? 503 : 500).json({
         code: unavailable ? 'project_asset_reader_unavailable' : 'project_asset_read_failed',
