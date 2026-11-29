@@ -300,7 +300,9 @@ describe('AdminPanel', () => {
     await user.type(email, 'new@example.com');
     await user.click(screen.getByRole('button', { name: 'Invia email' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Caricamento utenti non riuscito dopo l’invito.'
+    );
     expect(screen.getByRole('alert')).not.toHaveTextContent(
       "Invio dell'email di accesso non riuscito."
     );
@@ -346,7 +348,9 @@ describe('AdminPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Aggiorna' }));
     await user.type(screen.getByLabelText('Email per invito o accesso'), 'new@example.com');
     await user.click(screen.getByRole('button', { name: 'Invia email' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Caricamento utenti non riuscito dopo l’invito.'
+    );
 
     await act(async () =>
       olderList.resolve({
@@ -357,7 +361,46 @@ describe('AdminPanel', () => {
       })
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Caricamento utenti non riuscito dopo l’invito.'
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Invito inviato a new@example.com.');
+  });
+
+  test('identifies the invitation refresh failure after a different page loads', async () => {
+    const user = userEvent.setup();
+    const refresh = createDeferred<void>();
+    vi.mocked(sendAdminAccessEmail).mockResolvedValue('invitation');
+    vi.mocked(listAdminUsers).mockResolvedValueOnce({
+      hasMore: true,
+      page: 1,
+      pageSize: 8,
+      users: [{ id: 'user-1', email: 'student@example.com' }],
+    });
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    vi.mocked(listAdminUsers)
+      .mockReturnValueOnce(
+        refresh.promise.then(() => {
+          throw new Error('private list detail');
+        })
+      )
+      .mockResolvedValueOnce({
+        hasMore: false,
+        page: 2,
+        pageSize: 8,
+        users: [{ id: 'user-9', email: 'student9@example.com' }],
+      });
+
+    await user.type(screen.getByLabelText('Email per invito o accesso'), 'new@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invia email' }));
+    await user.click(screen.getByRole('button', { name: 'Pagina successiva' }));
+    expect(await screen.findByText('student9@example.com')).toBeInTheDocument();
+    await act(async () => refresh.resolve());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Caricamento utenti non riuscito dopo l’invito.'
+    );
     expect(screen.getByRole('status')).toHaveTextContent('Invito inviato a new@example.com.');
   });
 

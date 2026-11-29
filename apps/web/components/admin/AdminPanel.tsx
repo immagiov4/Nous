@@ -89,7 +89,10 @@ export default function AdminPanel() {
   const [role, setRole] = useState<'admin' | 'user'>('user');
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
-  const [failedInvitationRefresh, setFailedInvitationRefresh] = useState<number | null>(null);
+  const [failedInvitationRefresh, setFailedInvitationRefresh] = useState<{
+    page: number;
+    version: number;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [magicLinkUserId, setMagicLinkUserId] = useState<string | null>(null);
   const [isSendingAccessEmail, setIsSendingAccessEmail] = useState(false);
@@ -97,7 +100,7 @@ export default function AdminPanel() {
   const [userPage, setUserPage] = useState(1);
   const [userHasMore, setUserHasMore] = useState(false);
   const userListRequestVersion = useRef(0);
-  const lastSuccessfulUserListRequest = useRef(0);
+  const lastSuccessfulUserListRequest = useRef(new Map<number, number>());
 
   const userQuery = userSearch.trim().toLowerCase();
   const visibleUsers = userQuery
@@ -109,11 +112,11 @@ export default function AdminPanel() {
       const result = await listAdminUsers(page, USERS_PER_PAGE);
       setUsers(result.users);
       setUserHasMore(result.hasMore);
-      lastSuccessfulUserListRequest.current = Math.max(
-        lastSuccessfulUserListRequest.current,
-        version
+      const lastSuccessfulVersion = lastSuccessfulUserListRequest.current.get(page) ?? 0;
+      lastSuccessfulUserListRequest.current.set(page, Math.max(lastSuccessfulVersion, version));
+      setFailedInvitationRefresh(failed =>
+        failed?.page === page && version >= failed.version ? null : failed
       );
-      setFailedInvitationRefresh(failed => (failed !== null && version >= failed ? null : failed));
     },
     []
   );
@@ -192,8 +195,9 @@ export default function AdminPanel() {
         const refreshVersion = ++userListRequestVersion.current;
         await loadUsers(userPage, refreshVersion).catch(() => {
           console.warn('[Nous][Admin] User list refresh failed after an invitation.');
-          if (lastSuccessfulUserListRequest.current < refreshVersion) {
-            setFailedInvitationRefresh(refreshVersion);
+          const lastSuccessfulVersion = lastSuccessfulUserListRequest.current.get(userPage) ?? 0;
+          if (lastSuccessfulVersion < refreshVersion) {
+            setFailedInvitationRefresh({ page: userPage, version: refreshVersion });
           }
         });
       }
@@ -273,7 +277,7 @@ export default function AdminPanel() {
 
   const alertMessage = [
     errorMessage,
-    failedInvitationRefresh !== null ? t('Caricamento utenti non riuscito.') : '',
+    failedInvitationRefresh ? t('Caricamento utenti non riuscito dopo l’invito.') : '',
   ]
     .filter(Boolean)
     .join(' ');
