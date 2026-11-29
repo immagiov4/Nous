@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   UsersRound,
 } from 'lucide-react';
-import { type SyntheticEvent, useCallback, useEffect, useState } from 'react';
+import { type SyntheticEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {
   type AdminAccessEmailDelivery,
@@ -89,25 +89,34 @@ export default function AdminPanel() {
   const [role, setRole] = useState<'admin' | 'user'>('user');
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
-  const [invitationListRefreshFailed, setInvitationListRefreshFailed] = useState(false);
+  const [failedInvitationRefresh, setFailedInvitationRefresh] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [magicLinkUserId, setMagicLinkUserId] = useState<string | null>(null);
   const [isSendingAccessEmail, setIsSendingAccessEmail] = useState(false);
   const [userSearch, setUserSearch] = useState('');
   const [userPage, setUserPage] = useState(1);
   const [userHasMore, setUserHasMore] = useState(false);
+  const userListRequestVersion = useRef(0);
+  const lastSuccessfulUserListRequest = useRef(0);
 
   const userQuery = userSearch.trim().toLowerCase();
   const visibleUsers = userQuery
     ? users.filter(user => `${user.email || ''} ${user.id}`.toLowerCase().includes(userQuery))
     : users;
 
-  const loadUsers = useCallback(async (page: number) => {
-    const result = await listAdminUsers(page, USERS_PER_PAGE);
-    setUsers(result.users);
-    setUserHasMore(result.hasMore);
-    setInvitationListRefreshFailed(false);
-  }, []);
+  const loadUsers = useCallback(
+    async (page: number, version = ++userListRequestVersion.current) => {
+      const result = await listAdminUsers(page, USERS_PER_PAGE);
+      setUsers(result.users);
+      setUserHasMore(result.hasMore);
+      lastSuccessfulUserListRequest.current = Math.max(
+        lastSuccessfulUserListRequest.current,
+        version
+      );
+      setFailedInvitationRefresh(failed => (failed !== null && version >= failed ? null : failed));
+    },
+    []
+  );
 
   const loadModelProfiles = useCallback(async () => {
     setModelProfiles(await getAdminModelProfiles());
@@ -169,6 +178,7 @@ export default function AdminPanel() {
 
     setErrorMessage('');
     setStatusMessage('');
+    setFailedInvitationRefresh(null);
     setIsSendingAccessEmail(true);
     try {
       const delivery = await sendAdminAccessEmail(destination).catch(() => null);
@@ -179,9 +189,12 @@ export default function AdminPanel() {
       setAccessEmail('');
       setStatusMessage(getAccessEmailStatusMessage(delivery, destination));
       if (delivery === 'invitation') {
-        await loadUsers(userPage).catch(() => {
+        const refreshVersion = ++userListRequestVersion.current;
+        await loadUsers(userPage, refreshVersion).catch(() => {
           console.warn('[Nous][Admin] User list refresh failed after an invitation.');
-          setInvitationListRefreshFailed(true);
+          if (lastSuccessfulUserListRequest.current < refreshVersion) {
+            setFailedInvitationRefresh(refreshVersion);
+          }
         });
       }
     } finally {
@@ -260,7 +273,7 @@ export default function AdminPanel() {
 
   const alertMessage = [
     errorMessage,
-    invitationListRefreshFailed ? t('Caricamento utenti non riuscito.') : '',
+    failedInvitationRefresh !== null ? t('Caricamento utenti non riuscito.') : '',
   ]
     .filter(Boolean)
     .join(' ');

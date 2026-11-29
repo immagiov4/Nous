@@ -333,6 +333,34 @@ describe('AdminPanel', () => {
     expect(listAdminUsers).toHaveBeenCalledTimes(1);
   });
 
+  test('does not let an earlier list request hide the invitation refresh failure', async () => {
+    const user = userEvent.setup();
+    const olderList = createDeferred<Awaited<ReturnType<typeof listAdminUsers>>>();
+    vi.mocked(sendAdminAccessEmail).mockResolvedValue('invitation');
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    vi.mocked(listAdminUsers)
+      .mockReturnValueOnce(olderList.promise)
+      .mockRejectedValueOnce(new Error('private list detail'));
+
+    await user.click(screen.getByRole('button', { name: 'Aggiorna' }));
+    await user.type(screen.getByLabelText('Email per invito o accesso'), 'new@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invia email' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
+
+    await act(async () =>
+      olderList.resolve({
+        hasMore: false,
+        page: 1,
+        pageSize: 8,
+        users: [{ id: 'user-1', email: 'student@example.com' }],
+      })
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
+    expect(screen.getByRole('status')).toHaveTextContent('Invito inviato a new@example.com.');
+  });
+
   test('lets admins set a user password manually', async () => {
     const user = userEvent.setup();
     render(<AdminPanel />);
