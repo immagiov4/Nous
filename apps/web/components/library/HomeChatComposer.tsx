@@ -1,10 +1,11 @@
 import type { SourcePreparationProgress } from '@shared/sourcePreparation';
-import { ArrowUp, Check, Globe, Loader2, Paperclip, Plus, Sparkles, Square, X } from 'lucide-react';
+import { ArrowUp, Check, Globe, Loader2, Paperclip, Plus, Sparkles, Square } from 'lucide-react';
 import type { RefObject, SyntheticEvent } from 'react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import type { HomeChatMode, LibraryContextRef, LibraryTree, Message } from '../../types.ts';
 import { getAttachedContextProjectIds } from '../../utils/library/tree.ts';
+import { MobileSheetDialog } from '../shared/ModalDialog.tsx';
 import SpeechInputButton, { appendSpeechTranscription } from '../shared/SpeechInputButton.tsx';
 import HomeChatLibraryContextPicker from './HomeChatLibraryContextPicker.tsx';
 import SourceShelf from './SourceShelf.tsx';
@@ -126,7 +127,7 @@ const ToolOption = ({
       type="button"
       onClick={onChange}
       className={`${className || ''} ${layoutClassName}`}
-      {...(mobile ? {} : { role: 'menuitemcheckbox' as const, 'aria-checked': enabled })}
+      aria-pressed={enabled}
     >
       <span
         className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
@@ -172,6 +173,8 @@ const AttachmentButton = ({
   readonly onUploadSourceClick: () => void;
 }) => {
   const isLibraryMode = homeChatMode === 'library-query';
+  const countId = useId();
+  const hasAttachedContext = isLibraryMode && attachedContextCount > 0;
   const openAttachment = () => {
     if (!isLibraryMode) {
       onUploadSourceClick();
@@ -192,12 +195,17 @@ const AttachmentButton = ({
           ? t('Apri esploratore contesto libreria')
           : t('Allega un file sorgente (PDF, ZIP, testo)')
       }
-      aria-haspopup={isLibraryMode ? 'menu' : undefined}
+      aria-describedby={hasAttachedContext ? countId : undefined}
+      aria-haspopup={isLibraryMode ? 'dialog' : undefined}
       aria-expanded={isLibraryMode && activeSurface === 'attachment-menu'}
     >
       <Paperclip className="h-[1.1rem] w-[1.1rem]" />
-      {isLibraryMode && attachedContextCount > 0 ? (
-        <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#b45c28] px-1 text-[0.6rem] font-semibold leading-none text-white dark:bg-[#e4a477] dark:text-stone-950">
+      {hasAttachedContext ? (
+        <span
+          aria-hidden="true"
+          id={countId}
+          className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#b45c28] px-1 text-[0.6rem] font-semibold leading-none text-white dark:bg-[#e4a477] dark:text-stone-950"
+        >
           {attachedContextCount}
         </span>
       ) : null}
@@ -215,28 +223,36 @@ const LibraryToolsButton = ({
   readonly activeToolCount: number;
   readonly buttonRef: RefObject<HTMLButtonElement | null>;
   readonly onActiveSurfaceChange: (surface: HomeChatSurfaceState) => void;
-}) => (
-  <button
-    ref={buttonRef}
-    type="button"
-    onClick={() => onActiveSurfaceChange(activeSurface === 'tool-menu' ? null : 'tool-menu')}
-    className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors ${
-      activeToolCount > 0
-        ? 'bg-orange-100 text-orange-700 hover:bg-orange-200 dark:bg-orange-500/15 dark:text-orange-200 dark:hover:bg-orange-500/25'
-        : 'text-gray-400 hover:bg-gray-200/60 hover:text-gray-600 dark:text-zinc-500 dark:hover:bg-zinc-600/60 dark:hover:text-zinc-300'
-    }`}
-    title={t('Apri strumenti libreria')}
-    aria-expanded={activeSurface === 'tool-menu'}
-    aria-haspopup="menu"
-  >
-    <Plus className="h-[1.1rem] w-[1.1rem]" />
-    {activeToolCount > 0 ? (
-      <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#b45c28] px-1 text-[0.6rem] font-semibold leading-none text-white dark:bg-[#e4a477] dark:text-stone-950">
-        {activeToolCount}
-      </span>
-    ) : null}
-  </button>
-);
+}) => {
+  const countId = useId();
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={() => onActiveSurfaceChange(activeSurface === 'tool-menu' ? null : 'tool-menu')}
+      className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors ${
+        activeToolCount > 0
+          ? 'bg-orange-100 text-orange-700 hover:bg-orange-200 dark:bg-orange-500/15 dark:text-orange-200 dark:hover:bg-orange-500/25'
+          : 'text-gray-400 hover:bg-gray-200/60 hover:text-gray-600 dark:text-zinc-500 dark:hover:bg-zinc-600/60 dark:hover:text-zinc-300'
+      }`}
+      title={t('Apri strumenti libreria')}
+      aria-describedby={activeToolCount > 0 ? countId : undefined}
+      aria-expanded={activeSurface === 'tool-menu'}
+      aria-haspopup="dialog"
+    >
+      <Plus className="h-[1.1rem] w-[1.1rem]" />
+      {activeToolCount > 0 ? (
+        <span
+          aria-hidden="true"
+          id={countId}
+          className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#b45c28] px-1 text-[0.6rem] font-semibold leading-none text-white dark:bg-[#e4a477] dark:text-stone-950"
+        >
+          {activeToolCount}
+        </span>
+      ) : null}
+    </button>
+  );
+};
 
 const DesktopToolMenu = ({
   libraryGenerateArtifacts,
@@ -250,17 +266,20 @@ const DesktopToolMenu = ({
   readonly libraryGenerateArtifacts: boolean;
   readonly libraryWebSearch: boolean;
   readonly menuAlign: MenuAlign;
-  readonly menuRef: RefObject<HTMLDivElement | null>;
+  readonly menuRef: RefObject<HTMLDialogElement | null>;
   readonly menuVerticalPlacement: MenuVerticalPlacement;
   readonly onLibraryGenerateArtifactsChange: (value: boolean) => void;
   readonly onLibraryWebSearchChange: (value: boolean) => void;
 }) => (
-  <div
+  <dialog
+    open
     ref={menuRef}
-    className={`absolute z-30 w-[19rem] overflow-hidden rounded-[1.4rem] border border-gray-200 bg-white/95 p-2 shadow-[0_28px_80px_-40px_rgba(24,24,27,0.42)] backdrop-blur dark:border-zinc-600 dark:bg-stone-800/95 ${
-      menuVerticalPlacement === 'above' ? 'bottom-[calc(100%+0.75rem)]' : 'top-[calc(100%+0.75rem)]'
-    } ${menuAlign === 'end' ? 'right-0' : 'left-0'}`}
-    role="menu"
+    className={`absolute z-30 m-0 w-[19rem] overflow-hidden rounded-[1.4rem] border border-gray-200 bg-white/95 p-2 text-inherit shadow-[0_28px_80px_-40px_rgba(24,24,27,0.42)] backdrop-blur dark:border-zinc-600 dark:bg-stone-800/95 ${
+      menuVerticalPlacement === 'above'
+        ? 'bottom-[calc(100%+0.75rem)] top-auto'
+        : 'top-[calc(100%+0.75rem)] bottom-auto'
+    } ${menuAlign === 'end' ? 'left-auto right-0' : 'left-0 right-auto'}`}
+    aria-label={t('Strumenti libreria')}
   >
     <ToolOption
       enabled={libraryWebSearch}
@@ -282,69 +301,53 @@ const DesktopToolMenu = ({
       )}
       mobile={false}
     />
-  </div>
+  </dialog>
 );
 
 const MobileToolDialog = ({
   close,
+  openerRef,
   libraryGenerateArtifacts,
   libraryWebSearch,
   onLibraryGenerateArtifactsChange,
   onLibraryWebSearchChange,
 }: {
   readonly close: () => void;
+  readonly openerRef: RefObject<HTMLButtonElement | null>;
   readonly libraryGenerateArtifacts: boolean;
   readonly libraryWebSearch: boolean;
   readonly onLibraryGenerateArtifactsChange: (value: boolean) => void;
   readonly onLibraryWebSearchChange: (value: boolean) => void;
 }) => (
-  <dialog
-    open
-    aria-modal="true"
-    className="fixed inset-0 z-[55] m-0 flex h-full max-h-none w-full max-w-none items-end border-0 bg-black/30 p-3 md:hidden"
+  <MobileSheetDialog
+    eyebrow={t('Strumenti libreria')}
+    title={t('Preferenze risposta')}
+    closeLabel={t('Chiudi')}
+    onDismiss={close}
+    openerRef={openerRef}
   >
-    <button type="button" className="absolute inset-0" aria-label={t('Chiudi')} onClick={close} />
-    <div className="relative z-10 w-full rounded-[1.8rem] border border-gray-200 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div>
-          <p className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-gray-400 dark:text-zinc-500">
-            {t('Strumenti libreria')}
-          </p>
-          <h4 className="mt-1 text-lg font-semibold text-gray-900 dark:text-zinc-100">
-            {t('Preferenze risposta')}
-          </h4>
-        </div>
-        <button
-          type="button"
-          onClick={close}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-800 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-      <ToolOption
-        enabled={libraryWebSearch}
-        onChange={() => onLibraryWebSearchChange(!libraryWebSearch)}
-        icon={Globe}
-        label={t('Cerca sul web')}
-        description={t(
-          'Da usare insieme ai dati della libreria quando vuoi confronti o suggerimenti oltre la libreria.'
-        )}
-        mobile
-      />
-      <ToolOption
-        className="mt-3"
-        enabled={libraryGenerateArtifacts}
-        onChange={() => onLibraryGenerateArtifactsChange(!libraryGenerateArtifacts)}
-        icon={Sparkles}
-        label={t('Genera artefatti visuali')}
-        description={t(
-          'Crea mappe, grafici e diagrammi per visualizzare i concetti insieme alle risposte.'
-        )}
-        mobile
-      />
-    </div>
-  </dialog>
+    <ToolOption
+      enabled={libraryWebSearch}
+      onChange={() => onLibraryWebSearchChange(!libraryWebSearch)}
+      icon={Globe}
+      label={t('Cerca sul web')}
+      description={t(
+        'Da usare insieme ai dati della libreria quando vuoi confronti o suggerimenti oltre la libreria.'
+      )}
+      mobile
+    />
+    <ToolOption
+      className="mt-3"
+      enabled={libraryGenerateArtifacts}
+      onChange={() => onLibraryGenerateArtifactsChange(!libraryGenerateArtifacts)}
+      icon={Sparkles}
+      label={t('Genera artefatti visuali')}
+      description={t(
+        'Crea mappe, grafici e diagrammi per visualizzare i concetti insieme alle risposte.'
+      )}
+      mobile
+    />
+  </MobileSheetDialog>
 );
 
 const ComposerSubmitIcon = ({
@@ -477,8 +480,8 @@ export default function HomeChatComposer({
     useState<MenuVerticalPlacement>('above');
   const toolMenuButtonRef = useRef<HTMLButtonElement>(null);
   const attachmentButtonRef = useRef<HTMLButtonElement>(null);
-  const toolMenuRef = useRef<HTMLDivElement>(null);
-  const attachmentMenuRef = useRef<HTMLDivElement>(null);
+  const toolMenuRef = useRef<HTMLDialogElement>(null);
+  const attachmentMenuRef = useRef<HTMLDialogElement>(null);
   const surfaceRootRef = useRef<HTMLDivElement>(null);
   const attachedContextProjectIds = useMemo(
     () => getAttachedContextProjectIds(libraryAttachedContextRefs, libraryTree),
@@ -489,6 +492,10 @@ export default function HomeChatComposer({
   const isGenerationActive = isLoading || isStopRequestPending;
   const activeLibraryToolCount = Number(libraryWebSearch) + Number(libraryGenerateArtifacts);
   const closeMenus = () => onActiveSurfaceChange(null);
+  const dismissSources = () => {
+    if (!isMobileViewport) attachmentButtonRef.current?.focus();
+    closeMenus();
+  };
 
   useLayoutEffect(() => {
     if (
@@ -517,11 +524,13 @@ export default function HomeChatComposer({
   }, [draftTemplate, homeChatMode, inputRef]);
 
   useEffect(() => {
-    if (!isMobileViewport && draftValueOverride === undefined) inputRef.current?.focus();
+    if (isMobileViewport || draftValueOverride !== undefined) return;
+    if (toolMenuRef.current || attachmentMenuRef.current) return;
+    inputRef.current?.focus();
   }, [draftValueOverride, inputRef, isMobileViewport]);
 
   useLayoutEffect(() => {
-    if (!activeSurface) return;
+    if (!activeSurface || isMobileViewport) return;
     const menuContentMeasurementKey =
       activeSurface === 'attachment-menu'
         ? `${isLibraryLoading}:${libraryTree.rootNodes.length}`
@@ -558,10 +567,16 @@ export default function HomeChatComposer({
     updateMenuPlacement();
     globalThis.window.addEventListener('resize', updateMenuPlacement);
     return () => globalThis.window.removeEventListener('resize', updateMenuPlacement);
-  }, [activeSurface, isLibraryLoading, libraryTree.rootNodes.length]);
+  }, [activeSurface, isLibraryLoading, isMobileViewport, libraryTree.rootNodes.length]);
+
+  useLayoutEffect(() => {
+    if (!activeSurface || isMobileViewport) return;
+    const panel = activeSurface === 'tool-menu' ? toolMenuRef.current : attachmentMenuRef.current;
+    panel?.querySelector('button')?.focus({ preventScroll: true });
+  }, [activeSurface, isMobileViewport]);
 
   useEffect(() => {
-    if (!activeSurface) return;
+    if (!activeSurface || isMobileViewport) return;
     const closeOnOutsidePointer = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node) || surfaceRootRef.current?.contains(target)) return;
@@ -569,15 +584,33 @@ export default function HomeChatComposer({
     };
     document.addEventListener('pointerdown', closeOnOutsidePointer, true);
     return () => document.removeEventListener('pointerdown', closeOnOutsidePointer, true);
-  }, [activeSurface, onActiveSurfaceChange]);
+  }, [activeSurface, isMobileViewport, onActiveSurfaceChange]);
 
-  useEffect(() => {
-    if (!activeSurface || !isMobileViewport) return;
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onActiveSurfaceChange(null);
+  useLayoutEffect(() => {
+    if (!activeSurface || isMobileViewport) return;
+    const trigger =
+      activeSurface === 'tool-menu' ? toolMenuButtonRef.current : attachmentButtonRef.current;
+    const panel = activeSurface === 'tool-menu' ? toolMenuRef.current : attachmentMenuRef.current;
+    if (!panel || !trigger) return;
+    const ownsFocus = (target: EventTarget | null) =>
+      target instanceof Node && (trigger.contains(target) || panel.contains(target));
+    const closeWhenFocusLeaves = (event: FocusEvent) => {
+      if (!ownsFocus(event.target)) onActiveSurfaceChange(null);
     };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (event.target !== document.body && !ownsFocus(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      trigger.focus();
+      onActiveSurfaceChange(null);
+    };
+    document.addEventListener('focusin', closeWhenFocusLeaves);
     document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('focusin', closeWhenFocusLeaves);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
   }, [activeSurface, isMobileViewport, onActiveSurfaceChange]);
 
   const updateDraft = (value: string) => {
@@ -622,6 +655,23 @@ export default function HomeChatComposer({
     }
   };
 
+  const sourcePicker =
+    homeChatMode === 'library-query' && activeSurface === 'attachment-menu' ? (
+      <HomeChatLibraryContextPicker
+        attachedContextRefs={libraryAttachedContextRefs}
+        close={dismissSources}
+        isLibraryLoading={isLibraryLoading}
+        isMobileViewport={isMobileViewport}
+        libraryTree={libraryTree}
+        menuAlign={attachmentMenuAlign}
+        menuRef={attachmentMenuRef}
+        menuVerticalPlacement={attachmentMenuVerticalPlacement}
+        onToggleContextRef={onToggleLibraryContextRef}
+        onUploadSourceClick={onUploadSourceClick}
+        openerRef={attachmentButtonRef}
+      />
+    ) : null;
+
   return (
     <div
       ref={surfaceRootRef}
@@ -644,10 +694,7 @@ export default function HomeChatComposer({
       ) : null}
 
       <div className="relative shrink-0">
-        <form
-          onSubmit={submit}
-          className="relative flex items-center gap-1.5 rounded-2xl border border-gray-300 bg-white px-2 py-1.5 transition-colors focus-within:border-gray-400 dark:border-zinc-600/60 dark:bg-stone-700/60 dark:focus-within:border-zinc-500 dark:focus-within:bg-stone-700"
-        >
+        <div className="relative flex items-center gap-1.5 rounded-2xl border border-gray-300 bg-white px-2 py-1.5 transition-colors focus-within:border-gray-400 dark:border-zinc-600/60 dark:bg-stone-700/60 dark:focus-within:border-zinc-500 dark:focus-within:bg-stone-700">
           <AttachmentButton
             activeSurface={activeSurface}
             assessmentMessages={assessmentMessages}
@@ -658,87 +705,82 @@ export default function HomeChatComposer({
             onActiveSurfaceChange={onActiveSurfaceChange}
             onUploadSourceClick={onUploadSourceClick}
           />
+          {!isMobileViewport && sourcePicker}
 
-          {homeChatMode === 'library-query' ? (
+          {homeChatMode === 'library-query' && (
             <LibraryToolsButton
               activeSurface={activeSurface}
               activeToolCount={activeLibraryToolCount}
               buttonRef={toolMenuButtonRef}
               onActiveSurfaceChange={onActiveSurfaceChange}
             />
-          ) : null}
-
-          <input
-            ref={inputRef}
-            data-home-chat-target="objective"
-            type="text"
-            value={currentDraft}
-            onChange={event => updateDraft(event.target.value)}
-            onFocus={() => {
-              if (isMobileViewport && inputRef.current) {
-                globalThis.window.requestAnimationFrame(() =>
-                  inputRef.current?.scrollIntoView({ block: 'nearest' })
-                );
-              }
-            }}
-            placeholder={getComposerPlaceholder(homeChatMode, assessmentComplete, inputPlaceholder)}
-            className="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-sm text-gray-800 outline-none placeholder:text-gray-400 dark:text-zinc-100 dark:placeholder:text-zinc-500"
-            disabled={isGenerationActive}
-          />
-          <SpeechInputButton
-            disabled={isGenerationActive}
-            onTranscription={transcription => {
-              setDraftByMode(current => ({
-                ...current,
-                [homeChatMode]: appendSpeechTranscription(current[homeChatMode], transcription),
-              }));
-              globalThis.window.requestAnimationFrame(() => inputRef.current?.focus());
-            }}
-            variant="compact"
-          />
-          <ComposerSubmitButton
-            currentDraft={currentDraft}
-            isSourceSelectionPending={isSourceSelectionPending}
-            homeChatMode={homeChatMode}
-            isGenerationActive={isGenerationActive}
-            isStoppingGeneration={isStoppingGeneration}
-            onStopGeneration={onStopGeneration ? stopGeneration : undefined}
-          />
+          )}
 
           {homeChatMode === 'library-query' &&
-          activeSurface === 'tool-menu' &&
-          !isMobileViewport ? (
-            <DesktopToolMenu
-              libraryGenerateArtifacts={libraryGenerateArtifacts}
-              libraryWebSearch={libraryWebSearch}
-              menuAlign={toolMenuAlign}
-              menuRef={toolMenuRef}
-              menuVerticalPlacement={toolMenuVerticalPlacement}
-              onLibraryGenerateArtifactsChange={onLibraryGenerateArtifactsChange}
-              onLibraryWebSearchChange={onLibraryWebSearchChange}
-            />
-          ) : null}
-        </form>
+            activeSurface === 'tool-menu' &&
+            !isMobileViewport && (
+              <DesktopToolMenu
+                libraryGenerateArtifacts={libraryGenerateArtifacts}
+                libraryWebSearch={libraryWebSearch}
+                menuAlign={toolMenuAlign}
+                menuRef={toolMenuRef}
+                menuVerticalPlacement={toolMenuVerticalPlacement}
+                onLibraryGenerateArtifactsChange={onLibraryGenerateArtifactsChange}
+                onLibraryWebSearchChange={onLibraryWebSearchChange}
+              />
+            )}
 
-        {homeChatMode === 'library-query' && activeSurface === 'attachment-menu' ? (
-          <HomeChatLibraryContextPicker
-            attachedContextRefs={libraryAttachedContextRefs}
-            close={closeMenus}
-            isLibraryLoading={isLibraryLoading}
-            isMobileViewport={isMobileViewport}
-            libraryTree={libraryTree}
-            menuAlign={attachmentMenuAlign}
-            menuRef={attachmentMenuRef}
-            menuVerticalPlacement={attachmentMenuVerticalPlacement}
-            onToggleContextRef={onToggleLibraryContextRef}
-            onUploadSourceClick={onUploadSourceClick}
-          />
-        ) : null}
+          <form className="contents" onSubmit={submit}>
+            <input
+              ref={inputRef}
+              data-home-chat-target="objective"
+              type="text"
+              value={currentDraft}
+              onChange={event => updateDraft(event.target.value)}
+              onFocus={() => {
+                if (isMobileViewport && inputRef.current) {
+                  globalThis.window.requestAnimationFrame(() =>
+                    inputRef.current?.scrollIntoView({ block: 'nearest' })
+                  );
+                }
+              }}
+              placeholder={getComposerPlaceholder(
+                homeChatMode,
+                assessmentComplete,
+                inputPlaceholder
+              )}
+              className="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-sm text-gray-800 outline-none placeholder:text-gray-400 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+              disabled={isGenerationActive}
+            />
+            <SpeechInputButton
+              disabled={isGenerationActive}
+              onTranscription={transcription => {
+                setDraftByMode(current => ({
+                  ...current,
+                  [homeChatMode]: appendSpeechTranscription(current[homeChatMode], transcription),
+                }));
+                globalThis.window.requestAnimationFrame(() => inputRef.current?.focus());
+              }}
+              variant="compact"
+            />
+            <ComposerSubmitButton
+              currentDraft={currentDraft}
+              isSourceSelectionPending={isSourceSelectionPending}
+              homeChatMode={homeChatMode}
+              isGenerationActive={isGenerationActive}
+              isStoppingGeneration={isStoppingGeneration}
+              onStopGeneration={onStopGeneration ? stopGeneration : undefined}
+            />
+          </form>
+        </div>
+
+        {isMobileViewport && sourcePicker}
       </div>
 
       {homeChatMode === 'library-query' && activeSurface === 'tool-menu' && isMobileViewport ? (
         <MobileToolDialog
           close={closeMenus}
+          openerRef={toolMenuButtonRef}
           libraryGenerateArtifacts={libraryGenerateArtifacts}
           libraryWebSearch={libraryWebSearch}
           onLibraryGenerateArtifactsChange={onLibraryGenerateArtifactsChange}

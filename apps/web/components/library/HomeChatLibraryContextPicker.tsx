@@ -5,6 +5,7 @@ import { usePersistedLibraryFolderExpansion } from '../../hooks/library/usePersi
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import type { LibraryContextRef, LibraryTree, LibraryTreeNode } from '../../types.ts';
 import { getAttachedContextProjectIds } from '../../utils/library/tree.ts';
+import { MobileSheetDialog } from '../shared/ModalDialog.tsx';
 
 type MenuAlign = 'start' | 'end';
 type MenuVerticalPlacement = 'above' | 'below';
@@ -16,10 +17,11 @@ interface HomeChatLibraryContextPickerProps {
   readonly isMobileViewport: boolean;
   readonly libraryTree: LibraryTree;
   readonly menuAlign: MenuAlign;
-  readonly menuRef: RefObject<HTMLDivElement | null>;
+  readonly menuRef: RefObject<HTMLDialogElement | null>;
   readonly menuVerticalPlacement: MenuVerticalPlacement;
   readonly onToggleContextRef: (reference: LibraryContextRef) => void;
   readonly onUploadSourceClick: () => void;
+  readonly openerRef?: RefObject<HTMLButtonElement | null>;
 }
 
 interface LibraryContextTreeNodeProps {
@@ -239,7 +241,9 @@ export default function HomeChatLibraryContextPicker({
   menuVerticalPlacement,
   onToggleContextRef,
   onUploadSourceClick,
+  openerRef,
 }: HomeChatLibraryContextPickerProps) {
+  const titleId = useId();
   const { expandedFolderIds, toggleFolderExpansion } =
     usePersistedLibraryFolderExpansion(libraryTree);
   const attachedProjectIds = useMemo(
@@ -294,57 +298,35 @@ export default function HomeChatLibraryContextPicker({
 
   if (isMobileViewport) {
     return (
-      <dialog
-        open
-        aria-modal="true"
-        className="fixed inset-0 z-[55] m-0 flex h-full max-h-none w-full max-w-none items-end border-0 bg-black/30 p-3 md:hidden"
+      <MobileSheetDialog
+        eyebrow={t('Allega contesto')}
+        title={t('Contesto libreria')}
+        closeLabel={t('Chiudi selettore contesto')}
+        onDismiss={close}
+        openerRef={openerRef}
       >
-        <button
-          type="button"
-          className="absolute inset-0"
-          aria-label={t('Chiudi selettore contesto')}
-          onClick={close}
-        />
-        <div className="relative z-10 w-full rounded-[1.8rem] border border-gray-200 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-gray-400 dark:text-zinc-500">
-                {t('Allega contesto')}
-              </p>
-              <h4 className="mt-1 text-lg font-semibold text-gray-900 dark:text-zinc-100">
-                {t('Contesto libreria')}
-              </h4>
-            </div>
-            <button
-              type="button"
-              onClick={close}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-800 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="mb-4 rounded-2xl border border-orange-200 bg-orange-50/70 p-1 dark:border-orange-500/25 dark:bg-orange-500/10">
-            {uploadAction}
-          </div>
-          {tree}
+        <div className="mb-4 rounded-2xl border border-orange-200 bg-orange-50/70 p-1 dark:border-orange-500/25 dark:bg-orange-500/10">
+          {uploadAction}
         </div>
-      </dialog>
+        {tree}
+      </MobileSheetDialog>
     );
   }
 
   return (
-    <div
+    <dialog
+      open
       ref={menuRef}
-      className={`absolute z-30 hidden w-[22rem] overflow-hidden rounded-[1.4rem] border border-gray-200 bg-white/95 shadow-[0_28px_80px_-40px_rgba(24,24,27,0.42)] backdrop-blur md:block dark:border-zinc-600 dark:bg-stone-800/95 ${
+      className={`absolute z-30 m-0 hidden w-[22rem] overflow-hidden rounded-[1.4rem] border border-gray-200 bg-white/95 p-0 text-inherit shadow-[0_28px_80px_-40px_rgba(24,24,27,0.42)] backdrop-blur md:block dark:border-zinc-600 dark:bg-stone-800/95 ${
         menuVerticalPlacement === 'above'
-          ? 'bottom-[calc(100%+0.75rem)]'
-          : 'top-[calc(100%+0.75rem)]'
-      } ${menuAlign === 'end' ? 'right-0' : 'left-0'}`}
-      role="menu"
+          ? 'bottom-[calc(100%+0.75rem)] top-auto'
+          : 'top-[calc(100%+0.75rem)] bottom-auto'
+      } ${menuAlign === 'end' ? 'left-auto right-0' : 'left-0 right-auto'}`}
+      aria-labelledby={titleId}
     >
       <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-zinc-700/70">
         <div>
-          <p className="text-sm font-semibold text-gray-900 dark:text-zinc-100">
+          <p id={titleId} className="text-sm font-semibold text-gray-900 dark:text-zinc-100">
             {t('Contesto libreria')}
           </p>
           <p className="text-xs text-gray-500 dark:text-zinc-400">
@@ -362,6 +344,6 @@ export default function HomeChatLibraryContextPicker({
       </div>
       <div className="border-b border-gray-100 p-2 dark:border-zinc-700/70">{uploadAction}</div>
       <div className="p-2 pr-1.5">{tree}</div>
-    </div>
+    </dialog>
   );
 }

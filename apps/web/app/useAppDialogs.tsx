@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import ModalDialog, {
+  SHARED_MODAL_CHANGE_EVENT,
+  SHARED_OPEN_MODAL_SELECTOR,
+} from '../components/shared/ModalDialog.tsx';
 import { translateUiMessage as t } from '../i18n/uiMessages.ts';
 import { Pressable } from '../utils/motion/index.ts';
 
@@ -25,6 +29,7 @@ interface ConfirmationDialogRequest {
 }
 
 export const useAppDialogs = () => {
+  const confirmationTitleId = useId();
   const [confirmationRequest, setConfirmationRequest] = useState<ConfirmationRequest | null>(null);
   const [notification, setNotification] = useState<NotificationState | null>(null);
   const pendingConfirmationResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
@@ -48,12 +53,29 @@ export const useAppDialogs = () => {
       return;
     }
 
-    const timeoutId = globalThis.setTimeout(() => {
-      setNotification(null);
-    }, NOTIFICATION_AUTO_DISMISS_MS);
-
-    return () => {
+    let remainingMs = NOTIFICATION_AUTO_DISMISS_MS;
+    let visibleSince = 0;
+    let timeoutId: ReturnType<typeof globalThis.setTimeout> | undefined;
+    const pauseDismissal = () => {
+      if (timeoutId === undefined) return;
       globalThis.clearTimeout(timeoutId);
+      timeoutId = undefined;
+      remainingMs = Math.max(0, remainingMs - (performance.now() - visibleSince));
+    };
+    const updateDismissal = () => {
+      if (document.querySelector(SHARED_OPEN_MODAL_SELECTOR)) {
+        pauseDismissal();
+      } else if (timeoutId === undefined) {
+        visibleSince = performance.now();
+        timeoutId = globalThis.setTimeout(() => setNotification(null), remainingMs);
+      }
+    };
+
+    document.addEventListener(SHARED_MODAL_CHANGE_EVENT, updateDismissal);
+    updateDismissal();
+    return () => {
+      document.removeEventListener(SHARED_MODAL_CHANGE_EVENT, updateDismissal);
+      pauseDismissal();
     };
   }, [notification]);
 
@@ -80,19 +102,16 @@ export const useAppDialogs = () => {
   const confirmationDialog =
     confirmationRequest && typeof document !== 'undefined'
       ? createPortal(
-          <div className="fixed inset-0 z-[140] flex items-center justify-center px-4 py-6">
-            <button
-              type="button"
-              aria-label={t('Chiudi conferma')}
-              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-              onClick={() => resolveConfirmation(false)}
-            />
-            <div
-              className="relative w-full max-w-md rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900"
-              role="dialog"
-              aria-modal="true"
-            >
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-zinc-100">
+          <ModalDialog
+            className="items-center justify-center px-4 py-6 backdrop:bg-black/50 backdrop:backdrop-blur-sm open:flex"
+            labelledBy={confirmationTitleId}
+            onDismiss={() => resolveConfirmation(false)}
+          >
+            <div className="relative z-10 w-full max-w-md rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+              <h2
+                id={confirmationTitleId}
+                className="text-lg font-semibold text-gray-900 dark:text-zinc-100"
+              >
                 {confirmationRequest.title}
               </h2>
               <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-zinc-300">
@@ -113,7 +132,7 @@ export const useAppDialogs = () => {
                 </Pressable>
               </div>
             </div>
-          </div>,
+          </ModalDialog>,
           document.body
         )
       : null;
