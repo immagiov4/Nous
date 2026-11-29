@@ -71,10 +71,9 @@ export interface WorkflowStepRunnerStore {
     releaseClaim(claim: WorkflowStepClaim): Promise<void>;
   };
   recordAiUsage(usage: WorkflowAiUsageRecord): Promise<void>;
-  recordPlaybackAttempt?(
-    claim: WorkflowStepClaim,
-    observation: PlaybackAttemptObservation
-  ): Promise<void>;
+  playbackObservations?: {
+    recordAttempt(claim: WorkflowStepClaim, observation: PlaybackAttemptObservation): Promise<void>;
+  };
   providerEffects: {
     getResult(
       input: Omit<RecordWorkflowProviderResultInput, 'output'>
@@ -662,12 +661,14 @@ function recordPlaybackAttempt<Services>(
 ) {
   const playbackObservation = attempt.diagnostics.playbackSnapshot();
   if (playbackObservation) {
-    void input.store.recordPlaybackAttempt?.(input.claim, playbackObservation).catch(() => {
-      console.warn('[lesson-playback] Attempt observation could not be stored.', {
-        runId: input.claim.runId,
-        attemptNumber: input.claim.attemptNumber,
+    void input.store.playbackObservations
+      ?.recordAttempt(input.claim, playbackObservation)
+      .catch(() => {
+        console.warn('[lesson-playback] Attempt observation could not be stored.', {
+          runId: input.claim.runId,
+          attemptNumber: input.claim.attemptNumber,
+        });
       });
-    });
   }
 }
 

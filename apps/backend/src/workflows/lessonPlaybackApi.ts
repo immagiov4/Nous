@@ -12,8 +12,10 @@ import { ttsClient } from '../services/ttsClient.js';
 import type { WorkflowRegistry } from './definition.js';
 import {
   LESSON_PLAYBACK_WORKFLOW_ID,
-  LessonPlaybackPreparationInputSchema,
-} from './lessonPlaybackWorkflow.js';
+  type PlaybackObservationStore,
+  type PlaybackTarget,
+} from './lessonPlaybackObservationContract.js';
+import { LessonPlaybackPreparationInputSchema } from './lessonPlaybackWorkflow.js';
 import { snapshotProfiledLiveModels } from './profiledWorkflowModels.js';
 import { WorkflowRuntimeUnavailableError } from './runtime/workflowRuntimeApi.js';
 import type { WorkflowTransientEventPublisher } from './workflowObservability.js';
@@ -23,22 +25,6 @@ export class LessonPlaybackTargetError extends Error {}
 export class LessonPlaybackStaleError extends Error {}
 export class LessonPlaybackVoiceError extends Error {}
 
-interface PlaybackTarget {
-  userId: string;
-  projectId: string;
-  sectionId: string;
-}
-type PlaybackBoundaryTarget = PlaybackTarget & {
-  incarnationId: string;
-  blockId: string;
-  lessonKey: string;
-};
-export interface PlaybackObservationStore {
-  recordDecision(
-    input: PlaybackDecision & PlaybackBoundaryTarget & { runId?: string }
-  ): Promise<void>;
-  recordStall(input: PlaybackStall & PlaybackBoundaryTarget): Promise<void>;
-}
 type RecordedPlaybackResult = { block: LessonPlaybackBlock; voice: string; model: string };
 export type PlaybackPreparationResult =
   | RecordedPlaybackResult

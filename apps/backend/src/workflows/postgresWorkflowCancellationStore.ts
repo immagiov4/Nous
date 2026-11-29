@@ -1,7 +1,7 @@
 import type { PlaybackCancellationCause } from '@shared/lessonPlaybackObservations';
 import type { Sql, TransactionSql } from 'postgres';
 
-import { LESSON_PLAYBACK_WORKFLOW_ID } from './lessonPlaybackWorkflow.js';
+import { LESSON_PLAYBACK_WORKFLOW_ID } from './lessonPlaybackObservationContract.js';
 import { asPostgresJson, insertWorkflowAiUsage } from './postgresWorkflowPersistence.js';
 import type { StepFailure, WorkflowRun, WorkflowStepClaim } from './types.js';
 import type { WorkflowAiUsageRecord } from './workflowAiMetering.js';

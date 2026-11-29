@@ -1,11 +1,16 @@
 import type { Sql, TransactionSql } from 'postgres';
-import type { PlaybackObservationStore } from '../lessonPlaybackApi.js';
-import { LESSON_PLAYBACK_WORKFLOW_ID } from '../lessonPlaybackWorkflow.js';
+import {
+  LESSON_PLAYBACK_WORKFLOW_ID,
+  type PlaybackObservationStore,
+} from '../lessonPlaybackObservationContract.js';
+import { asPostgresJson } from '../postgresWorkflowPersistence.js';
+import type { WorkflowStepClaim } from '../types.js';
 import { DEFAULT_WORKFLOW_LEASE_MS } from '../workflowStepAttempt.js';
+import type { PlaybackAttemptObservation } from '../workflowSubstageDiagnostics.js';
 
 // Observation IDs are validated at ingestion. Keeping them as values avoids
 // taking project and run row locks on behalf of a browser observation.
-export const writePlaybackObservation = async (
+const writePlaybackObservation = async (
   sql: Sql,
   write: (transaction: TransactionSql) => Promise<void>
 ): Promise<void> => {
@@ -15,10 +20,24 @@ export const writePlaybackObservation = async (
   });
 };
 
-export const createPostgresPlaybackObservations = (sql: Sql): PlaybackObservationStore => ({
-  async recordDecision(input) {
-    await writePlaybackObservation(sql, async transaction => {
-      await transaction`
+export const createPostgresPlaybackObservations = (sql: Sql) =>
+  ({
+    async recordAttempt(claim: WorkflowStepClaim, observation: PlaybackAttemptObservation) {
+      await writePlaybackObservation(sql, async transaction => {
+        await transaction`
+        update public.workflow_node_attempts
+        set playback_observation = ${transaction.json(asPostgresJson(observation))}
+        where run_id = ${claim.runId}
+          and node_instance_id = ${claim.nodeInstanceId}
+          and attempt_number = ${claim.attemptNumber}
+          and fencing_token = ${claim.fencingToken}
+          and playback_observation is null
+      `;
+      });
+    },
+    async recordDecision(input) {
+      await writePlaybackObservation(sql, async transaction => {
+        await transaction`
       insert into public.lesson_playback_decisions (
         user_id, project_id, section_id, incarnation_id, lesson_key, block_id,
         run_id, session_id, epoch, block_index, lead_time_ms, horizon_seconds, concurrency,
@@ -32,11 +51,11 @@ export const createPostgresPlaybackObservations = (sql: Sql): PlaybackObservatio
       where p.user_id = ${input.userId} and p.id = ${input.projectId}
       on conflict do nothing
       `;
-    });
-  },
-  async recordStall(input) {
-    await writePlaybackObservation(sql, async transaction => {
-      await transaction`
+      });
+    },
+    async recordStall(input) {
+      await writePlaybackObservation(sql, async transaction => {
+        await transaction`
       insert into public.lesson_playback_stalls (
         user_id, project_id, section_id, incarnation_id, lesson_key, block_id, session_id,
         epoch, block_index, boundary_at_ms, ready_ahead_seconds, blocked_run_id, client_stage
@@ -59,6 +78,8 @@ export const createPostgresPlaybackObservations = (sql: Sql): PlaybackObservatio
       where p.user_id = ${input.userId} and p.id = ${input.projectId}
       on conflict do nothing
       `;
-    });
-  },
-});
+      });
+    },
+  }) satisfies PlaybackObservationStore & {
+    recordAttempt(claim: WorkflowStepClaim, observation: PlaybackAttemptObservation): Promise<void>;
+  };
