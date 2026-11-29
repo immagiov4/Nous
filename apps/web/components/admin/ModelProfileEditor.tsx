@@ -42,6 +42,7 @@ export function ModelProfileEditor({
   const [catalog, setCatalog] = useState<ModelProfileCatalog>(emptyCatalog);
   const catalogRequestId = useRef(0);
   const catalogLoaded = useRef(false);
+  const retriedAfterEarlyConnect = useRef(false);
   const lastCodexConnected = useRef<boolean | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -53,7 +54,7 @@ export function ModelProfileEditor({
   );
   const profile = settings.profiles.find(candidate => candidate.id === selected) ?? defaultProfile;
 
-  const refreshCatalog = useCallback(() => {
+  const refreshCatalog = useCallback(function loadCatalog() {
     const requestId = ++catalogRequestId.current;
     void getAdminModelProfileCatalog()
       .then(result => {
@@ -61,6 +62,14 @@ export function ModelProfileEditor({
           catalogLoaded.current = true;
           setCatalog(result);
           setError('');
+          if (
+            result.codex.length === 0 &&
+            lastCodexConnected.current === true &&
+            !retriedAfterEarlyConnect.current
+          ) {
+            retriedAfterEarlyConnect.current = true;
+            loadCatalog();
+          }
         }
       })
       .catch(() => {

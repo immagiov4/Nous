@@ -475,8 +475,16 @@ const sanitizeLegacyTextTarget = (
   const parsedFallback = TextModelTargetSchema.safeParse(fallback);
   if (parsedFallback.success) return parsedFallback.data;
   return target.provider === 'codex'
-    ? { provider: 'codex', model: FALLBACK_CODEX_MODEL, reasoningEffort: 'low' }
-    : { provider: 'openrouter', model: FALLBACK_OPENROUTER_MODEL, reasoningEffort: 'none' };
+    ? {
+        provider: 'codex',
+        model: FALLBACK_CODEX_MODEL,
+        reasoningEffort: target.reasoningEffort,
+      }
+    : {
+        provider: 'openrouter',
+        model: FALLBACK_OPENROUTER_MODEL,
+        reasoningEffort: target.reasoningEffort,
+      };
 };
 
 const sanitizeLegacyModelId = (
@@ -514,7 +522,8 @@ const legacyTextModelTarget = (config: GlobalModelConfig, slot: TextModelSlot): 
             ? { serviceTier: resolveCodexServiceTierForSlot(config, slot) }
             : {}),
         };
-  if (TextModelTargetSchema.safeParse(candidate).success) return candidate;
+  const parsedCandidate = TextModelTargetSchema.safeParse(candidate);
+  if (parsedCandidate.success) return parsedCandidate.data;
   const defaults = defaultConfigWithTimestamp();
   const defaultModel =
     provider === 'codex'
@@ -677,6 +686,7 @@ export const getResolvedModelConfigForUser = async (
               scene: legacyTextModelTarget({ ...legacy, aiProvider: 'codex' }, 'scene'),
               sceneIcon: legacyTextModelTarget({ ...legacy, aiProvider: 'codex' }, 'sceneIcon'),
             },
+            studioSelection: resolveStudioSelectionModel({ ...legacy, aiProvider: 'codex' }),
           }
         : migrated;
     return applyModelProfile(legacy, profile);
@@ -1134,6 +1144,7 @@ const syncDefaultProfileFromFlatPatch = (
     globalProviderChanged || FLAT_PATCH_TEXT_SLOT_KEYS[slot].some(key => patch[key] !== undefined);
   const imageChanged =
     patch.imageModel !== undefined ||
+    patch.codexArtifactModel !== undefined ||
     patch.aiProvider !== undefined ||
     patch.aiProviderOverrides !== undefined;
   return {
@@ -1150,8 +1161,7 @@ const syncDefaultProfileFromFlatPatch = (
         ...profile,
         text: nextText,
         lesson: slotChanged('lesson') ? migrated.lesson : profile.lesson,
-        image:
-          imageChanged && migrated.image.provider === 'openrouter' ? migrated.image : profile.image,
+        image: imageChanged ? migrated.image : profile.image,
         embedding: patch.embeddingModel !== undefined ? migrated.embedding : profile.embedding,
         tts: patch.ttsModel !== undefined ? migrated.tts : profile.tts,
         voice: patch.ttsVoice !== undefined ? migrated.voice : profile.voice,
@@ -1170,6 +1180,18 @@ const syncDefaultProfileFromFlatPatch = (
   };
 };
 
+const readConditionalUpdatedAt = async (response: Response, fallback: string): Promise<string> => {
+  let rows: unknown;
+  try {
+    rows = await response.json();
+  } catch {
+    return fallback;
+  }
+  if (!Array.isArray(rows)) return fallback;
+  if (rows.length !== 1) throw new Error('I profili sono cambiati. Ricarica la pagina.');
+  return readConfigValue(rows[0]?.updated_at) ?? fallback;
+};
+
 export const patchAndPersistGlobalModelConfig = async (
   patch: GlobalModelConfigPatch
 ): Promise<GlobalModelConfig> => {
@@ -1186,42 +1208,38 @@ export const patchAndPersistGlobalModelConfig = async (
   const config = buildPatchedGlobalModelConfig(persistedConfig, patch);
   const nextProfiles = syncDefaultProfileFromFlatPatch(savedModelProfiles, config, patch);
   const { serviceRoleKey, supabaseUrl } = getSupabaseRestConfig();
-  const response = await fetch(
-    nextProfiles
-      ? `${supabaseUrl}/rest/v1/model_config?id=eq.global&updated_at=eq.${encodeURIComponent(persistedConfig.updatedAt)}`
-      : `${supabaseUrl}/rest/v1/model_config?on_conflict=id`,
-    {
-      method: nextProfiles ? 'PATCH' : 'POST',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-        Prefer: nextProfiles
-          ? 'return=representation'
-          : 'resolution=merge-duplicates,return=representation',
-      },
-      body: JSON.stringify({
-        ...buildPersistedModelConfig(config),
-        ...(nextProfiles ? { model_profiles: nextProfiles } : {}),
-      }),
-    }
-  );
+  const url = nextProfiles
+    ? `${supabaseUrl}/rest/v1/model_config?id=eq.global&updated_at=eq.${encodeURIComponent(persistedConfig.updatedAt)}`
+    : `${supabaseUrl}/rest/v1/model_config?on_conflict=id`;
+  const response = await fetch(url, {
+    method: nextProfiles ? 'PATCH' : 'POST',
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      'Content-Type': 'application/json',
+      Prefer: nextProfiles
+        ? 'return=representation'
+        : 'resolution=merge-duplicates,return=representation',
+    },
+    body: JSON.stringify({
+      ...buildPersistedModelConfig(config),
+      ...(nextProfiles ? { model_profiles: nextProfiles } : {}),
+    }),
+  });
 
   if (!response.ok) {
     throw new Error(`Failed to persist model config: ${response.status}`);
   }
+  const writeRevision = ++modelConfigWriteRevision;
   if (nextProfiles) {
-    const rows: unknown = await response.json();
-    if (!Array.isArray(rows) || rows.length !== 1) {
-      throw new Error('I profili sono cambiati. Ricarica la pagina.');
-    }
-    config.updatedAt = readConfigValue(rows[0]?.updated_at) ?? config.updatedAt;
+    config.updatedAt = await readConditionalUpdatedAt(response, config.updatedAt);
   }
 
-  activeModelConfig = config;
-  if (nextProfiles) savedModelProfiles = nextProfiles;
-  modelConfigWriteRevision += 1;
-  persistedModelConfigPromise = Promise.resolve(config);
+  if (writeRevision === modelConfigWriteRevision) {
+    activeModelConfig = config;
+    if (nextProfiles) savedModelProfiles = nextProfiles;
+    persistedModelConfigPromise = Promise.resolve(config);
+  }
   return config;
 };
 
