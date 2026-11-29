@@ -115,6 +115,8 @@ export default function AdminPanel() {
   const [userHasMore, setUserHasMore] = useState(false);
   const refreshRequestVersion = useRef(0);
   const lastSuccessfulRefresh = useRef<Partial<Record<AdminRefreshTarget, number>>>({});
+  const latestUserListNavigation = useRef(0);
+  const sessionAccessToken = useRef<string | undefined>(undefined);
 
   const userQuery = userSearch.trim().toLowerCase();
   const visibleUsers = userQuery
@@ -134,9 +136,20 @@ export default function AdminPanel() {
   }, []);
 
   const loadUsers = useCallback(
-    async (page: number, version = ++refreshRequestVersion.current) => {
+    async (
+      page: number,
+      {
+        version = ++refreshRequestVersion.current,
+        navigate = false,
+      }: {
+        version?: number;
+        navigate?: boolean;
+      } = {}
+    ) => {
+      if (navigate) latestUserListNavigation.current = version;
       const result = await listAdminUsers(page, USERS_PER_PAGE);
-      if (version < (lastSuccessfulRefresh.current.users ?? 0)) return false;
+      if (version < latestUserListNavigation.current) return false;
+      if (!navigate && version < (lastSuccessfulRefresh.current.users ?? 0)) return false;
       setUsers(result.users);
       setUserHasMore(result.hasMore);
       recordRefreshSuccess('users', version);
@@ -160,7 +173,7 @@ export default function AdminPanel() {
     setErrorMessage('');
     setUserPage(1);
     try {
-      await Promise.all([loadUsers(1), loadModelProfiles()]);
+      await Promise.all([loadUsers(1, { navigate: true }), loadModelProfiles()]);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : t('Pannello admin non disponibile.')
@@ -179,7 +192,9 @@ export default function AdminPanel() {
   useEffect(
     () =>
       subscribeToSupabaseSession(session => {
-        if (session) recordRefreshSuccess('session', ++refreshRequestVersion.current);
+        if (!session || session.accessToken === sessionAccessToken.current) return;
+        sessionAccessToken.current = session.accessToken;
+        recordRefreshSuccess('session', ++refreshRequestVersion.current);
       }),
     [recordRefreshSuccess]
   );
@@ -198,7 +213,7 @@ export default function AdminPanel() {
 
   const refreshUserManagementData = async (includeModelProfiles = false) => {
     const usersVersion = ++refreshRequestVersion.current;
-    const refreshUsers = loadUsers(userPage, usersVersion).catch(() =>
+    const refreshUsers = loadUsers(userPage, { version: usersVersion }).catch(() =>
       reportRefreshFailure(
         'users',
         '[Nous][Admin] User list could not be refreshed after a user change.',
@@ -303,7 +318,9 @@ export default function AdminPanel() {
     if (profileChanged) {
       const sessionVersion = ++refreshRequestVersion.current;
       try {
-        if (readSupabaseSession()?.user?.id === user.id) {
+        const session = readSupabaseSession();
+        if (session?.user?.id === user.id) {
+          sessionAccessToken.current = session.accessToken;
           await refreshSupabaseSession();
           recordRefreshSuccess('session', sessionVersion);
         }
@@ -357,7 +374,7 @@ export default function AdminPanel() {
     setIsLoading(true);
     setErrorMessage('');
     try {
-      if (await loadUsers(nextPage)) setUserPage(nextPage);
+      if (await loadUsers(nextPage, { navigate: true })) setUserPage(nextPage);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : t('Caricamento utenti non riuscito.')

@@ -255,6 +255,8 @@ describe('AdminPanel', () => {
 
     const notifySessionChange = vi.mocked(subscribeToSupabaseSession).mock.lastCall?.[0];
     expect(notifySessionChange).toBeDefined();
+    await act(async () => notifySessionChange?.({ accessToken: 'synthetic-token' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Aggiornamento sessione non riuscito.');
     await act(async () => notifySessionChange?.({ accessToken: 'recovered-token' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -879,6 +881,35 @@ describe('AdminPanel', () => {
     expect(await screen.findByText('student9@example.com')).toBeInTheDocument();
     expect(listAdminUsers).toHaveBeenLastCalledWith(2, 8);
     expect(screen.getByRole('button', { name: /Invia link di accesso a student9/ })).toBeEnabled();
+  });
+
+  test('keeps a requested page change when a role-update refresh finishes first', async () => {
+    const user = userEvent.setup();
+    const nextPage = createDeferred<Awaited<ReturnType<typeof listAdminUsers>>>();
+    vi.mocked(listAdminUsers).mockResolvedValueOnce({
+      hasMore: true,
+      page: 1,
+      pageSize: 8,
+      users: [{ id: 'user-1', email: 'student@example.com' }],
+    });
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    vi.mocked(listAdminUsers).mockReturnValueOnce(nextPage.promise);
+
+    await user.click(screen.getByRole('button', { name: 'Pagina successiva' }));
+    await user.selectOptions(screen.getByLabelText('Ruolo per student@example.com'), 'admin');
+    await waitFor(() => expect(listAdminUsers).toHaveBeenLastCalledWith(1, 8));
+    await act(async () =>
+      nextPage.resolve({
+        hasMore: false,
+        page: 2,
+        pageSize: 8,
+        users: [{ id: 'user-9', email: 'student9@example.com' }],
+      })
+    );
+
+    expect(screen.getByText('student9@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Pagina 2')).toBeInTheDocument();
   });
 
   test('shows feedback diagnostics and retries failed GitHub delivery', async () => {
