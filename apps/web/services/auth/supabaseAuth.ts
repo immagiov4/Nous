@@ -687,7 +687,10 @@ const requestCurrentSupabaseAccount = async (
     throw new Error('Account update failed.');
   }
 
-  const payload = (await response.json()) as SupabaseAuthUserResponse;
+  const payload = (await response.json().catch((error: unknown) => {
+    if (!getSessionInGeneration(generation)) throw new SupabaseAccountSessionChangedError();
+    throw error;
+  })) as SupabaseAuthUserResponse;
   const currentSession = getSessionInGeneration(generation);
   if (!currentSession && method === 'GET') throw new SupabaseAccountSessionChangedError();
   const account = normalizeSupabaseAccount(payload, currentSession?.user ?? session.user);

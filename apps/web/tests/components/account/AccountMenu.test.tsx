@@ -84,9 +84,12 @@ describe('AccountMenu', () => {
   });
 
   test.each([
-    { id: 'user-123' },
-    null,
-  ])('keeps the account menu clear of errors from a replaced session (%j)', async payload => {
+    { body: '{"id":"user-123"}', description: 'valid JSON' },
+    { body: 'null', description: 'unexpected JSON' },
+    { body: '{', description: 'invalid JSON' },
+  ])('keeps the account menu clear of errors from a replaced session ($description)', async ({
+    body,
+  }) => {
     const user = userEvent.setup();
     const oldAccount = createDeferred<Response>();
     saveAccountSession(['email']);
@@ -100,7 +103,7 @@ describe('AccountMenu', () => {
         accessToken: 'new-token',
         user: { id: 'user-123', email: 'new@example.com' },
       });
-      oldAccount.resolve(Response.json(payload));
+      oldAccount.resolve(new Response(body));
     });
 
     expect(

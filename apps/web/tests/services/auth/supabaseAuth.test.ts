@@ -1061,8 +1061,14 @@ describe('Supabase auth session storage', () => {
 
     try {
       const update = completeSupabasePasswordSetup('new-password');
-      if (status === 200) await expect(update).resolves.toBeUndefined();
-      else await expect(update).rejects.toMatchObject({ reason: 'expired' });
+      if (status === 200) {
+        await expect(update).resolves.toBeUndefined();
+        const stored = globalThis.localStorage.getItem('nousSupabaseSession');
+        expect(stored).not.toBeNull();
+        expect(JSON.parse(stored ?? '{}')).not.toHaveProperty('authAction');
+      } else {
+        await expect(update).rejects.toMatchObject({ reason: 'expired' });
+      }
       expect(readSupabaseSession()).toBeNull();
     } finally {
       clock.mockRestore();
