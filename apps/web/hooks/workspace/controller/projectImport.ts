@@ -69,6 +69,24 @@ const restoreWorkspaceAfterFailedImport = (
   context.state.setScreenState(previousWorkspace.screenState);
 };
 
+class ProjectImportRollbackError extends Error {
+  readonly cause: {
+    readonly errors: readonly [unknown, unknown];
+    readonly importError: unknown;
+    readonly rollbackError: unknown;
+  };
+
+  constructor(message: string, importError: unknown, rollbackError: unknown) {
+    super(message);
+    this.name = 'ProjectImportRollbackError';
+    this.cause = {
+      errors: [importError, rollbackError],
+      importError,
+      rollbackError,
+    };
+  }
+}
+
 const rollbackFailedArchiveImport = async (
   context: ProjectImportContext,
   {
@@ -99,9 +117,11 @@ const rollbackFailedArchiveImport = async (
       importError: getArchiveOperationErrorDiagnostic(importError),
       rollbackError: getArchiveOperationErrorDiagnostic(rollbackError),
     });
-    throw new Error('Importazione non riuscita e rimozione del corso incompleta.', {
-      cause: new AggregateError([importError, rollbackError]),
-    });
+    throw new ProjectImportRollbackError(
+      'Importazione non riuscita e rimozione del corso incompleta.',
+      importError,
+      rollbackError
+    );
   } finally {
     if (workspaceToRestore) {
       restoreWorkspaceAfterFailedImport(context, workspaceToRestore);

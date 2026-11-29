@@ -1487,9 +1487,14 @@ describe('useProjectLibrary', () => {
       expect(stored.has(targetId)).toBe(cleanupOutcome === 'deletion fails');
 
       if (deletionFails) {
+        expect(failure).toBeInstanceOf(Error);
         expect(failure).toMatchObject({
           message: 'Importazione non riuscita e rimozione del corso incompleta.',
-          cause: { errors: [importError, deletionError] },
+          cause: {
+            errors: [importError, deletionError],
+            importError,
+            rollbackError: deletionError,
+          },
         });
         expect(errorLog).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
           projectId: targetId,
