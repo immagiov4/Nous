@@ -20,6 +20,7 @@ import {
   ImageAnnotationGeometryStudioSchema,
   InitialGeometryStudioSchema,
   PreBankGeometryStudioSchema,
+  PreDiagramGeometryStudioSchema,
   PrePrimGeometryStudioSchema,
   Space3dGeometryStudioSchema,
 } from './lessonStudios/geometry';
@@ -1605,15 +1606,19 @@ export const FrozenComparisonIntegrationSceneSchema = createFrozenLessonSceneSch
 const FrozenPreTargetsStudioSceneSchema = LessonSceneSchema.extend({
   geometryStudio: PrePrimGeometryStudioSchema.optional(),
   studioCues: preTargetCues,
-}) as typeof LessonSceneSchema;
+}) as unknown as typeof LessonSceneSchema;
 
 const FrozenPrePrimStudioSceneSchema = LessonSceneSchema.extend({
   geometryStudio: PrePrimGeometryStudioSchema.optional(),
-}) as typeof LessonSceneSchema;
+}) as unknown as typeof LessonSceneSchema;
 
 const FrozenPreBankStudioSceneSchema = LessonSceneSchema.extend({
   geometryStudio: PreBankGeometryStudioSchema.optional(),
-}) as typeof LessonSceneSchema;
+}) as unknown as typeof LessonSceneSchema;
+
+export const FrozenPreDiagramStudioSceneSchema = LessonSceneSchema.extend({
+  geometryStudio: PreDiagramGeometryStudioSchema.optional(),
+}) as unknown as typeof LessonSceneSchema;
 
 export const HistoricalLessonSceneSchemas = [
   ...LESSON_SCENE_CATALOG_SNAPSHOTS.map(types =>
@@ -1636,6 +1641,7 @@ export const HistoricalLessonSceneSchemas = [
   FrozenPreTargetsStudioSceneSchema,
   FrozenPrePrimStudioSceneSchema,
   FrozenPreBankStudioSceneSchema,
+  FrozenPreDiagramStudioSceneSchema,
 ];
 
 const findFormContentProblems = (

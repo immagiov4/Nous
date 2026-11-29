@@ -9,6 +9,12 @@ import type { StudioViewport } from '@shared/lessonStudios/chartDimensions';
 import type { BuildMusicStaff } from '@shared/lessonStudios/music';
 import { StudioLayoutError } from '@shared/lessonStudios/studioLayoutError';
 import { openingCueDelay } from '@shared/lessonStudios/traceTiming';
+import {
+  type WhiteboardTimeline,
+  whiteboardHasDeadStage,
+  whiteboardTimeline,
+} from '@shared/lessonStudios/whiteboardTiming';
+import { loadSceneIconNodes, readSceneIconNodes } from '@/utils/visuals/sceneIconNodes';
 import { mountStudio } from './paintStudio.ts';
 import type { mountSpace3d } from './space3dMesh';
 import './algorithmStudio.css';
@@ -41,6 +47,16 @@ function layoutClock(frame: SceneAnimationFrame, cues: number[], durationMs: num
   };
 }
 
+function positionImageCredit(
+  root: HTMLElement,
+  { imageCreditRight, imageCreditTop }: Record<string, string>
+) {
+  if (imageCreditRight !== undefined)
+    root.style.setProperty('--image-credit-right', `${imageCreditRight}px`);
+  if (imageCreditTop !== undefined)
+    root.style.setProperty('--image-credit-top', `${imageCreditTop}px`);
+}
+
 /** Reader and playback share the same renderer. Only the owner of the clock changes. */
 export function algorithmRenderer(
   root: HTMLElement,
@@ -56,6 +72,10 @@ export function algorithmRenderer(
   root.append(drawing);
   const spatial = drawing.dataset.studio === 'space-3d';
   const music = drawing.dataset.studio === 'music';
+  const diagramSpec =
+    scene.type === 'geometry' && scene.geometryStudio.id === 'diagram'
+      ? scene.geometryStudio.spec
+      : undefined;
   const notation = needsMusicStaff(scene);
   let staff: BuildMusicStaff | undefined;
   let catalogFallback: boolean | undefined;
@@ -71,18 +91,26 @@ export function algorithmRenderer(
   let lastFrame: SceneAnimationFrame | undefined;
   let previousTime: number | undefined;
   let previousPlaybackTime: number | undefined;
-  function showCatalogFallback(reason: string) {
-    drawing.replaceChildren();
-    drawing.hidden = true;
-    layout = undefined;
-    paint = undefined;
+  let diagramTiming: { key: string; accepted: boolean } | undefined;
+  function setCatalogFallback(active: boolean) {
+    if (catalogFallback === active) return;
+    catalogFallback = active;
+    drawing.hidden = active;
+    onCatalogFallback?.(active);
+  }
+  function reportCatalogFallback(reason: string) {
     console.info('[lesson-studio] display layout rejected', {
       studio: drawing.dataset.studio,
       ...viewport,
       reason,
     });
-    catalogFallback = true;
-    onCatalogFallback?.(true);
+    setCatalogFallback(true);
+  }
+  function showCatalogFallback(reason: string) {
+    drawing.replaceChildren();
+    layout = undefined;
+    paint = undefined;
+    reportCatalogFallback(reason);
   }
   function paintFallback(frame: SceneAnimationFrame) {
     const times = frame.cueTimes?.length ? frame.cueTimes : fallbackCues;
@@ -110,9 +138,31 @@ export function algorithmRenderer(
       fail();
     }
   }
+  function diagramTimelineAccepted(timeline: WhiteboardTimeline | undefined) {
+    if (!diagramSpec) return true;
+    const key = JSON.stringify(timeline ?? null);
+    if (diagramTiming?.key === key) return diagramTiming.accepted;
+    const accepted =
+      !timeline ||
+      !whiteboardHasDeadStage({ ...timeline, spec: diagramSpec, cues: scene.studioCues });
+    diagramTiming = { key, accepted };
+    previousTime = undefined;
+    if (accepted) setCatalogFallback(false);
+    else reportCatalogFallback('dead-stage');
+    return accepted;
+  }
+
   function paintFrame(frame: SceneAnimationFrame) {
     if (!layout || !paint) return;
-    const { time, cueAt } = layoutClock(frame, layout.cues, layout.durationMs);
+    const timeline = diagramSpec && whiteboardTimeline(frame, layout.cues);
+    const estimated = frame.cueTimes
+      ? undefined
+      : { starts: layout.cues, durationMs: layout.durationMs };
+    if (!diagramTimelineAccepted(timeline ?? estimated)) return;
+    const mapped = timeline ? undefined : layoutClock(frame, layout.cues, layout.durationMs);
+    const firstCue = frame.cueTimes?.[0];
+    const inLeadIn = diagramSpec && firstCue !== undefined && frame.elapsedMs < firstCue;
+    const time = inLeadIn ? -1 : (mapped?.time ?? frame.elapsedMs);
     const playbackTime = music ? frame.elapsedMs : undefined;
     if (time === previousTime && playbackTime === previousPlaybackTime) {
       if (layout.refreshHold?.(time, frame)) paint();
@@ -121,14 +171,12 @@ export function algorithmRenderer(
     previousTime = time;
     previousPlaybackTime = playbackTime;
     const musicClock =
-      playbackTime === undefined ? undefined : { seconds: playbackTime / 1000, cueAt };
+      mapped && playbackTime !== undefined
+        ? { seconds: playbackTime / 1000, cueAt: mapped.cueAt }
+        : undefined;
     layout.seek(time, !animate, { frame, musicClock });
     if (layout.spatial) canvas?.paint(layout.spatial.mesh);
-    const creditRight = layout.surface.data.imageCreditRight;
-    if (creditRight !== undefined)
-      root.style.setProperty('--image-credit-right', `${creditRight}px`);
-    const creditTop = layout.surface.data.imageCreditTop;
-    if (creditTop !== undefined) root.style.setProperty('--image-credit-top', `${creditTop}px`);
+    positionImageCredit(root, layout.surface.data);
     paint();
   }
   function layoutStage() {
@@ -145,6 +193,7 @@ export function algorithmRenderer(
         paintColors: adapter?.getSpace3dColors(drawing),
         staff,
         imageUrl,
+        diagramIcons: readSceneIconNodes() ?? undefined,
       });
     } catch (error) {
       if (!(error instanceof StudioLayoutError) || error.code !== 'music-stage-too-small')
@@ -152,11 +201,11 @@ export function algorithmRenderer(
       showCatalogFallback(error.code);
       return;
     }
-    if (music && catalogFallback !== false) {
-      catalogFallback = false;
-      drawing.hidden = false;
-      onCatalogFallback?.(false);
+    if (diagramSpec && layout.checks?.length) {
+      showCatalogFallback(layout.checks.join(' '));
+      return;
     }
+    if (music || (diagramSpec && !lastFrame)) setCatalogFallback(false);
     // A chart has no class until its first frame is painted.
     drawing.querySelector(':scope > svg')?.remove();
     const checks = layout.checks;
@@ -173,6 +222,7 @@ export function algorithmRenderer(
     delete root.dataset.imageLayoutChecks;
     paint = mountStudio(drawing, layout.surface, spatial);
     previousTime = undefined;
+    diagramTiming = undefined;
     if (lastFrame) paintFrame(lastFrame);
   }
   let fitFrame: number | undefined;
@@ -204,6 +254,23 @@ export function algorithmRenderer(
       () => {
         if (!disposed) showCatalogFallback('music-staff-unavailable');
       }
+    );
+  }
+  if (
+    scene.type === 'geometry' &&
+    scene.geometryStudio.id === 'diagram' &&
+    (scene.geometryStudio.spec.kind === 'drawing'
+      ? scene.geometryStudio.spec.parts.some(part => part.kind === 'icon')
+      : scene.geometryStudio.spec.nodes.some(node => node.icon)) &&
+    !readSceneIconNodes()
+  ) {
+    void loadSceneIconNodes().then(
+      () => {
+        if (disposed) return;
+        viewport = undefined;
+        scheduleFit();
+      },
+      () => {}
     );
   }
   if (spatial) {

@@ -1,6 +1,13 @@
 import * as z from 'zod';
+import {
+  cueTimes,
+  studioCueOffset,
+  studioCueStartsWord,
+  studioNarrationDuration,
+} from '../lessonSceneAnimation';
 import { ProjectAssetRefSchema } from '../projectAssetRefSchema';
 import { AlgorithmDataSchema } from './algorithm';
+import { DIAGRAM_STUDIO_ID, DiagramSpecSchema, isPlayableDiagram } from './diagramSpec';
 import { checkFunctionPlotSpec, FunctionPlotSpecSchema } from './functionPlotSpec';
 import {
   checkGraphSpec,
@@ -64,10 +71,14 @@ export const PreBankGeometryStudioSchema = z.discriminatedUnion('id', [
   ...imageAndPlaneStudios,
   musicStudio,
 ]);
-const GeometryStudioSchema = z.discriminatedUnion('id', [
+export const PreDiagramGeometryStudioSchema = z.discriminatedUnion('id', [
   graphStudio,
   ...imageAndPlaneStudios,
   musicStudio,
+]);
+const GeometryStudioSchema = z.discriminatedUnion('id', [
+  ...PreDiagramGeometryStudioSchema.options,
+  z.object({ id: z.literal(DIAGRAM_STUDIO_ID), spec: DiagramSpecSchema }),
 ]);
 export type GeometryStudioId = z.infer<typeof GeometryStudioSchema>['id'];
 
@@ -75,6 +86,20 @@ export const GeometryDataSchema = z.object({
   ...narratedShape,
   geometryStudio: GeometryStudioSchema,
 });
+
+function checkDiagramSpec(
+  spec: z.infer<typeof DiagramSpecSchema>,
+  data: z.infer<typeof GeometryDataSchema>
+) {
+  if (!isPlayableDiagram(spec)) throw new Error('Invalid diagram references or beats.');
+  const invalidCue = data.studioCues.some(
+    cue => !studioCueStartsWord(data.narration, studioCueOffset(data.narration, cue))
+  );
+  if (invalidCue) throw new Error('Each diagram cue must start on a spoken word.');
+  const lastCue = cueTimes(data.narration, data.studioCues).at(-1);
+  if (lastCue !== undefined && lastCue >= studioNarrationDuration(data))
+    throw new Error('Every diagram cue needs time to play.');
+}
 
 export function findGeometryProblems(scene: unknown, narration?: string): string[] {
   const data = GeometryDataSchema.parse(scene);
@@ -89,6 +114,7 @@ export function findGeometryProblems(scene: unknown, narration?: string): string
     distinctTimes: true,
     checkSpec() {
       if (geometryStudio.id === 'graph') checkGraphSpec(geometryStudio.spec);
+      if (geometryStudio.id === DIAGRAM_STUDIO_ID) checkDiagramSpec(geometryStudio.spec, data);
       if (geometryStudio.id === 'function-plot') checkFunctionPlotSpec(geometryStudio.spec);
       if (geometryStudio.id === 'plane') checkPlaneSpec(geometryStudio.spec);
       if (geometryStudio.id === 'music') checkMusicSpec(geometryStudio.spec);

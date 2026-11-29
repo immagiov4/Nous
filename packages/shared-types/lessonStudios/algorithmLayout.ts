@@ -13,6 +13,8 @@ import {
   type StudioViewport,
   studioStage,
 } from './chartDimensions';
+import { buildDiagram, checkDiagram } from './diagram';
+import type { DiagramIconNodes } from './diagramInk';
 import { buildFunctionPlot } from './functionPlot';
 import { buildGraph } from './graph';
 import { buildHeap } from './heapLayout';
@@ -37,6 +39,7 @@ import {
 import { buildTrajectories } from './trajectories';
 import { enclosingBoxes, isLayoutBackdrop, vectorOpacity } from './vectorBounds';
 import { VectorNode } from './vectorScene';
+import { whiteboardHasDeadStage, whiteboardTimeline } from './whiteboardTiming';
 
 const FRAMES_PER_SECOND = 20;
 
@@ -45,6 +48,7 @@ type StudioEngines = {
   readonly paintColors?: Space3dColors;
   readonly staff?: BuildMusicStaff;
   readonly imageUrl?: string;
+  readonly diagramIcons?: DiagramIconNodes;
 };
 
 export function needsMusicStaff(scene: StudioLessonScene) {
@@ -60,7 +64,10 @@ export async function loadMusicStaff() {
 }
 
 function buildGeometry(
-  studio: Exclude<GeometryLessonScene['geometryStudio'], { id: 'image-annotate' | 'space-3d' }>,
+  studio: Exclude<
+    GeometryLessonScene['geometryStudio'],
+    { id: 'diagram' | 'image-annotate' | 'space-3d' }
+  >,
   root: VectorNode,
   cues: number[],
   staff?: BuildMusicStaff
@@ -82,10 +89,38 @@ function buildGeometry(
 export function buildAlgorithmLayout(
   scene: StudioLessonScene,
   viewport?: StudioViewport,
-  { space3d, paintColors, staff, imageUrl }: StudioEngines = {}
+  { space3d, paintColors, staff, imageUrl, diagramIcons }: StudioEngines = {}
 ) {
   const durationMs = automaticDuration(scene);
   const cues = studioReaderCues(scene);
+  if (scene.type === 'geometry' && scene.geometryStudio.id === 'diagram') {
+    const drawing = buildDiagram(
+      scene.geometryStudio.spec,
+      viewport ?? readerStudioViewports.desktop,
+      cues,
+      durationMs,
+      diagramIcons
+    );
+    return {
+      surface: drawing.surface,
+      checks: drawing.checks,
+      durationMs,
+      cues,
+      cuts: drawing.cuts,
+      holds: [],
+      seek: (
+        elapsedMs: number,
+        reduced = false,
+        { frame }: { frame?: SceneAnimationFrame } = {}
+      ) => {
+        const timeline = frame && whiteboardTimeline(frame, cues);
+        drawing.seek(elapsedMs / 1000, reduced, {
+          timeline,
+          remind: !frame?.cueTimes || !!timeline,
+        });
+      },
+    };
+  }
   if (scene.type === 'geometry' && scene.geometryStudio.id === 'image-annotate') {
     const drawing = drawImageAnnotation(
       scene.geometryStudio.spec,
@@ -153,6 +188,8 @@ function buildStudio(
     if (scene.geometryStudio.id === 'image-annotate')
       throw new Error('Image annotation draws directly in reader pixels');
     if (scene.geometryStudio.id === 'space-3d') throw new Error('Space 3D engine must be loaded');
+    if (scene.geometryStudio.id === 'diagram')
+      throw new Error('Diagram draws directly in reader pixels');
     return buildGeometry(scene.geometryStudio, root, cues, staff);
   }
   const { studio } = scene;
@@ -304,6 +341,20 @@ export function checkAlgorithmGeometry(
 ) {
   if (scene.type === 'geometry' && scene.geometryStudio.id === 'image-annotate')
     return checkImageAnnotation(scene.geometryStudio.spec, studioReaderCues(scene), viewport);
+  if (scene.type === 'geometry' && scene.geometryStudio.id === 'diagram') {
+    const { spec } = scene.geometryStudio;
+    const checks = checkDiagram(spec, viewport);
+    if (
+      whiteboardHasDeadStage({
+        spec,
+        cues: scene.studioCues,
+        starts: studioReaderCues(scene),
+        durationMs: automaticDuration(scene),
+      })
+    )
+      checks.push('dead-stage');
+    return checks;
+  }
   const layout = buildAlgorithmLayout(scene, viewport, engines);
   try {
     return checkStudioFrames(scene, layout, { viewport, requireBeatSync });

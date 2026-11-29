@@ -1,0 +1,529 @@
+import { checkAlgorithmGeometry } from '@shared/lessonStudios/algorithmLayout';
+import {
+  buildDiagram,
+  diagramViewportChecks,
+  diagramViewports,
+  renderDiagramFrame,
+} from '@shared/lessonStudios/diagram';
+import { citeDiagramText } from '@shared/lessonStudios/diagramEvidence';
+import { planDiagram } from '@shared/lessonStudios/diagramPlan';
+import { countRouteCrossings } from '@shared/lessonStudios/diagramRoute';
+import {
+  type DiagramDraft,
+  type DiagramSpec,
+  DiagramSpecSchema,
+  isPlayableDiagram,
+} from '@shared/lessonStudios/diagramSpec';
+import { findGeometryProblems, GeometryDataSchema } from '@shared/lessonStudios/geometry';
+import { descendants } from '@shared/lessonStudios/vectorScene';
+import { expect, test } from 'vitest';
+import { resolveTablerOutlineConcepts } from '../../../src/services/lessonScenes/lessonSceneIcons.js';
+
+const cite = (value: string, quote: string = value) => ({
+  source: 'section' as const,
+  value,
+  quote,
+});
+const evidence = (relation: string, quote: string) => ({
+  source: 'section' as const,
+  form: 'clause' as const,
+  relation,
+  quote,
+});
+const phone = diagramViewports.briefPhone;
+const narration = 'Consegna. Ada prepara un modulo. Bruno attende. Ada invia il modulo a Bruno.';
+const draft = {
+  spec: {
+    kind: 'whiteboard',
+    title: cite('Consegna'),
+    layout: 'row',
+    nodes: [
+      { id: 'ada', shape: 'box', label: cite('Ada'), iconConcept: 'user' },
+      { id: 'bruno', shape: 'box', label: cite('Bruno'), iconConcept: 'person' },
+    ],
+    links: [
+      {
+        id: 'delivery',
+        from: 'ada',
+        to: 'bruno',
+        arrow: true,
+        evidence: evidence('invia il modulo a', 'Ada invia il modulo a Bruno.'),
+      },
+    ],
+    callouts: [],
+    beats: [
+      { kind: 'reveal', target: 'ada' },
+      { kind: 'reveal', target: 'bruno' },
+      { kind: 'reveal', target: 'delivery' },
+    ],
+  },
+  cues: [
+    { anchor: 'Ada prepara un modulo.' },
+    { anchor: 'Bruno attende.' },
+    { anchor: 'Ada invia il modulo a Bruno.' },
+  ],
+} satisfies DiagramDraft;
+
+const source = { section: narration, narration };
+const getBoard = () => {
+  const plan = planDiagram(draft, source, keyword => (keyword === 'user' ? 'user' : undefined));
+  if (!plan) throw new Error('Expected the stated relationship to compile.');
+  return plan.geometryStudio.spec;
+};
+
+test('composes a stated relationship and a generic icon fallback', () => {
+  expect(getBoard().nodes).toMatchObject([
+    { label: 'Ada', icon: 'user' },
+    { label: 'Bruno', icon: 'point' },
+  ]);
+  expect(getBoard().links).toMatchObject([{ from: 'ada', to: 'bruno' }]);
+});
+
+test('looks up unrelated outline keywords in the complete catalog', async () => {
+  const icons = await resolveTablerOutlineConcepts([
+    'umbrella',
+    'camera',
+    'chess knight',
+    'invalid keyword unknown',
+  ]);
+  expect([...icons]).toEqual([
+    ['umbrella', 'umbrella'],
+    ['camera', 'camera'],
+    ['chess knight', 'chess-knight'],
+  ]);
+});
+
+test('keeps ambiguous labels separate from the concepts they name', async () => {
+  const concepts = [
+    ['testa', 'coin heads', undefined],
+    ['croce', 'coin tails', undefined],
+    ['chiave', 'database index', undefined],
+    ['porta', 'network port', undefined],
+    ['banco', 'study desk', 'desk'],
+  ] as const;
+  const icons = await resolveTablerOutlineConcepts(
+    concepts.flatMap(([label, concept]) => [label, concept])
+  );
+  expect(concepts.map(([label, concept]) => [icons.get(label), icons.get(concept)])).toEqual(
+    concepts.map(([, , expected]) => [undefined, expected])
+  );
+});
+
+test('rejects an ungrounded label including case-sensitive paths', () => {
+  const altered = structuredClone(draft);
+  altered.spec.nodes[0].label = cite('/Prova', '/prova');
+  expect(planDiagram(altered, { ...source, section: `${narration} Apri /prova.` })).toBeUndefined();
+});
+
+test('does not treat an excerpt cut inside an identifier as its complete value', () => {
+  const section = 'Indirizzo 10.0.0.7.';
+  expect(citeDiagramText('10.0.0', cite('10.0.0'), { section, narration })).toBe(false);
+  expect(citeDiagramText('10.0.0.7', cite('10.0.0.7'), { section, narration })).toBe(true);
+});
+
+test('rejects endpoints that are only co-located in unrelated clauses', () => {
+  const unrelated = 'Ada invia un modulo a Carla. Gianni invia un modulo a Bruno.';
+  const altered = structuredClone(draft);
+  altered.spec.links[0].evidence = evidence('invia un modulo a', unrelated);
+  expect(
+    planDiagram(altered, { ...source, section: `${source.section} ${unrelated}` })
+  ).toBeUndefined();
+  const sharedSentence = 'Ada invia un modulo a Carla, mentre Gianni invia un modulo a Bruno.';
+  altered.spec.links[0].evidence = evidence('invia un modulo a', sharedSentence);
+  expect(
+    planDiagram(altered, { ...source, section: `${source.section} ${sharedSentence}` })
+  ).toBeUndefined();
+  const coordinated = 'Ada invia Carla e Dario invia Bruno.';
+  altered.spec.links[0].evidence = evidence('invia Carla e Dario invia', coordinated);
+  expect(
+    planDiagram(altered, { ...source, section: `${source.section} ${coordinated}` })
+  ).toBeUndefined();
+});
+
+test('rejects unrelated endpoints while accepting a single explicitly paired table row', () => {
+  const header = '| Nome | Costo |\n| --- | --- |';
+  const first = '| Ada | 5 euro |';
+  const second = '| Bruno | 10 euro |';
+  const tableSource = {
+    section: [source.section, header, first, second].join('\n'),
+    narration: narration.replace('Bruno attende.', 'Bruno attende prima della consegna.'),
+  };
+  const proof = (quote: string) => ({
+    source: 'section' as const,
+    form: 'row' as const,
+    quote,
+    relation: 'Costo',
+  });
+  const withNote = (value: string, evidenceQuote: string): DiagramDraft => ({
+    spec: {
+      ...draft.spec,
+      callouts: [
+        {
+          id: 'cost',
+          target: 'ada',
+          style: 'number',
+          label: cite(value),
+          evidence: proof(evidenceQuote),
+        },
+      ],
+      beats: [
+        ...draft.spec.beats.slice(0, 2),
+        { kind: 'reveal', target: 'cost' },
+        draft.spec.beats[2],
+      ],
+    },
+    cues: [
+      draft.cues[0],
+      { anchor: 'Bruno attende' },
+      { anchor: 'prima della consegna.' },
+      draft.cues[2],
+    ],
+  });
+  expect(planDiagram(withNote('5 euro', first), tableSource)).toBeDefined();
+  expect(planDiagram(withNote('10 euro', [first, second].join('\n')), tableSource)).toBeUndefined();
+  expect(planDiagram(withNote('10 euro', second), tableSource)).toBeUndefined();
+});
+
+test('requires evidence connecting a specific child and its region', () => {
+  const section = `${narration} Ada opera nel Gruppo. Bruno opera fuori.`;
+  const withRegion: DiagramDraft = {
+    spec: {
+      ...draft.spec,
+      nodes: [
+        { id: 'group', label: cite('Gruppo'), shape: 'region' },
+        {
+          ...draft.spec.nodes[0],
+          parent: 'group',
+          membership: evidence('opera nel', 'Ada opera nel Gruppo.'),
+        },
+        draft.spec.nodes[1],
+      ],
+      beats: [{ kind: 'reveal', target: 'group' }, ...draft.spec.beats],
+    },
+    cues: [{ anchor: 'Consegna.' }, ...draft.cues],
+  };
+  expect(planDiagram(withRegion, { ...source, section })).toBeDefined();
+  withRegion.spec.nodes[1].membership = evidence(
+    'opera nel',
+    'Ada opera nel Gruppo. Bruno opera fuori.'
+  );
+  expect(planDiagram(withRegion, { ...source, section })).toBeUndefined();
+});
+
+test('rejects an identical spoken label independently of icon shape', () => {
+  const spec = getBoard();
+  spec.nodes[1].label = 'ada';
+  spec.nodes[1].icon = 'building';
+  expect(isPlayableDiagram(spec)).toBe(false);
+  expect(renderDiagramFrame(spec, phone, 2, 1).surface.attrs['aria-label']).toContain('ada');
+  expect(
+    findGeometryProblems({
+      geometryStudio: { id: 'diagram', spec },
+      narration,
+      studioCues: draft.cues,
+      autoplay: true,
+    })
+  ).toEqual(['Invalid diagram references or beats.']);
+});
+
+test('adds one new semantic element at a cue and restores earlier states on seek', () => {
+  const drawing = buildDiagram(getBoard(), phone, [500, 1_000, 1_500], 2000);
+  const text = () =>
+    [...descendants(drawing.surface)].filter(node => node.label).map(node => node.textContent);
+  expect(text()).toEqual([]);
+  drawing.seek(0.5, true);
+  expect(text()).toEqual(['Ada']);
+  drawing.seek(1.5, true);
+  expect(text()).toEqual(['Ada', 'Bruno']);
+  expect(drawing.surface.attrs['aria-label']).toContain('Ada → Bruno');
+  drawing.seek(0.9);
+  expect(text()).toEqual(['Ada']);
+  expect(drawing.surface.attrs['aria-label']).not.toContain('Bruno');
+});
+
+test('replaces a sourced state without moving the other labels', () => {
+  const transition = 'Ada diventa Adriana.';
+  const extended = `${narration} ${transition}`;
+  const change: DiagramDraft = {
+    spec: {
+      ...draft.spec,
+      beats: [
+        ...draft.spec.beats,
+        {
+          kind: 'replace',
+          target: 'ada',
+          label: cite('Adriana'),
+          evidence: evidence('diventa', transition),
+        },
+      ],
+    },
+    cues: [...draft.cues, { anchor: transition }],
+  };
+  const planned = planDiagram(change, { section: extended, narration: extended });
+  if (!planned) throw new Error('Expected a sourced state change');
+  const spec = planned.geometryStudio.spec;
+  const label = (index: number, name: string) =>
+    [...descendants(renderDiagramFrame(spec, phone, index, 1).surface)].find(
+      node => node.label && node.textContent === name
+    );
+  expect(label(2, 'Ada')).toBeDefined();
+  expect(label(3, 'Ada')).toBeUndefined();
+  expect(label(3, 'Adriana')).toBeDefined();
+  expect(label(3, 'Bruno')?.attrs).toEqual(label(2, 'Bruno')?.attrs);
+});
+
+test('rejects a connector revealed before its endpoints', () => {
+  const spec = getBoard();
+  spec.beats.reverse();
+  expect(isPlayableDiagram(spec)).toBe(false);
+  expect(buildDiagram(spec, phone, [0, 500, 1_000], 2000).checks).toContain('label-association');
+});
+
+test('uses the same card positions with and without loaded Tabler glyphs', () => {
+  const board = getBoard();
+  const icons = { user: [['path', { d: 'M 1 3 L 4 8' }]] } as const;
+  const loaded = renderDiagramFrame(board, phone, 2, 1, icons);
+  const blank = renderDiagramFrame(board, phone, 2, 1);
+  const coords = (frame: typeof loaded) =>
+    [...descendants(frame.surface)]
+      .filter(node => node.label)
+      .map(node => [node.textContent, node.attrs.x, node.attrs.y]);
+  expect(coords(loaded)).toEqual(coords(blank));
+  expect(loaded.problems).toEqual(blank.problems);
+  expect([...descendants(loaded.surface)].some(node => node.attrs.d === icons.user[0][1].d)).toBe(
+    true
+  );
+});
+
+for (const layout of ['row', 'grid', 'two-sides', 'column', 'nested', 'radial'] as const) {
+  test(`keeps a short labelled connector visible with ${layout} arrangement`, () => {
+    const spec = { ...getBoard(), layout } satisfies DiagramSpec;
+    const checks = diagramViewportChecks(spec);
+    expect(Object.entries(checks).filter(([, problems]) => problems.length)).toEqual([]);
+  });
+}
+
+test.each([
+  'circle',
+  'underline',
+  'cross-out',
+  'highlight',
+] as const)('paints the %s mark on its own target', mark => {
+  const spec = getBoard();
+  spec.beats.push({ kind: 'emphasis', target: 'ada', mark });
+  const frame = renderDiagramFrame(spec, phone, 3, 1);
+  const part = mark === 'circle' || mark === 'underline' ? 'focus' : mark;
+  expect([...descendants(frame.surface)].some(node => node.data.diagramPart === part)).toBe(true);
+  expect(frame.problems).toEqual([]);
+});
+
+function timingScene(paused: string, anchors: string[], durationMs: number) {
+  const spec = getBoard();
+  return {
+    type: 'geometry',
+    title: spec.title,
+    body: '',
+    groups: [],
+    items: [],
+    note: '',
+    quote: '',
+    geometryStudio: { id: 'diagram', spec },
+    autoplay: true,
+    narration: paused,
+    studioCues: anchors.map(anchor => ({ anchor })),
+    durationMs,
+  } as const;
+}
+
+test('rejects a blank stage before a late first cue', () => {
+  const text = `${'pausa '.repeat(30)}Prima. Seconda. Terza.`;
+  expect(
+    checkAlgorithmGeometry(timingScene(text, ['Prima.', 'Seconda.', 'Terza.'], 20_000), phone)
+  ).toContain('dead-stage');
+});
+
+test('keeps a complete diagram during long explanations between and after cues', () => {
+  const text = `Prima.${' pausa'.repeat(25)} Seconda. Terza.${' una parola che continua'.repeat(8)}`;
+  expect(
+    checkAlgorithmGeometry(timingScene(text, ['Prima.', 'Seconda.', 'Terza.'], 20_000), phone)
+  ).toEqual([]);
+});
+
+test('accepts timely cues and a short settling interval', () => {
+  expect(
+    checkAlgorithmGeometry(
+      timingScene('Prima. Seconda. Terza.', ['Prima.', 'Seconda.', 'Terza.'], 1_000),
+      phone
+    )
+  ).toEqual([]);
+});
+
+test('counts crossing connectors at a bend and allows shared terminal points', () => {
+  const crossed = [
+    [0, 0],
+    [4, 2],
+    [8, 0],
+  ] as const;
+  const throughBend = [
+    [4, -1],
+    [4, 5],
+  ] as const;
+  const sharedTip = [
+    [8, 0],
+    [10, 3],
+  ] as const;
+  expect(countRouteCrossings([crossed, throughBend, sharedTip])).toBe(1);
+});
+
+test('seeks a narrated drawing from the saved diagram contract', () => {
+  const stored = {
+    kind: 'drawing',
+    title: 'Raggi',
+    world: [12, 6],
+    parts: [
+      { id: 'ray', kind: 'ray', from: [2, 3], to: [8, 3], clip: { center: [8, 3], radius: 1 } },
+      { id: 'sphere', kind: 'circle', at: [8, 3], rx: 1 },
+      { id: 'caption', kind: 'label', at: [5, 2], text: 'Raggio' },
+    ],
+    beats: [{ show: ['sphere'] }, { show: ['ray', 'caption'] }],
+  };
+  const scene = GeometryDataSchema.parse({
+    type: 'geometry',
+    geometryStudio: { id: 'diagram', spec: stored },
+    autoplay: true,
+    narration: 'Sfere. Un raggio incontra la sfera.',
+    studioCues: [{ anchor: 'Sfere.' }, { anchor: 'Un raggio' }],
+  });
+  expect(scene.geometryStudio.id).toBe('diagram');
+  if (scene.geometryStudio.id !== 'diagram') throw new Error('Expected diagram');
+  const drawing = buildDiagram(scene.geometryStudio.spec, phone, [0, 500], 1200);
+  expect(drawing.checks).toEqual([]);
+  expect(drawing.surface.attrs['aria-label']).not.toContain('Raggio');
+  drawing.seek(1, true);
+  expect(drawing.surface.attrs['aria-label']).toContain('Raggio');
+  drawing.seek(0.1, true);
+  expect(drawing.surface.attrs['aria-label']).not.toContain('Raggio');
+});
+
+test.each([
+  { kind: 'point', at: [6, 3] },
+  { kind: 'segment', from: [2, 2], to: [10, 4] },
+  { kind: 'line', from: [3, 2], to: [9, 4] },
+  { kind: 'rect', from: [3, 2], to: [9, 4], fill: 'tint' },
+  { kind: 'ellipse', at: [6, 3], rx: 2, ry: 1 },
+  { kind: 'arc', at: [6, 3], rx: 2, arc: [0, 3.14] },
+  {
+    kind: 'curve',
+    points: [
+      [2, 4],
+      [6, 2],
+      [10, 4],
+    ],
+  },
+  {
+    kind: 'polyline',
+    points: [
+      [2, 2],
+      [6, 4],
+      [10, 3],
+    ],
+  },
+  {
+    kind: 'triangle',
+    points: [
+      [4, 4],
+      [6, 2],
+      [8, 4],
+    ],
+  },
+  {
+    kind: 'polygon',
+    points: [
+      [3, 2],
+      [9, 2],
+      [8, 4],
+      [4, 4],
+    ],
+  },
+  {
+    kind: 'tick',
+    arms: [
+      [2, 3],
+      [6, 3],
+      [10, 3],
+    ],
+  },
+  {
+    kind: 'angle',
+    arms: [
+      [3, 3],
+      [6, 3],
+      [8, 5],
+    ],
+  },
+  {
+    kind: 'parallel',
+    arms: [
+      [2, 3],
+      [6, 3],
+      [10, 3],
+    ],
+    other: [
+      [2, 2],
+      [10, 2],
+    ],
+  },
+  {
+    kind: 'perpendicular',
+    arms: [
+      [3, 3],
+      [6, 3],
+      [6, 5],
+    ],
+  },
+  { kind: 'icon', keyword: 'invalid', at: [6, 3] },
+  { kind: 'tag', at: [6, 3], text: '3/4', emphasize: true },
+  {
+    kind: 'arrow',
+    points: [
+      [2, 3],
+      [6, 3],
+      [6, 5],
+    ],
+    travel: true,
+  },
+])('draws $kind through intermediate motion and a quiet pose', part => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Diagram',
+    world: [12, 6],
+    parts: [{ ...part, id: 'mark' }],
+    beats: [{ show: ['mark'] }],
+  });
+  const frame = renderDiagramFrame(spec, phone, 0, 0.5);
+  expect(frame.problems).toEqual([]);
+  expect(frame.surface.children.some(child => child.tag !== 'title')).toBe(true);
+  frame.pose(1);
+  expect(frame.surface.children.some(child => child.tag !== 'title')).toBe(true);
+});
+
+test('rejects a pair of perpendicular marks over nonperpendicular arms', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Diagram',
+    world: [12, 6],
+    parts: [
+      {
+        id: 'mark',
+        kind: 'perpendicular',
+        arms: [
+          [2, 3],
+          [5, 3],
+          [8, 5],
+        ],
+      },
+    ],
+    beats: [{ show: ['mark'] }],
+  });
+  expect(renderDiagramFrame(spec, phone, 0, 1).problems).toContain('label-association');
+});

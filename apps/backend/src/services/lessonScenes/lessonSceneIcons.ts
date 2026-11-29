@@ -64,6 +64,40 @@ const loadTablerIcons = (): Promise<TablerIcon[]> => {
   return tablerIconsPromise;
 };
 
+const outlineConcept = (concept: string) => concept.trim().toLowerCase().replaceAll(/\s+/gu, '-');
+
+function matchingOutline(concept: string, catalog: readonly TablerIcon[]) {
+  const query = outlineConcept(concept);
+  const exact = catalog.find(icon => icon.name === query);
+  if (exact) return exact.name;
+
+  const fullTag = catalog.filter(icon => icon.tags.some(tag => outlineConcept(tag) === query));
+  if (fullTag.length === 1) return fullTag[0].name;
+  if (fullTag.length > 1 || !query.includes('-')) return undefined;
+
+  const words = query.split('-');
+  const matches = catalog.filter(icon => {
+    const terms = new Set(
+      [icon.name, icon.category, ...icon.tags].flatMap(term => outlineConcept(term).split('-'))
+    );
+    return words.every(word => terms.has(word));
+  });
+  const bareName = matches.filter(icon => words.includes(icon.name));
+  if (bareName.length === 1) return bareName[0].name;
+  if (matches.length === 1) return matches[0].name;
+}
+
+/** Match every term in a pictured concept; ties and partial metadata matches use neutral geometry. */
+export async function resolveTablerOutlineConcepts(concepts: readonly string[]) {
+  const catalog = await loadTablerIcons().catch(() => []);
+  const matches = new Map<string, string>();
+  for (const concept of new Set(concepts)) {
+    const match = matchingOutline(concept, catalog);
+    if (match) matches.set(concept, match);
+  }
+  return matches;
+}
+
 /** What the chooser reads about a candidate: its name plus category and leading tags. */
 export const describeTablerIcon = (icon: TablerIcon): string =>
   `${icon.name} [${icon.category || '-'}: ${icon.tags.slice(0, DESCRIBED_TAG_COUNT).join(', ')}]`;

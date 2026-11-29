@@ -32,31 +32,33 @@ const candidateDeployments = registry.listDefinitionDeployments();
 const sha256 = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 test('preserves the exact current and historical registry from ed0512d', () => {
-  const playbackId = 'prepare-lesson-playback-block';
-  const studioPlaybackHash = registry.current(playbackId)?.definitionHash;
-  const precedingPlayback = workflowSets
-    .find(({ version }) => version === 26)
-    ?.current.find(boundary => boundary.workflowId === playbackId);
-  if (!precedingPlayback || !studioPlaybackHash) throw new Error('Missing playback boundary');
-  expect(studioPlaybackHash).not.toBe(precedingPlayback.definitionHash);
+  const preceding = workflowSets.find(({ version }) => version === 26);
+  const playback = workflowSets.find(({ version }) => version === 27);
+  if (!preceding || !playback) throw new Error('Missing frozen workflow set');
+  const promotions = new Set(
+    [...playback.current, ...candidateDeployments.map(deployment => deployment.current)]
+      .filter(
+        boundary =>
+          !preceding.current.some(prior => prior.definitionHash === boundary.definitionHash)
+      )
+      .map(boundary => boundary.definitionHash)
+  );
   const definitions = registry
     .listRegisteredBoundaries()
-    .filter(boundary => boundary.definitionHash !== studioPlaybackHash)
+    .filter(boundary => !promotions.has(boundary.definitionHash))
     .map(boundary => {
       const definition = registry.resolve(boundary.workflowId, boundary.definitionHash);
       if (!definition) throw new Error(`Unresolvable definition: ${boundary.workflowId}`);
       return definition;
     });
-  const precedingDeployments = candidateDeployments.map(deployment =>
-    deployment.current.workflowId === playbackId
-      ? {
-          current: precedingPlayback,
-          supportedDefinitions: deployment.supportedDefinitions.filter(
-            boundary => boundary.definitionHash !== studioPlaybackHash
-          ),
-        }
-      : deployment
-  );
+  const precedingDeployments = candidateDeployments.map(deployment => ({
+    current: preceding.current.find(
+      boundary => boundary.workflowId === deployment.current.workflowId
+    ),
+    supportedDefinitions: deployment.supportedDefinitions.filter(
+      boundary => !promotions.has(boundary.definitionHash)
+    ),
+  }));
   expect(sha256(precedingDeployments)).toBe(
     '23001a7ed7b95eaea987bdea233f9a2c4b83da6a95f8f5253cf12f57c24bbb5c'
   );

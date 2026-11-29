@@ -24,6 +24,8 @@ Before reaching the renderer, an AI model generates the scene based on lesson te
 
 For the graph studio and the experimental array, function plot, and plane studios, the model selects a mechanism and cites its source. Plane mechanisms include perspective, the secant approaching a quadratic tangent, linear intersections, break-even, market equilibrium, and annual compound interest. The graph studio can grow a minimum spanning tree with Prim. Weighted graphs move distances and edge costs into legends when the node labels need more space. The engine computes steps, their target elements, and Italian narration from the available source data or a curated example identified in the first narrated step. The listening player reads the lesson passage followed by the studio sentences. If an extraction or a required viewport check fails, the catalog supplies the scene.
 
+The diagram studio draws region membership, directed paths, packet hops, and IPv4 bit boundaries. Its planner requires verbatim evidence and a different existing narration anchor for each beat. The shared renderer measures each stage in reader pixels and uses seeded Rough.js strokes for outlines, arrows, and emphasis. Playback and the reader use the same drawing and resize to the measured stage. The renderer reports an unreadable layout through the studio fallback.
+
 ```mermaid
 graph TD
     A[Lesson Text] --> B[AI Model]

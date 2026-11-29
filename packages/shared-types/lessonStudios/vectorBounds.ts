@@ -96,23 +96,27 @@ function strokeBoxes(points: readonly Point[], pad: number) {
 }
 
 type VectorPath = ReturnType<typeof vectorPath>;
-const measuredPaths = new WeakMap<VectorPath, { pad: number; filled: boolean; boxes: Box[] }>();
+const measuredPaths = new WeakMap<
+  VectorPath,
+  { pad: number; filled: boolean; sampleLength: number; boxes: Box[] }
+>();
 
-function pathBoxes(node: VectorNode, pad: number): Box[] {
+function pathBoxes(node: VectorNode, pad: number, sampleLength: number): Box[] {
   if (!node.attrs.d) return [];
   const path = vectorPath(node);
   const filled = Boolean(node.attrs.fill && node.attrs.fill !== 'none');
   const cached = measuredPaths.get(path);
-  if (cached?.pad === pad && cached.filled === filled) return cached.boxes;
-  const boxes = measurePathBoxes(path, pad, filled);
-  measuredPaths.set(path, { pad, filled, boxes });
+  if (cached?.pad === pad && cached.filled === filled && cached.sampleLength === sampleLength)
+    return cached.boxes;
+  const boxes = measurePathBoxes(path, pad, filled, sampleLength);
+  measuredPaths.set(path, { pad, filled, sampleLength, boxes });
   return boxes;
 }
 
-function measurePathBoxes(path: VectorPath, pad: number, filled: boolean) {
+function measurePathBoxes(path: VectorPath, pad: number, filled: boolean, sampleLength: number) {
   const parts = path.getParts();
   const boundary = parts.flatMap(part => {
-    const steps = Math.max(1, Math.ceil(part.length / STROKE_SEGMENT_LENGTH));
+    const steps = Math.max(1, Math.ceil(part.length / sampleLength));
     const stepLength = part.length / steps;
     const boxes: Box[] = [];
     for (let index = 0; index < steps; index++) {
@@ -182,7 +186,7 @@ function lineBoxes(node: VectorNode, pad: number) {
   return strokeBoxes([start, end], pad);
 }
 
-function localBoxes(node: VectorNode): Box[] {
+function localBoxes(node: VectorNode, sampleLength: number): Box[] {
   const pad = strokeWidth(node) / 2;
   const x = node.number('x');
   const y = node.number('y');
@@ -222,7 +226,7 @@ function localBoxes(node: VectorNode): Box[] {
     case 'ellipse':
       return ellipseBoxes(node, pad);
     case 'path':
-      return pathBoxes(node, pad);
+      return pathBoxes(node, pad, sampleLength);
     case 'polyline':
       return strokeBoxes(polyline(node), pad);
     default:
@@ -252,9 +256,13 @@ export function vectorClip(node: VectorNode, area?: Box) {
   return area;
 }
 
-export function vectorBounds(node: VectorNode, clip = true): Box[] {
+export function vectorBounds(
+  node: VectorNode,
+  clip = true,
+  sampleLength = STROKE_SEGMENT_LENGTH
+): Box[] {
   const position = absolutePosition(node);
-  const boxes = localBoxes(node).map(box => shiftBounds(box, position));
+  const boxes = localBoxes(node, sampleLength).map(box => shiftBounds(box, position));
   const area = clip ? vectorClip(node) : undefined;
   return area ? boxes.filter(box => overlaps(box, area)).map(box => intersect(box, area)) : boxes;
 }
