@@ -30,6 +30,7 @@ type ImageEntry = PendingImage | (Extract<ImageResult, { kind: 'ready' }> & Imag
 const entries = new Map<string, ImageEntry>();
 const savedReferences = new Map<string, { revision: number; ids: Set<string> }>();
 let sessionGeneration: number | undefined;
+let accountId: string | undefined;
 
 const projectImageScope = (projectId: string) => JSON.stringify([getBackendUrl(), projectId]);
 
@@ -47,12 +48,13 @@ function discard(key: string, entry: ImageEntry) {
 
 function synchronizeSession() {
   // The normal auth read clears expired sessions that have no refresh token.
-  readSupabaseSession();
+  const currentAccountId = readSupabaseSession()?.user?.id;
   const generation = getSupabaseSessionGeneration();
   if (sessionGeneration === generation) return;
   if (sessionGeneration === undefined) subscribeToSupabaseSession(synchronizeSession);
   sessionGeneration = generation;
-  savedReferences.clear();
+  if (!currentAccountId || currentAccountId !== accountId) savedReferences.clear();
+  accountId = currentAccountId;
   for (const [key, entry] of entries) discard(key, entry);
 }
 

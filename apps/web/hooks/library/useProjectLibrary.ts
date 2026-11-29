@@ -394,18 +394,20 @@ export const useProjectLibrary = ({
 
   const reconcileCachedImageMembership = useCallback(
     (previousProjects: SavedProjectMeta[], projects: SavedProjectMeta[], generation: number) => {
-      const currentIds = new Set(projects.map(project => project.id));
+      const currentProjects = new Map(projects.map(project => [project.id, project]));
       for (const previous of previousProjects) {
-        if (
-          previous.id !== currentProjectIdRef.current &&
-          !currentIds.has(previous.id) &&
-          getExpectedRevision(previous.id) === previous.revision
-        ) {
+        const current = currentProjects.get(previous.id);
+        const revisionRestarted =
+          current?.revision !== undefined &&
+          previous.revision !== undefined &&
+          current.revision < previous.revision;
+        if (!current || revisionRestarted) {
           invalidateProjectImageUrls(previous.id);
+          pendingImageReconciliationsRef.current.delete(previous.id);
         }
       }
       for (const [projectId, pending] of pendingImageReconciliationsRef.current) {
-        if (!currentIds.has(projectId) || pending.generation !== generation) {
+        if (!currentProjects.has(projectId) || pending.generation !== generation) {
           pendingImageReconciliationsRef.current.delete(projectId);
         } else if (pending.inFlight) {
           pending.retryAfterCatchUp = true;
@@ -414,7 +416,7 @@ export const useProjectLibrary = ({
         }
       }
     },
-    [getExpectedRevision, reconcileImagesAfterProjectWrite]
+    [reconcileImagesAfterProjectWrite]
   );
 
   const refreshProjectList = useCallback(async () => {
@@ -1414,6 +1416,7 @@ export const useProjectLibrary = ({
       visual: StoredLessonVisual;
     }): Promise<{ error?: string; replaced: boolean }> => {
       try {
+        const generation = getSupabaseSessionGeneration();
         const meta = await runTrackedProjectWrite(projectId, async () => {
           const persisted = await projectRepositoryRef.current.loadProjectWithRevision(projectId);
           if (!persisted) {
@@ -1439,6 +1442,7 @@ export const useProjectLibrary = ({
             throw new Error(t("Non ho trovato l'artefatto da sostituire."));
           }
 
+          reconcileCurrentProjectImages(projectId, persisted, generation);
           return projectRepositoryRef.current.patchProject(
             projectId,
             {
@@ -1458,7 +1462,12 @@ export const useProjectLibrary = ({
         return { replaced: false, error: getErrorMessage(error) };
       }
     },
-    [invalidateRemoteDeletedProject, reconcileImagesAfterProjectWrite, runTrackedProjectWrite]
+    [
+      invalidateRemoteDeletedProject,
+      reconcileCurrentProjectImages,
+      reconcileImagesAfterProjectWrite,
+      runTrackedProjectWrite,
+    ]
   );
 
   const downloadBlob = useCallback((blob: Blob, filename: string) => {
@@ -2039,7 +2048,9 @@ export const useProjectLibrary = ({
     getCurrentProjectId: () => currentProjectIdRef.current,
     deleteStoredProject: async (projectId: string, rollback?: ArchiveRollbackDeleteOptions) => {
       const writeState = getProjectWriteState(projectId);
+      const generation = getSupabaseSessionGeneration();
       const deletion = writeState.queue.then(async () => {
+        if (generation !== getSupabaseSessionGeneration()) return;
         try {
           await projectRepositoryRef.current.deleteProject(projectId);
         } catch (deletionError) {
@@ -2058,6 +2069,7 @@ export const useProjectLibrary = ({
       );
       try {
         await deletion;
+        if (generation !== getSupabaseSessionGeneration()) return;
         deletedProjectIdsRef.current.add(projectId);
         invalidateProjectImageUrls(projectId);
         if (
@@ -2069,7 +2081,9 @@ export const useProjectLibrary = ({
       } finally {
         if (writeState.deletion === deletion) {
           writeState.deletion = undefined;
-          void processPendingRemoteRevisionRef.current();
+          if (generation === getSupabaseSessionGeneration()) {
+            void processPendingRemoteRevisionRef.current();
+          }
         }
       }
       await refreshLibraryState(rollback);

@@ -164,6 +164,18 @@ test('an older snapshot cannot revoke an image saved at a newer revision', async
   expect(download).toHaveBeenCalledOnce();
 });
 
+test('same-account reauthentication replaces the URL and keeps the saved reference baseline', async () => {
+  reconcileProjectImageUrls('project', 1, { documentAssets: { usedImages: [{ asset }] } });
+  const previousSession = await lease();
+  saveSupabaseSession({ accessToken: 'new-login-for-same-account', user: { id: 'first' } });
+  const currentSession = await lease();
+
+  expect(currentSession.url).not.toBe(previousSession.url);
+  expect(revoke.mock.calls).toEqual([[previousSession.url]]);
+  reconcileProjectImageUrls('project', 2, {});
+  expect(revoke.mock.calls).toEqual([[previousSession.url], [currentSession.url]]);
+});
+
 test('an unrelated saved revision does not cancel an unsaved draft image', async () => {
   reconcileProjectImageUrls('project', 1, { title: 'Draft preview project' });
   const response = createDeferred<Uint8Array>();

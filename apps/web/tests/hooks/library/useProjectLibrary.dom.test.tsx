@@ -415,7 +415,10 @@ describe('useProjectLibrary', () => {
     const revokeObjectURL = vi.fn();
     const projectId = 'project-with-image';
     const stored = buildSnapshot(projectId);
-    const metadata = (revision: number) => buildMeta(projectId, stored.lastOpenedAt, revision);
+    const metadata = (revision: number) => ({
+      ...buildMeta(projectId, stored.lastOpenedAt, revision),
+      hasSourceFile: false,
+    });
     const loadImage = () => acquireProjectImageUrl(projectId, asset, new AbortController().signal);
 
     beforeEach(() => {
@@ -446,20 +449,37 @@ describe('useProjectLibrary', () => {
       vi.unstubAllGlobals();
     });
 
-    test('a library refresh releases an image from a remotely deleted closed project', async () => {
+    test.each([
+      'open',
+      'closed',
+      'recently saved',
+    ])('a library refresh releases an image from a deleted %s project', async view => {
       const { result } = renderHook(useSession);
       await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
+      if (view === 'open') act(() => result.current.library.setCurrentProjectId(projectId));
       const image = await loadImage();
       image.release();
 
-      repositoryMocks.listProjects.mockResolvedValue([]);
-      await act(async () => result.current.library.refreshSavedProjects());
+      const list = createDeferred<SavedProjectMeta[]>();
+      repositoryMocks.listProjects.mockReturnValueOnce(list.promise);
+      const refresh = result.current.library.refreshSavedProjects();
+      if (view === 'recently saved') {
+        repositoryMocks.saveProject.mockResolvedValueOnce({ meta: metadata(2), snapshot: stored });
+        await act(async () => {
+          await result.current.library.persistSnapshot(stored);
+        });
+        expect(result.current.library.savedProjects[0]?.revision).toBe(2);
+      }
+      await act(async () => {
+        list.resolve([]);
+        await refresh;
+      });
 
       expect(result.current.library.savedProjects).toEqual([]);
       expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
     });
 
-    test('replacing a raster saved with a library note releases its draft preview URL', async () => {
+    test('replacing a raster retires it even when its note save is still being reconciled', async () => {
       const visual = {
         id: 'visual',
         render: { kind: 'image' as const, asset },
@@ -474,9 +494,10 @@ describe('useProjectLibrary', () => {
       const { result } = renderHook(useSession);
       await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
       const preview = await loadImage();
+      const delayedRead = createDeferred<{ revision: number; snapshot: ProjectSnapshot }>();
       repositoryMocks.loadProjectWithRevision
         .mockResolvedValueOnce({ revision: 1, snapshot: snapshot([]) })
-        .mockResolvedValue({ revision: 2, snapshot: snapshot([visual]) });
+        .mockReturnValueOnce(delayedRead.promise);
       repositoryMocks.patchProject.mockResolvedValue(metadata(2));
       await act(async () => {
         expect(
@@ -503,8 +524,43 @@ describe('useProjectLibrary', () => {
           })
         ).toEqual({ replaced: true });
       });
+      delayedRead.resolve({ revision: 2, snapshot: snapshot([visual]) });
 
       expect(revokeObjectURL).toHaveBeenCalledWith(preview.url);
+    });
+
+    test('a late project deletion keeps another account’s copy intact', async () => {
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
+      const delayDeletion = createDeferred();
+      repositoryMocks.deleteProject.mockReturnValueOnce(delayDeletion.promise);
+      const deletion = result.current.library.deleteStoredProject(projectId);
+      await waitFor(() => expect(repositoryMocks.deleteProject).toHaveBeenCalledWith(projectId));
+
+      saveSupabaseSession({ accessToken: 'replacement-session', user: { id: 'replacement-user' } });
+      const image = await loadImage();
+      await act(async () => {
+        delayDeletion.resolve();
+        await deletion;
+      });
+
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+      expect((await loadImage()).url).toBe(image.url);
+      image.release();
+    });
+
+    test('a recreated project releases images cached for its previous revision history', async () => {
+      repositoryMocks.listProjects.mockResolvedValue([metadata(2)]);
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects[0]?.revision).toBe(2));
+      const image = await loadImage();
+      image.release();
+
+      repositoryMocks.listProjects.mockResolvedValue([metadata(1)]);
+      await act(async () => result.current.library.refreshSavedProjects());
+
+      expect(result.current.library.savedProjects).toEqual([metadata(1)]);
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
     });
 
     test.each([
