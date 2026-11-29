@@ -1779,17 +1779,22 @@ describe('single workflow step runner', () => {
     });
   });
 
-  test('keeps recorded usage when cancellation wins during checkpoint', async () => {
-    const run = vi.fn(async () => {
-      await recordWorkflowAiUsage({
-        inputTokens: 9,
-        model: 'fake-model',
-        outputTokens: 4,
-        provider: 'fake-provider',
-      });
-      return { text: 'generated' };
+  test('keeps recorded usage and reports observation write errors when cancellation wins', async () => {
+    const work = step({
+      id: 'work',
+      inputSchema: Text,
+      outputSchema: Text,
+      run: async ({ diagnostics }) => {
+        diagnostics?.observePlayback?.({ spokenCharacters: 10 });
+        await recordWorkflowAiUsage({
+          inputTokens: 9,
+          model: 'fake-model',
+          outputTokens: 4,
+          provider: 'fake-provider',
+        });
+        return { text: 'generated' };
+      },
     });
-    const work = step({ id: 'work', inputSchema: Text, outputSchema: Text, run });
     const registry = createWorkflowRegistry();
     const registered = registry.register({
       current: workflow({
@@ -1804,21 +1809,43 @@ describe('single workflow step runner', () => {
     }).current;
     const recordAiUsage = vi.fn(async () => undefined);
     const releaseClaim = vi.fn(async () => undefined);
+    const claim = makeClaim(registered, { nodeInstanceId: 'work' });
+    const recordAttempt = vi
+      .fn()
+      .mockRejectedValue(
+        new Error('Private database parameters', { cause: postgresError('57014') })
+      );
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(
+        runWorkflowStepClaim({
+          claim,
+          registry,
+          services: {},
+          store: {
+            ...makeStore({
+              checkpointStep: vi.fn(async () => {
+                throw new WorkflowCancellationRequestedError();
+              }),
+              recordAiUsage,
+              releaseClaim,
+            }),
+            playbackObservations: { recordAttempt },
+          },
+        })
+      ).resolves.toEqual({ status: 'cancelled' });
 
-    await expect(
-      runWorkflowStepClaim({
-        claim: makeClaim(registered, { nodeInstanceId: 'work' }),
-        registry,
-        services: {},
-        store: makeStore({
-          checkpointStep: vi.fn(async () => {
-            throw new WorkflowCancellationRequestedError();
-          }),
-          recordAiUsage,
-          releaseClaim,
-        }),
-      })
-    ).resolves.toEqual({ status: 'cancelled' });
+      expect(warning).toHaveBeenCalledWith(
+        '[lesson-playback] Attempt observation could not be stored.',
+        {
+          runId: claim.runId,
+          attemptNumber: claim.attemptNumber,
+          diagnostic: { type: 'Error', cause: { type: 'Error', code: '57014' } },
+        }
+      );
+    } finally {
+      warning.mockRestore();
+    }
 
     expect(recordAiUsage).toHaveBeenCalledOnce();
     expect(releaseClaim).toHaveBeenCalledWith(expect.any(Object));

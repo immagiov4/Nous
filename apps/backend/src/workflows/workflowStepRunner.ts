@@ -663,10 +663,11 @@ function recordPlaybackAttempt<Services>(
   if (playbackObservation) {
     void input.store.playbackObservations
       ?.recordAttempt(input.claim, playbackObservation)
-      .catch(() => {
+      .catch(error => {
         console.warn('[lesson-playback] Attempt observation could not be stored.', {
           runId: input.claim.runId,
           attemptNumber: input.claim.attemptNumber,
+          diagnostic: toWorkflowErrorDiagnostic(error, { includeContent: false }),
         });
       });
   }

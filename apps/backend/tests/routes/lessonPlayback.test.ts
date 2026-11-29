@@ -184,6 +184,27 @@ test('returns cached audio while its recording of the decision is still pending'
   }
 });
 
+test('reports a decision write failure without disclosing database text or failing preparation', async () => {
+  const { app, section, observations } = setup();
+  observations.recordDecision.mockRejectedValueOnce(
+    Object.assign(new Error('Private database parameters'), { code: 'ECONNRESET' })
+  );
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const response = await request(app)
+      .post(`${url}/blocks/0/prepare`)
+      .set(PLAYBACK_DECISION_HEADER, JSON.stringify(decision))
+      .send({ lessonKey: preparedPlayback(section).lessonKey, voice: 'Kore' });
+    expect(response.status).toBe(202);
+    expect(warning).toHaveBeenCalledWith('[lesson-playback] Decision could not be stored.', {
+      runId: response.body.runId,
+      diagnostic: { type: 'Error', code: 'ECONNRESET' },
+    });
+  } finally {
+    warning.mockRestore();
+  }
+});
+
 test('rejects stall payloads with content, changed lessons, or another owner', async () => {
   const { app, section, observations } = setup();
   const lessonKey = preparedPlayback(section).lessonKey;

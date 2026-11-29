@@ -18,6 +18,7 @@ import {
 import { LessonPlaybackPreparationInputSchema } from './lessonPlaybackWorkflow.js';
 import { snapshotProfiledLiveModels } from './profiledWorkflowModels.js';
 import { WorkflowRuntimeUnavailableError } from './runtime/workflowRuntimeApi.js';
+import { toWorkflowErrorDiagnostic } from './workflowErrorDiagnostics.js';
 import type { WorkflowTransientEventPublisher } from './workflowObservability.js';
 import { startWorkflowRun, type WorkflowRunCreator } from './workflowStart.js';
 
@@ -134,7 +135,12 @@ export const createLessonPlaybackApi = (dependencies: {
             blockId: block.id,
             runId,
           })
-          .catch(() => console.warn('[lesson-playback] Decision could not be stored.', { runId }));
+          .catch(error =>
+            console.warn('[lesson-playback] Decision could not be stored.', {
+              runId,
+              diagnostic: toWorkflowErrorDiagnostic(error, { includeContent: false }),
+            })
+          );
       };
       const models = await dependencies.resolveModels?.(input);
       const model = models?.ttsModel ?? (await dependencies.resolveTtsModel());
