@@ -1236,7 +1236,7 @@ describe('HomeChatPanel', () => {
     const rectSpy = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
-        if (this.getAttribute('role') === 'dialog') {
+        if (this.tagName === 'DIALOG') {
           return createDomRect(0, 260);
         }
         if (this.getAttribute('title')?.match(/Apri strumenti libreria/i)) {

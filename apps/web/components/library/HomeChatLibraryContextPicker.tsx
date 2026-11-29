@@ -5,7 +5,7 @@ import { usePersistedLibraryFolderExpansion } from '../../hooks/library/usePersi
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import type { LibraryContextRef, LibraryTree, LibraryTreeNode } from '../../types.ts';
 import { getAttachedContextProjectIds } from '../../utils/library/tree.ts';
-import ModalDialog from '../shared/ModalDialog.tsx';
+import { MobileSheetDialog } from '../shared/ModalDialog.tsx';
 
 type MenuAlign = 'start' | 'end';
 type MenuVerticalPlacement = 'above' | 'below';
@@ -17,7 +17,7 @@ interface HomeChatLibraryContextPickerProps {
   readonly isMobileViewport: boolean;
   readonly libraryTree: LibraryTree;
   readonly menuAlign: MenuAlign;
-  readonly menuRef: RefObject<HTMLDivElement | null>;
+  readonly menuRef: RefObject<HTMLDialogElement | null>;
   readonly menuVerticalPlacement: MenuVerticalPlacement;
   readonly onToggleContextRef: (reference: LibraryContextRef) => void;
   readonly onUploadSourceClick: () => void;
@@ -298,52 +298,30 @@ export default function HomeChatLibraryContextPicker({
 
   if (isMobileViewport) {
     return (
-      <ModalDialog
-        labelledBy={titleId}
+      <MobileSheetDialog
+        eyebrow={t('Allega contesto')}
+        title={t('Contesto libreria')}
+        closeLabel={t('Chiudi selettore contesto')}
         onDismiss={close}
         openerRef={openerRef}
-        className="items-end p-3 backdrop:bg-black/30 open:flex md:hidden"
       >
-        <div className="relative z-10 w-full rounded-[1.8rem] border border-gray-200 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-gray-400 dark:text-zinc-500">
-                {t('Allega contesto')}
-              </p>
-              <h4
-                id={titleId}
-                className="mt-1 text-lg font-semibold text-gray-900 dark:text-zinc-100"
-              >
-                {t('Contesto libreria')}
-              </h4>
-            </div>
-            <button
-              type="button"
-              aria-label={t('Chiudi selettore contesto')}
-              onClick={close}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-800 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="mb-4 rounded-2xl border border-orange-200 bg-orange-50/70 p-1 dark:border-orange-500/25 dark:bg-orange-500/10">
-            {uploadAction}
-          </div>
-          {tree}
+        <div className="mb-4 rounded-2xl border border-orange-200 bg-orange-50/70 p-1 dark:border-orange-500/25 dark:bg-orange-500/10">
+          {uploadAction}
         </div>
-      </ModalDialog>
+        {tree}
+      </MobileSheetDialog>
     );
   }
 
   return (
-    <div
+    <dialog
+      open
       ref={menuRef}
-      className={`absolute z-30 hidden w-[22rem] overflow-hidden rounded-[1.4rem] border border-gray-200 bg-white/95 shadow-[0_28px_80px_-40px_rgba(24,24,27,0.42)] backdrop-blur md:block dark:border-zinc-600 dark:bg-stone-800/95 ${
+      className={`absolute z-30 m-0 hidden w-[22rem] overflow-hidden rounded-[1.4rem] border border-gray-200 bg-white/95 p-0 text-inherit shadow-[0_28px_80px_-40px_rgba(24,24,27,0.42)] backdrop-blur md:block dark:border-zinc-600 dark:bg-stone-800/95 ${
         menuVerticalPlacement === 'above'
-          ? 'bottom-[calc(100%+0.75rem)]'
-          : 'top-[calc(100%+0.75rem)]'
-      } ${menuAlign === 'end' ? 'right-0' : 'left-0'}`}
-      role="dialog"
+          ? 'bottom-[calc(100%+0.75rem)] top-auto'
+          : 'top-[calc(100%+0.75rem)] bottom-auto'
+      } ${menuAlign === 'end' ? 'left-auto right-0' : 'left-0 right-auto'}`}
       aria-labelledby={titleId}
     >
       <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-zinc-700/70">
@@ -366,6 +344,6 @@ export default function HomeChatLibraryContextPicker({
       </div>
       <div className="border-b border-gray-100 p-2 dark:border-zinc-700/70">{uploadAction}</div>
       <div className="p-2 pr-1.5">{tree}</div>
-    </div>
+    </dialog>
   );
 }

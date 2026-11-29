@@ -1,11 +1,11 @@
 import type { SourcePreparationProgress } from '@shared/sourcePreparation';
-import { ArrowUp, Check, Globe, Loader2, Paperclip, Plus, Sparkles, Square, X } from 'lucide-react';
+import { ArrowUp, Check, Globe, Loader2, Paperclip, Plus, Sparkles, Square } from 'lucide-react';
 import type { RefObject, SyntheticEvent } from 'react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import type { HomeChatMode, LibraryContextRef, LibraryTree, Message } from '../../types.ts';
 import { getAttachedContextProjectIds } from '../../utils/library/tree.ts';
-import ModalDialog from '../shared/ModalDialog.tsx';
+import { MobileSheetDialog } from '../shared/ModalDialog.tsx';
 import SpeechInputButton, { appendSpeechTranscription } from '../shared/SpeechInputButton.tsx';
 import HomeChatLibraryContextPicker from './HomeChatLibraryContextPicker.tsx';
 import SourceShelf from './SourceShelf.tsx';
@@ -266,17 +266,19 @@ const DesktopToolMenu = ({
   readonly libraryGenerateArtifacts: boolean;
   readonly libraryWebSearch: boolean;
   readonly menuAlign: MenuAlign;
-  readonly menuRef: RefObject<HTMLDivElement | null>;
+  readonly menuRef: RefObject<HTMLDialogElement | null>;
   readonly menuVerticalPlacement: MenuVerticalPlacement;
   readonly onLibraryGenerateArtifactsChange: (value: boolean) => void;
   readonly onLibraryWebSearchChange: (value: boolean) => void;
 }) => (
-  <div
+  <dialog
+    open
     ref={menuRef}
-    className={`absolute z-30 w-[19rem] overflow-hidden rounded-[1.4rem] border border-gray-200 bg-white/95 p-2 shadow-[0_28px_80px_-40px_rgba(24,24,27,0.42)] backdrop-blur dark:border-zinc-600 dark:bg-stone-800/95 ${
-      menuVerticalPlacement === 'above' ? 'bottom-[calc(100%+0.75rem)]' : 'top-[calc(100%+0.75rem)]'
-    } ${menuAlign === 'end' ? 'right-0' : 'left-0'}`}
-    role="dialog"
+    className={`absolute z-30 m-0 w-[19rem] overflow-hidden rounded-[1.4rem] border border-gray-200 bg-white/95 p-2 text-inherit shadow-[0_28px_80px_-40px_rgba(24,24,27,0.42)] backdrop-blur dark:border-zinc-600 dark:bg-stone-800/95 ${
+      menuVerticalPlacement === 'above'
+        ? 'bottom-[calc(100%+0.75rem)] top-auto'
+        : 'top-[calc(100%+0.75rem)] bottom-auto'
+    } ${menuAlign === 'end' ? 'left-auto right-0' : 'left-0 right-auto'}`}
     aria-label={t('Strumenti libreria')}
   >
     <ToolOption
@@ -299,7 +301,7 @@ const DesktopToolMenu = ({
       )}
       mobile={false}
     />
-  </div>
+  </dialog>
 );
 
 const MobileToolDialog = ({
@@ -316,62 +318,37 @@ const MobileToolDialog = ({
   readonly libraryWebSearch: boolean;
   readonly onLibraryGenerateArtifactsChange: (value: boolean) => void;
   readonly onLibraryWebSearchChange: (value: boolean) => void;
-}) => {
-  const titleId = useId();
-  return (
-    <ModalDialog
-      labelledBy={titleId}
-      onDismiss={close}
-      openerRef={openerRef}
-      className="items-end p-3 backdrop:bg-black/30 open:flex md:hidden"
-    >
-      <div className="relative z-10 w-full rounded-[1.8rem] border border-gray-200 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-gray-400 dark:text-zinc-500">
-              {t('Strumenti libreria')}
-            </p>
-            <h4
-              id={titleId}
-              className="mt-1 text-lg font-semibold text-gray-900 dark:text-zinc-100"
-            >
-              {t('Preferenze risposta')}
-            </h4>
-          </div>
-          <button
-            type="button"
-            aria-label={t('Chiudi')}
-            onClick={close}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-800 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <ToolOption
-          enabled={libraryWebSearch}
-          onChange={() => onLibraryWebSearchChange(!libraryWebSearch)}
-          icon={Globe}
-          label={t('Cerca sul web')}
-          description={t(
-            'Da usare insieme ai dati della libreria quando vuoi confronti o suggerimenti oltre la libreria.'
-          )}
-          mobile
-        />
-        <ToolOption
-          className="mt-3"
-          enabled={libraryGenerateArtifacts}
-          onChange={() => onLibraryGenerateArtifactsChange(!libraryGenerateArtifacts)}
-          icon={Sparkles}
-          label={t('Genera artefatti visuali')}
-          description={t(
-            'Crea mappe, grafici e diagrammi per visualizzare i concetti insieme alle risposte.'
-          )}
-          mobile
-        />
-      </div>
-    </ModalDialog>
-  );
-};
+}) => (
+  <MobileSheetDialog
+    eyebrow={t('Strumenti libreria')}
+    title={t('Preferenze risposta')}
+    closeLabel={t('Chiudi')}
+    onDismiss={close}
+    openerRef={openerRef}
+  >
+    <ToolOption
+      enabled={libraryWebSearch}
+      onChange={() => onLibraryWebSearchChange(!libraryWebSearch)}
+      icon={Globe}
+      label={t('Cerca sul web')}
+      description={t(
+        'Da usare insieme ai dati della libreria quando vuoi confronti o suggerimenti oltre la libreria.'
+      )}
+      mobile
+    />
+    <ToolOption
+      className="mt-3"
+      enabled={libraryGenerateArtifacts}
+      onChange={() => onLibraryGenerateArtifactsChange(!libraryGenerateArtifacts)}
+      icon={Sparkles}
+      label={t('Genera artefatti visuali')}
+      description={t(
+        'Crea mappe, grafici e diagrammi per visualizzare i concetti insieme alle risposte.'
+      )}
+      mobile
+    />
+  </MobileSheetDialog>
+);
 
 const ComposerSubmitIcon = ({
   isGenerationActive,
@@ -503,8 +480,8 @@ export default function HomeChatComposer({
     useState<MenuVerticalPlacement>('above');
   const toolMenuButtonRef = useRef<HTMLButtonElement>(null);
   const attachmentButtonRef = useRef<HTMLButtonElement>(null);
-  const toolMenuRef = useRef<HTMLDivElement>(null);
-  const attachmentMenuRef = useRef<HTMLDivElement>(null);
+  const toolMenuRef = useRef<HTMLDialogElement>(null);
+  const attachmentMenuRef = useRef<HTMLDialogElement>(null);
   const surfaceRootRef = useRef<HTMLDivElement>(null);
   const attachedContextProjectIds = useMemo(
     () => getAttachedContextProjectIds(libraryAttachedContextRefs, libraryTree),
