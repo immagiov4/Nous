@@ -3,7 +3,10 @@ import type { ProjectAssetRef } from '@shared/projectAsset';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { clearSupabaseSession, saveSupabaseSession } from '../../../services/auth/supabaseAuth.ts';
 import { downloadProjectAssetBytes } from '../../../services/projects/projectAssetClient.ts';
-import { acquireProjectImageUrl } from '../../../services/projects/projectImageUrls.ts';
+import {
+  acquireProjectImageUrl,
+  invalidateProjectImageUrls,
+} from '../../../services/projects/projectImageUrls.ts';
 import { createDeferred } from '../../helpers/deferred.ts';
 
 vi.mock('../../../services/projects/projectAssetClient.ts', async importOriginal => ({
@@ -101,6 +104,37 @@ test('reuses two different images after leaving both in the same session', async
   expect(revisit.url).toBe(first.url);
   expect(download).toHaveBeenCalledTimes(2);
   revisit.release();
+});
+
+test('uses one request for the same normalized project ID', async () => {
+  const [first, second] = await Promise.all([lease('project'), lease(' project ')]);
+  expect(second.url).toBe(first.url);
+  expect(download).toHaveBeenCalledOnce();
+  first.release();
+  second.release();
+});
+
+test('deleting a project revokes its URLs and aborts unfinished reads without disturbing others', async () => {
+  const removed = await lease('project');
+  const retained = await lease('other-project');
+  const delayed = createDeferred<Uint8Array>();
+  download.mockReturnValueOnce(delayed.promise);
+  const pending = acquireProjectImageUrl(
+    'project',
+    { ...asset, id: 'c'.repeat(64) },
+    new AbortController().signal
+  );
+  const outcome = pending.catch((error: unknown) => error);
+
+  invalidateProjectImageUrls('project');
+  expect(revoke.mock.calls).toEqual([[removed.url]]);
+  expect(await outcome).toMatchObject({ name: 'AbortError' });
+  expect(download.mock.calls[2]?.[2]?.aborted).toBe(true);
+  delayed.resolve(imageBytes);
+  expect((await lease('other-project')).url).toBe(retained.url);
+  expect(create).toHaveBeenCalledTimes(2);
+  removed.release();
+  retained.release();
 });
 
 test('revokes visible and idle URLs on replacement and requires a fresh read', async () => {

@@ -30,6 +30,7 @@ import {
   getProjectArchiveExtension,
 } from '../../services/projects/projectArchive.ts';
 import { downloadProjectAssetBytes } from '../../services/projects/projectAssetClient.ts';
+import { invalidateProjectImageUrls } from '../../services/projects/projectImageUrls.ts';
 import {
   type LibraryExportProgressListener,
   type ProjectPersistenceOptions,
@@ -456,6 +457,7 @@ export const useProjectLibrary = ({
       if (deletedProjectIdsRef.current.has(projectId)) return;
 
       deletedProjectIdsRef.current.add(projectId);
+      invalidateProjectImageUrls(projectId);
       const wasActive = currentProjectIdRef.current === projectId;
       if (wasActive) {
         if (autosaveTimeoutRef.current !== null) {
@@ -1872,6 +1874,7 @@ export const useProjectLibrary = ({
       try {
         await deletion;
         deletedProjectIdsRef.current.add(projectId);
+        invalidateProjectImageUrls(projectId);
         if (
           pendingRemoteRevisionRef.current?.projectId === projectId &&
           pendingRemoteRevisionRef.current.deleted

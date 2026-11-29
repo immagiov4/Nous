@@ -13,13 +13,18 @@ type ImageWaiter = (result: ImageResult) => void;
 type PendingImage = {
   kind: 'pending';
   controller: AbortController;
+  projectScope: string;
   waiters: Set<ImageWaiter>;
 };
 
-type ImageEntry = PendingImage | Extract<ImageResult, { kind: 'ready' }>;
+type ImageEntry =
+  | PendingImage
+  | (Extract<ImageResult, { kind: 'ready' }> & { projectScope: string });
 
 const entries = new Map<string, ImageEntry>();
 let sessionGeneration: number | undefined;
+
+const projectImageScope = (projectId: string) => JSON.stringify([getBackendUrl(), projectId]);
 
 function discard(key: string, entry: ImageEntry) {
   if (entries.get(key) !== entry) return;
@@ -43,10 +48,23 @@ function synchronizeSession() {
   for (const [key, entry] of entries) discard(key, entry);
 }
 
-function beginImage(key: string, projectId: string, ref: ProjectAssetRef): PendingImage {
+export function invalidateProjectImageUrls(projectId: string) {
+  const scope = projectImageScope(projectId.trim());
+  for (const [key, entry] of entries) {
+    if (entry.projectScope === scope) discard(key, entry);
+  }
+}
+
+function beginImage(
+  key: string,
+  projectScope: string,
+  projectId: string,
+  ref: ProjectAssetRef
+): PendingImage {
   const entry: PendingImage = {
     kind: 'pending',
     controller: new AbortController(),
+    projectScope,
     waiters: new Set(),
   };
   entries.set(key, entry);
@@ -62,7 +80,7 @@ function beginImage(key: string, projectId: string, ref: ProjectAssetRef): Pendi
         new Blob([Uint8Array.from(bytes).buffer], { type: ref.mediaType })
       );
       const result = { kind: 'ready', url } as const;
-      entries.set(key, result);
+      entries.set(key, { ...result, projectScope });
       for (const settle of entry.waiters) settle(result);
     })
     .catch((reason: unknown) => {
@@ -101,17 +119,12 @@ export async function acquireProjectImageUrl(
   signal: AbortSignal
 ) {
   signal.throwIfAborted();
-  if (!projectId.trim()) throw new ProjectAssetDownloadError('project-id-missing');
+  const normalizedProjectId = projectId.trim();
+  if (!normalizedProjectId) throw new ProjectAssetDownloadError('project-id-missing');
   if (!isValidProjectAssetRef(ref)) throw new ProjectAssetDownloadError('asset-reference-invalid');
   synchronizeSession();
-  const key = JSON.stringify([
-    getBackendUrl(),
-    projectId,
-    ref.id,
-    ref.hash,
-    ref.mediaType,
-    ref.byteSize,
-  ]);
+  const scope = projectImageScope(normalizedProjectId);
+  const key = JSON.stringify([scope, ref.id, ref.hash, ref.mediaType, ref.byteSize]);
   const cached = entries.get(key);
   let cache = 'miss';
   if (cached) cache = cached.kind === 'ready' ? 'hit' : 'pending';
@@ -119,7 +132,7 @@ export async function acquireProjectImageUrl(
   const url =
     cached?.kind === 'ready'
       ? cached.url
-      : await waitForImage(key, cached ?? beginImage(key, projectId, ref), signal);
+      : await waitForImage(key, cached ?? beginImage(key, scope, normalizedProjectId, ref), signal);
   signal.throwIfAborted();
   synchronizeSession();
   const current = entries.get(key);
