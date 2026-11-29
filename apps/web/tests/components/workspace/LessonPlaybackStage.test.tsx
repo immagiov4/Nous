@@ -58,6 +58,7 @@ vi.mock('../../../services/projects/projectVisualResolver.ts', () => ({
 
 let resizeScene: () => void;
 let resizeProcessViewport: (() => void) | undefined;
+const resizeMath = new Map<Element, () => void>();
 const disconnectScene = vi.fn();
 const disconnectProcessViewport = vi.fn();
 
@@ -1154,18 +1155,25 @@ test('retains a failed adjacent PDF placeholder beside the available image', () 
 });
 beforeEach(() => {
   resizeProcessViewport = undefined;
+  resizeMath.clear();
   vi.stubGlobal(
     'ResizeObserver',
     class {
       constructor(readonly callback: () => void) {}
       observe(target: Element) {
         if (target.classList.contains('scene-fit')) resizeScene = this.callback;
+        if (target.classList.contains('scene-math-scroll')) {
+          resizeMath.set(target, this.callback);
+          this.disconnect = () => {
+            resizeMath.delete(target);
+          };
+        }
         if (target.hasAttribute('data-ordered-scroll')) {
           resizeProcessViewport = this.callback;
           this.disconnect = disconnectProcessViewport;
         }
       }
-      disconnect = disconnectScene;
+      disconnect: () => void = disconnectScene;
     }
   );
 });
@@ -2176,6 +2184,148 @@ test('keeps three formulas and their explanations in the prepared list', () => {
   expect(container.querySelectorAll('.scene-host .type-parts .concept')).toHaveLength(3);
   for (const index of [1, 2, 3])
     expect(container.querySelector('.type-parts')?.textContent).toContain(`Explanation ${index}`);
+});
+
+function conceptGridPlayback(details: readonly string[]) {
+  const sources = [
+    { type: 'markdown' as const, markdown: 'Start here. The final concept follows.' },
+  ];
+  const scene: LessonScene = {
+    type: 'concepts',
+    conceptLayout: 'grid',
+    title: 'Probability',
+    body: '',
+    note: '',
+    quote: '',
+    groups: [],
+    items: details.map((detail, index) => ({
+      label: `Concept ${index + 1}`,
+      detail,
+      icon: 'point',
+    })),
+  };
+  return {
+    block: {
+      ...segmentLessonPlayback(sources)[0],
+      prepared: {
+        scene,
+        motion: [
+          {
+            effect: 'reveal' as const,
+            targets: [`item:${details.length - 1}`],
+            quote: 'The final concept follows.',
+          },
+        ],
+      },
+    },
+    content: { isDarkMode: false, sectionContentBlocks: sources } as WorkspaceReaderContentModel,
+    duration: 10,
+  };
+}
+
+test.each([
+  { details: ['First', 'Second', String.raw`Note: \(x\) follows.`], mathCards: [2] },
+  { details: ['First', 'Second', String.raw`Note: \(x\) follows.`, 'Fourth'], mathCards: [2] },
+  { details: ['First', 'Second', 'Third'], mathCards: [] },
+])('renders concept-grid cards in source order with math confined to its own viewport', ({
+  details,
+  mathCards,
+}) => {
+  const { container } = render(<LessonPlaybackStage {...conceptGridPlayback(details)} time={5} />);
+  const cards = [...container.querySelectorAll('.concept-grid > .concept')];
+  expect(cards.map(card => card.querySelector('strong')?.textContent)).toEqual(
+    details.map((_, index) => `Concept ${index + 1}`)
+  );
+  expect(
+    cards.flatMap((card, index) => (card.querySelector('.scene-math-scroll') ? [index] : []))
+  ).toEqual(mathCards);
+  for (const index of mathCards) {
+    const viewport = cards[index].querySelector('.scene-math-scroll');
+    expect(viewport?.querySelector('.katex')).not.toBeNull();
+    expect(viewport).not.toHaveAttribute('data-math-overflow');
+    expect(cards[index].querySelector('p')?.textContent).toMatch(/^Note: .* follows\.$/u);
+  }
+});
+
+test('keeps an oversized concept formula reachable without scrolling its heading', () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback =>
+    frames.push(callback)
+  );
+  vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {});
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(10, 10, 80, 20)
+  );
+  const createRange = document.createRange.bind(document);
+  vi.spyOn(document, 'createRange').mockImplementation(() =>
+    Object.assign(createRange(), { getBoundingClientRect: () => new DOMRect(10, 10, 80, 20) })
+  );
+  vi.mocked(useShouldAnimate).mockReturnValue(false);
+  const props = conceptGridPlayback([
+    'First',
+    'Second',
+    String.raw`Note: \(\llap{\rule{1em}{0.2em}}\underbrace{x+y}_{z}\) follows.`,
+  ]);
+  const { container, rerender, unmount } = render(<LessonPlaybackStage {...props} time={0} />);
+  const card = container.querySelector<HTMLElement>('.concept-grid > .concept:last-child');
+  const viewport = card?.querySelector<HTMLElement>('.scene-math-scroll');
+  const math = viewport?.querySelector<HTMLElement>('.katex-html');
+  const rule = math?.querySelector('.llap .rule');
+  const decoration = math?.querySelector('.brace-left svg');
+  const clip = decoration?.parentElement;
+  if (!card || !viewport || !math || !rule || !decoration || !clip) {
+    throw new Error('Expected the formula, its overlap, and the clipped decoration');
+  }
+  const resize = resizeMath.get(viewport);
+  if (!resize) throw new Error('Expected the formula to respond to resizing');
+  const computedStyle = globalThis.getComputedStyle;
+  vi.spyOn(globalThis, 'getComputedStyle').mockImplementation((element, pseudo) => {
+    const css = computedStyle(element, pseudo);
+    if (math.contains(element)) {
+      css.overflowX = element === clip ? 'hidden' : 'visible';
+      css.overflowY = css.overflowX;
+    }
+    return css;
+  });
+  Object.defineProperty(rule, 'getBoundingClientRect', {
+    value: () => new DOMRect(4, 6, 15, 29),
+  });
+  Object.defineProperty(decoration, 'getBoundingClientRect', {
+    value: () => new DOMRect(-100, -100, 120, 130),
+  });
+  let width = 80;
+  Object.defineProperties(viewport, {
+    scrollWidth: { value: 150 },
+    clientWidth: { get: () => width },
+    clientHeight: { value: 20 },
+    offsetWidth: { value: 80 },
+    offsetHeight: { value: 20 },
+  });
+  act(resize);
+  expect(viewport).toHaveAttribute('data-math-overflow');
+  expect(viewport).toHaveAttribute('tabindex', '0');
+  expect(math.style.paddingInlineStart).toBe('6px');
+  expect(viewport.style.paddingBlockStart).toBe('4px');
+  expect(viewport.style.paddingBlockEnd).toBe('5px');
+  expect(viewport).not.toHaveTextContent('Concept 3');
+
+  const seek = (time: number) => {
+    rerender(<LessonPlaybackStage {...props} time={time} />);
+    act(() => {
+      for (const callback of frames.splice(0)) callback(0);
+    });
+  };
+  seek(0);
+  expect(card.style.visibility).toBe('hidden');
+  seek(9);
+  expect(card.style.visibility).toBe('');
+  width = 160;
+  act(resize);
+  expect(viewport).not.toHaveAttribute('data-math-overflow');
+  expect(viewport.tabIndex).toBe(-1);
+  expect(math.style.paddingInlineStart).toBe('');
+  unmount();
+  expect(resizeMath.has(viewport)).toBe(false);
 });
 
 test.each([
