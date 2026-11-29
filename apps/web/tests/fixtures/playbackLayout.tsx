@@ -152,6 +152,35 @@ if (new URLSearchParams(location.search).has('case')) {
           ]),
         };
         break;
+      case 'grid-formula': {
+        const paired = new URLSearchParams(location.search).has('paired');
+        const additionRule = String.raw`P(A\text{ oppure }B)=P(A)+P(B)`;
+        const formula = paired
+          ? additionRule
+          : String.raw`\underbrace{${additionRule}}_{\text{eventi disgiunti}}`;
+        scene = {
+          ...scene,
+          title: 'Regole della probabilità',
+          conceptLayout: 'grid',
+          items: items([
+            ['Evento', 'Un insieme di esiti possibili', 'point'],
+            ['Eventi disgiunti', 'Due eventi senza esiti in comune', 'point'],
+            [
+              'Additività per eventi disgiunti',
+              String.raw`Nessun esito in comune: \(${formula}\)`,
+              'point',
+            ],
+          ]),
+        };
+        if (paired) {
+          scene.items.push({
+            label: 'Complemento',
+            detail: 'Tutti gli esiti fuori da un evento',
+            icon: 'point',
+          });
+        }
+        break;
+      }
       case 'roles':
         scene = {
           ...scene,

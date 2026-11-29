@@ -21,6 +21,96 @@ const formulaViewports = [
   { width: 390, height: 844 },
 ];
 
+test.each([
+  { width: 1440, height: 900, mobile: false, paired: false },
+  { width: 1440, height: 900, mobile: false, paired: true },
+  { width: 390, height: 844, mobile: true, paired: false },
+])('contains concept-grid math at $width px (paired=$paired)', async ({
+  width,
+  height,
+  mobile,
+  paired,
+}) => {
+  const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+  try {
+    await page.goto(
+      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula&boundary${paired ? '&paired' : ''}`
+    );
+    const scene = page.locator('.lesson-scene');
+    const cards = scene.locator('.concept-grid > .concept');
+    const formula = cards.nth(2).locator('.katex-html');
+    await formula.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const geometry = await scene.evaluate(element => {
+      const edges = (target: Element) => {
+        const { left, right, top, bottom } = target.getBoundingClientRect();
+        return { left, right, top, bottom };
+      };
+      const cards = [...element.querySelectorAll('.concept-grid > .concept')];
+      return {
+        scene: edges(element),
+        cards: cards.map(edges),
+        math: [...element.querySelectorAll('.katex-html > .base')].map(edges),
+      };
+    });
+    await evidence(page, `concept-grid-formula-${width}-${paired}`);
+    expect(geometry.cards).toHaveLength(paired ? 4 : 3);
+    expect(geometry.math.length).toBeGreaterThan(0);
+    const [first, second, formulaCard, fourth] = geometry.cards;
+    if (mobile) {
+      expect(geometry.cards.map(card => card.left)).toEqual([first.left, first.left, first.left]);
+      expect(second.top).toBeGreaterThanOrEqual(first.bottom);
+      expect(formulaCard.top).toBeGreaterThanOrEqual(second.bottom);
+    } else {
+      expect(second.left).toBeGreaterThanOrEqual(first.right);
+      expect(second.top).toBe(first.top);
+      if (paired) {
+        expect(fourth.left).toBe(second.left);
+        expect(fourth.top).toBe(formulaCard.top);
+      }
+    }
+    for (const box of geometry.math) {
+      expect(box.left).toBeGreaterThanOrEqual(formulaCard.left);
+      expect(box.right).toBeLessThanOrEqual(formulaCard.right);
+      expect(box.top).toBeGreaterThanOrEqual(formulaCard.top);
+      expect(box.bottom).toBeLessThanOrEqual(formulaCard.bottom);
+    }
+    for (const box of [...geometry.cards, ...geometry.math]) {
+      expect(box.left).toBeGreaterThanOrEqual(geometry.scene.left);
+      expect(box.right).toBeLessThanOrEqual(geometry.scene.right);
+      expect(box.top).toBeGreaterThanOrEqual(geometry.scene.top);
+      expect(box.bottom).toBeLessThanOrEqual(geometry.scene.bottom);
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+test('keeps an indivisible concept formula reachable on a narrow phone', async () => {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 800 },
+    reducedMotion: 'reduce',
+  });
+  try {
+    await page.goto(`${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula`);
+    const card = page.locator('.concept-grid > .concept').last();
+    const math = card.locator('.katex-html > .base');
+    await math.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const copy = card.locator('div').filter({ has: page.locator('.katex-html') });
+    const scrolled = await copy.evaluate(element => {
+      element.scrollLeft = element.scrollWidth;
+      return element.scrollLeft;
+    });
+    expect(scrolled).toBeGreaterThan(0);
+    const [cardBounds, mathBounds] = await Promise.all([card.boundingBox(), math.boundingBox()]);
+    if (!cardBounds || !mathBounds) throw new Error('Expected the card and its rendered math');
+    expect(mathBounds.x + mathBounds.width).toBeLessThanOrEqual(cardBounds.x + cardBounds.width);
+  } finally {
+    await page.close();
+  }
+});
+
 test.each(
   formulaViewports.flatMap(viewport => [false, true].map(dark => ({ viewport, dark })))
 )('centers arithmetic highlights at $viewport.width px (dark=$dark) without moving the tokens', async ({
