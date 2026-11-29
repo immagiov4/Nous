@@ -10,6 +10,8 @@ import GeneratedVisualFrame from '../../../components/shared/GeneratedVisualFram
 import { LessonSceneVisual } from '../../../components/shared/lessonScene/LessonSceneVisual.tsx';
 import { algorithmRenderer } from '../../../components/shared/lessonScene/studios/algorithmRenderer.ts';
 import { useStudioImageAsset } from '../../../components/shared/lessonScene/studios/useStudioImageAsset.ts';
+import { useResolvedProjectVisual } from '../../../hooks/useResolvedProjectVisual.ts';
+import { clearSupabaseSession, saveSupabaseSession } from '../../../services/auth/supabaseAuth.ts';
 import {
   resolveProjectImageAsset,
   resolveProjectVisual,
@@ -257,4 +259,50 @@ test('renders a resolved durable visual and aborts/releases it on unmount', asyn
   rendered.unmount();
   await waitFor(() => expect(release).toHaveBeenCalledOnce());
   expect(signal?.aborted).toBe(true);
+});
+
+test('keeps an inline autoplay scene ready when the same account establishes a new session', async () => {
+  const scene: GeometryLessonScene = {
+    ...annotationScene(),
+    geometryStudio: {
+      id: 'function-plot',
+      spec: {
+        family: 'quadratic',
+        xRange: [-2, 2],
+        yRange: [-4, 4],
+        keyframes: [{ params: { a: 1, b: 0, c: 0 } }],
+      },
+    },
+  };
+  const stored: ProjectLessonVisual = { ...durableVisual, render: { kind: 'scene', scene } };
+  const release = vi.fn();
+  const resolve = vi.mocked(resolveProjectVisual);
+  resolve.mockClear();
+  resolve.mockResolvedValue({
+    release,
+    trustedImageUrl: false,
+    visual: {
+      code: '',
+      createdAt: stored.createdAt,
+      id: stored.id,
+      kind: 'scene',
+      scene,
+      title: stored.title ?? '',
+    },
+  });
+  saveSupabaseSession({ accessToken: 'synthetic-session-a', user: { id: 'same-account' } });
+  const { result, unmount } = renderHook(() => useResolvedProjectVisual(stored, 'project'));
+  try {
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await act(async () => {
+      saveSupabaseSession({ accessToken: 'synthetic-session-b', user: { id: 'same-account' } });
+    });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.result?.visual.scene).toBe(scene);
+    expect(resolve).toHaveBeenCalledOnce();
+    expect(release).not.toHaveBeenCalled();
+  } finally {
+    unmount();
+    clearSupabaseSession();
+  }
 });

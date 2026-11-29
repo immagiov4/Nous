@@ -6,6 +6,7 @@ import { downloadProjectAssetBytes } from '../../../services/projects/projectAss
 import {
   acquireProjectImageUrl,
   invalidateProjectImageUrls,
+  reconcileProjectImageUrls,
 } from '../../../services/projects/projectImageUrls.ts';
 import { createDeferred } from '../../helpers/deferred.ts';
 
@@ -135,6 +136,33 @@ test('deleting a project revokes its URLs and aborts unfinished reads without di
   expect(create).toHaveBeenCalledTimes(2);
   removed.release();
   retained.release();
+});
+
+test('a confirmed replacement releases retired images while keeping shared references', async () => {
+  const retired = await lease();
+  const ref = { ...asset, id: 'd'.repeat(64) };
+  const signal = new AbortController().signal;
+  const shared = await acquireProjectImageUrl('project', ref, signal);
+
+  reconcileProjectImageUrls('project', { documentAssets: { usedImages: [{ asset: ref }] } });
+  expect(revoke.mock.calls).toEqual([[retired.url]]);
+  expect((await acquireProjectImageUrl('project', ref, signal)).url).toBe(shared.url);
+  expect(download).toHaveBeenCalledTimes(2);
+});
+
+test('a new viewer can load after the last viewer abandons a pending request', async () => {
+  const stalled = createDeferred<Uint8Array>();
+  download.mockReturnValueOnce(stalled.promise);
+  const controller = new AbortController();
+  const abandoned = lease('project', controller.signal).catch((error: unknown) => error);
+  controller.abort();
+  const replacement = lease();
+
+  expect(download).toHaveBeenCalledTimes(2);
+  expect(download.mock.calls[0]?.[2]?.aborted).toBe(true);
+  expect(await abandoned).toMatchObject({ name: 'AbortError' });
+  expect((await replacement).url).toBe('blob:image-1');
+  stalled.resolve(imageBytes);
 });
 
 test('revokes visible and idle URLs on replacement and requires a fresh read', async () => {

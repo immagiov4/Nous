@@ -77,6 +77,15 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
       },
     },
   };
+  const { title, ...sceneContent } = scene;
+  const visual = {
+    id: 'network-visual',
+    slotId: 'network-visual',
+    title,
+    createdAt: '2026-11-29T00:00:00.000Z',
+    render: { kind: 'scene' as const, scene: readerRevision ? { ...sceneContent, title } : scene },
+  };
+  const { id, ...visualContent } = visual;
   return (
     <main className="mx-auto max-w-[720px] space-y-4 p-4">
       <div className="flex flex-wrap gap-4">
@@ -95,13 +104,7 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
             title={scene.title}
             projectId={projectId}
             isDarkMode={dark}
-            visual={{
-              id: 'network-visual',
-              slotId: 'network-visual',
-              title: scene.title,
-              createdAt: '2026-11-29T00:00:00.000Z',
-              render: { kind: 'scene', scene },
-            }}
+            visual={readerRevision ? { ...visualContent, id } : visual}
           />
           <ResolvedPdfImage
             alt="Persisted PDF figure"

@@ -26,6 +26,7 @@ import {
 } from 'react';
 import { getAppLocale, translateUiMessage as t } from '../../../i18n/uiMessages.ts';
 import { useShouldAnimate } from '../../../utils/motion/useShouldAnimate.ts';
+import { visualJsonKey } from '../../../utils/visuals/visualJsonKey.ts';
 import SurfaceErrorBoundary from '../SurfaceErrorBoundary.tsx';
 import { concepts } from './lessonSceneRendering.tsx';
 import { SceneIcon } from './SceneIcon.tsx';
@@ -178,7 +179,7 @@ function useAnnotationScene(sourceScene: AnimatedLessonScene) {
       ? sourceScene.geometryStudio
       : undefined;
   // An equivalent reader update can retry the asset without recreating a painted studio.
-  const annotationSource = annotation ? JSON.stringify(sourceScene) : undefined;
+  const annotationSource = annotation ? visualJsonKey(sourceScene) : undefined;
   const annotationScene = useMemo<AnimatedLessonScene | undefined>(
     () => (annotationSource ? JSON.parse(annotationSource) : undefined),
     [annotationSource]

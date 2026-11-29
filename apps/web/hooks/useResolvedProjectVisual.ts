@@ -9,6 +9,7 @@ import {
   asLegacyLessonVisual,
   isProjectLessonVisual,
 } from '../utils/visuals/storedLessonVisual.ts';
+import { visualJsonKey } from '../utils/visuals/visualJsonKey.ts';
 import { useProjectImageSession } from './useProjectImageSession.ts';
 
 interface ResolutionState {
@@ -25,10 +26,14 @@ export const useResolvedProjectVisual = (
   projectId?: string | null
 ): Pick<ResolutionState, 'result' | 'status'> => {
   const durable = isProjectLessonVisual(visual);
-  const session = useProjectImageSession(durable);
+  const resolvesAssetUrl =
+    durable &&
+    (visual.render.kind === 'image' ||
+      (visual.render.kind === 'html' && visual.render.embeddedAssets.length > 0));
+  const session = useProjectImageSession(resolvesAssetUrl);
   const imageSource =
     durable && (visual.render.kind === 'scene' || visual.render.kind === 'image')
-      ? JSON.stringify(visual)
+      ? visualJsonKey(visual)
       : undefined;
   const legacyVisual = asLegacyLessonVisual(visual);
   const [state, setState] = useState<ResolutionState>();

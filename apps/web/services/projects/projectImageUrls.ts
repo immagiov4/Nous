@@ -1,5 +1,9 @@
 import { isValidProjectAssetRef, type ProjectAssetRef } from '@shared/projectAsset';
 import {
+  collectProjectAssetReferences,
+  InvalidProjectBackupAssetError,
+} from '@shared/projectBackupAssets';
+import {
   getSupabaseSessionGeneration,
   readSupabaseSession,
   subscribeToSupabaseSession,
@@ -10,16 +14,18 @@ import { downloadProjectAssetBytes, ProjectAssetDownloadError } from './projectA
 type ImageResult = { kind: 'ready'; url: string } | { kind: 'failed'; reason: unknown };
 type ImageWaiter = (result: ImageResult) => void;
 
-type PendingImage = {
+interface ImageScope {
+  readonly assetId: string;
+  readonly projectScope: string;
+}
+
+type PendingImage = ImageScope & {
   kind: 'pending';
   controller: AbortController;
-  projectScope: string;
   waiters: Set<ImageWaiter>;
 };
 
-type ImageEntry =
-  | PendingImage
-  | (Extract<ImageResult, { kind: 'ready' }> & { projectScope: string });
+type ImageEntry = PendingImage | (Extract<ImageResult, { kind: 'ready' }> & ImageScope);
 
 const entries = new Map<string, ImageEntry>();
 let sessionGeneration: number | undefined;
@@ -55,6 +61,24 @@ export function invalidateProjectImageUrls(projectId: string) {
   }
 }
 
+/** A confirmed project snapshot owns which stored assets may still be revisited. */
+export function reconcileProjectImageUrls(projectId: string, snapshot: unknown) {
+  const scope = projectImageScope(projectId.trim());
+  const cached = [...entries].filter(([, entry]) => entry.projectScope === scope);
+  if (!cached.length) return;
+  let referenced: Set<string>;
+  try {
+    referenced = new Set(collectProjectAssetReferences(snapshot).map(asset => asset.id));
+  } catch (error) {
+    if (!(error instanceof InvalidProjectBackupAssetError)) throw error;
+    console.warn('[ProjectImage] Could not reconcile stored image references.');
+    return;
+  }
+  for (const [key, entry] of cached) {
+    if (!referenced.has(entry.assetId)) discard(key, entry);
+  }
+}
+
 function beginImage(
   key: string,
   projectScope: string,
@@ -62,6 +86,7 @@ function beginImage(
   ref: ProjectAssetRef
 ): PendingImage {
   const entry: PendingImage = {
+    assetId: ref.id,
     kind: 'pending',
     controller: new AbortController(),
     projectScope,
@@ -80,7 +105,7 @@ function beginImage(
         new Blob([Uint8Array.from(bytes).buffer], { type: ref.mediaType })
       );
       const result = { kind: 'ready', url } as const;
-      entries.set(key, { ...result, projectScope });
+      entries.set(key, { ...result, assetId: entry.assetId, projectScope });
       for (const settle of entry.waiters) settle(result);
     })
     .catch((reason: unknown) => {
@@ -101,10 +126,7 @@ function waitForImage(key: string, entry: PendingImage, signal: AbortSignal): Pr
     };
     const abandon = () => {
       settle({ kind: 'failed', reason: signal.reason });
-      // Strict Mode can clean up and reacquire the image in the same commit.
-      queueMicrotask(() => {
-        if (entry.waiters.size === 0) discard(key, entry);
-      });
+      if (entry.waiters.size === 0) discard(key, entry);
     };
     entry.waiters.add(settle);
     signal.addEventListener('abort', abandon, { once: true });
