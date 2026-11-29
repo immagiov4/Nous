@@ -550,6 +550,48 @@ describe('AdminPanel', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  test('refreshes the page that becomes visible during the invitation follow-up', async () => {
+    const user = userEvent.setup();
+    const manualReload = createDeferred<Awaited<ReturnType<typeof listAdminUsers>>>();
+    const invitationRefresh = createDeferred<Awaited<ReturnType<typeof listAdminUsers>>>();
+    const firstPage = {
+      hasMore: true,
+      page: 1,
+      pageSize: 8,
+      users: [{ id: 'user-1', email: 'student@example.com' }],
+    };
+    const secondPage = {
+      hasMore: false,
+      page: 2,
+      pageSize: 8,
+      users: [{ id: 'user-9', email: 'student9@example.com' }],
+    };
+    vi.mocked(sendAdminAccessEmail).mockResolvedValue('invitation');
+    vi.mocked(listAdminUsers)
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce(secondPage)
+      .mockReturnValueOnce(manualReload.promise)
+      .mockReturnValueOnce(invitationRefresh.promise)
+      .mockResolvedValueOnce({ ...firstPage, users: [{ id: 'user-2', email: 'new@example.com' }] });
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    await user.click(screen.getByRole('button', { name: 'Pagina successiva' }));
+    await screen.findByText('student9@example.com');
+    await user.click(screen.getByRole('button', { name: 'Aggiorna' }));
+    await user.type(screen.getByLabelText('Email per invito o accesso'), 'new@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invia email' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Invito inviato a new@example.com.'
+    );
+
+    await act(async () => manualReload.resolve(firstPage));
+    await act(async () => invitationRefresh.resolve(secondPage));
+
+    expect(screen.getByText('new@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Pagina 1')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   test.each([
     false,
     true,

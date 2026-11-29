@@ -219,15 +219,19 @@ export default function AdminPanel() {
     );
   };
 
-  const refreshUserManagementData = async (includeModelProfiles = false) => {
+  const refreshUserList = (page: number) => {
     const usersVersion = ++refreshRequestVersion.current;
-    const refreshUsers = loadUsers(userPage, { version: usersVersion }).catch(() =>
+    return loadUsers(page, { version: usersVersion }).catch(() =>
       reportRefreshFailure(
         'users',
         '[Nous][Admin] User list could not be refreshed after a user change.',
         usersVersion
       )
     );
+  };
+
+  const refreshUserManagementData = async (includeModelProfiles = false) => {
+    const refreshUsers = refreshUserList(userPage);
     if (!includeModelProfiles) {
       await refreshUsers;
       return;
@@ -295,7 +299,11 @@ export default function AdminPanel() {
         return;
       }
       setInvitedEmail(destination);
-      await refreshUserManagementData();
+      let page: number;
+      do {
+        page = visibleUserPage.current;
+        await refreshUserList(page);
+      } while (page !== visibleUserPage.current);
     } finally {
       setIsSendingAccessEmail(false);
     }
