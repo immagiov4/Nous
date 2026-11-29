@@ -22,7 +22,7 @@ Context is a budget: load the relevant owner through the map below. This file an
 
 - PRs and tickets that introduce or change behaviour include `## 👁️ Inspectability` through `$geppetto-x-ray`. CI checks the unconditional sections configured in `.geppetto/config.json`.
 - Each feature document declares its own observability. Follow `.geppetto/config.json` for significant test declarations and required sections.
-- Substantial changes follow `$geppetto-spec` from the Requirements map through the fresh-session specification review before build.
+- Substantial changes follow the full `$geppetto-spec` workflow, including its pre-build specification review.
 - Specifications for new or changed behaviour design its inspectability through `$geppetto-x-ray` before implementation.
 - Product work starts with a failing behaviour test through `$geppetto-build`; exploratory prototypes declare their exemption.
 - Completion requires current-revision evidence and a decision for every finding through `$geppetto-verify`.
