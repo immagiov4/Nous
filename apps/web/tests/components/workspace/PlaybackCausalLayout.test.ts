@@ -86,18 +86,22 @@ test.each([
   }
 });
 
-test.each(['inline', 'display'])('scrolls only the %s formula on a narrow phone', async mode => {
+test.each([
+  'inline',
+  'display',
+  'overlap',
+])('scrolls only the %s formula on a narrow phone', async mode => {
   const page = await browser.newPage({
     viewport: { width: 320, height: 800 },
     reducedMotion: 'reduce',
   });
   try {
-    const modeQuery = mode === 'display' ? '&display' : '';
+    const modeQuery = mode === 'inline' ? '' : `&${mode}`;
     await page.goto(
       `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula${modeQuery}`
     );
     const card = page.locator('.concept-grid > .concept').last();
-    const math = card.locator('.katex-html > .base');
+    const math = card.locator('.katex-html');
     const label = card.locator('strong');
     await math.waitFor();
     await page.evaluate(() => document.fonts.ready);
@@ -105,20 +109,24 @@ test.each(['inline', 'display'])('scrolls only the %s formula on a narrow phone'
     await page.keyboard.press('Tab');
     const focused = page.locator(':focus');
     expect(await focused.evaluate(element => !!element.querySelector('.katex-html'))).toBe(true);
-    const initial = await math.boundingBox();
+    const mathEdges = () =>
+      math.evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const { left, right } = range.getBoundingClientRect();
+        return { left, right };
+      });
+    const initial = await mathEdges();
     const viewport = await focused.boundingBox();
-    if (!initial || !viewport) throw new Error('Expected the formula and its scroll viewport');
-    expect(initial.x).toBeGreaterThanOrEqual(viewport.x);
+    if (!viewport) throw new Error('Expected the formula scroll viewport');
+    expect(Math.round(initial.left)).toBeGreaterThanOrEqual(Math.round(viewport.x));
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => focused.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
     await focused.evaluate(element => {
       element.scrollLeft = element.scrollWidth;
     });
-    const end = await math.boundingBox();
-    if (!end) throw new Error('Expected to reach the end of the formula');
-    expect(Math.round(end.x + end.width)).toBeLessThanOrEqual(
-      Math.round(viewport.x + viewport.width)
-    );
+    const end = await mathEdges();
+    expect(Math.round(end.right)).toBeLessThanOrEqual(Math.round(viewport.x + viewport.width));
     expect(await label.boundingBox()).toEqual(initialLabel);
   } finally {
     await page.close();

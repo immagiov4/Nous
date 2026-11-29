@@ -1822,6 +1822,7 @@
 }
 .lesson-scene .scene-math-scroll .katex-display .katex-html:has(> .tag) {
   display: flex;
+  align-items: baseline;
 }
 .lesson-scene .scene-math-scroll .katex-display .katex-html:has(> .tag)::before {
   /* Balance the tag's extra space so the equation stays centered when it fits. */

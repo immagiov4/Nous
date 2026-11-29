@@ -161,9 +161,12 @@ if (new URLSearchParams(location.search).has('case')) {
           ? additionRule
           : String.raw`\underbrace{${additionRule}}_{\text{eventi disgiunti}}`;
         const display = new URLSearchParams(location.search).has('display');
+        const overlap = new URLSearchParams(location.search).has('overlap')
+          ? String.raw`\llap{X}`
+          : '';
         const detail = display
           ? String.raw`Nessun esito in comune: \[${formula}\]`
-          : String.raw`Nessun esito in comune: \(${formula}\)`;
+          : String.raw`Nessun esito in comune: \(${overlap}${formula}\)`;
         scene = {
           ...scene,
           title: 'Regole della probabilità',
@@ -174,7 +177,7 @@ if (new URLSearchParams(location.search).has('case')) {
             [
               'Additività per eventi disgiunti',
               new URLSearchParams(location.search).has('tagged')
-                ? String.raw`Prima: \[x=1\tag{1}\] Dopo.`
+                ? String.raw`Prima: \[x=\frac{1}{2}\tag{1}\] Dopo.`
                 : detail,
               'point',
             ],

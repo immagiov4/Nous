@@ -19,21 +19,45 @@ function scenePlainText(text: string) {
   );
 }
 
+function measureLeadingInset(element: HTMLSpanElement, math: Range, previousInset: number) {
+  const viewport = element.getBoundingClientRect();
+  const scale = viewport.width / element.offsetWidth;
+  if (!Number.isFinite(scale) || scale === 0) return previousInset;
+  // Use the unscrolled origin, including when playback has scaled the entire scene.
+  return Math.ceil(
+    Math.max(
+      0,
+      (viewport.left - math.getBoundingClientRect().left) / scale -
+        element.scrollLeft +
+        previousInset
+    )
+  );
+}
+
 function observeMathOverflow(element: HTMLSpanElement | null) {
   if (!element) return;
-  const updateTabStop = () => {
+  const math = element.ownerDocument.createRange();
+  math.selectNodeContents(element.querySelector('.katex-html') ?? element);
+  let leadingInset = 0;
+  const updateScrollViewport = () => {
     const overflows = element.scrollWidth > element.clientWidth;
-    const tabIndex = overflows ? 0 : -1;
-    element.toggleAttribute('data-math-overflow', overflows);
+    const inset = overflows ? measureLeadingInset(element, math, leadingInset) : 0;
+    if (inset !== leadingInset) {
+      leadingInset = inset;
+      element.style.paddingInlineStart = inset ? `${inset}px` : '';
+    }
+    const scrollable = element.scrollWidth > element.clientWidth;
+    const tabIndex = scrollable ? 0 : -1;
+    element.toggleAttribute('data-math-overflow', scrollable);
     if (element.tabIndex !== tabIndex) element.tabIndex = tabIndex;
   };
-  const observer = new ResizeObserver(updateTabStop);
+  const observer = new ResizeObserver(updateScrollViewport);
   observer.observe(element);
   // Font loading can change the math width independently of the scroll viewport.
   for (const segment of element.querySelectorAll('.katex-html > :is(.base, .tag)')) {
     observer.observe(segment);
   }
-  updateTabStop();
+  updateScrollViewport();
   return () => observer.disconnect();
 }
 
