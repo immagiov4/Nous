@@ -52,7 +52,13 @@ type PreparedPlayback = {
 };
 
 type PreparationProgress = {
-  stage: 'queue' | 'previous-cancellation' | 'server' | 'download-decode' | 'visuals';
+  stage:
+    | 'queue'
+    | 'previous-cancellation'
+    | 'server'
+    | 'download-decode'
+    | 'visual-queue'
+    | 'visuals';
   runId?: string;
   ownership?: 'created' | 'joined';
 };
@@ -101,19 +107,23 @@ async function requestPreparation({
   cancellations,
   key,
   projectId,
+  onLateCancellation,
 }: {
   target: Parameters<typeof prepareLessonPlayback>[0];
   signal: AbortSignal;
   cancellations: Map<string, OwnedCancellation>;
   key: string;
   projectId: string;
+  onLateCancellation: (runId: string) => void;
 }) {
   const pending = prepareLessonPlayback(target);
   const cancel = () => {
     trackCancellation(cancellations, key, cancellationSignal =>
       pending.then(async result => {
-        if ('runId' in result && result.created)
+        if ('runId' in result && result.created) {
+          onLateCancellation(result.runId);
           await cancelLessonPlaybackPreparation(result.runId, projectId, cancellationSignal);
+        }
       })
     );
   };
@@ -235,6 +245,7 @@ export function useLessonPlayback({
   const pending = useRef(
     new Map<string, { task: Promise<PreparedPlayback | null>; progress: PreparationProgress }>()
   );
+  const visualTail = useRef<Promise<void> | undefined>(undefined);
   const advance = useRef<() => void>(() => {});
   const refill = useRef<() => Promise<unknown>>(() => Promise.resolve());
   const preparationController = useRef<AbortController | null>(null);
@@ -322,7 +333,8 @@ export function useLessonPlayback({
         if (stalled.current) {
           tracePlayback('stall', position.index, stalled.current.at, {
             ...stalled.current.progress,
-            runId: stalled.current.progress?.runId ?? prepared?.runId,
+            runIdAtBoundary: stalled.current.progress?.runId,
+            runId: prepared?.runId ?? stalled.current.progress?.runId,
             outcome: 'resumed',
           });
           stalled.current = null;
@@ -380,6 +392,7 @@ export function useLessonPlayback({
       stalled.current = null;
       prefetchFailed.current = false;
       pending.current.clear();
+      visualTail.current = undefined;
       preparationController.current?.abort(new PlaybackPreparationAbort(cause));
       const controller = new AbortController();
       preparationController.current = controller;
@@ -460,6 +473,17 @@ export function useLessonPlayback({
             cancellations: playbackCancellations,
             key: preparationKey(),
             projectId,
+            onLateCancellation: runId => {
+              const abort = signal.reason;
+              tracePlayback('preparation', blockIndex, queuedAt, {
+                stage: 'server',
+                runId,
+                ownership: 'created',
+                outcome: 'cancellation-requested',
+                cancellationCause:
+                  abort instanceof PlaybackPreparationAbort ? abort.cause : undefined,
+              });
+            },
           });
         };
         const requestCurrent = async () => {
@@ -499,9 +523,11 @@ export function useLessonPlayback({
         let result = await requestCurrent();
         signal.throwIfAborted();
         if (!result) return null;
+        let deliveredBy: Pick<PreparationProgress, 'runId' | 'ownership'> = {};
         while ('runId' in result) {
           progress.runId = result.runId;
           progress.ownership = result.created ? 'created' : 'joined';
+          const runAttachedAt = performance.now();
           const recorded = await waitForPreparation({
             runId: result.runId,
             created: result.created,
@@ -513,15 +539,23 @@ export function useLessonPlayback({
             key: preparationKey(),
           });
           signal.throwIfAborted();
+          tracePlayback('preparation', blockIndex, runAttachedAt, {
+            ...progress,
+            outcome: 'server-released',
+          });
+          deliveredBy = { runId: progress.runId, ownership: progress.ownership };
           if (recorded) {
             result = recorded;
             break;
           }
+          progress.runId = undefined;
+          progress.ownership = undefined;
           result = await requestCurrent();
           signal.throwIfAborted();
           if (!result) return null;
         }
         if (!isCurrentLesson(playback)) return null;
+        Object.assign(progress, deliveredBy);
         const deliveredAt = performance.now();
         timing.serverMs = deliveredAt - requestedAt;
         progress.stage = 'download-decode';
@@ -536,15 +570,22 @@ export function useLessonPlayback({
         timing.downloadDecodeMs = performance.now() - deliveredAt;
         return { playback, result, buffer };
       }, signal);
-      // Browser drawing must finish before this passage plays, but owns no server preparation slot.
+      // Submit drawings in listening order even when later media finishes first.
+      const precedingVisuals = visualTail.current;
       const task = media.then(async media => {
         if (!media) return null;
         const { playback, result, buffer } = media;
         signal.throwIfAborted();
         if (!isCurrentLesson(playback)) return null;
-        progress.stage = 'visuals';
         const decodedAt = performance.now();
         let preparedBlock: LessonPlaybackBlock = result.block;
+        progress.stage = 'visual-queue';
+        await waitForPlaybackCancellation(precedingVisuals, signal);
+        signal.throwIfAborted();
+        if (!isCurrentLesson(playback)) return null;
+        const drawingAt = performance.now();
+        timing.visualQueueMs = drawingAt - decodedAt;
+        progress.stage = 'visuals';
         await waitForPlaybackCancellation(prepareVisuals?.([preparedBlock], signal), signal);
         signal.throwIfAborted();
         if (!isCurrentLesson(playback)) return null;
@@ -556,7 +597,7 @@ export function useLessonPlayback({
           );
         }
         const readyAt = performance.now();
-        timing.visualMs = readyAt - decodedAt;
+        timing.visualMs = readyAt - drawingAt;
         const prepared = {
           ...result,
           block: preparedBlock,
@@ -582,6 +623,10 @@ export function useLessonPlayback({
         setBlocks(updated.blocks);
         return prepared;
       });
+      if (prepareVisuals) {
+        // Failed media must not let a later drawing overtake the remaining earlier work.
+        visualTail.current = Promise.allSettled([precedingVisuals, task]).then(() => {});
+      }
       pending.current.set(pendingKey, { task, progress });
       // During playback, retain failed tasks until the next user attempt to prevent automatic retries.
       void task.then(
@@ -611,7 +656,8 @@ export function useLessonPlayback({
 
   useEffect(() => {
     if (!prewarm || !initialBlocks.length || started.current) return;
-    const { epoch, signal } = beginPlaybackAttempt();
+    const cause = previousVoice.current === voice ? 'replaced' : 'voice-changed';
+    const { epoch, signal } = beginPlaybackAttempt(false, cause);
     const warm = async () => {
       const playback = await loadPlayback(signal);
       if (signal.aborted || !playback.blocks.length) return;

@@ -162,8 +162,8 @@ export const createProductionLessonPlaybackServices = (
     };
     if (input.visualOnly) {
       const resolved = resolvePlaybackNarration(block);
-      const prepared = await diagnostics.run('playback-visuals', () =>
-        prepareLessonPlaybackVisuals(
+      return diagnostics.run('playback-visuals', async () => {
+        const prepared = await prepareLessonPlaybackVisuals(
           {
             ...preparationInput,
             block: {
@@ -173,14 +173,14 @@ export const createProductionLessonPlaybackServices = (
             },
           },
           true
-        )
-      );
-      if (!visualReady({ ...block, prepared }))
-        throw failPermanently({
-          code: 'lesson_playback_scene_invalid',
-          message: 'No usable passage visual was prepared.',
-        });
-      return { target: input, block: LessonPlaybackBlockSchema.parse({ ...block, prepared }) };
+        );
+        if (!visualReady({ ...block, prepared }))
+          throw failPermanently({
+            code: 'lesson_playback_scene_invalid',
+            message: 'No usable passage visual was prepared.',
+          });
+        return { target: input, block: LessonPlaybackBlockSchema.parse({ ...block, prepared }) };
+      });
     }
     const prepared = await prepareLessonPlaybackBlock(preparationInput);
     const { bytes, mediaType, ...audio } = prepared.audio;

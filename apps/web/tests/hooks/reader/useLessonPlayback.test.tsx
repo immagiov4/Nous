@@ -100,7 +100,11 @@ class FakePlaybackAudio {
     this.select(recordings[0], offset);
     this.onPosition?.(this.position);
   });
-  append = vi.fn(async (_recordings: FakePlaybackAudio['recordings']) => {});
+  append = vi.fn(async (recordings: FakePlaybackAudio['recordings']) => {
+    if (this.paused) return;
+    const last = this.recordings.at(-1)?.index ?? -1;
+    this.recordings.push(...recordings.filter(recording => recording.index > last));
+  });
   changeSpeed = vi.fn();
   moveTo(index: number, time = 0) {
     const recording = this.recordings.find(recording => recording.index === index);
@@ -170,6 +174,56 @@ test('continues audio preparation after a joined optional visual releases its ru
   expect(result.current.failed).toBe(false);
   expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
 });
+
+test('attributes a late cancellation to the follow-up run instead of the released visual run', async () => {
+  const followUp = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
+  vi.mocked(getLessonPlayback).mockResolvedValueOnce({
+    lessonKey: 'a'.repeat(64),
+    blocks: blocks.slice(0, 1),
+  });
+  vi.mocked(prepareLessonPlayback)
+    .mockResolvedValueOnce({
+      runId: 'released-visual',
+      blockId: '0',
+      voice: 'Kore',
+      created: false,
+      visualOnly: true,
+    })
+    .mockReturnValueOnce(followUp.promise);
+  const preparationDetail = () =>
+    (performance.getEntriesByName('nous.playback.preparation')[0] as PerformanceMeasure).detail;
+  const { result } = renderHook(() => useLessonPlayback(target));
+  act(() => {
+    void result.current.play();
+  });
+  await waitFor(() => expect(prepareLessonPlayback).toHaveBeenCalledTimes(2));
+  expect(preparationDetail()).toMatchObject({
+    runId: 'released-visual',
+    ownership: 'joined',
+    outcome: 'server-released',
+  });
+  await act(async () => result.current.pause());
+  expect(preparationDetail()).toMatchObject({
+    runId: undefined,
+    outcome: 'cancelled',
+    cancellationCause: 'pause',
+  });
+  await act(async () =>
+    followUp.resolve({ runId: 'late-audio', blockId: '0', voice: 'Kore', created: true })
+  );
+  expect(cancelLessonPlaybackPreparation).toHaveBeenCalledExactlyOnceWith(
+    'late-audio',
+    target.projectId,
+    expect.any(AbortSignal)
+  );
+  expect(preparationDetail()).toMatchObject({
+    runId: 'late-audio',
+    ownership: 'created',
+    outcome: 'cancellation-requested',
+    cancellationCause: 'pause',
+  });
+});
+
 function pendingUntilAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal?.reason);
@@ -1525,12 +1579,6 @@ test('admits later media requests while earlier diagrams are still being drawn',
   const prepareVisuals = async (passages: readonly LessonPlaybackBlock[]) => {
     if (passages.length === 1 && ['2', '3', '4'].includes(passages[0].id)) await diagrams.promise;
   };
-  audio.append.mockImplementation(async recordings => {
-    for (const recording of recordings) {
-      if (recording.index > (audio.recordings.at(-1)?.index ?? -1))
-        audio.recordings.push(recording);
-    }
-  });
   const { result } = renderHook(() =>
     useLessonPlayback({ ...target, initialBlocks: lesson, prepareVisuals })
   );
@@ -1569,6 +1617,34 @@ test('resumes an automatic underrun while another passage diagram is still pendi
   await act(async () => next.resolve());
   expect(result.current.loading).toBe(false);
   expect(activeAudio().position).toEqual({ index: 2, time: 0, duration: 10 });
+});
+
+test('draws the next passage before a later passage whose media arrived first', async () => {
+  const nextMedia = deferred<void>();
+  const laterDrawing = deferred<void>();
+  let drawings = Promise.resolve();
+  vi.mocked(prepareLessonPlayback).mockImplementation(async ({ blockId }) => {
+    if (blockId === '1') await nextMedia.promise;
+    return { block: sceneBlocks[Number(blockId)], voice: 'Kore', model: 'tts' };
+  });
+  const prepareVisuals = (passages: readonly LessonPlaybackBlock[]) => {
+    if (passages.length !== 1) return Promise.resolve();
+    // The renderer serves drawings in submission order.
+    drawings = drawings.then(() => (passages[0].id === '2' ? laterDrawing.promise : undefined));
+    return drawings;
+  };
+  const { result } = renderHook(() => useLessonPlayback({ ...target, prepareVisuals }));
+  await act(async () => result.current.play());
+  expect(prepareLessonPlayback).toHaveBeenCalledWith(expect.objectContaining({ blockId: '2' }));
+  try {
+    await act(async () => nextMedia.resolve());
+    expect(audio.append).toHaveBeenCalledWith([
+      expect.objectContaining({ index: 0 }),
+      expect.objectContaining({ index: 1 }),
+    ]);
+  } finally {
+    await act(async () => laterDrawing.resolve());
+  }
 });
 
 test('a pause during visual preparation prevents a late audio start and permits resuming', async () => {
