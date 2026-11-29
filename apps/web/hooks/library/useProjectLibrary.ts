@@ -88,13 +88,15 @@ interface UseProjectLibraryArgs {
   setSource: (source: ProjectSource | null) => void;
 }
 
-interface LibraryRefreshOptions {
-  afterImport?: boolean;
-  onRefreshError?: (error: unknown) => void;
+/** Archive rollback requires an acknowledged deletion and handles later reload failures separately. */
+export interface ArchiveRollbackDeleteOptions {
+  onRefreshError: (error: unknown) => void;
 }
 
-/** Handles a reload failure after the deletion has already been confirmed. */
-export type DeleteStoredProjectOptions = Pick<LibraryRefreshOptions, 'onRefreshError'>;
+interface LibraryRefreshOptions {
+  afterImport?: boolean;
+  onRefreshError?: ArchiveRollbackDeleteOptions['onRefreshError'];
+}
 
 const getStorageErrorMessage = (error: unknown, { logUnexpectedError = true } = {}): string => {
   if (error instanceof ProjectStorageError) return error.message;
@@ -1848,12 +1850,14 @@ export const useProjectLibrary = ({
     currentProjectId,
     getCurrentActiveSectionId: () => domainStateRef.current.activeSectionId,
     getCurrentProjectId: () => currentProjectIdRef.current,
-    deleteStoredProject: async (projectId: string, options?: DeleteStoredProjectOptions) => {
+    deleteStoredProject: async (projectId: string, rollback?: ArchiveRollbackDeleteOptions) => {
       const writeState = getProjectWriteState(projectId);
       const deletion = writeState.queue.then(async () => {
         try {
           await projectRepositoryRef.current.deleteProject(projectId);
         } catch (deletionError) {
+          // An import still finalizing may not be listed yet.
+          if (rollback) throw deletionError;
           const projects = await projectRepositoryRef.current.listProjects().catch(() => null);
           if (!projects || projects.some(project => project.id === projectId)) {
             throw deletionError;
@@ -1880,7 +1884,7 @@ export const useProjectLibrary = ({
           void processPendingRemoteRevisionRef.current();
         }
       }
-      await refreshLibraryState(options);
+      await refreshLibraryState(rollback);
     },
     deleteFolder: async (folderId: string) => {
       await projectRepositoryRef.current.deleteFolder(folderId);

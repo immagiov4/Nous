@@ -1401,6 +1401,7 @@ describe('useProjectLibrary', () => {
 
   test.each([
     'deletion fails',
+    'deletion fails before the course is listed',
     'refresh fails',
     'superseded refresh fails',
     'cleanup succeeds',
@@ -1416,19 +1417,23 @@ describe('useProjectLibrary', () => {
     });
     const refreshError = new TypeError('Private refresh detail');
     refreshError.name = 'Private error name';
+    const importStillPending = cleanupOutcome === 'deletion fails before the course is listed';
+    const deletionFails = cleanupOutcome === 'deletion fails' || importStillPending;
     const rollbackRefreshStarted = createDeferred();
     const failSupersededRefresh = createDeferred();
     const stored = new Map([[previous.id, buildMeta(previous.id, previous.updatedAt)]]);
     repositoryMocks.loadProject.mockResolvedValue(previous);
     repositoryMocks.listProjects.mockImplementation(async () => [...stored.values()]);
     repositoryMocks.importProjectArchive.mockImplementation(async (_file, id: string) => {
+      if (importStillPending) throw importError;
       const meta = buildMeta(id, archived.updatedAt);
       stored.set(id, meta);
       return { snapshot: { ...archived, id }, meta };
     });
     repositoryMocks.touchProject.mockRejectedValue(importError);
     repositoryMocks.deleteProject.mockImplementation(async (id: string) => {
-      if (cleanupOutcome === 'deletion fails') throw deletionError;
+      if (importStillPending) repositoryMocks.listFolders.mockRejectedValueOnce(refreshError);
+      if (deletionFails) throw deletionError;
       stored.delete(id);
       if (cleanupOutcome === 'refresh fails') {
         repositoryMocks.listFolders.mockRejectedValueOnce(refreshError);
@@ -1475,13 +1480,13 @@ describe('useProjectLibrary', () => {
       });
       const targetId = repositoryMocks.importProjectArchive.mock.calls[0]?.[1];
       expect(targetId).toEqual(expect.any(String));
-      expect(repositoryMocks.touchProject).toHaveBeenCalledExactlyOnceWith(targetId);
+      expect(repositoryMocks.touchProject).toHaveBeenCalledTimes(importStillPending ? 0 : 1);
       expect(repositoryMocks.deleteProject).toHaveBeenCalledExactlyOnceWith(targetId);
       expect(result.current.projectLibrary.getCurrentProjectId()).toBe(previous.id);
       expect(result.current.state.getScreenState()).toBe(previous.state);
       expect(stored.has(targetId)).toBe(cleanupOutcome === 'deletion fails');
 
-      if (cleanupOutcome === 'deletion fails') {
+      if (deletionFails) {
         expect(failure).toMatchObject({
           message: 'Importazione non riuscita e rimozione del corso incompleta.',
           cause: { errors: [importError, deletionError] },
@@ -1518,7 +1523,10 @@ describe('useProjectLibrary', () => {
     }
   });
 
-  test('ordinary deletion refreshes the project list and still rejects a failed library read', async () => {
+  test.each([
+    ['confirmed', false],
+    ['its response is lost', true],
+  ])('ordinary deletion refreshes the project list and rejects a failed library read when %s', async (_scenario, responseLost) => {
     const projectId = 'deleted-course';
     const refreshError = new ProjectStorageError('Library unavailable', 'persistence-failed');
     repositoryMocks.listProjects.mockResolvedValue([
@@ -1534,6 +1542,7 @@ describe('useProjectLibrary', () => {
     repositoryMocks.deleteProject.mockImplementation(async () => {
       repositoryMocks.listProjects.mockResolvedValue([]);
       repositoryMocks.listFolders.mockRejectedValueOnce(refreshError);
+      if (responseLost) throw new Error('Delete response lost');
     });
 
     await act(async () => {
