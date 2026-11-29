@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AccountMenu from '../../../components/account/AccountMenu.tsx';
 import { clearSupabaseSession, saveSupabaseSession } from '../../../services/auth/supabaseAuth.ts';
 import { LibraryArchiveError } from '../../../services/projects/libraryArchive.ts';
 import type { LibraryExportProgressListener } from '../../../services/projects/projectRepository.ts';
+import { createDeferred } from '../../helpers/deferred.ts';
 
 vi.mock('../../../components/account/AccountUsage.tsx', () => ({ default: () => null }));
 vi.mock('../../../components/account/PreferencesPanel.tsx', () => ({ default: () => null }));
@@ -58,6 +59,28 @@ describe('AccountMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Impostazioni' })).toBeInTheDocument();
     expect(screen.getAllByText('student@example.com')).toHaveLength(2);
     expect(within(screen.getByRole('menu')).queryByText('student@example.com')).toBeNull();
+  });
+
+  test('offers logout again after an older logout completes during an account switch', async () => {
+    const user = userEvent.setup();
+    const logout = createDeferred<Response>();
+    saveAccountSession(['email']);
+    fetchMock.mockResolvedValueOnce(accountResponse('email')).mockReturnValueOnce(logout.promise);
+    render(<AccountMenu />);
+    await user.click(screen.getByRole('button', { name: /Apri menu account/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'Logout' }));
+    expect(screen.getByRole('menuitem', { name: /Logout in corso/ })).toBeDisabled();
+
+    await act(async () => {
+      saveSupabaseSession({
+        accessToken: 'new-token',
+        user: { id: 'new-user', email: 'new@example.com' },
+      });
+      logout.resolve(new Response(null, { status: 204 }));
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Apri menu account per new@example.com' }));
+    expect(screen.getByRole('menuitem', { name: 'Logout' })).toBeEnabled();
   });
 
   test.each([

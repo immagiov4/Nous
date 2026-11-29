@@ -157,6 +157,7 @@ export default function AccountMenu({
     } catch (error) {
       console.error('[Nous][Account] Sign out failed.', error);
       setMenuError(t('Logout non riuscito. Riprova.'));
+    } finally {
       setIsLoggingOut(false);
     }
   };
