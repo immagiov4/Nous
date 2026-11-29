@@ -279,7 +279,7 @@ describe('useTtsPlayer', () => {
     }
   });
 
-  test('generates fresh audio when recovery replaces the voice used during the outage', async () => {
+  test('offers recovered voices without interrupting audio started during the outage', async () => {
     vi.useFakeTimers();
     try {
       openRouterMocks.getTTSVoices.mockImplementation(getTTSVoices);
@@ -303,10 +303,17 @@ describe('useTtsPlayer', () => {
       expect(openRouterMocks.generateSpeech).toHaveBeenCalledWith(
         expect.objectContaining({ voice: 'Zephyr' })
       );
-      act(() => result.current.togglePlayPause());
-
+      act(() => result.current.handleSeek(2));
       await act(async () => vi.advanceTimersByTimeAsync(10_000));
-      expect(result.current.audioState.currentVoice).toBe('Puck');
+      expect(result.current.availableVoices).toEqual([
+        { id: 'Puck', label: 'Puck', language: 'it-IT' },
+      ]);
+      expect(result.current.audioState.isPlaying).toBe(true);
+      expect(result.current.playerCurrentTime).toBe(2);
+      expect(result.current.audioState.currentVoice).toBe('Zephyr');
+      expect(openRouterMocks.generateSpeech).toHaveBeenCalledTimes(1);
+
+      act(() => result.current.handleVoiceChange('Puck'));
       act(() => result.current.togglePlayPause());
       await act(async () => vi.advanceTimersByTimeAsync(1));
       expect(result.current.audioState.isPlaying).toBe(true);

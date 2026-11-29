@@ -1056,7 +1056,11 @@ export const useTtsPlayer = ({
         }
 
         setAvailableVoices(voiceOptions);
-        if (!voiceOptions.some(voice => voice.id === audioStateRef.current.currentVoice)) {
+        // Keep the current voice while the player has chunks for it.
+        if (
+          audioStateRef.current.chunks.length === 0 &&
+          !voiceOptions.some(voice => voice.id === audioStateRef.current.currentVoice)
+        ) {
           handleVoiceChange(voiceOptions[0].id);
         }
       } finally {
