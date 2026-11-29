@@ -165,6 +165,25 @@ test('a new viewer can load after the last viewer abandons a pending request', a
   stalled.resolve(imageBytes);
 });
 
+test('reopening an abandoned view restarts the transfer for all waiting viewers', async () => {
+  const stalled = createDeferred<Uint8Array>();
+  download.mockReturnValueOnce(stalled.promise);
+  const controller = new AbortController();
+  const abandoned = lease('project', controller.signal).catch((error: unknown) => error);
+  const waiting = lease();
+  controller.abort();
+  const reopened = lease();
+
+  const [existingImage, reopenedImage] = await Promise.all([waiting, reopened]);
+  expect(await abandoned).toMatchObject({ name: 'AbortError' });
+  expect(download).toHaveBeenCalledTimes(2);
+  expect(download.mock.calls[0]?.[2]?.aborted).toBe(true);
+  expect(existingImage.url).toBe(reopenedImage.url);
+  stalled.resolve(imageBytes);
+  await Promise.resolve();
+  expect(create).toHaveBeenCalledOnce();
+});
+
 test('revokes visible and idle URLs on replacement and requires a fresh read', async () => {
   const first = await lease();
   const idle = await lease('another-project');

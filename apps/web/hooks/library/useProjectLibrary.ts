@@ -5,7 +5,10 @@ import {
 } from '@shared/projectContract';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IMPORT_REFRESH_WARNING, translateUiMessage as t } from '../../i18n/uiMessages.ts';
-import { readSupabaseSession } from '../../services/auth/supabaseAuth.ts';
+import {
+  getSupabaseSessionGeneration,
+  readSupabaseSession,
+} from '../../services/auth/supabaseAuth.ts';
 import { pushNousDebugTrace } from '../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../services/core/errorMessage.ts';
 import { ensureProjectCover } from '../../services/projects/courseCover.ts';
@@ -31,6 +34,7 @@ import {
 } from '../../services/projects/projectArchive.ts';
 import { downloadProjectAssetBytes } from '../../services/projects/projectAssetClient.ts';
 import {
+  hasCachedProjectImages,
   invalidateProjectImageUrls,
   reconcileProjectImageUrls,
 } from '../../services/projects/projectImageUrls.ts';
@@ -254,13 +258,15 @@ export const useProjectLibrary = ({
   const currentProjectIdRef = useRef<string | null>(null);
   useEffect(() => () => releaseDocumentText(currentProjectIdRef.current), []);
 
-  const recordPersistedProjectSnapshot = useCallback((project: ProjectSnapshot) => {
-    projectMetadataRef.current.set(project.id, {
-      title: project.title,
-      extensions: project.extensions,
-    });
-    reconcileProjectImageUrls(project.id, project);
-  }, []);
+  const rememberProjectMetadata = useCallback(
+    (project: Pick<ProjectSnapshot, 'id' | 'title' | 'extensions'>) => {
+      projectMetadataRef.current.set(project.id, {
+        title: project.title,
+        extensions: project.extensions,
+      });
+    },
+    []
+  );
 
   const projectRepository = useMemo(() => new HttpProjectRepository(), []);
   const projectRepositoryRef = useRef(projectRepository);
@@ -439,6 +445,27 @@ export const useProjectLibrary = ({
     return savedProjectsRef.current.find(project => project.id === projectId)?.revision;
   }, []);
 
+  const reconcileImagesAfterProjectWrite = useCallback(
+    (projectId: string, savedRevision?: number) => {
+      if (!hasCachedProjectImages(projectId)) return;
+      const generation = getSupabaseSessionGeneration();
+      void projectRepositoryRef.current
+        .loadProjectWithRevision(projectId)
+        .then(project => {
+          const knownRevision = Math.max(savedRevision ?? 0, getExpectedRevision(projectId) ?? 0);
+          if (
+            project &&
+            project.revision >= knownRevision &&
+            generation === getSupabaseSessionGeneration()
+          ) {
+            reconcileProjectImageUrls(projectId, project.snapshot);
+          }
+        })
+        .catch(() => console.warn('[ProjectImage] Could not read the saved image references.'));
+    },
+    [getExpectedRevision]
+  );
+
   const getProjectWriteState = useCallback((projectId: string): ProjectWriteState => {
     const existing = projectWritesRef.current.get(projectId);
     if (existing) return existing;
@@ -565,7 +592,8 @@ export const useProjectLibrary = ({
 
         const hydrateStarted = performance.now();
         const hydratedSnapshot = prepareSnapshotForHydration(persisted.snapshot);
-        recordPersistedProjectSnapshot(hydratedSnapshot);
+        rememberProjectMetadata(hydratedSnapshot);
+        reconcileProjectImageUrls(projectId, persisted.snapshot);
         if (
           currentMeta &&
           (currentMeta.revision === undefined || persisted.revision > currentMeta.revision)
@@ -591,12 +619,7 @@ export const useProjectLibrary = ({
       };
       return adopt(0);
     },
-    [
-      getProjectWriteState,
-      invalidateRemoteDeletedProject,
-      recordPersistedProjectSnapshot,
-      syncProjectMeta,
-    ]
+    [getProjectWriteState, invalidateRemoteDeletedProject, rememberProjectMetadata, syncProjectMeta]
   );
 
   const reconcileRebasedProjectWrites = useCallback(
@@ -835,6 +858,9 @@ export const useProjectLibrary = ({
       // A save that settles after the user selected another project must not touch that
       // project. Saves for a project not yet selected (backup import) still report errors.
       const selectedAtStart = currentProjectIdRef.current;
+      const imageCacheGeneration = hasCachedProjectImages(snapshot.id)
+        ? getSupabaseSessionGeneration()
+        : undefined;
       const isSupersededBySelection = () =>
         currentProjectIdRef.current !== selectedAtStart &&
         currentProjectIdRef.current !== snapshot.id;
@@ -856,7 +882,14 @@ export const useProjectLibrary = ({
           false
         );
         if (!meta) return null;
-        recordPersistedProjectSnapshot(detachedSnapshot || snapshot);
+        rememberProjectMetadata(detachedSnapshot || snapshot);
+        if (
+          imageCacheGeneration !== undefined &&
+          imageCacheGeneration === getSupabaseSessionGeneration() &&
+          (meta.revision ?? 0) >= (getExpectedRevision(snapshot.id) ?? 0)
+        ) {
+          reconcileProjectImageUrls(snapshot.id, detachedSnapshot || snapshot);
+        }
         if (currentProjectIdRef.current === snapshot.id) {
           adoptSavedSnapshotBaseline(snapshot, detachedSnapshot);
         }
@@ -889,7 +922,7 @@ export const useProjectLibrary = ({
     },
     [
       adoptSavedSnapshotBaseline,
-      recordPersistedProjectSnapshot,
+      rememberProjectMetadata,
       getExpectedRevision,
       requestPersistentStorage,
       runTrackedProjectWrite,
@@ -1067,6 +1100,9 @@ export const useProjectLibrary = ({
           return saved;
         });
         if (!meta) return false;
+        if (changes.generatedVisuals !== undefined) {
+          reconcileImagesAfterProjectWrite(selectedProjectId, meta.revision);
+        }
         annotationCommitted = annotationRebase;
         if (currentProjectIdRef.current !== selectedProjectId) return true;
 
@@ -1101,6 +1137,7 @@ export const useProjectLibrary = ({
       getExpectedRevision,
       getDomainState,
       getProjectWriteState,
+      reconcileImagesAfterProjectWrite,
       reconcileRebasedProjectWrites,
       runTrackedProjectWrite,
     ]
@@ -1157,6 +1194,12 @@ export const useProjectLibrary = ({
           })
         );
         if (!meta) return false;
+        if (
+          patchValue.generatedVisuals !== undefined ||
+          projectPatch.documentAssets !== undefined
+        ) {
+          reconcileImagesAfterProjectWrite(selectedProjectId, meta.revision);
+        }
         const writeState = getProjectWriteState(selectedProjectId);
         if (
           currentProjectIdRef.current === selectedProjectId &&
@@ -1180,6 +1223,7 @@ export const useProjectLibrary = ({
       currentProjectId,
       getExpectedRevision,
       getProjectWriteState,
+      reconcileImagesAfterProjectWrite,
       requestPersistentStorage,
       runTrackedProjectWrite,
     ]
@@ -1291,7 +1335,7 @@ export const useProjectLibrary = ({
             throw new Error(t("Non ho trovato l'artefatto da sostituire."));
           }
 
-          const saved = await projectRepositoryRef.current.patchProject(
+          return projectRepositoryRef.current.patchProject(
             projectId,
             {
               section: {
@@ -1302,18 +1346,15 @@ export const useProjectLibrary = ({
             },
             { expectedRevision: persisted.revision }
           );
-          // This fetched copy reflects the committed patch for asset reconciliation.
-          section.generatedVisuals = nextGeneratedVisuals;
-          reconcileProjectImageUrls(projectId, persisted.snapshot);
-          return saved;
         });
         if (!meta) return { replaced: false };
+        reconcileImagesAfterProjectWrite(projectId, meta.revision);
         return { replaced: true };
       } catch (error) {
         return { replaced: false, error: getErrorMessage(error) };
       }
     },
-    [invalidateRemoteDeletedProject, runTrackedProjectWrite]
+    [invalidateRemoteDeletedProject, reconcileImagesAfterProjectWrite, runTrackedProjectWrite]
   );
 
   const downloadBlob = useCallback((blob: Blob, filename: string) => {
@@ -1452,7 +1493,8 @@ export const useProjectLibrary = ({
       ) {
         return;
       }
-      recordPersistedProjectSnapshot(persisted.snapshot);
+      rememberProjectMetadata(persisted.snapshot);
+      reconcileProjectImageUrls(pendingEvent.projectId, persisted.snapshot);
       const hydrateStarted = performance.now();
       const hydratedSnapshot = prepareSnapshotForHydration(persisted.snapshot);
       pendingRemoteRevisionRef.current = null;
@@ -1479,7 +1521,7 @@ export const useProjectLibrary = ({
         requestRevisionCatchUpRef.current();
       }
     }
-  }, [getProjectWriteState, invalidateRemoteDeletedProject, recordPersistedProjectSnapshot]);
+  }, [getProjectWriteState, invalidateRemoteDeletedProject, rememberProjectMetadata]);
 
   useEffect(() => {
     processPendingRemoteRevisionRef.current = processPendingRemoteRevision;
@@ -1557,6 +1599,10 @@ export const useProjectLibrary = ({
 
   useEffect(() => {
     const unsubscribe = projectRepository.subscribeToProjectRevisions(event => {
+      if (event.deleted && event.projectId !== currentProjectIdRef.current) {
+        const knownRevision = getExpectedRevision(event.projectId) ?? 0;
+        if (event.revision >= knownRevision) invalidateProjectImageUrls(event.projectId);
+      }
       if (event.projectId === currentProjectIdRef.current) {
         const pendingRevision = pendingRemoteRevisionRef.current?.revision || 0;
         if (event.revision > pendingRevision) {
@@ -1566,7 +1612,7 @@ export const useProjectLibrary = ({
       requestRevisionCatchUp();
     }, requestRevisionCatchUp);
     return unsubscribe;
-  }, [projectRepository, requestRevisionCatchUp]);
+  }, [getExpectedRevision, projectRepository, requestRevisionCatchUp]);
 
   useEffect(() => {
     if (globalThis.window === undefined) {
@@ -1638,11 +1684,11 @@ export const useProjectLibrary = ({
     async (ids: string[]) => {
       const projects = await projectRepositoryRef.current.loadProjectsById(ids);
       for (const project of projects) {
-        recordPersistedProjectSnapshot(project);
+        rememberProjectMetadata(project);
       }
       return projects;
     },
-    [recordPersistedProjectSnapshot]
+    [rememberProjectMetadata]
   );
   const loadStoredProject = useCallback(
     async (
@@ -1662,11 +1708,11 @@ export const useProjectLibrary = ({
           requestId: getProjectRequestId(project),
           queueWaitMs,
         });
-        recordPersistedProjectSnapshot(project);
+        rememberProjectMetadata(project);
       }
       return project;
     },
-    [getProjectWriteState, recordPersistedProjectSnapshot]
+    [getProjectWriteState, rememberProjectMetadata]
   );
   const loadStoredProjectWithRevision = useCallback(
     async (projectId: string) => {
@@ -1679,11 +1725,11 @@ export const useProjectLibrary = ({
           requestId: getProjectRequestId(project.snapshot),
           queueWaitMs,
         });
-        recordPersistedProjectSnapshot(project.snapshot);
+        rememberProjectMetadata(project.snapshot);
       }
       return project;
     },
-    [getProjectWriteState, recordPersistedProjectSnapshot]
+    [getProjectWriteState, rememberProjectMetadata]
   );
   const validateStoredProjectForOpen = useCallback(
     async (
@@ -1720,11 +1766,11 @@ export const useProjectLibrary = ({
           invalidateRemoteDeletedProject(projectId);
           return null;
         }
-        recordPersistedProjectSnapshot(project.snapshot);
+        rememberProjectMetadata(project.snapshot);
         return project;
       }
     },
-    [getProjectWriteState, invalidateRemoteDeletedProject, recordPersistedProjectSnapshot]
+    [getProjectWriteState, invalidateRemoteDeletedProject, rememberProjectMetadata]
   );
   const loadStoredProjectCover = useCallback(
     (projectId: string) => projectRepositoryRef.current.loadProjectCover(projectId),
@@ -1915,7 +1961,7 @@ export const useProjectLibrary = ({
         );
         libraryRefreshVersionRef.current += 1;
         committedImportVersionRef.current += 1;
-        recordPersistedProjectSnapshot(imported.snapshot);
+        rememberProjectMetadata(imported.snapshot);
         setProjectSyncState({ kind: 'idle' });
         return imported;
       } catch (error) {
@@ -1938,7 +1984,7 @@ export const useProjectLibrary = ({
         const imported = await importOperation;
         libraryRefreshVersionRef.current += 1;
         committedImportVersionRef.current += 1;
-        recordPersistedProjectSnapshot(imported.snapshot);
+        rememberProjectMetadata(imported.snapshot);
         deletedProjectIdsRef.current.delete(imported.snapshot.id);
         try {
           await refreshLibraryState({ afterImport: true });

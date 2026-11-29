@@ -22,6 +22,7 @@ interface ImageScope {
 type PendingImage = ImageScope & {
   kind: 'pending';
   controller: AbortController;
+  hasAbandonedWaiter: boolean;
   waiters: Set<ImageWaiter>;
 };
 
@@ -31,6 +32,14 @@ const entries = new Map<string, ImageEntry>();
 let sessionGeneration: number | undefined;
 
 const projectImageScope = (projectId: string) => JSON.stringify([getBackendUrl(), projectId]);
+
+export function hasCachedProjectImages(projectId: string): boolean {
+  const scope = projectImageScope(projectId.trim());
+  for (const entry of entries.values()) {
+    if (entry.projectScope === scope) return true;
+  }
+  return false;
+}
 
 function discard(key: string, entry: ImageEntry) {
   if (entries.get(key) !== entry) return;
@@ -79,6 +88,30 @@ export function reconcileProjectImageUrls(projectId: string, snapshot: unknown) 
   }
 }
 
+function startDownload(key: string, projectId: string, ref: ProjectAssetRef, entry: PendingImage) {
+  const controller = entry.controller;
+  void downloadProjectAssetBytes(projectId, ref, controller.signal)
+    .then(bytes => {
+      synchronizeSession();
+      if (entries.get(key) !== entry || entry.controller !== controller) return;
+      if (entry.waiters.size === 0) {
+        discard(key, entry);
+        return;
+      }
+      const url = URL.createObjectURL(
+        new Blob([Uint8Array.from(bytes).buffer], { type: ref.mediaType })
+      );
+      const result = { kind: 'ready', url } as const;
+      entries.set(key, { ...result, assetId: entry.assetId, projectScope: entry.projectScope });
+      for (const settle of entry.waiters) settle(result);
+    })
+    .catch((reason: unknown) => {
+      if (entries.get(key) !== entry || entry.controller !== controller) return;
+      entries.delete(key);
+      for (const settle of entry.waiters) settle({ kind: 'failed', reason });
+    });
+}
+
 function beginImage(
   key: string,
   projectScope: string,
@@ -89,30 +122,12 @@ function beginImage(
     assetId: ref.id,
     kind: 'pending',
     controller: new AbortController(),
+    hasAbandonedWaiter: false,
     projectScope,
     waiters: new Set(),
   };
   entries.set(key, entry);
-  void downloadProjectAssetBytes(projectId, ref, entry.controller.signal)
-    .then(bytes => {
-      synchronizeSession();
-      if (entries.get(key) !== entry) return;
-      if (entry.waiters.size === 0) {
-        discard(key, entry);
-        return;
-      }
-      const url = URL.createObjectURL(
-        new Blob([Uint8Array.from(bytes).buffer], { type: ref.mediaType })
-      );
-      const result = { kind: 'ready', url } as const;
-      entries.set(key, { ...result, assetId: entry.assetId, projectScope });
-      for (const settle of entry.waiters) settle(result);
-    })
-    .catch((reason: unknown) => {
-      if (entries.get(key) !== entry) return;
-      entries.delete(key);
-      for (const settle of entry.waiters) settle({ kind: 'failed', reason });
-    });
+  startDownload(key, projectId, ref, entry);
   return entry;
 }
 
@@ -127,6 +142,7 @@ function waitForImage(key: string, entry: PendingImage, signal: AbortSignal): Pr
     const abandon = () => {
       settle({ kind: 'failed', reason: signal.reason });
       if (entry.waiters.size === 0) discard(key, entry);
+      else entry.hasAbandonedWaiter = true;
     };
     entry.waiters.add(settle);
     signal.addEventListener('abort', abandon, { once: true });
@@ -151,6 +167,14 @@ export async function acquireProjectImageUrl(
   let cache = 'miss';
   if (cached) cache = cached.kind === 'ready' ? 'hit' : 'pending';
   console.debug('[ProjectImage] Asset URL', { cache });
+  if (cached?.kind === 'pending' && cached.hasAbandonedWaiter) {
+    // Reopening can replace a stalled transfer without dropping the other viewers.
+    const retired = cached.controller;
+    cached.controller = new AbortController();
+    cached.hasAbandonedWaiter = false;
+    retired.abort();
+    startDownload(key, normalizedProjectId, ref, cached);
+  }
   const url =
     cached?.kind === 'ready'
       ? cached.url
