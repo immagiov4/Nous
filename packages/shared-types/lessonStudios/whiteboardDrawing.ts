@@ -1,10 +1,12 @@
 import rough from 'roughjs';
-import { countRouteCrossings } from './diagramRoute';
 import { diagram, textAt } from './chart';
+import { type DiagramIconNodes, diagramInk } from './diagramInk';
+import { countRouteCrossings } from './diagramRoute';
+import type { StudioCheck } from './layoutValidation';
 import { MIN_TEXT_GAP_PX, MIN_TEXT_PX } from './layoutValidation';
 import { studioTextShape } from './studioTypography';
 import { boxDistance, vectorBounds } from './vectorBounds';
-import { type Point, VectorNode, svg } from './vectorScene';
+import { type Point, svg, VectorNode } from './vectorScene';
 import {
   centeredAlong,
   distance,
@@ -15,9 +17,6 @@ import {
   rayMeetingCircle,
   smoothSegments,
 } from './whiteboardDrawingGeometry';
-
-import { type DiagramIconNodes, diagramInk } from './diagramInk';
-import type { StudioCheck } from './layoutValidation';
 import { drawingPartsAt, type WhiteboardDrawingSpec } from './whiteboardDrawingSpec';
 
 type Box = { left: number; top: number; right: number; bottom: number };

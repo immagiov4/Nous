@@ -1,4 +1,5 @@
 import type { Point } from './vectorScene';
+
 type CurvePart = [Point, Point, Point, Point];
 
 const add = ([x, y]: Point, [dx, dy]: Point): Point => [x + dx, y + dy];

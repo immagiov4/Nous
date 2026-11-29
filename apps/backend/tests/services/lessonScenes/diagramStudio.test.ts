@@ -6,12 +6,12 @@ import {
   renderDiagramFrame,
 } from '@shared/lessonStudios/diagram';
 import { citeDiagramText } from '@shared/lessonStudios/diagramEvidence';
-import { countRouteCrossings } from '@shared/lessonStudios/diagramRoute';
 import { planDiagram } from '@shared/lessonStudios/diagramPlan';
+import { countRouteCrossings } from '@shared/lessonStudios/diagramRoute';
 import {
   type DiagramDraft,
-  DiagramSpecSchema,
   type DiagramSpec,
+  DiagramSpecSchema,
   isPlayableDiagram,
 } from '@shared/lessonStudios/diagramSpec';
 import { findGeometryProblems, GeometryDataSchema } from '@shared/lessonStudios/geometry';

@@ -1,6 +1,6 @@
 import * as z from 'zod';
-import { isPlayableWhiteboard } from './whiteboardPlan';
 import { isPlayableDrawing, WhiteboardDrawingSpecSchema } from './whiteboardDrawingSpec';
+import { isPlayableWhiteboard } from './whiteboardPlan';
 import { WhiteboardSpecSchema } from './whiteboardSpec';
 
 export type { WhiteboardDraft as DiagramDraft } from './whiteboardSpec';

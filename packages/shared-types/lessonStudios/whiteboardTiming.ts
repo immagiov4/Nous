@@ -1,9 +1,9 @@
 import { type StudioNarrationCue, studioPhraseDuration } from '../lessonSceneAnimation';
+import type { DiagramSpec } from './diagramSpec';
 import { hasDeadStage, type StudioActiveWindow } from './layoutValidation';
 import { MOVE } from './motionTiming';
 import { namesLabel } from './studioBeatSync';
 import { whiteboardStateAt } from './whiteboard';
-import type { DiagramSpec } from './diagramSpec';
 import { drawingPartsAt } from './whiteboardDrawingSpec';
 
 const MOVE_FRACTION = 0.8;
