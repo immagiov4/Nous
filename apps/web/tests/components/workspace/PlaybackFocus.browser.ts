@@ -29,7 +29,10 @@ function focusOutline(element: Element) {
 
 async function exerciseMobileModal(page: Page, url: string) {
   const opener = page.getByRole('button', { name: 'Riproduci', exact: true });
-  await page.route('**/api/chat/context', route => {
+  await page.route('**/api/**', route => {
+    if (new URL(route.request().url()).pathname !== '/api/chat/context') {
+      return route.fulfill({ status: 204 });
+    }
     const chunks = [
       { type: 'start', messageId: 'reply' },
       { type: 'start-step' },
@@ -110,6 +113,14 @@ async function exerciseMobileModal(page: Page, url: string) {
   await closeAnswer.waitFor({ state: 'detached' });
   assert(await player.evaluate(element => element.matches(':modal')));
   await page.keyboard.press('Escape');
+  await player.waitFor({ state: 'detached' });
+  await opener.and(page.locator(':focus')).waitFor();
+
+  await opener.tap();
+  await player.evaluate(element => {
+    if (!(element instanceof HTMLDialogElement)) throw new Error('Expected playback dialog');
+    element.close();
+  });
   await player.waitFor({ state: 'detached' });
   await opener.and(page.locator(':focus')).waitFor();
 }

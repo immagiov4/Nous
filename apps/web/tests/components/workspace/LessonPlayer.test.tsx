@@ -479,6 +479,18 @@ test('native cancel clears a draft before requesting playback close', () => {
   expect(props.onClose).toHaveBeenCalledOnce();
 });
 
+test('a browser-forced close ends playback even with a draft open', () => {
+  render(<LessonPlayer {...props} autoPlay={false} />);
+  const dialog = screen.getByRole('dialog', { name: 'Riproduci lezione' });
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Una domanda' } });
+
+  fireEvent(dialog, new Event('cancel'));
+  dialog.removeAttribute('open');
+  fireEvent(dialog, new Event('close'));
+
+  expect(props.onClose).toHaveBeenCalledOnce();
+});
+
 test('keeps keyboard focus in the open player and lets the speed menu consume Escape', () => {
   render(<LessonPlayer {...props} autoPlay={false} />);
   const dialog = screen.getByRole('dialog', { name: 'Riproduci lezione' });
@@ -554,6 +566,27 @@ test('saves a note after API parsing reorders the source span properties', async
   ]);
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('a note save that finishes after native cancel preserves the new draft', async () => {
+  let finishSave!: (result: Awaited<ReturnType<typeof save>>) => void;
+  save.mockReturnValueOnce(
+    new Promise(resolve => {
+      finishSave = resolve;
+    })
+  );
+  render(<LessonPlayer {...props} autoPlay={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Nota' }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Prima nota.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Salva nota' }));
+  expect(save).toHaveBeenCalledOnce();
+
+  const dialog = screen.getByRole('dialog', { name: 'Riproduci lezione' });
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Una nuova domanda' } });
+  await act(async () => finishSave({ saved: true, merged: false, annotationId: 'saved' }));
+
+  expect(screen.getByRole('textbox')).toHaveValue('Una nuova domanda');
 });
 
 test('retains note text and the original sentence after a failed save and retries', async () => {

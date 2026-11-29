@@ -226,6 +226,7 @@ const ArtifactOverlay = ({
       return () => window.removeEventListener('keydown', handleKeyDown);
     }
     const handleCancel = (event: Event) => {
+      if (event.target !== parentDialog || !event.cancelable) return;
       event.preventDefault();
       onClose();
     };

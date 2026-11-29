@@ -441,6 +441,7 @@ function LessonPlayerDialog({
       setNoteStatus('error');
       return;
     }
+    const isCurrentDraft = () => mounted.current && anchor.current === selector;
     setNoteStatus('saving');
     try {
       const result = await overlays.onSaveConversationNote(
@@ -454,7 +455,7 @@ function LessonPlayerDialog({
           contextAfter: selector.suffix,
         }
       );
-      if (!mounted.current) return;
+      if (!isCurrentDraft()) return;
       if (!result.saved) {
         setNoteStatus('error');
         return;
@@ -465,7 +466,7 @@ function LessonPlayerDialog({
       setNoteStatus('saved');
     } catch (error) {
       console.error('Playback note save failed', error);
-      if (mounted.current) setNoteStatus('error');
+      if (isCurrentDraft()) setNoteStatus('error');
     }
   };
   const createQuestion = (
@@ -748,11 +749,16 @@ function LessonPlayerDialog({
       aria-modal="true"
       aria-label={t('Riproduci lezione')}
       onCancel={event => {
-        if (event.target !== event.currentTarget || event.defaultPrevented) return;
+        if (event.target !== event.currentTarget || event.defaultPrevented || !event.cancelable)
+          return;
         event.preventDefault();
         dismissPlaybackLayer();
       }}
-      className={`lesson-player-dialog ${content.isDarkMode ? 'dark' : ''} fixed inset-0 z-[80] m-0 flex w-full max-w-none max-h-none flex-col border-0 bg-paper-light p-0 font-sans text-stone-800 dark:bg-paper-dark dark:text-stone-100`}
+      onClose={event => {
+        if (mounted.current && event.target === event.currentTarget && !event.currentTarget.open)
+          onClose();
+      }}
+      className={`lesson-player-dialog ${content.isDarkMode ? 'dark' : ''} fixed inset-0 z-[80] m-0 w-full max-w-none max-h-none flex-col border-0 bg-paper-light p-0 font-sans text-stone-800 open:flex dark:bg-paper-dark dark:text-stone-100`}
       style={{ height: viewportHeight ?? '100dvh' }}
     >
       <header className="lesson-player-header flex shrink-0 items-center gap-3 px-4 py-3 md:pt-6">
