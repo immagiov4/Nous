@@ -28,6 +28,7 @@ import { alignedWordTimes, type PlaybackWordAlignment } from '@shared/playbackWo
 import {
   type CSSProperties,
   Fragment,
+  memo,
   type RefObject,
   useCallback,
   useEffect,
@@ -472,20 +473,16 @@ function PlaybackPassage({
   useLayoutEffect(() => {
     const paragraph = captions.current;
     if (!paragraph) throw new Error('Captions must be mounted');
+    let measuredBounds: DOMRect;
     const measure = () => {
-      let width = 0;
-      const runs = Array.from(paragraph.querySelectorAll<HTMLElement>('.caption-word'), span => {
-        const start = width;
-        const wordWidth = span.getBoundingClientRect().width;
-        width += wordWidth;
-        return { span, start, width: wordWidth };
-      });
+      const viewport = captionViewport(paragraph);
+      measuredBounds = viewport.bounds;
       const bodyDuration =
         (duration * formatted.words.length) / (formatted.words.length + formatted.headingWords);
       clock.current = {
-        viewport: captionViewport(paragraph),
-        runs,
-        width,
+        viewport,
+        runs: viewport.runs,
+        width: viewport.width,
         bodyDuration,
         aligned: latest.current.aligned,
         duration,
@@ -501,7 +498,10 @@ function PlaybackPassage({
       };
     };
     measure();
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => {
+      const { width, height } = paragraph.getBoundingClientRect();
+      if (width !== measuredBounds.width || height !== measuredBounds.height) measure();
+    });
     observer.observe(paragraph);
     window.addEventListener('resize', measure);
     document.fonts.addEventListener('loadingdone', measure);
@@ -1099,7 +1099,7 @@ function PlaybackPassage({
 }
 
 /** Each narration owns its clock so retiring subscriptions keep their original text ranges. */
-export default function LessonPlaybackStage(
+const LessonPlaybackStage = memo(function LessonPlaybackStage(
   props: Omit<Parameters<typeof PlaybackPassage>[0], 'sources' | 'sourceBlock'>
 ) {
   // Equivalent project snapshots retain the source syntax analysis between passages.
@@ -1126,4 +1126,6 @@ export default function LessonPlaybackStage(
       key={`${block.id}:${block.speech}`}
     />
   );
-}
+});
+
+export default LessonPlaybackStage;

@@ -38,12 +38,14 @@ export function usePlaybackVisualFit(
       const padding =
         Number.parseFloat(layout.paddingTop) + Number.parseFloat(layout.paddingBottom);
       const availableHeight = stage.clientHeight - padding;
-      if (!slot.clientWidth || availableHeight <= 0) return;
+      const slotWidth = slot.clientWidth;
+      if (!slotWidth || availableHeight <= 0) return;
       if (reportVerticalOverflow)
         card.style.setProperty('--scene-height-limit', `${availableHeight}px`);
-      card.style.width = `${slot.clientWidth}px`;
+      // The CSS width tracks the slot until intrinsic content needs more room.
+      card.style.removeProperty('width');
       const width = Math.max(card.offsetWidth, content.scrollWidth);
-      card.style.width = `${width}px`;
+      if (width > slotWidth) card.style.width = `${width}px`;
       if (formulas.length) fitImagesAroundText(card, availableHeight);
       const contentHeight = Math.max(card.offsetHeight, content.scrollHeight);
       const height = reportVerticalOverflow
@@ -62,9 +64,9 @@ export function usePlaybackVisualFit(
         reportVerticalOverflow(scrollRange > 0);
       }
       if (!width || !height) return;
-      const scale = Math.min(1, slot.clientWidth / width, availableHeight / height);
+      const scale = Math.min(1, slotWidth / width, availableHeight / height);
       card.style.setProperty('--scene-scale', String(scale));
-      card.style.setProperty('--scene-left', `${(slot.clientWidth - width * scale) / 2}px`);
+      card.style.setProperty('--scene-left', `${(slotWidth - width * scale) / 2}px`);
       card.style.setProperty('--scene-top', `${(availableHeight - height * scale) / 2}px`);
       captions.style.setProperty('--caption-card-height', `${height * scale}px`);
       // Keep the viewport fixed while independently fitted outgoing/current cards overlap.
@@ -79,7 +81,7 @@ export function usePlaybackVisualFit(
       });
     };
     const observer = new ResizeObserver(schedule);
-    for (const element of [slot, card, stage, captions]) observer.observe(element);
+    for (const element of [slot, card, stage]) observer.observe(element);
     const mutations = new MutationObserver(fitScene);
     mutations.observe(card, {
       childList: true,

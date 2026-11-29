@@ -32,6 +32,7 @@ import { waitForPlaybackCancellation } from '../../../utils/reader/lessonPlaybac
 import {
   type MermaidRenderCache,
   MermaidRenderCacheContext,
+  prewarmPlaybackMermaid,
   renderMermaidDiagram,
 } from '../../../utils/visuals/mermaidRenderer.ts';
 import {
@@ -201,6 +202,9 @@ export default function LessonPlayer({
     return { ready, markMounted };
   });
   const [diagramCache] = useState<MermaidRenderCache>(() => new Map());
+  useEffect(() => {
+    if (initialBlocks.length) prewarmPlaybackMermaid();
+  }, [initialBlocks.length]);
   const visualInputs = useRef({
     visuals: content.activeSectionGeneratedVisualsById,
     isDarkMode: content.isDarkMode,
@@ -214,6 +218,11 @@ export default function LessonPlayer({
   const prepareVisuals = useCallback(
     async (blocks: readonly LessonPlaybackBlock[], signal: AbortSignal) => {
       signal.throwIfAborted();
+      // Progressive preparation can introduce a diagram absent from the starting snapshot.
+      const warmup = prewarmPlaybackMermaid();
+      await waitForPlaybackCancellation(warmup.wait, signal);
+      // An overdue optional drawing still owns the queue. The mounted visual can wait for it.
+      if (!warmup.canPrepare()) return;
       const { scenes, codes } = playbackDiagramSources(blocks, visualInputs.current.visuals);
       if (!scenes.length && !codes.size) return;
       await waitForPlaybackCancellation(dialogMounted.ready, signal);
@@ -256,6 +265,7 @@ export default function LessonPlayer({
       sourceBlocks={sourceBlocks}
       initialBlocks={initialBlocks}
       playback={playback}
+      pendingStageTime={playback.loading ? playback.time : 0}
       dialogRef={dialogRef}
       onMounted={dialogMounted.markMounted}
       diagramCache={diagramCache}
@@ -274,6 +284,7 @@ function LessonPlayerDialog({
   sourceBlocks,
   initialBlocks,
   playback,
+  pendingStageTime,
   dialogRef,
   onMounted,
   diagramCache,
@@ -281,6 +292,7 @@ function LessonPlayerDialog({
   initialBlocks: readonly LessonPlaybackBlock[];
   sourceBlocks: NonNullable<WorkspaceReaderContentModel['sectionContentBlocks']>;
   playback: ReturnType<typeof useLessonPlayback>;
+  pendingStageTime: number;
   dialogRef: RefObject<HTMLDialogElement | null>;
   onMounted: () => void;
   diagramCache: MermaidRenderCache;
@@ -738,7 +750,7 @@ function LessonPlayerDialog({
             key={playback.lessonKey}
             lessonKey={playback.lessonKey}
             block={block}
-            time={playback.time}
+            time={pendingStageTime}
             duration={playback.duration}
             content={content}
             speed={tts.playbackRate}
