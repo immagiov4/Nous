@@ -66,7 +66,6 @@ import type {
   ProjectRepository,
   ProjectSaveOptions,
   ProjectSaveResult,
-  ProjectSnapshotWithRevision,
 } from './projectRepository';
 import {
   PROJECT_COVER_REVISION_CONFLICT_MESSAGE,
@@ -568,35 +567,25 @@ export class HttpProjectRepository implements ProjectRepository {
 
   async loadProjectWithRevision(
     id: ProjectId,
-    options?: Pick<ProjectSaveOptions, 'onSourceProgress'> & { includeDocumentText?: boolean } & (
-        | { waitForSourcePreparation: false; signal?: AbortSignal }
-        | { waitForSourcePreparation?: true; signal?: never }
-      )
-  ): Promise<ProjectSnapshotWithRevision | null> {
+    options?: Pick<ProjectSaveOptions, 'onSourceProgress'> & { includeDocumentText?: boolean }
+  ): Promise<{
+    revision: number;
+    snapshot: ProjectSnapshot;
+  } | null> {
     const response = await this.request<{
-      incarnationId?: string;
       project?: ProjectSnapshot | null;
       revision?: number;
       preparation?: ApiResponse['preparation'];
     }>(
-      `/api/projects/projects/${encodeURIComponent(id)}${options?.includeDocumentText ? '?documentText=full' : ''}`,
-      { signal: options?.signal }
+      `/api/projects/projects/${encodeURIComponent(id)}${options?.includeDocumentText ? '?documentText=full' : ''}`
     );
-    if (
-      options?.waitForSourcePreparation !== false &&
-      response.preparation &&
-      (response.preparation.status !== 'failed' || !response.project)
-    ) {
+    if (response.preparation && (response.preparation.status !== 'failed' || !response.project)) {
       const saved = await this.completeSourceProjectUpload(
         response.preparation.uploadId,
         undefined,
-        {
-          includeDocumentText: options?.includeDocumentText,
-          onSourceProgress: options?.onSourceProgress,
-        }
+        options
       );
       return {
-        ...(saved.meta.incarnationId ? { incarnationId: saved.meta.incarnationId } : {}),
         snapshot: saved.snapshot,
         revision: assertValue(
           saved.meta.revision,
@@ -613,8 +602,7 @@ export class HttpProjectRepository implements ProjectRepository {
       );
     }
     const snapshot = normalizeProjectResponse(response.project, response);
-    const { incarnationId } = response;
-    return { ...(incarnationId ? { incarnationId } : {}), revision, snapshot };
+    return { revision, snapshot };
   }
 
   async loadProjectCover(id: ProjectId): Promise<FileData | null> {

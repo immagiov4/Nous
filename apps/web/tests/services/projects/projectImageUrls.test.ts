@@ -9,7 +9,6 @@ import {
 import { downloadProjectAssetBytes } from '../../../services/projects/projectAssetClient.ts';
 import {
   acquireProjectImageUrl,
-  expectProjectImageRevision,
   invalidateProjectImageUrls,
   reconcileProjectImageUrls,
 } from '../../../services/projects/projectImageUrls.ts';
@@ -32,6 +31,11 @@ const revoke = vi.fn();
 const create = vi.fn();
 const lease = (projectId = 'project', signal = new AbortController().signal) =>
   acquireProjectImageUrl(projectId, asset, signal);
+const recordSavedReferences = (
+  revision: number,
+  snapshot: unknown,
+  generation = getSupabaseSessionGeneration()
+) => reconcileProjectImageUrls('project', revision, snapshot, generation);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -132,7 +136,7 @@ test('deleting a project revokes its URLs and aborts unfinished reads without di
   );
   const outcome = pending.catch((error: unknown) => error);
 
-  invalidateProjectImageUrls('project');
+  invalidateProjectImageUrls('project', getSupabaseSessionGeneration());
   expect(revoke.mock.calls).toEqual([[removed.url]]);
   expect(await outcome).toMatchObject({ name: 'AbortError' });
   expect(download.mock.calls[2]?.[2]?.aborted).toBe(true);
@@ -145,7 +149,7 @@ test('deleting a project revokes its URLs and aborts unfinished reads without di
 
 test('a confirmed replacement releases retired images while keeping shared references', async () => {
   const ref = { ...asset, id: 'd'.repeat(64) };
-  reconcileProjectImageUrls('project', 1, {
+  recordSavedReferences(1, {
     documentAssets: { usedImages: [{ asset }, { asset: ref }] },
   });
   const retired = await lease();
@@ -153,7 +157,7 @@ test('a confirmed replacement releases retired images while keeping shared refer
   const signal = new AbortController().signal;
   const shared = await acquireProjectImageUrl('project', ref, signal);
 
-  reconcileProjectImageUrls('project', 2, { documentAssets: { usedImages: [{ asset: ref }] } });
+  recordSavedReferences(2, { documentAssets: { usedImages: [{ asset: ref }] } });
   await Promise.resolve();
   expect(revoke.mock.calls).toEqual([[retired.url]]);
   expect((await acquireProjectImageUrl('project', ref, signal)).url).toBe(shared.url);
@@ -161,10 +165,12 @@ test('a confirmed replacement releases retired images while keeping shared refer
 });
 
 test('an older snapshot cannot revoke an image saved at a newer revision', async () => {
-  reconcileProjectImageUrls('project', 3, { documentAssets: { usedImages: [{ asset }] } });
+  recordSavedReferences(3, { documentAssets: { usedImages: [{ asset }] } });
   const image = await lease();
+  image.release();
 
-  reconcileProjectImageUrls('project', 2, {});
+  recordSavedReferences(2, {});
+  await Promise.resolve();
 
   expect(revoke).not.toHaveBeenCalled();
   expect((await lease()).url).toBe(image.url);
@@ -172,11 +178,10 @@ test('an older snapshot cannot revoke an image saved at a newer revision', async
 });
 
 test('releases a raster omitted by a saved revision when its last viewer closes', async () => {
-  reconcileProjectImageUrls('project', 1, {});
+  recordSavedReferences(1, { documentAssets: { usedImages: [{ asset }] } });
   const first = await lease();
   const second = await lease();
-  // A newer revision can remove a previously saved raster before its intermediate revision is read.
-  reconcileProjectImageUrls('project', 3, {});
+  recordSavedReferences(3, {});
 
   first.release();
   first.release();
@@ -194,14 +199,13 @@ test('releases a raster omitted by a saved revision when its last viewer closes'
   expect(revoke.mock.calls).toEqual([[first.url], [reopened.url]]);
 });
 
-test('retains a newly saved raster until its committed references arrive', async () => {
-  reconcileProjectImageUrls('project', 1, {});
+test('a saved draft becomes reusable after its view closes', async () => {
+  recordSavedReferences(1, {});
   const image = await lease();
-  expectProjectImageRevision('project', 2);
+  recordSavedReferences(2, { documentAssets: { usedImages: [{ asset }] } });
   image.release();
   await Promise.resolve();
 
-  reconcileProjectImageUrls('project', 2, { documentAssets: { usedImages: [{ asset }] } });
   const reopened = await lease();
   expect(reopened.url).toBe(image.url);
   expect(download).toHaveBeenCalledOnce();
@@ -209,34 +213,26 @@ test('retains a newly saved raster until its committed references arrive', async
   reopened.release();
 });
 
-test('an acknowledged write cannot retain an image already removed by an earlier revision', async () => {
-  reconcileProjectImageUrls('project', 1, { documentAssets: { usedImages: [{ asset }] } });
-  const image = await lease();
-  reconcileProjectImageUrls('project', 2, {});
-  expectProjectImageRevision('project', 3);
-
-  image.release();
-  await Promise.resolve();
-
-  expect(revoke.mock.calls).toEqual([[image.url]]);
-});
-
-test('a delayed save from a previous account cannot delay the current account’s cleanup', async () => {
+test('an old account’s late snapshot and deletion leave the current account’s image alone', async () => {
   const previousGeneration = getSupabaseSessionGeneration();
   saveSupabaseSession({ accessToken: 'synthetic-second-session', user: { id: 'second' } });
-  reconcileProjectImageUrls('project', 1, { documentAssets: { usedImages: [{ asset }] } });
+  recordSavedReferences(1, { documentAssets: { usedImages: [{ asset }] } });
   const image = await lease();
   image.release();
 
-  expectProjectImageRevision('project', 10, previousGeneration);
-  reconcileProjectImageUrls('project', 2, {});
+  recordSavedReferences(10, {}, previousGeneration);
+  invalidateProjectImageUrls('project', previousGeneration);
+  await Promise.resolve();
+  expect(revoke).not.toHaveBeenCalled();
+
+  recordSavedReferences(2, {});
   await Promise.resolve();
 
   expect(revoke.mock.calls).toEqual([[image.url]]);
 });
 
-test('same-account reauthentication replaces the URL and keeps the saved reference baseline', async () => {
-  reconcileProjectImageUrls('project', 1, { documentAssets: { usedImages: [{ asset }] } });
+test('same-account reauthentication replaces the URL and refreshes saved references', async () => {
+  recordSavedReferences(1, { documentAssets: { usedImages: [{ asset }] } });
   const previousSession = await lease();
   saveSupabaseSession({ accessToken: 'new-login-for-same-account', user: { id: 'first' } });
   const currentSession = await lease();
@@ -244,20 +240,15 @@ test('same-account reauthentication replaces the URL and keeps the saved referen
   expect(currentSession.url).not.toBe(previousSession.url);
   expect(revoke.mock.calls).toEqual([[previousSession.url]]);
   currentSession.release();
-  reconcileProjectImageUrls('project', 2, {});
+  recordSavedReferences(2, {});
   await Promise.resolve();
   expect(revoke.mock.calls).toEqual([[previousSession.url], [currentSession.url]]);
 });
 
 test('same-account reauthentication can open a project whose revision history restarted', async () => {
-  reconcileProjectImageUrls('project', 3, {}, { incarnationId: 'original-project' });
+  recordSavedReferences(3, {});
   saveSupabaseSession({ accessToken: 'new-login-for-same-account', user: { id: 'first' } });
-  reconcileProjectImageUrls(
-    'project',
-    1,
-    { documentAssets: { usedImages: [{ asset }] } },
-    { incarnationId: 'replacement-project' }
-  );
+  recordSavedReferences(1, { documentAssets: { usedImages: [{ asset }] } });
 
   const image = await lease();
   image.release();
@@ -278,11 +269,11 @@ test('clearing site storage in another tab releases the prior session’s blob U
 });
 
 test('a removed saved reference does not abort an image still being used by a draft', async () => {
-  reconcileProjectImageUrls('project', 1, { documentAssets: { usedImages: [{ asset }] } });
+  recordSavedReferences(1, { documentAssets: { usedImages: [{ asset }] } });
   const response = createDeferred<Uint8Array>();
   download.mockReturnValueOnce(response.promise);
   const draft = lease();
-  reconcileProjectImageUrls('project', 2, { title: 'A new project title' });
+  recordSavedReferences(2, { title: 'A new project title' });
   response.resolve(imageBytes);
 
   const image = await draft;
@@ -297,11 +288,11 @@ test('a removed saved reference does not abort an image still being used by a dr
 test('a completing download survives reconciliation until its waiting view can acquire it', async () => {
   const transfer = createDeferred<Uint8Array>();
   download.mockReturnValueOnce(transfer.promise);
-  reconcileProjectImageUrls('project', 1, { documentAssets: { usedImages: [{ asset }] } });
+  recordSavedReferences(1, { documentAssets: { usedImages: [{ asset }] } });
   const waiting = lease();
 
   transfer.resolve(imageBytes);
-  queueMicrotask(() => reconcileProjectImageUrls('project', 2, {}));
+  queueMicrotask(() => recordSavedReferences(2, {}));
 
   const image = await waiting;
   expect(revoke).not.toHaveBeenCalled();

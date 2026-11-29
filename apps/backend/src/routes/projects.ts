@@ -656,7 +656,6 @@ router.get('/projects/:id', async (req: Request, res: Response) => {
       success: true,
       project: projectResponseSnapshot(req, projectRecord?.snapshot ?? null),
       revision: projectRecord?.revision,
-      incarnationId: projectRecord?.incarnationId,
       preparation: getProjectSourcePreparation(
         getCurrentUser(req).id,
         getRouteParam(req.params.id)
@@ -1009,7 +1008,6 @@ router.delete('/projects/:id', async (req: Request, res: Response) => {
     if (existingMeta?.revision) {
       const event: ProjectRevisionEvent = {
         deleted: true,
-        incarnationId: existingMeta.incarnationId,
         projectId,
         revision: existingMeta.revision + 1,
       };

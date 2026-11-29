@@ -7,7 +7,7 @@ import {
   mergeProjectMetaRow,
   type StoredProjectMetaRow,
   splitProjectSnapshot,
-  stripProjectPersistenceIdentity,
+  stripProjectRevision,
   toPostgresJson,
 } from './projectPersistence.js';
 import { ProjectRevisionConflictError } from './projectRevision.js';
@@ -33,7 +33,7 @@ export const writeProjectMetaRevision = async (
   sql: ProjectWriteSql,
   { expectedRevision, isNewProject, meta, projectId, userId }: ProjectMetaRevisionWrite
 ): Promise<StoredProjectMetaRow> => {
-  const serializedMeta = sql.json(toPostgresJson(stripProjectPersistenceIdentity(meta)));
+  const serializedMeta = sql.json(toPostgresJson(stripProjectRevision(meta)));
   if (isNewProject) {
     if (expectedRevision !== undefined)
       throw new ProjectRevisionConflictError({ expectedRevision });
@@ -44,7 +44,7 @@ export const writeProjectMetaRevision = async (
         (user_id, id, meta, updated_at, last_opened_at, server_updated_at, revision)
       values
         (${userId}, ${projectId}, ${serializedMeta}, ${meta.updatedAt}, ${meta.lastOpenedAt}, now(), 1)
-      returning meta, revision, incarnation_id
+      returning meta, revision
     `
     );
     return rows[0];
@@ -67,7 +67,7 @@ export const writeProjectMetaRevision = async (
     where user_id = ${userId}
       and id = ${projectId}
       and (${expectedRevision ?? null}::bigint is null or revision = ${expectedRevision ?? null})
-    returning meta, revision, incarnation_id
+    returning meta, revision
   `
   );
   if (!rows[0]) throw new ProjectRevisionConflictError({ expectedRevision });

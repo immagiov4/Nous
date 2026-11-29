@@ -8,7 +8,6 @@ import { IMPORT_REFRESH_WARNING, translateUiMessage as t } from '../../i18n/uiMe
 import {
   getSupabaseSessionGeneration,
   readSupabaseSession,
-  subscribeToSupabaseSession,
 } from '../../services/auth/supabaseAuth.ts';
 import { pushNousDebugTrace } from '../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../services/core/errorMessage.ts';
@@ -35,8 +34,6 @@ import {
 } from '../../services/projects/projectArchive.ts';
 import { downloadProjectAssetBytes } from '../../services/projects/projectAssetClient.ts';
 import {
-  expectProjectImageRevision,
-  hasProjectImagesBeforeRevision,
   invalidateProjectImageUrls,
   reconcileProjectImageUrls,
 } from '../../services/projects/projectImageUrls.ts';
@@ -212,18 +209,6 @@ const haveSameProjectList = (
   left.length === right.length &&
   left.every((project, index) => haveSameProjectMetadata(project, right[index]));
 
-const isSameStoredProject = (previous: SavedProjectMeta, current?: SavedProjectMeta): boolean => {
-  if (!current) return false;
-  if (previous.incarnationId && current.incarnationId) {
-    return previous.incarnationId === current.incarnationId;
-  }
-  return (
-    current.revision === undefined ||
-    previous.revision === undefined ||
-    current.revision >= previous.revision
-  );
-};
-
 export const useProjectLibrary = ({
   domainState,
   getDomainState,
@@ -252,7 +237,7 @@ export const useProjectLibrary = ({
   const committedImportVersionRef = useRef(0);
   const lastPersistedSignatureRef = useRef<string>('');
   const projectWritesRef = useRef(new Map<string, ProjectWriteState>());
-  const deletedProjectsRef = useRef(new Map<string, string | undefined>());
+  const deletedProjectIdsRef = useRef(new Set<string>());
   const pendingRemoteRevisionRef = useRef<ProjectRevisionEvent | null>(null);
   const isApplyingRemoteRevisionRef = useRef(false);
   const isRevisionCatchUpActiveRef = useRef(false);
@@ -263,61 +248,14 @@ export const useProjectLibrary = ({
   const hydrateSnapshotRef = useRef(hydrateSnapshot);
   const setSourceRef = useRef(setSource);
   const savedProjectsRef = useRef<SavedProjectMeta[]>([]);
-  const projectListRequestRef = useRef({
-    started: 0,
-    applied: 0,
-    generation: getSupabaseSessionGeneration(),
-    projects: [] as SavedProjectMeta[],
-  });
   const projectMetadataRef = useRef(
     new Map<string, Pick<ProjectSnapshot, 'title' | 'extensions'>>()
-  );
-  const pendingImageReconciliationsRef = useRef(
-    new Map<
-      string,
-      {
-        controller: AbortController;
-        generation: number;
-        revision: number;
-        inFlight: boolean;
-        retryAfterCatchUp: boolean;
-      }
-    >()
   );
   const loadedProjectRevisionRef = useRef<{ projectId: string | null; revision?: number }>({
     projectId: null,
   });
   const currentProjectIdRef = useRef<string | null>(null);
   useEffect(() => () => releaseDocumentText(currentProjectIdRef.current), []);
-
-  const cancelImageReconciliation = useCallback((projectId: string) => {
-    const pending = pendingImageReconciliationsRef.current;
-    const reconciliation = pending.get(projectId);
-    pending.delete(projectId);
-    reconciliation?.controller.abort();
-  }, []);
-
-  const retireProjectImages = useCallback(
-    (projectId: string) => {
-      invalidateProjectImageUrls(projectId);
-      cancelImageReconciliation(projectId);
-    },
-    [cancelImageReconciliation]
-  );
-
-  useEffect(() => {
-    const pending = pendingImageReconciliationsRef.current;
-    const unsubscribe = subscribeToSupabaseSession(() => {
-      const generation = getSupabaseSessionGeneration();
-      for (const [projectId, reconciliation] of pending) {
-        if (reconciliation.generation !== generation) cancelImageReconciliation(projectId);
-      }
-    });
-    return () => {
-      unsubscribe();
-      for (const projectId of pending.keys()) cancelImageReconciliation(projectId);
-    };
-  }, [cancelImageReconciliation]);
 
   const rememberProjectMetadata = useCallback(
     (project: Pick<ProjectSnapshot, 'id' | 'title' | 'extensions'>) => {
@@ -372,271 +310,13 @@ export const useProjectLibrary = ({
     [libraryFolders, libraryPlacements, savedProjects]
   );
 
-  const getExpectedRevision = useCallback((projectId: string): number | undefined => {
-    const writes = projectWritesRef.current.get(projectId);
-    if (writes && writes.pendingCount > 0) return writes.expectedRevision;
-    if (loadedProjectRevisionRef.current.projectId === projectId) {
-      return loadedProjectRevisionRef.current.revision;
-    }
-    return savedProjectsRef.current.find(project => project.id === projectId)?.revision;
-  }, []);
-
-  const reconcileCurrentProjectImages = useCallback(
-    (
-      projectId: string,
-      project: {
-        revision: number | undefined;
-        snapshot: ProjectSnapshot;
-        incarnationId?: string;
-      } | null,
-      generation: number,
-      minimumRevision = 0
-    ): boolean => {
-      const metadata = savedProjectsRef.current.find(candidate => candidate.id === projectId);
-      const knownRevision = Math.max(
-        minimumRevision,
-        getExpectedRevision(projectId) ?? 0,
-        metadata?.revision ?? 0
-      );
-      if (
-        project?.revision === undefined ||
-        project.revision < knownRevision ||
-        (project.incarnationId &&
-          metadata?.incarnationId &&
-          project.incarnationId !== metadata.incarnationId) ||
-        deletedProjectsRef.current.has(projectId) ||
-        generation !== getSupabaseSessionGeneration()
-      ) {
-        return false;
-      }
-      reconcileProjectImageUrls(projectId, project.revision, project.snapshot, {
-        generation,
-        incarnationId: project.incarnationId,
-      });
-      return true;
-    },
-    [getExpectedRevision]
-  );
-
-  const reconcileImagesAfterProjectWrite = useCallback(
-    function reconcileImagesAfterWrite(
-      projectId: string,
-      savedRevision: number | undefined,
-      generation = getSupabaseSessionGeneration()
-    ) {
-      if (generation !== getSupabaseSessionGeneration()) return;
-      const pending = pendingImageReconciliationsRef.current;
-      const previous = pending.get(projectId);
-      const minimumRevision = savedRevision ?? 0;
-      const matching = previous?.generation === generation ? previous : undefined;
-      if (matching?.inFlight && matching.revision >= minimumRevision) return;
-      expectProjectImageRevision(projectId, minimumRevision, generation);
-      const reconciliation = {
-        controller: new AbortController(),
-        generation,
-        revision: Math.max(minimumRevision, matching?.revision ?? 0),
-        inFlight: true,
-        retryAfterCatchUp: false,
-      };
-      cancelImageReconciliation(projectId);
-      pending.set(projectId, reconciliation);
-      const { signal } = reconciliation.controller;
-      void projectRepositoryRef.current
-        .loadProjectWithRevision(projectId, { signal, waitForSourcePreparation: false })
-        .then(project => {
-          if (
-            pending.get(projectId) === reconciliation &&
-            reconcileCurrentProjectImages(projectId, project, generation, reconciliation.revision)
-          ) {
-            pending.delete(projectId);
-          }
-        })
-        .catch(() => {
-          if (!signal.aborted)
-            console.warn('[ProjectImage] Could not read the saved image references.');
-        })
-        .finally(() => {
-          reconciliation.inFlight = false;
-          if (
-            pending.get(projectId) === reconciliation &&
-            reconciliation.retryAfterCatchUp &&
-            generation === getSupabaseSessionGeneration()
-          ) {
-            reconcileImagesAfterWrite(projectId, reconciliation.revision, generation);
-          }
-        });
-    },
-    [cancelImageReconciliation, reconcileCurrentProjectImages]
-  );
-
-  const selectCurrentProject = useCallback((projectId: string | null) => {
-    if (currentProjectIdRef.current !== projectId) releaseDocumentText(currentProjectIdRef.current);
-    currentProjectIdRef.current = projectId;
-    const meta = savedProjectsRef.current.find(project => project.id === projectId);
-    loadedProjectRevisionRef.current = { projectId, revision: meta?.revision };
-    pendingRemoteRevisionRef.current = null;
-    setCurrentProjectId(projectId);
-  }, []);
-
-  const invalidateRemoteDeletedProject = useCallback(
-    (projectId: string, { recreated = false }: { recreated?: boolean } = {}) => {
-      if (deletedProjectsRef.current.has(projectId)) return;
-
-      if (!recreated) {
-        const deleted = savedProjectsRef.current.find(project => project.id === projectId);
-        deletedProjectsRef.current.set(projectId, deleted?.incarnationId);
-      }
-      retireProjectImages(projectId);
-      const wasActive = currentProjectIdRef.current === projectId;
-      if (wasActive) {
-        if (autosaveTimeoutRef.current !== null) {
-          globalThis.clearTimeout(autosaveTimeoutRef.current);
-          autosaveTimeoutRef.current = null;
-        }
-        attemptedAutosaveSignatureRef.current = null;
-        isProjectHydratedRef.current = false;
-        pendingRemoteRevisionRef.current = null;
-      }
-      projectMetadataRef.current.delete(projectId);
-      storeSavedProjects(savedProjectsRef.current.filter(project => project.id !== projectId));
-      setLibraryPlacements(placements =>
-        placements.filter(placement => placement.projectId !== projectId)
-      );
-      if (wasActive) {
-        selectCurrentProject(null);
-      }
-
-      const message = t(REMOTE_PROJECT_DELETED_MESSAGE);
-      setStorageError(message);
-      setProjectSyncState({ kind: 'remoteDeleted', message, projectId, wasActive });
-      markSyncError();
-    },
-    [retireProjectImages, selectCurrentProject, storeSavedProjects]
-  );
-
-  const reconcileCachedImageMembership = useCallback(
-    (previousProjects: SavedProjectMeta[], projects: SavedProjectMeta[], generation: number) => {
-      const currentProjects = new Map(projects.map(project => [project.id, project]));
-      for (const previous of previousProjects) {
-        const current = currentProjects.get(previous.id);
-        if (isSameStoredProject(previous, current)) continue;
-        if (current && previous.id === currentProjectIdRef.current) {
-          invalidateRemoteDeletedProject(previous.id, { recreated: true });
-        } else retireProjectImages(previous.id);
-      }
-      for (const [projectId, pending] of [...pendingImageReconciliationsRef.current]) {
-        if (!currentProjects.has(projectId) || pending.generation !== generation) {
-          cancelImageReconciliation(projectId);
-        } else if (pending.inFlight) {
-          pending.retryAfterCatchUp = true;
-        } else {
-          reconcileImagesAfterProjectWrite(projectId, pending.revision, generation);
-        }
-      }
-    },
-    [
-      cancelImageReconciliation,
-      invalidateRemoteDeletedProject,
-      reconcileImagesAfterProjectWrite,
-      retireProjectImages,
-    ]
-  );
-
-  const acceptListedProject = useCallback(({ id, incarnationId }: SavedProjectMeta) => {
-    const deleted = deletedProjectsRef.current;
-    if (!deleted.has(id)) return true;
-    const deletedIncarnation = deleted.get(id);
-    if (!deletedIncarnation || !incarnationId || deletedIncarnation === incarnationId) return false;
-    deleted.delete(id);
-    return true;
-  }, []);
-
-  const refreshProjectList = useCallback(async () => {
+  const refreshSavedProjects = useCallback(async () => {
     const refreshVersion = libraryRefreshVersionRef.current;
-    const generation = getSupabaseSessionGeneration();
-    const projectsAtRequest = savedProjectsRef.current;
-    const requests = projectListRequestRef.current;
-    const request = ++requests.started;
-    const listedProjects = await projectRepositoryRef.current.listProjects();
-    if (
-      refreshVersion !== libraryRefreshVersionRef.current ||
-      generation !== getSupabaseSessionGeneration() ||
-      request < requests.applied
-    ) {
-      return;
-    }
-    const projects = listedProjects.filter(acceptListedProject);
-    const previousProjects = new Map(projectsAtRequest.map(project => [project.id, project]));
-    if (requests.generation === generation) {
-      for (const project of requests.projects) previousProjects.set(project.id, project);
-    }
-    requests.applied = request;
-    requests.generation = generation;
-    requests.projects = projects;
-    reconcileCachedImageMembership([...previousProjects.values()], projects, generation);
+    const projects = await projectRepositoryRef.current.listProjects();
+    if (refreshVersion !== libraryRefreshVersionRef.current) return;
     storeSavedProjects(projects);
-    for (const { id, revision } of projects) {
-      if (
-        id !== currentProjectIdRef.current &&
-        revision !== undefined &&
-        hasProjectImagesBeforeRevision(id, revision)
-      ) {
-        reconcileImagesAfterProjectWrite(id, revision, generation);
-      }
-    }
-    return { projects, refreshVersion, generation, request };
-  }, [
-    acceptListedProject,
-    reconcileCachedImageMembership,
-    reconcileImagesAfterProjectWrite,
-    storeSavedProjects,
-  ]);
-
-  const refreshSavedProjects = useCallback(async (): Promise<void> => {
-    const refreshed = await refreshProjectList();
-    if (
-      refreshed?.refreshVersion !== libraryRefreshVersionRef.current ||
-      refreshed.generation !== getSupabaseSessionGeneration() ||
-      refreshed.request !== projectListRequestRef.current.applied
-    ) {
-      return;
-    }
-    setProjectSyncState(current =>
-      current.kind === 'realtimeDegraded' ? { kind: 'idle' } : current
-    );
-    const { projects } = refreshed;
-    const projectId = currentProjectIdRef.current;
-    if (!projectId) {
-      setStorageError(current => (current === t(REMOTE_PROJECT_DELETED_MESSAGE) ? current : null));
-      return;
-    }
-
-    const remoteMeta = projects.find(project => project.id === projectId);
-    const loadedRevision = loadedProjectRevisionRef.current.revision;
-    if (!remoteMeta) {
-      if (loadedRevision !== undefined) {
-        if (projectWritesRef.current.get(projectId)?.deletion !== undefined) {
-          setStorageError(null);
-          return;
-        }
-        invalidateRemoteDeletedProject(projectId);
-        return;
-      }
-    } else if (
-      remoteMeta.revision !== undefined &&
-      (loadedRevision === undefined || remoteMeta.revision > loadedRevision)
-    ) {
-      const pendingRevision = pendingRemoteRevisionRef.current?.revision || 0;
-      if (remoteMeta.revision > pendingRevision) {
-        pendingRemoteRevisionRef.current = {
-          projectId,
-          revision: remoteMeta.revision,
-        };
-      }
-    }
     setStorageError(null);
-    await processPendingRemoteRevisionRef.current();
-  }, [invalidateRemoteDeletedProject, refreshProjectList]);
+  }, [storeSavedProjects]);
 
   const refreshLibraryOrganization = useCallback(async () => {
     const refreshVersion = libraryRefreshVersionRef.current;
@@ -704,17 +384,8 @@ export const useProjectLibrary = ({
 
   const syncProjectMeta = useCallback(
     (meta: SavedProjectMeta) => {
-      const previousProjects = savedProjectsRef.current;
-      const previous = previousProjects.find(project => project.id === meta.id);
-      if (!previous && meta.revision !== undefined) {
-        // A list requested before the first save cannot establish whether this course exists.
-        const lists = projectListRequestRef.current;
-        lists.applied = ++lists.started;
-        if (isRevisionCatchUpActiveRef.current) requestRevisionCatchUpRef.current();
-      }
-      const incarnationId = meta.incarnationId ?? previous?.incarnationId;
-      const nextProjects = previousProjects.filter(project => project.id !== meta.id);
-      nextProjects.push(incarnationId === undefined ? meta : { ...meta, incarnationId });
+      const nextProjects = savedProjectsRef.current.filter(project => project.id !== meta.id);
+      nextProjects.push(meta);
       storeSavedProjects(nextProjects);
       const writes = projectWritesRef.current.get(meta.id);
       if (writes && !didRebaseOverRemoteRevision(writes.expectedRevision, meta.revision)) {
@@ -731,6 +402,15 @@ export const useProjectLibrary = ({
     },
     [storeSavedProjects]
   );
+
+  const selectCurrentProject = useCallback((projectId: string | null) => {
+    if (currentProjectIdRef.current !== projectId) releaseDocumentText(currentProjectIdRef.current);
+    currentProjectIdRef.current = projectId;
+    const meta = savedProjectsRef.current.find(project => project.id === projectId);
+    loadedProjectRevisionRef.current = { projectId, revision: meta?.revision };
+    pendingRemoteRevisionRef.current = null;
+    setCurrentProjectId(projectId);
+  }, []);
 
   const completeProjectHydration = useCallback(
     ({ revision, snapshot }: ProjectSnapshotWithRevision) => {
@@ -755,6 +435,15 @@ export const useProjectLibrary = ({
     [syncProjectMeta]
   );
 
+  const getExpectedRevision = useCallback((projectId: string): number | undefined => {
+    const writes = projectWritesRef.current.get(projectId);
+    if (writes && writes.pendingCount > 0) return writes.expectedRevision;
+    if (loadedProjectRevisionRef.current.projectId === projectId) {
+      return loadedProjectRevisionRef.current.revision;
+    }
+    return savedProjectsRef.current.find(project => project.id === projectId)?.revision;
+  }, []);
+
   const getProjectWriteState = useCallback((projectId: string): ProjectWriteState => {
     const existing = projectWritesRef.current.get(projectId);
     if (existing) return existing;
@@ -769,13 +458,47 @@ export const useProjectLibrary = ({
     return created;
   }, []);
 
+  const invalidateRemoteDeletedProject = useCallback(
+    (projectId: string, imageSession: number) => {
+      if (deletedProjectIdsRef.current.has(projectId)) return;
+
+      deletedProjectIdsRef.current.add(projectId);
+      invalidateProjectImageUrls(projectId, imageSession);
+      const wasActive = currentProjectIdRef.current === projectId;
+      if (wasActive) {
+        if (autosaveTimeoutRef.current !== null) {
+          globalThis.clearTimeout(autosaveTimeoutRef.current);
+          autosaveTimeoutRef.current = null;
+        }
+        attemptedAutosaveSignatureRef.current = null;
+        isProjectHydratedRef.current = false;
+        pendingRemoteRevisionRef.current = null;
+      }
+      projectMetadataRef.current.delete(projectId);
+      storeSavedProjects(savedProjectsRef.current.filter(project => project.id !== projectId));
+      setLibraryPlacements(placements =>
+        placements.filter(placement => placement.projectId !== projectId)
+      );
+      if (wasActive) {
+        selectCurrentProject(null);
+      }
+
+      const message = t(REMOTE_PROJECT_DELETED_MESSAGE);
+      setStorageError(message);
+      setProjectSyncState({ kind: 'remoteDeleted', message, projectId, wasActive });
+      markSyncError();
+    },
+    [selectCurrentProject, storeSavedProjects]
+  );
+
   const runDeletionAwareProjectAction = useCallback(
     async <T>(projectId: string, operation: () => Promise<T>): Promise<T> => {
+      const imageSession = getSupabaseSessionGeneration();
       try {
         return await operation();
       } catch (error) {
         if (error instanceof ProjectStorageError && error.code === 'project-deleted') {
-          invalidateRemoteDeletedProject(projectId);
+          invalidateRemoteDeletedProject(projectId, imageSession);
           throw new ProjectStorageError(t(REMOTE_PROJECT_DELETED_MESSAGE), 'project-deleted');
         }
         throw error;
@@ -794,8 +517,8 @@ export const useProjectLibrary = ({
       revision: number;
       acceptNewerRevision?: boolean;
     }): Promise<boolean> => {
+      const imageSession = getSupabaseSessionGeneration();
       const adopt = async (attempt: number): Promise<boolean> => {
-        const generation = getSupabaseSessionGeneration();
         const queuedAt = performance.now();
         await getProjectWriteState(projectId).queue;
         const queueWaitMs = performance.now() - queuedAt;
@@ -810,14 +533,8 @@ export const useProjectLibrary = ({
         }
 
         const persisted = await projectRepositoryRef.current.loadProjectWithRevision(projectId);
-        if (
-          generation !== getSupabaseSessionGeneration() ||
-          currentProjectIdRef.current !== projectId
-        ) {
-          return false;
-        }
         if (!persisted) {
-          invalidateRemoteDeletedProject(projectId);
+          invalidateRemoteDeletedProject(projectId, imageSession);
           return false;
         }
         pushNousDebugTrace('project:queue', {
@@ -830,6 +547,7 @@ export const useProjectLibrary = ({
             'persistence-failed'
           );
         }
+        if (currentProjectIdRef.current !== projectId) return false;
         if (buildAutosaveSignature(domainStateRef.current) !== localSignature) {
           // The learner edited while the snapshot loaded, so the write that moved the signature
           // belongs to this session. Drain it and adopt again instead of reporting a conflict.
@@ -852,10 +570,10 @@ export const useProjectLibrary = ({
         );
         if (persisted.revision < latestKnownRevision) return false;
 
+        reconcileProjectImageUrls(projectId, persisted.revision, persisted.snapshot, imageSession);
         const hydrateStarted = performance.now();
         const hydratedSnapshot = prepareSnapshotForHydration(persisted.snapshot);
         rememberProjectMetadata(hydratedSnapshot);
-        reconcileCurrentProjectImages(projectId, persisted, generation);
         if (
           currentMeta &&
           (currentMeta.revision === undefined || persisted.revision > currentMeta.revision)
@@ -881,13 +599,7 @@ export const useProjectLibrary = ({
       };
       return adopt(0);
     },
-    [
-      getProjectWriteState,
-      invalidateRemoteDeletedProject,
-      reconcileCurrentProjectImages,
-      rememberProjectMetadata,
-      syncProjectMeta,
-    ]
+    [getProjectWriteState, invalidateRemoteDeletedProject, rememberProjectMetadata, syncProjectMeta]
   );
 
   const reconcileRebasedProjectWrites = useCallback(
@@ -917,6 +629,7 @@ export const useProjectLibrary = ({
       operation: () => Promise<SavedProjectMeta>,
       retryFullSnapshotOnFailure = true
     ) => {
+      const imageSession = getSupabaseSessionGeneration();
       const writeState = getProjectWriteState(projectId);
       const pendingDeletion = writeState.deletion;
       if (pendingDeletion !== undefined) {
@@ -924,12 +637,12 @@ export const useProjectLibrary = ({
           await pendingDeletion;
           return null;
         } catch {
-          if (deletedProjectsRef.current.has(projectId)) return null;
+          if (deletedProjectIdsRef.current.has(projectId)) return null;
           // The project still exists, so the queued write can continue.
         }
       }
       const assertProjectNotDeleted = () => {
-        if (deletedProjectsRef.current.has(projectId)) {
+        if (deletedProjectIdsRef.current.has(projectId)) {
           throw new ProjectStorageError(t(REMOTE_PROJECT_DELETED_MESSAGE), 'project-deleted');
         }
       };
@@ -960,7 +673,7 @@ export const useProjectLibrary = ({
           writeState.batchFailed = true;
           if (error instanceof ProjectStorageError && error.code === 'project-deleted') {
             writeState.batchNeedsAutosave = false;
-            invalidateRemoteDeletedProject(projectId);
+            invalidateRemoteDeletedProject(projectId, imageSession);
             throw new ProjectStorageError(t(REMOTE_PROJECT_DELETED_MESSAGE), 'project-deleted');
           }
           if (retryFullSnapshotOnFailure) {
@@ -1003,7 +716,7 @@ export const useProjectLibrary = ({
 
   const saveStoredProjectCover = useCallback(
     async (projectId: string, cover: FileData): Promise<void> => {
-      if (deletedProjectsRef.current.has(projectId)) return;
+      if (deletedProjectIdsRef.current.has(projectId)) return;
       await runTrackedProjectWrite(
         projectId,
         () =>
@@ -1126,10 +839,10 @@ export const useProjectLibrary = ({
       // A save that settles after the user selected another project must not touch that
       // project. Saves for a project not yet selected (backup import) still report errors.
       const selectedAtStart = currentProjectIdRef.current;
-      const imageCacheGeneration = getSupabaseSessionGeneration();
       const isSupersededBySelection = () =>
         currentProjectIdRef.current !== selectedAtStart &&
         currentProjectIdRef.current !== snapshot.id;
+      const imageSession = getSupabaseSessionGeneration();
       try {
         let detachedSnapshot: ProjectSnapshot | undefined;
         const meta = await runTrackedProjectWrite(
@@ -1148,16 +861,20 @@ export const useProjectLibrary = ({
           false
         );
         if (!meta) return null;
+        const latestRevision = savedProjectsRef.current.find(
+          project => project.id === meta.id
+        )?.revision;
+        const pendingRevision = pendingRemoteRevisionRef.current;
+        if (
+          detachedSnapshot &&
+          meta.revision !== undefined &&
+          meta.revision === latestRevision &&
+          (pendingRevision?.projectId !== meta.id ||
+            (!pendingRevision.deleted && pendingRevision.revision <= meta.revision))
+        ) {
+          reconcileProjectImageUrls(meta.id, meta.revision, detachedSnapshot, imageSession);
+        }
         rememberProjectMetadata(detachedSnapshot || snapshot);
-        reconcileCurrentProjectImages(
-          snapshot.id,
-          {
-            incarnationId: meta.incarnationId,
-            revision: meta.revision,
-            snapshot: detachedSnapshot || snapshot,
-          },
-          imageCacheGeneration
-        );
         if (currentProjectIdRef.current === snapshot.id) {
           adoptSavedSnapshotBaseline(snapshot, detachedSnapshot);
         }
@@ -1190,7 +907,6 @@ export const useProjectLibrary = ({
     },
     [
       adoptSavedSnapshotBaseline,
-      reconcileCurrentProjectImages,
       rememberProjectMetadata,
       getExpectedRevision,
       requestPersistentStorage,
@@ -1320,7 +1036,6 @@ export const useProjectLibrary = ({
     ): Promise<boolean> => {
       if (!currentProjectId) return false;
       const selectedProjectId = currentProjectId;
-      const generation = getSupabaseSessionGeneration();
       const patch: ProjectPatch = {
         section: { sectionId, ...changes },
         updatedAt: timestampIso(),
@@ -1370,9 +1085,6 @@ export const useProjectLibrary = ({
           return saved;
         });
         if (!meta) return false;
-        if (changes.generatedVisuals !== undefined) {
-          reconcileImagesAfterProjectWrite(selectedProjectId, meta.revision, generation);
-        }
         annotationCommitted = annotationRebase;
         if (currentProjectIdRef.current !== selectedProjectId) return true;
 
@@ -1407,7 +1119,6 @@ export const useProjectLibrary = ({
       getExpectedRevision,
       getDomainState,
       getProjectWriteState,
-      reconcileImagesAfterProjectWrite,
       reconcileRebasedProjectWrites,
       runTrackedProjectWrite,
     ]
@@ -1449,7 +1160,6 @@ export const useProjectLibrary = ({
     ): Promise<boolean> => {
       if (!currentProjectId) return true;
       const selectedProjectId = currentProjectId;
-      const generation = getSupabaseSessionGeneration();
 
       const patch: ProjectPatch = {
         ...(projectPatch as ProjectPatch),
@@ -1465,12 +1175,6 @@ export const useProjectLibrary = ({
           })
         );
         if (!meta) return false;
-        if (
-          patchValue.generatedVisuals !== undefined ||
-          projectPatch.documentAssets !== undefined
-        ) {
-          reconcileImagesAfterProjectWrite(selectedProjectId, meta.revision, generation);
-        }
         const writeState = getProjectWriteState(selectedProjectId);
         if (
           currentProjectIdRef.current === selectedProjectId &&
@@ -1494,7 +1198,6 @@ export const useProjectLibrary = ({
       currentProjectId,
       getExpectedRevision,
       getProjectWriteState,
-      reconcileImagesAfterProjectWrite,
       requestPersistentStorage,
       runTrackedProjectWrite,
     ]
@@ -1516,11 +1219,9 @@ export const useProjectLibrary = ({
     }): Promise<{ annotationId?: string; error?: string; saved: boolean }> => {
       let annotationId: string | undefined;
       try {
-        const generation = getSupabaseSessionGeneration();
         const meta = await runTrackedProjectWrite(projectId, async () => {
           const persisted = await projectRepositoryRef.current.loadProjectWithRevision(projectId);
           if (!persisted) {
-            invalidateRemoteDeletedProject(projectId);
             throw new ProjectStorageError(t(REMOTE_PROJECT_DELETED_MESSAGE), 'project-deleted');
           }
           const learningPlan = persisted.snapshot.learningPlan;
@@ -1561,14 +1262,12 @@ export const useProjectLibrary = ({
           );
         });
         if (!meta) return { saved: false };
-        if (generatedVisuals?.length)
-          reconcileImagesAfterProjectWrite(projectId, meta.revision, generation);
         return { annotationId, saved: true };
       } catch (error) {
         return { saved: false, error: getErrorMessage(error) };
       }
     },
-    [invalidateRemoteDeletedProject, reconcileImagesAfterProjectWrite, runTrackedProjectWrite]
+    [runTrackedProjectWrite]
   );
 
   const replaceLessonGeneratedVisual = useCallback(
@@ -1584,11 +1283,9 @@ export const useProjectLibrary = ({
       visual: StoredLessonVisual;
     }): Promise<{ error?: string; replaced: boolean }> => {
       try {
-        const generation = getSupabaseSessionGeneration();
         const meta = await runTrackedProjectWrite(projectId, async () => {
           const persisted = await projectRepositoryRef.current.loadProjectWithRevision(projectId);
           if (!persisted) {
-            invalidateRemoteDeletedProject(projectId);
             throw new ProjectStorageError(t(REMOTE_PROJECT_DELETED_MESSAGE), 'project-deleted');
           }
           const learningPlan = persisted.snapshot.learningPlan;
@@ -1610,7 +1307,6 @@ export const useProjectLibrary = ({
             throw new Error(t("Non ho trovato l'artefatto da sostituire."));
           }
 
-          reconcileCurrentProjectImages(projectId, persisted, generation);
           return projectRepositoryRef.current.patchProject(
             projectId,
             {
@@ -1624,18 +1320,12 @@ export const useProjectLibrary = ({
           );
         });
         if (!meta) return { replaced: false };
-        reconcileImagesAfterProjectWrite(projectId, meta.revision, generation);
         return { replaced: true };
       } catch (error) {
         return { replaced: false, error: getErrorMessage(error) };
       }
     },
-    [
-      invalidateRemoteDeletedProject,
-      reconcileCurrentProjectImages,
-      reconcileImagesAfterProjectWrite,
-      runTrackedProjectWrite,
-    ]
+    [runTrackedProjectWrite]
   );
 
   const downloadBlob = useCallback((blob: Blob, filename: string) => {
@@ -1722,26 +1412,18 @@ export const useProjectLibrary = ({
     [refreshLibraryState]
   );
 
-  const reconcileImagesDuringLocalEdits = useCallback(
-    ({ projectId, revision }: ProjectRevisionEvent, hasLocalChanges: boolean) => {
-      if (hasLocalChanges && hasProjectImagesBeforeRevision(projectId, revision)) {
-        reconcileImagesAfterProjectWrite(projectId, revision);
-      }
-    },
-    [reconcileImagesAfterProjectWrite]
-  );
-
   const processPendingRemoteRevision = useCallback(async (): Promise<void> => {
     const pendingEvent = pendingRemoteRevisionRef.current;
     if (pendingEvent?.projectId !== currentProjectIdRef.current) {
       return;
     }
+    const imageSession = getSupabaseSessionGeneration();
     const writeState = getProjectWriteState(pendingEvent.projectId);
     if (pendingEvent.deleted) {
       if (writeState.deletion !== undefined) {
         return;
       }
-      invalidateRemoteDeletedProject(pendingEvent.projectId);
+      invalidateRemoteDeletedProject(pendingEvent.projectId, imageSession);
       return;
     }
     const loadedProject = loadedProjectRevisionRef.current;
@@ -1760,41 +1442,21 @@ export const useProjectLibrary = ({
       (isProjectHydratedRef.current &&
         buildAutosaveSignature(domainStateRef.current) !== lastPersistedSignatureRef.current);
     if (!isProjectHydratedRef.current || hasLocalChanges || isApplyingRemoteRevisionRef.current) {
-      reconcileImagesDuringLocalEdits(pendingEvent, hasLocalChanges);
       return;
     }
 
     isApplyingRemoteRevisionRef.current = true;
     const importVersion = committedImportVersionRef.current;
-    const generation = getSupabaseSessionGeneration();
-    const projectId = pendingEvent.projectId;
-    const incarnationId = savedProjectsRef.current.find(
-      project => project.id === projectId
-    )?.incarnationId;
     try {
-      const persisted = await projectRepositoryRef.current.loadProjectWithRevision(projectId, {
-        waitForSourcePreparation: false,
-      });
-      const currentIncarnation = savedProjectsRef.current.find(
-        project => project.id === projectId
-      )?.incarnationId;
-      if (
-        importVersion !== committedImportVersionRef.current ||
-        generation !== getSupabaseSessionGeneration() ||
-        incarnationId !== currentIncarnation
-      ) {
-        return;
-      }
+      const persisted = await projectRepositoryRef.current.loadProjectWithRevision(
+        pendingEvent.projectId
+      );
+      if (importVersion !== committedImportVersionRef.current) return;
       if (!persisted) {
-        invalidateRemoteDeletedProject(pendingEvent.projectId);
+        invalidateRemoteDeletedProject(pendingEvent.projectId, imageSession);
         return;
       }
       const latestPendingEvent = pendingRemoteRevisionRef.current;
-      const minimumRevision =
-        latestPendingEvent?.projectId === projectId
-          ? latestPendingEvent.revision
-          : pendingEvent.revision;
-      reconcileCurrentProjectImages(pendingEvent.projectId, persisted, generation, minimumRevision);
       if (
         writeState.pendingCount > 0 ||
         buildAutosaveSignature(domainStateRef.current) !== lastPersistedSignatureRef.current ||
@@ -1803,6 +1465,12 @@ export const useProjectLibrary = ({
       ) {
         return;
       }
+      reconcileProjectImageUrls(
+        pendingEvent.projectId,
+        persisted.revision,
+        persisted.snapshot,
+        imageSession
+      );
       rememberProjectMetadata(persisted.snapshot);
       const hydrateStarted = performance.now();
       const hydratedSnapshot = prepareSnapshotForHydration(persisted.snapshot);
@@ -1830,17 +1498,51 @@ export const useProjectLibrary = ({
         requestRevisionCatchUpRef.current();
       }
     }
-  }, [
-    getProjectWriteState,
-    invalidateRemoteDeletedProject,
-    reconcileCurrentProjectImages,
-    reconcileImagesDuringLocalEdits,
-    rememberProjectMetadata,
-  ]);
+  }, [getProjectWriteState, invalidateRemoteDeletedProject, rememberProjectMetadata]);
 
   useEffect(() => {
     processPendingRemoteRevisionRef.current = processPendingRemoteRevision;
   }, [processPendingRemoteRevision]);
+
+  const reconcileProjectRevisions = useCallback(async (): Promise<void> => {
+    const refreshVersion = libraryRefreshVersionRef.current;
+    const imageSession = getSupabaseSessionGeneration();
+    const projects = await projectRepositoryRef.current.listProjects();
+    if (refreshVersion !== libraryRefreshVersionRef.current) return;
+    storeSavedProjects(projects);
+    const projectId = currentProjectIdRef.current;
+    if (!projectId) {
+      setStorageError(null);
+      return;
+    }
+
+    const remoteMeta = projects.find(project => project.id === projectId);
+    const loadedRevision = loadedProjectRevisionRef.current.revision;
+    if (!remoteMeta) {
+      if (loadedRevision !== undefined) {
+        if (getProjectWriteState(projectId).deletion !== undefined) {
+          setStorageError(null);
+          return;
+        }
+        invalidateRemoteDeletedProject(projectId, imageSession);
+        return;
+      }
+    } else if (
+      remoteMeta.revision !== undefined &&
+      (loadedRevision === undefined || remoteMeta.revision > loadedRevision)
+    ) {
+      const pendingRevision = pendingRemoteRevisionRef.current?.revision || 0;
+      if (remoteMeta.revision > pendingRevision) {
+        pendingRemoteRevisionRef.current = {
+          projectId,
+          revision: remoteMeta.revision,
+        };
+      }
+    }
+    setStorageError(null);
+    setProjectSyncState(current => (current.kind === 'remoteDeleted' ? current : { kind: 'idle' }));
+    await processPendingRemoteRevisionRef.current();
+  }, [getProjectWriteState, invalidateRemoteDeletedProject, storeSavedProjects]);
 
   const requestRevisionCatchUp = useCallback(() => {
     revisionCatchUpRequestedRef.current = true;
@@ -1851,13 +1553,11 @@ export const useProjectLibrary = ({
         revisionCatchUpRequestedRef.current = false;
         const refreshVersion = libraryRefreshVersionRef.current;
         try {
-          await refreshSavedProjects();
+          await reconcileProjectRevisions();
         } catch (error) {
           console.warn('[Nous] Project revision catch-up failed', error);
           if (refreshVersion === libraryRefreshVersionRef.current)
-            setProjectSyncState(current =>
-              current.kind === 'remoteDeleted' ? current : { kind: 'realtimeDegraded' }
-            );
+            setProjectSyncState({ kind: 'realtimeDegraded' });
         } finally {
           if (
             refreshVersion !== libraryRefreshVersionRef.current &&
@@ -1869,7 +1569,7 @@ export const useProjectLibrary = ({
       }
       isRevisionCatchUpActiveRef.current = false;
     })();
-  }, [refreshSavedProjects]);
+  }, [reconcileProjectRevisions]);
 
   useEffect(() => {
     requestRevisionCatchUpRef.current = requestRevisionCatchUp;
@@ -1877,30 +1577,16 @@ export const useProjectLibrary = ({
 
   useEffect(() => {
     const unsubscribe = projectRepository.subscribeToProjectRevisions(event => {
-      const project = savedProjectsRef.current.find(candidate => candidate.id === event.projectId);
-      if (
-        event.deleted &&
-        project?.incarnationId &&
-        event.incarnationId !== project.incarnationId
-      ) {
-        requestRevisionCatchUp();
-        return;
-      }
-      if (event.deleted && event.projectId !== currentProjectIdRef.current) {
-        const knownRevision = getExpectedRevision(event.projectId) ?? 0;
-        if (event.revision >= knownRevision) retireProjectImages(event.projectId);
-      }
       if (event.projectId === currentProjectIdRef.current) {
         const pendingRevision = pendingRemoteRevisionRef.current?.revision || 0;
         if (event.revision > pendingRevision) {
           pendingRemoteRevisionRef.current = event;
-          if (event.deleted) void processPendingRemoteRevisionRef.current();
         }
       }
       requestRevisionCatchUp();
     }, requestRevisionCatchUp);
     return unsubscribe;
-  }, [getExpectedRevision, projectRepository, requestRevisionCatchUp, retireProjectImages]);
+  }, [projectRepository, requestRevisionCatchUp]);
 
   useEffect(() => {
     if (globalThis.window === undefined) {
@@ -2007,7 +1693,6 @@ export const useProjectLibrary = ({
       const queuedAt = performance.now();
       await getProjectWriteState(projectId).queue;
       const queueWaitMs = performance.now() - queuedAt;
-      const generation = getSupabaseSessionGeneration();
       const project = await projectRepositoryRef.current.loadProjectWithRevision(projectId);
       if (project) {
         pushNousDebugTrace('project:queue', {
@@ -2015,46 +1700,10 @@ export const useProjectLibrary = ({
           queueWaitMs,
         });
         rememberProjectMetadata(project.snapshot);
-        reconcileCurrentProjectImages(projectId, project, generation);
       }
       return project;
     },
-    [getProjectWriteState, reconcileCurrentProjectImages, rememberProjectMetadata]
-  );
-  const reconcileOpenedProjectImages = useCallback(
-    (
-      metadata: SavedProjectMeta | undefined,
-      project: ProjectSnapshotWithRevision,
-      generation: number
-    ) => {
-      if (
-        !metadata?.incarnationId ||
-        !project.incarnationId ||
-        metadata.incarnationId === project.incarnationId
-      ) {
-        reconcileCurrentProjectImages(project.snapshot.id, project, generation);
-        return;
-      }
-
-      const replacement = {
-        ...metadata,
-        incarnationId: project.incarnationId,
-        revision: project.revision,
-      };
-      retireProjectImages(metadata.id);
-      const replaceMetadata = (previous: SavedProjectMeta) =>
-        previous.id === metadata.id ? replacement : previous;
-      storeSavedProjects(savedProjectsRef.current.map(replaceMetadata));
-      const lists = projectListRequestRef.current;
-      lists.applied = ++lists.started;
-      lists.projects = lists.projects.map(replaceMetadata);
-      if (isRevisionCatchUpActiveRef.current) requestRevisionCatchUpRef.current();
-      reconcileProjectImageUrls(metadata.id, project.revision, project.snapshot, {
-        generation,
-        incarnationId: project.incarnationId,
-      });
-    },
-    [reconcileCurrentProjectImages, retireProjectImages, storeSavedProjects]
+    [getProjectWriteState, rememberProjectMetadata]
   );
   const validateStoredProjectForOpen = useCallback(
     async (
@@ -2063,27 +1712,19 @@ export const useProjectLibrary = ({
         progress: import('@shared/sourcePreparation').SourcePreparationProgress
       ) => void
     ) => {
+      const imageSession = getSupabaseSessionGeneration();
       const writes = getProjectWriteState(projectId);
-      const accountId = readSupabaseSession()?.user?.id;
-      const canOpenProject = () => {
-        if (accountId !== readSupabaseSession()?.user?.id) {
-          throw new DOMException('Project open account changed.', 'AbortError');
-        }
-        return !deletedProjectsRef.current.has(projectId);
-      };
       for (;;) {
         const queue = writes.queue;
         const queuedAt = performance.now();
         await queue;
         const queueWaitMs = performance.now() - queuedAt;
         if (queue !== writes.queue) continue;
-        if (!canOpenProject()) return null;
+        if (deletedProjectIdsRef.current.has(projectId)) return null;
         const metadata = savedProjectsRef.current.find(project => project.id === projectId);
-        const generation = getSupabaseSessionGeneration();
         const project = await projectRepositoryRef.current.loadProjectWithRevision(projectId, {
           onSourceProgress,
         });
-        if (!canOpenProject()) return null;
         pushNousDebugTrace('project:queue', {
           requestId: project && getProjectRequestId(project.snapshot),
           queueWaitMs,
@@ -2094,27 +1735,20 @@ export const useProjectLibrary = ({
             ? !haveSameProjectMetadata(metadata, currentMetadata)
             : metadata !== currentMetadata;
         // Writes, reimports and remote metadata changes invalidate the in-flight read.
-        if (
-          queue !== writes.queue ||
-          metadataChanged ||
-          generation !== getSupabaseSessionGeneration()
-        )
-          continue;
+        if (queue !== writes.queue || metadataChanged) continue;
+        if (deletedProjectIdsRef.current.has(projectId)) return null;
         if (!project) {
-          invalidateRemoteDeletedProject(projectId);
+          invalidateRemoteDeletedProject(projectId, imageSession);
           return null;
         }
+        if (project.revision >= (currentMetadata?.revision ?? 0)) {
+          reconcileProjectImageUrls(projectId, project.revision, project.snapshot, imageSession);
+        }
         rememberProjectMetadata(project.snapshot);
-        reconcileOpenedProjectImages(metadata, project, generation);
         return project;
       }
     },
-    [
-      getProjectWriteState,
-      invalidateRemoteDeletedProject,
-      reconcileOpenedProjectImages,
-      rememberProjectMetadata,
-    ]
+    [getProjectWriteState, invalidateRemoteDeletedProject, rememberProjectMetadata]
   );
   const loadStoredProjectCover = useCallback(
     (projectId: string) => projectRepositoryRef.current.loadProjectCover(projectId),
@@ -2253,19 +1887,12 @@ export const useProjectLibrary = ({
     getCurrentActiveSectionId: () => domainStateRef.current.activeSectionId,
     getCurrentProjectId: () => currentProjectIdRef.current,
     deleteStoredProject: async (projectId: string, rollback?: ArchiveRollbackDeleteOptions) => {
+      const imageSession = getSupabaseSessionGeneration();
       const writeState = getProjectWriteState(projectId);
-      const generation = getSupabaseSessionGeneration();
-      const assertDeletionSession = () => {
-        if (generation !== getSupabaseSessionGeneration()) {
-          throw new DOMException('Project deletion session changed.', 'AbortError');
-        }
-      };
       const deletion = writeState.queue.then(async () => {
-        assertDeletionSession();
         try {
           await projectRepositoryRef.current.deleteProject(projectId);
         } catch (deletionError) {
-          assertDeletionSession();
           // An import still finalizing may not be listed yet.
           if (rollback) throw deletionError;
           const projects = await projectRepositoryRef.current.listProjects().catch(() => null);
@@ -2281,10 +1908,8 @@ export const useProjectLibrary = ({
       );
       try {
         await deletion;
-        assertDeletionSession();
-        const deleted = savedProjectsRef.current.find(project => project.id === projectId);
-        deletedProjectsRef.current.set(projectId, deleted?.incarnationId);
-        retireProjectImages(projectId);
+        deletedProjectIdsRef.current.add(projectId);
+        invalidateProjectImageUrls(projectId, imageSession);
         if (
           pendingRemoteRevisionRef.current?.projectId === projectId &&
           pendingRemoteRevisionRef.current.deleted
@@ -2294,9 +1919,7 @@ export const useProjectLibrary = ({
       } finally {
         if (writeState.deletion === deletion) {
           writeState.deletion = undefined;
-          if (generation === getSupabaseSessionGeneration()) {
-            void processPendingRemoteRevisionRef.current();
-          }
+          void processPendingRemoteRevisionRef.current();
         }
       }
       await refreshLibraryState(rollback);
@@ -2311,7 +1934,6 @@ export const useProjectLibrary = ({
     importProjectArchive: async (archive: Blob, targetProjectId: string) => {
       setProjectSyncState({ kind: 'import', phase: 'pending' });
       try {
-        const generation = getSupabaseSessionGeneration();
         const imported = await projectRepositoryRef.current.importProjectArchive(
           archive,
           targetProjectId
@@ -2319,15 +1941,6 @@ export const useProjectLibrary = ({
         libraryRefreshVersionRef.current += 1;
         committedImportVersionRef.current += 1;
         rememberProjectMetadata(imported.snapshot);
-        reconcileCurrentProjectImages(
-          imported.snapshot.id,
-          {
-            incarnationId: imported.meta.incarnationId,
-            revision: imported.meta.revision,
-            snapshot: imported.snapshot,
-          },
-          generation
-        );
         setProjectSyncState({ kind: 'idle' });
         return imported;
       } catch (error) {
@@ -2340,7 +1953,6 @@ export const useProjectLibrary = ({
       try {
         const importedProjectId = normalizeStoredProject(data).id;
         const writeState = getProjectWriteState(importedProjectId);
-        const generation = getSupabaseSessionGeneration();
         const importOperation = writeState.queue.then(() =>
           projectRepositoryRef.current.importProject(data)
         );
@@ -2352,16 +1964,7 @@ export const useProjectLibrary = ({
         libraryRefreshVersionRef.current += 1;
         committedImportVersionRef.current += 1;
         rememberProjectMetadata(imported.snapshot);
-        deletedProjectsRef.current.delete(imported.snapshot.id);
-        reconcileCurrentProjectImages(
-          imported.snapshot.id,
-          {
-            incarnationId: imported.meta.incarnationId,
-            revision: imported.meta.revision,
-            snapshot: imported.snapshot,
-          },
-          generation
-        );
+        deletedProjectIdsRef.current.delete(imported.snapshot.id);
         try {
           await refreshLibraryState({ afterImport: true });
         } catch (refreshError) {

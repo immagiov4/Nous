@@ -13,12 +13,11 @@ import { downloadProjectAssetBytes, ProjectAssetDownloadError } from './projectA
 
 type ImageResult = { kind: 'ready'; url: string } | { kind: 'failed'; reason: unknown };
 type ImageWaiter = (result: ImageResult) => void;
-type ImageRetention = 'retained' | 'unconfirmed' | 'removed';
 
 interface ImageScope {
   readonly assetId: string;
   readonly projectScope: string;
-  retention: ImageRetention;
+  retained: boolean;
 }
 
 type PendingImage = ImageScope & {
@@ -31,12 +30,8 @@ type ReadyImage = Extract<ImageResult, { kind: 'ready' }> & ImageScope & { viewe
 type ImageEntry = PendingImage | ReadyImage;
 
 const entries = new Map<string, ImageEntry>();
-const savedReferences = new Map<
-  string,
-  { revision: number; ids: Set<string>; awaitingRevision?: number; incarnationId?: string }
->();
+const savedReferences = new Map<string, { revision: number; ids: Set<string> }>();
 let sessionGeneration: number | undefined;
-let accountId: string | undefined;
 
 const projectImageScope = (projectId: string) => JSON.stringify([getBackendUrl(), projectId]);
 
@@ -54,17 +49,18 @@ function discard(key: string, entry: ImageEntry) {
 
 function synchronizeSession() {
   // The normal auth read clears expired sessions that have no refresh token.
-  const currentAccountId = readSupabaseSession()?.user?.id;
+  readSupabaseSession();
   const generation = getSupabaseSessionGeneration();
   if (sessionGeneration === generation) return;
   if (sessionGeneration === undefined) subscribeToSupabaseSession(synchronizeSession);
   sessionGeneration = generation;
-  if (!currentAccountId || currentAccountId !== accountId) savedReferences.clear();
-  accountId = currentAccountId;
+  savedReferences.clear();
   for (const [key, entry] of entries) discard(key, entry);
 }
 
-export function invalidateProjectImageUrls(projectId: string) {
+export function invalidateProjectImageUrls(projectId: string, generation: number) {
+  synchronizeSession();
+  if (sessionGeneration !== generation) return;
   const scope = projectImageScope(projectId.trim());
   savedReferences.delete(scope);
   for (const [key, entry] of entries) {
@@ -72,51 +68,18 @@ export function invalidateProjectImageUrls(projectId: string) {
   }
 }
 
-export function expectProjectImageRevision(
-  projectId: string,
-  revision: number,
-  generation = getSupabaseSessionGeneration()
-) {
-  synchronizeSession();
-  if (sessionGeneration !== generation) return;
-  const saved = savedReferences.get(projectImageScope(projectId.trim()));
-  if (saved && revision > (saved.awaitingRevision ?? saved.revision)) {
-    saved.awaitingRevision = revision;
-  }
-}
-
-export function hasProjectImagesBeforeRevision(projectId: string, revision: number) {
-  if (sessionGeneration !== getSupabaseSessionGeneration() || entries.size === 0) return false;
-  const scope = projectImageScope(projectId.trim());
-  const saved = savedReferences.get(scope);
-  if ((saved?.revision ?? 0) >= revision) return false;
-  for (const entry of entries.values()) {
-    if (entry.projectScope === scope) return true;
-  }
-  return false;
-}
-
-/** Retire images omitted by a newer saved revision while allowing live drafts to finish. */
+/** Retire images omitted by a loaded saved revision after the last view releases them. */
 export function reconcileProjectImageUrls(
   projectId: string,
   revision: number,
   snapshot: unknown,
-  {
-    generation = getSupabaseSessionGeneration(),
-    incarnationId,
-  }: { generation?: number; incarnationId?: string } = {}
+  generation: number
 ) {
   synchronizeSession();
   if (sessionGeneration !== generation) return;
   const scope = projectImageScope(projectId.trim());
-  let previous = savedReferences.get(scope);
-  if (previous?.incarnationId && incarnationId && previous.incarnationId !== incarnationId) {
-    invalidateProjectImageUrls(projectId);
-    previous = undefined;
-  }
-  if (previous && (revision <= previous.revision || revision < (previous.awaitingRevision ?? 0))) {
-    return;
-  }
+  const previous = savedReferences.get(scope);
+  if (previous && revision <= previous.revision) return;
   let referenced: Set<string>;
   try {
     referenced = new Set(collectProjectAssetReferences(snapshot).map(asset => asset.id));
@@ -125,20 +88,11 @@ export function reconcileProjectImageUrls(
     console.warn('[ProjectImage] Could not reconcile stored image references.');
     return;
   }
-  savedReferences.set(scope, {
-    revision,
-    ids: referenced,
-    incarnationId: incarnationId ?? previous?.incarnationId,
-  });
-  updateImageRetention(scope, referenced);
-}
-
-function updateImageRetention(scope: string, referenced: Set<string>) {
+  savedReferences.set(scope, { revision, ids: referenced });
   for (const [key, entry] of entries) {
     if (entry.projectScope !== scope) continue;
-    const retired = !referenced.has(entry.assetId);
-    entry.retention = retired ? 'removed' : 'retained';
-    if (retired && entry.kind === 'ready') scheduleUnusedRetirement(key, entry);
+    entry.retained = referenced.has(entry.assetId);
+    if (entry.kind === 'ready') scheduleUnusedRetirement(key, entry);
   }
 }
 
@@ -159,7 +113,7 @@ function startDownload(key: string, projectId: string, ref: ProjectAssetRef, ent
         ...result,
         assetId: entry.assetId,
         projectScope: entry.projectScope,
-        retention: entry.retention,
+        retained: entry.retained,
         viewers: 0,
       };
       entries.set(key, ready);
@@ -185,7 +139,7 @@ function beginImage(
     kind: 'pending',
     controller: new AbortController(),
     projectScope,
-    retention: saved && !saved.ids.has(ref.id) ? 'unconfirmed' : 'retained',
+    retained: !saved || saved.ids.has(ref.id),
     waiters: new Set(),
   };
   entries.set(key, entry);
@@ -216,15 +170,9 @@ function waitForImage(key: string, entry: PendingImage, signal: AbortSignal): Pr
 }
 
 function scheduleUnusedRetirement(key: string, entry: ReadyImage) {
-  if (entry.retention === 'retained' || entry.viewers !== 0) return;
+  if (entry.retained || entry.viewers !== 0) return;
   queueMicrotask(() => {
-    const awaiting = savedReferences.get(entry.projectScope)?.awaitingRevision !== undefined;
-    if (
-      entry.viewers === 0 &&
-      (entry.retention === 'removed' || (entry.retention === 'unconfirmed' && !awaiting))
-    ) {
-      discard(key, entry);
-    }
+    if (entry.viewers === 0 && !entry.retained) discard(key, entry);
   });
 }
 

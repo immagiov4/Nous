@@ -154,7 +154,7 @@ interface ProjectMetaRow {
   revision: number;
 }
 
-interface ProjectMetaWithIdentityRow extends ProjectMetaRow {
+interface LibraryExportProjectMetaRow extends ProjectMetaRow {
   incarnation_id: string;
 }
 
@@ -438,15 +438,31 @@ export class PostgresProjectStore implements ProjectStore {
 
   async listLibraryExportProjects(userId: string): Promise<LibraryExportSnapshot['projects']> {
     this.startQueuedSourceDeletionDrain();
-    return this.listProjectsWithClient(this.sql, userId);
+    return this.listLibraryExportProjectsWithClient(this.sql, userId);
   }
 
   private async listProjectsWithClient(
     sql: PostgresMutationSql,
     userId: string
+  ): Promise<SavedProjectMeta[]> {
+    const rows = await sql<ProjectMetaRow[]>`
+      select meta, revision
+      from public.projects
+      where user_id = ${userId}
+      order by last_opened_at desc nulls last, updated_at desc, id asc
+    `;
+
+    return rows
+      .map(mergeProjectMetaRow)
+      .sort((left, right) => toEpochMillis(right.lastOpenedAt) - toEpochMillis(left.lastOpenedAt));
+  }
+
+  private async listLibraryExportProjectsWithClient(
+    sql: PostgresMutationSql,
+    userId: string
   ): Promise<LibraryExportSnapshot['projects']> {
-    const rows = await sql<ProjectMetaWithIdentityRow[]>`
-      select meta, revision, incarnation_id
+    const rows = await sql<LibraryExportProjectMetaRow[]>`
+      select incarnation_id, meta, revision
       from public.projects
       where user_id = ${userId}
       order by last_opened_at desc nulls last, updated_at desc, id asc
@@ -467,7 +483,7 @@ export class PostgresProjectStore implements ProjectStore {
     return this.sql.begin('isolation level repeatable read read only', async sql => ({
       folders: await this.listFoldersWithClient(sql, userId),
       placements: await this.listPlacementsWithoutRepairWithClient(sql, userId),
-      projects: await this.listProjectsWithClient(sql, userId),
+      projects: await this.listLibraryExportProjectsWithClient(sql, userId),
     }));
   }
 

@@ -123,7 +123,7 @@ The system maintains data hygiene through a deletion queue. When a project is de
 
 A worker claims these paths using advisory locks to perform the actual deletion from Supabase Storage without blocking user-facing requests.
 
-Saved scene and PDF images remain reusable within the authenticated reader session. The library treats a recreated project as distinct from the deleted project even when both share a project ID.
+Saved scene and PDF images remain reusable within the authenticated reader session. A confirmed course deletion, sign-out, or account change releases the associated object URLs. After the reader accepts a newer saved snapshot, an omitted image is released when its last view closes.
 
 Sources: [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/tests/projects/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
 

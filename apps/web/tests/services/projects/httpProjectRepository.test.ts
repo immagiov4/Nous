@@ -1694,58 +1694,6 @@ test('reopening a preparing project follows its operation and reports progress w
   expect(statuses).toBe(2);
 });
 
-test('a saved-revision read can complete while another source is still preparing', async () => {
-  const snapshot = buildPdfSnapshot();
-  fetchMock.mockResolvedValueOnce(
-    new Response(
-      JSON.stringify({
-        success: true,
-        project: snapshot,
-        revision: 2,
-        incarnationId: 'stored-project-identity',
-        preparation: { uploadId: crypto.randomUUID(), status: 'finalizing' },
-      })
-    )
-  );
-
-  const loaded = await new HttpProjectRepository('http://localhost:3301').loadProjectWithRevision(
-    snapshot.id,
-    { waitForSourcePreparation: false }
-  );
-
-  expect(loaded).toMatchObject({
-    incarnationId: 'stored-project-identity',
-    revision: 2,
-    snapshot: { id: snapshot.id },
-  });
-  expect(fetchMock).toHaveBeenCalledOnce();
-});
-
-test('canceling a saved-revision read aborts its HTTP request', async () => {
-  const controller = new AbortController();
-  const receivedSignal = createDeferred<AbortSignal>();
-  fetchMock.mockImplementationOnce((_url, init) => {
-    receivedSignal.resolve(init.signal);
-    return new Promise((_resolve, reject) => {
-      init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
-    });
-  });
-  const load = new HttpProjectRepository('http://localhost:3301').loadProjectWithRevision(
-    'course',
-    {
-      signal: controller.signal,
-      waitForSourcePreparation: false,
-    }
-  );
-  const failed = expect(load).rejects.toThrow();
-  const requestSignal = await receivedSignal.promise;
-
-  controller.abort();
-
-  expect(requestSignal.aborted).toBe(true);
-  await failed;
-});
-
 test('a network blip during preparation keeps following the accepted operation without cancelling it', async () => {
   const uploadId = crypto.randomUUID();
   const snapshot = buildPdfSnapshot();

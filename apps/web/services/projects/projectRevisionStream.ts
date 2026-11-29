@@ -20,7 +20,6 @@ const readProjectRevisionEvent = (data: string): ProjectRevisionEvent | null => 
       projectId: event.projectId,
       revision: event.revision as number,
       ...(event.deleted === true ? { deleted: true } : {}),
-      ...(typeof event.incarnationId === 'string' ? { incarnationId: event.incarnationId } : {}),
     };
   } catch {
     return null;
