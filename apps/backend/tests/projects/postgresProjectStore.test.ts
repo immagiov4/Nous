@@ -3126,7 +3126,7 @@ describe('PostgresProjectStore', () => {
         }
         return Promise.resolve(
           statement.includes('returning meta, revision')
-            ? [{ meta: favoriteMeta, revision: 2 }]
+            ? [{ meta: favoriteMeta, revision: 2, incarnation_id: 'stored-project' }]
             : []
         );
       }),
@@ -3157,11 +3157,16 @@ describe('PostgresProjectStore', () => {
       updatedAt: '2026-07-07T11:00:00.000Z',
     });
 
-    expect(saved.meta).toMatchObject({ isFavorite: true, revision: 2 });
+    expect(saved.meta).toMatchObject({
+      incarnationId: 'stored-project',
+      isFavorite: true,
+      revision: 2,
+    });
     const metaUpdate = transactionStatements.find(statement =>
       statement.includes('update public.projects')
     );
     expect(metaUpdate).toContain("coalesce(meta -> 'isFavorite', 'false'::jsonb)");
+    expect(metaUpdate).toContain('returning meta, revision, incarnation_id');
     expect(
       transactionStatements.some(statement => statement.includes('update public.project_assets'))
     ).toBe(false);

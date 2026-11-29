@@ -4,6 +4,7 @@ import { normalizeProjectSnapshot } from './projectMeta.js';
 import type { ProjectSnapshot, SavedProjectMeta } from './types.js';
 
 export interface StoredProjectMetaRow {
+  incarnation_id?: string;
   meta: SavedProjectMeta;
   revision: number | string;
 }
@@ -15,15 +16,16 @@ export interface StoredProjectSnapshotRow {
 
 export const toPostgresJson = (value: unknown): JSONValue => value as JSONValue;
 
-export const stripProjectRevision = (
+export const stripProjectPersistenceIdentity = (
   meta: SavedProjectMeta
-): Omit<SavedProjectMeta, 'revision'> => {
-  const { revision: _revision, ...storedMeta } = meta;
+): Omit<SavedProjectMeta, 'revision' | 'incarnationId'> => {
+  const { revision: _revision, incarnationId: _incarnationId, ...storedMeta } = meta;
   return storedMeta;
 };
 
 export const mergeProjectMetaRow = (row: StoredProjectMetaRow): SavedProjectMeta => ({
   ...row.meta,
+  ...(row.incarnation_id ? { incarnationId: row.incarnation_id } : {}),
   revision: Number(row.revision),
 });
 

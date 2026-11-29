@@ -677,7 +677,10 @@ describe('useProjectLibrary', () => {
       expect(revokeObjectURL).not.toHaveBeenCalled();
     });
 
-    test('refreshing the library retires a newly saved project deleted before its first listing', async () => {
+    test.each([
+      'deleted',
+      'recreated',
+    ])('refreshing the library retires a newly saved project %s before its first listing', async change => {
       repositoryMocks.listProjects.mockResolvedValue([]);
       const { result } = renderHook(useSession);
       await waitFor(() => expect(result.current.library.isLibraryLoading).toBe(false));
@@ -685,7 +688,10 @@ describe('useProjectLibrary', () => {
       repositoryMocks.listProjects.mockReturnValueOnce(beforeSave.promise);
       const delayedList = result.current.library.refreshSavedProjects();
       const snapshot = { ...stored, documentAssets };
-      repositoryMocks.saveProject.mockResolvedValueOnce({ meta: metadata(1), snapshot });
+      repositoryMocks.saveProject.mockResolvedValueOnce({
+        meta: { ...metadata(1), incarnationId: 'saved-project' },
+        snapshot,
+      });
       act(() => result.current.library.setCurrentProjectId(projectId));
       await act(async () => {
         await result.current.library.persistSnapshot(snapshot);
@@ -702,9 +708,12 @@ describe('useProjectLibrary', () => {
       expect(revokeObjectURL).not.toHaveBeenCalled();
       act(() => result.current.library.setCurrentProjectId(null));
 
+      const latest =
+        change === 'recreated' ? [{ ...metadata(1), incarnationId: 'recreated-project' }] : [];
+      repositoryMocks.listProjects.mockResolvedValue(latest);
       await act(async () => result.current.library.refreshSavedProjects());
 
-      expect(result.current.library.savedProjects).toEqual([]);
+      expect(result.current.library.savedProjects).toEqual(latest);
       expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
     });
 
@@ -821,6 +830,9 @@ describe('useProjectLibrary', () => {
       repositoryMocks.loadProjectWithRevision.mockReturnValueOnce(remote.promise);
       act(() => revisionListener?.({ projectId, revision: 2 }));
       await waitFor(() => expect(repositoryMocks.loadProjectWithRevision).toHaveBeenCalledTimes(2));
+      expect(repositoryMocks.loadProjectWithRevision.mock.lastCall?.[1]).toMatchObject({
+        waitForSourcePreparation: false,
+      });
       act(() => result.current.library.setCurrentProjectId('other-project'));
       image.release();
 
@@ -830,6 +842,116 @@ describe('useProjectLibrary', () => {
 
       expect(result.current.library.currentProjectId).toBe('other-project');
       expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+    });
+
+    test('a late snapshot cannot revoke images from a replacement course', async () => {
+      const original = { ...metadata(1), incarnationId: 'original-project' };
+      const replacement = { ...metadata(1), incarnationId: 'replacement-project' };
+      const snapshot = { ...stored, documentAssets };
+      repositoryMocks.listProjects.mockResolvedValue([original]);
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({ ...original, snapshot });
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toEqual([original]));
+      await result.current.library.validateStoredProjectForOpen(projectId);
+      act(() => {
+        result.current.library.setCurrentProjectId(projectId);
+        result.current.domain.hydrateSnapshot(snapshot);
+      });
+      act(() => result.current.library.completeProjectHydration({ revision: 1, snapshot }));
+
+      const delayed = createDeferred<{
+        incarnationId: string;
+        revision: number;
+        snapshot: ProjectSnapshot;
+      }>();
+      repositoryMocks.listProjects.mockResolvedValue([{ ...original, revision: 2 }]);
+      repositoryMocks.loadProjectWithRevision.mockReturnValueOnce(delayed.promise);
+      act(() => revisionListener?.({ projectId, revision: 2 }));
+      await waitFor(() => expect(repositoryMocks.loadProjectWithRevision).toHaveBeenCalledTimes(2));
+      act(() => result.current.library.setCurrentProjectId(null));
+
+      repositoryMocks.listProjects.mockResolvedValue([replacement]);
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({ ...replacement, snapshot });
+      await act(async () => {
+        await result.current.library.validateStoredProjectForOpen(projectId);
+      });
+      act(() => result.current.library.setCurrentProjectId(projectId));
+      const image = await loadImage();
+
+      await act(async () => {
+        delayed.resolve({ incarnationId: original.incarnationId, revision: 2, snapshot: stored });
+      });
+
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+      expect(result.current.library.currentProjectId).toBe(projectId);
+      image.release();
+    });
+
+    test('an older snapshot does not discard an image retained by a newer remote revision', async () => {
+      const snapshot = { ...stored, documentAssets };
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({ revision: 1, snapshot });
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
+      await result.current.library.validateStoredProjectForOpen(projectId);
+      act(() => {
+        result.current.library.setCurrentProjectId(projectId);
+        result.current.domain.hydrateSnapshot(snapshot);
+      });
+      act(() => result.current.library.completeProjectHydration({ revision: 1, snapshot }));
+      const image = await loadImage();
+      image.release();
+
+      const older = createDeferred<{ revision: number; snapshot: ProjectSnapshot }>();
+      repositoryMocks.listProjects.mockResolvedValue([metadata(2)]);
+      repositoryMocks.loadProjectWithRevision
+        .mockReturnValueOnce(older.promise)
+        .mockResolvedValue({ revision: 3, snapshot });
+      act(() => revisionListener?.({ projectId, revision: 2 }));
+      await waitFor(() => expect(repositoryMocks.loadProjectWithRevision).toHaveBeenCalledTimes(2));
+      act(() => revisionListener?.({ projectId, revision: 3 }));
+      await act(async () => {
+        older.resolve({ revision: 2, snapshot: stored });
+      });
+
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+      expect((await loadImage()).url).toBe(image.url);
+      expect(globalThis.fetch).toHaveBeenCalledOnce();
+    });
+
+    test('a confirmed remote deletion releases the active image when a list refresh fails', async () => {
+      const original = { ...metadata(1), incarnationId: 'original-project' };
+      repositoryMocks.listProjects.mockResolvedValue([original]);
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toEqual([original]));
+      act(() => result.current.library.setCurrentProjectId(projectId));
+      const image = await loadImage();
+
+      repositoryMocks.listProjects.mockRejectedValueOnce(new Error('Synthetic list failure'));
+      await act(async () => {
+        revisionListener?.({
+          deleted: true,
+          incarnationId: original.incarnationId,
+          projectId,
+          revision: 2,
+        });
+      });
+
+      expect(result.current.library.currentProjectId).toBeNull();
+      expect(result.current.library.projectSyncState).toMatchObject({ kind: 'remoteDeleted' });
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+      image.release();
+
+      const replacement = { ...metadata(1), incarnationId: 'replacement-project' };
+      repositoryMocks.listProjects.mockResolvedValue([replacement]);
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({
+        ...replacement,
+        snapshot: stored,
+      });
+      await act(async () => result.current.library.refreshSavedProjects());
+
+      expect(
+        (await result.current.library.validateStoredProjectForOpen(projectId))?.incarnationId
+      ).toBe(replacement.incarnationId);
     });
 
     test.each([
@@ -5873,7 +5995,9 @@ describe('useProjectLibrary', () => {
     });
 
     expect(hydrateSnapshot).toHaveBeenCalledTimes(1);
-    expect(repositoryMocks.loadProjectWithRevision).toHaveBeenCalledWith('project-1');
+    expect(repositoryMocks.loadProjectWithRevision).toHaveBeenCalledWith('project-1', {
+      waitForSourcePreparation: false,
+    });
   });
 
   test('catches up generated lesson content after stale navigation is atomically rebased', async () => {
