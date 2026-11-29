@@ -139,8 +139,11 @@ test('deleting a project revokes its URLs and aborts unfinished reads without di
 });
 
 test('a confirmed replacement releases retired images while keeping shared references', async () => {
-  const retired = await lease();
   const ref = { ...asset, id: 'd'.repeat(64) };
+  reconcileProjectImageUrls('project', {
+    documentAssets: { usedImages: [{ asset }, { asset: ref }] },
+  });
+  const retired = await lease();
   const signal = new AbortController().signal;
   const shared = await acquireProjectImageUrl('project', ref, signal);
 
@@ -148,6 +151,19 @@ test('a confirmed replacement releases retired images while keeping shared refer
   expect(revoke.mock.calls).toEqual([[retired.url]]);
   expect((await acquireProjectImageUrl('project', ref, signal)).url).toBe(shared.url);
   expect(download).toHaveBeenCalledTimes(2);
+});
+
+test('an unrelated saved revision does not cancel an unsaved draft image', async () => {
+  reconcileProjectImageUrls('project', { title: 'Draft preview project' });
+  const response = createDeferred<Uint8Array>();
+  download.mockReturnValueOnce(response.promise);
+  const draft = lease();
+  reconcileProjectImageUrls('project', { title: 'A new project title' });
+  response.resolve(imageBytes);
+
+  expect((await draft).url).toBe('blob:image-1');
+  expect(download.mock.calls[0]?.[2]?.aborted).toBe(false);
+  expect(download).toHaveBeenCalledOnce();
 });
 
 test('a new viewer can load after the last viewer abandons a pending request', async () => {
@@ -172,6 +188,7 @@ test('reopening an abandoned view restarts the transfer for all waiting viewers'
   const abandoned = lease('project', controller.signal).catch((error: unknown) => error);
   const waiting = lease();
   controller.abort();
+  await Promise.resolve();
   const reopened = lease();
 
   const [existingImage, reopenedImage] = await Promise.all([waiting, reopened]);
@@ -182,6 +199,22 @@ test('reopening an abandoned view restarts the transfer for all waiting viewers'
   stalled.resolve(imageBytes);
   await Promise.resolve();
   expect(create).toHaveBeenCalledOnce();
+});
+
+test('an equivalent update can rejoin a download without restarting it', async () => {
+  const transfer = createDeferred<Uint8Array>();
+  download.mockReturnValueOnce(transfer.promise);
+  const controller = new AbortController();
+  const first = lease('project', controller.signal).catch((error: unknown) => error);
+  const waiting = lease();
+  controller.abort();
+  const updated = lease();
+  transfer.resolve(imageBytes);
+
+  expect(await first).toMatchObject({ name: 'AbortError' });
+  const [existingImage, updatedImage] = await Promise.all([waiting, updated]);
+  expect(existingImage.url).toBe(updatedImage.url);
+  expect(download).toHaveBeenCalledOnce();
 });
 
 test('revokes visible and idle URLs on replacement and requires a fresh read', async () => {

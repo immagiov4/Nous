@@ -29,6 +29,7 @@ type PendingImage = ImageScope & {
 type ImageEntry = PendingImage | (Extract<ImageResult, { kind: 'ready' }> & ImageScope);
 
 const entries = new Map<string, ImageEntry>();
+const savedReferences = new Map<string, Set<string>>();
 let sessionGeneration: number | undefined;
 
 const projectImageScope = (projectId: string) => JSON.stringify([getBackendUrl(), projectId]);
@@ -60,21 +61,23 @@ function synchronizeSession() {
   if (sessionGeneration === generation) return;
   if (sessionGeneration === undefined) subscribeToSupabaseSession(synchronizeSession);
   sessionGeneration = generation;
+  savedReferences.clear();
   for (const [key, entry] of entries) discard(key, entry);
 }
 
 export function invalidateProjectImageUrls(projectId: string) {
   const scope = projectImageScope(projectId.trim());
+  savedReferences.delete(scope);
   for (const [key, entry] of entries) {
     if (entry.projectScope === scope) discard(key, entry);
   }
 }
 
-/** A confirmed project snapshot owns which stored assets may still be revisited. */
+/** Only a previously saved reference can be retired by a newer snapshot. */
 export function reconcileProjectImageUrls(projectId: string, snapshot: unknown) {
+  synchronizeSession();
   const scope = projectImageScope(projectId.trim());
-  const cached = [...entries].filter(([, entry]) => entry.projectScope === scope);
-  if (!cached.length) return;
+  const previousReferences = savedReferences.get(scope);
   let referenced: Set<string>;
   try {
     referenced = new Set(collectProjectAssetReferences(snapshot).map(asset => asset.id));
@@ -83,8 +86,16 @@ export function reconcileProjectImageUrls(projectId: string, snapshot: unknown) 
     console.warn('[ProjectImage] Could not reconcile stored image references.');
     return;
   }
-  for (const [key, entry] of cached) {
-    if (!referenced.has(entry.assetId)) discard(key, entry);
+  savedReferences.set(scope, referenced);
+  if (!previousReferences) return;
+  for (const [key, entry] of entries) {
+    if (
+      entry.projectScope === scope &&
+      previousReferences.has(entry.assetId) &&
+      !referenced.has(entry.assetId)
+    ) {
+      discard(key, entry);
+    }
   }
 }
 
@@ -131,6 +142,20 @@ function beginImage(
   return entry;
 }
 
+function allowRestartAfterWithdrawal(entry: PendingImage) {
+  const controller = entry.controller;
+  const remaining = [...entry.waiters];
+  queueMicrotask(() => {
+    if (
+      entry.controller === controller &&
+      remaining.length === entry.waiters.size &&
+      remaining.every(waiter => entry.waiters.has(waiter))
+    ) {
+      entry.hasAbandonedWaiter = true;
+    }
+  });
+}
+
 function waitForImage(key: string, entry: PendingImage, signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     const settle: ImageWaiter = result => {
@@ -142,7 +167,7 @@ function waitForImage(key: string, entry: PendingImage, signal: AbortSignal): Pr
     const abandon = () => {
       settle({ kind: 'failed', reason: signal.reason });
       if (entry.waiters.size === 0) discard(key, entry);
-      else entry.hasAbandonedWaiter = true;
+      else allowRestartAfterWithdrawal(entry);
     };
     entry.waiters.add(settle);
     signal.addEventListener('abort', abandon, { once: true });
@@ -166,7 +191,6 @@ export async function acquireProjectImageUrl(
   const cached = entries.get(key);
   let cache = 'miss';
   if (cached) cache = cached.kind === 'ready' ? 'hit' : 'pending';
-  console.debug('[ProjectImage] Asset URL', { cache });
   if (cached?.kind === 'pending' && cached.hasAbandonedWaiter) {
     // Reopening can replace a stalled transfer without dropping the other viewers.
     const retired = cached.controller;
@@ -174,7 +198,9 @@ export async function acquireProjectImageUrl(
     cached.hasAbandonedWaiter = false;
     retired.abort();
     startDownload(key, normalizedProjectId, ref, cached);
+    cache = 'restart';
   }
+  console.debug('[ProjectImage] Asset URL', { cache });
   const url =
     cached?.kind === 'ready'
       ? cached.url

@@ -129,7 +129,7 @@ Sources: [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/
 
 For an authorized asset download, the response's `Server-Timing` header reports `asset-read` for the complete reader call and `asset-storage` for the object read and integrity check. Compare these with the browser Network panel to distinguish an object-store delay from the rest of the request. Failed reads retain the elapsed time and error type in the backend log.
 
-The browser console reports a verified image URL cache miss, an in-flight join or a hit under `[ProjectImage] Asset URL`. The Network panel shows which lookups reached the backend. The browser fixture checks that the SVG raster retains its DOM identity and that sampled frames contain raster pixels during autoplay.
+The browser console reports a verified image URL cache miss, an in-flight join, a hit or a restarted transfer under `[ProjectImage] Asset URL`. The Network panel shows which lookups reached the backend. The browser fixture checks that the SVG raster retains its DOM identity and that sampled frames contain raster pixels during autoplay.
 
 ## Conclusion
 
