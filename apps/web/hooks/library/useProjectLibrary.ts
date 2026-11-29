@@ -684,9 +684,14 @@ export const useProjectLibrary = ({
   const syncProjectMeta = useCallback(
     (meta: SavedProjectMeta) => {
       const previousProjects = savedProjectsRef.current;
-      const incarnationId =
-        meta.incarnationId ??
-        previousProjects.find(project => project.id === meta.id)?.incarnationId;
+      const previous = previousProjects.find(project => project.id === meta.id);
+      if (!previous && meta.revision !== undefined) {
+        // A list requested before the first save cannot establish whether this course exists.
+        const lists = projectListRequestRef.current;
+        lists.applied = ++lists.started;
+        if (isRevisionCatchUpActiveRef.current) requestRevisionCatchUpRef.current();
+      }
+      const incarnationId = meta.incarnationId ?? previous?.incarnationId;
       const nextProjects = previousProjects.filter(project => project.id !== meta.id);
       nextProjects.push(incarnationId === undefined ? meta : { ...meta, incarnationId });
       storeSavedProjects(nextProjects);
@@ -1752,6 +1757,12 @@ export const useProjectLibrary = ({
         return;
       }
       const latestPendingEvent = pendingRemoteRevisionRef.current;
+      reconcileCurrentProjectImages(
+        pendingEvent.projectId,
+        persisted,
+        generation,
+        pendingEvent.revision
+      );
       if (
         writeState.pendingCount > 0 ||
         buildAutosaveSignature(domainStateRef.current) !== lastPersistedSignatureRef.current ||
@@ -1761,7 +1772,6 @@ export const useProjectLibrary = ({
         return;
       }
       rememberProjectMetadata(persisted.snapshot);
-      reconcileCurrentProjectImages(pendingEvent.projectId, persisted, generation);
       const hydrateStarted = performance.now();
       const hydratedSnapshot = prepareSnapshotForHydration(persisted.snapshot);
       pendingRemoteRevisionRef.current = null;
@@ -1962,6 +1972,7 @@ export const useProjectLibrary = ({
       const queuedAt = performance.now();
       await getProjectWriteState(projectId).queue;
       const queueWaitMs = performance.now() - queuedAt;
+      const generation = getSupabaseSessionGeneration();
       const project = await projectRepositoryRef.current.loadProjectWithRevision(projectId);
       if (project) {
         pushNousDebugTrace('project:queue', {
@@ -1969,10 +1980,11 @@ export const useProjectLibrary = ({
           queueWaitMs,
         });
         rememberProjectMetadata(project.snapshot);
+        reconcileCurrentProjectImages(projectId, project, generation);
       }
       return project;
     },
-    [getProjectWriteState, rememberProjectMetadata]
+    [getProjectWriteState, reconcileCurrentProjectImages, rememberProjectMetadata]
   );
   const reconcileOpenedProjectImages = useCallback(
     (
@@ -2001,6 +2013,7 @@ export const useProjectLibrary = ({
       const lists = projectListRequestRef.current;
       lists.applied = ++lists.started;
       lists.projects = lists.projects.map(replaceMetadata);
+      if (isRevisionCatchUpActiveRef.current) requestRevisionCatchUpRef.current();
       reconcileProjectImageUrls(metadata.id, project.revision, project.snapshot, {
         generation,
         incarnationId: project.incarnationId,

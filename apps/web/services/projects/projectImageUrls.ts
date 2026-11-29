@@ -89,7 +89,7 @@ export function hasProjectImagesBeforeRevision(projectId: string, revision: numb
   if (sessionGeneration !== getSupabaseSessionGeneration() || entries.size === 0) return false;
   const scope = projectImageScope(projectId.trim());
   const saved = savedReferences.get(scope);
-  if (!saved || saved.revision >= revision) return false;
+  if ((saved?.revision ?? 0) >= revision) return false;
   for (const entry of entries.values()) {
     if (entry.projectScope === scope) return true;
   }
