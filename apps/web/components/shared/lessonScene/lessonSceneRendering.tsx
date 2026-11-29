@@ -32,6 +32,7 @@ export const concepts = (
     badges = false,
     className,
     itemsClassName,
+    scrollMath = false,
     before,
     after,
   }: {
@@ -39,6 +40,7 @@ export const concepts = (
     badges?: boolean;
     className?: string;
     itemsClassName?: string;
+    scrollMath?: boolean;
     before?: ReactNode;
     after?: ReactNode;
   } = {}
@@ -55,11 +57,11 @@ export const concepts = (
       )}
       <div>
         <strong>
-          <SceneText>{item.label}</SceneText>
+          <SceneText scrollMath={scrollMath}>{item.label}</SceneText>
         </strong>
         {item.detail ? (
           <p>
-            <SceneText>{item.detail}</SceneText>
+            <SceneText scrollMath={scrollMath}>{item.detail}</SceneText>
           </p>
         ) : null}
       </div>

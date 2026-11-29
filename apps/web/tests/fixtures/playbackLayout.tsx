@@ -158,6 +158,10 @@ if (new URLSearchParams(location.search).has('case')) {
         const formula = paired
           ? additionRule
           : String.raw`\underbrace{${additionRule}}_{\text{eventi disgiunti}}`;
+        const display = new URLSearchParams(location.search).has('display');
+        const detail = display
+          ? String.raw`Nessun esito in comune: \[${formula}\]`
+          : String.raw`Nessun esito in comune: \(${formula}\)`;
         scene = {
           ...scene,
           title: 'Regole della probabilità',
@@ -165,11 +169,7 @@ if (new URLSearchParams(location.search).has('case')) {
           items: items([
             ['Evento', 'Un insieme di esiti possibili', 'point'],
             ['Eventi disgiunti', 'Due eventi senza esiti in comune', 'point'],
-            [
-              'Additività per eventi disgiunti',
-              String.raw`Nessun esito in comune: \(${formula}\)`,
-              'point',
-            ],
+            ['Additività per eventi disgiunti', detail, 'point'],
           ]),
         };
         if (paired) {

@@ -86,26 +86,40 @@ test.each([
   }
 });
 
-test('keeps an indivisible concept formula reachable on a narrow phone', async () => {
+test.each(['inline', 'display'])('scrolls only the %s formula on a narrow phone', async mode => {
   const page = await browser.newPage({
     viewport: { width: 320, height: 800 },
     reducedMotion: 'reduce',
   });
   try {
-    await page.goto(`${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula`);
+    const modeQuery = mode === 'display' ? '&display' : '';
+    await page.goto(
+      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula${modeQuery}`
+    );
     const card = page.locator('.concept-grid > .concept').last();
     const math = card.locator('.katex-html > .base');
+    const label = card.locator('strong');
     await math.waitFor();
     await page.evaluate(() => document.fonts.ready);
-    const copy = card.locator('div').filter({ has: page.locator('.katex-html') });
-    const scrolled = await copy.evaluate(element => {
+    const initialLabel = await label.boundingBox();
+    await page.keyboard.press('Tab');
+    const focused = page.locator(':focus');
+    expect(await focused.evaluate(element => !!element.querySelector('.katex-html'))).toBe(true);
+    const initial = await math.boundingBox();
+    const viewport = await focused.boundingBox();
+    if (!initial || !viewport) throw new Error('Expected the formula and its scroll viewport');
+    expect(initial.x).toBeGreaterThanOrEqual(viewport.x);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => focused.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    await focused.evaluate(element => {
       element.scrollLeft = element.scrollWidth;
-      return element.scrollLeft;
     });
-    expect(scrolled).toBeGreaterThan(0);
-    const [cardBounds, mathBounds] = await Promise.all([card.boundingBox(), math.boundingBox()]);
-    if (!cardBounds || !mathBounds) throw new Error('Expected the card and its rendered math');
-    expect(mathBounds.x + mathBounds.width).toBeLessThanOrEqual(cardBounds.x + cardBounds.width);
+    const end = await math.boundingBox();
+    if (!end) throw new Error('Expected to reach the end of the formula');
+    expect(Math.round(end.x + end.width)).toBeLessThanOrEqual(
+      Math.round(viewport.x + viewport.width)
+    );
+    expect(await label.boundingBox()).toEqual(initialLabel);
   } finally {
     await page.close();
   }

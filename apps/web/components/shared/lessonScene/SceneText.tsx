@@ -19,24 +19,54 @@ function scenePlainText(text: string) {
   );
 }
 
+function observeMathOverflow(element: HTMLSpanElement | null) {
+  if (!element) return;
+  const updateTabStop = () => {
+    const tabIndex = element.scrollWidth > element.clientWidth ? 0 : -1;
+    if (element.tabIndex !== tabIndex) element.tabIndex = tabIndex;
+  };
+  const observer = new ResizeObserver(updateTabStop);
+  observer.observe(element);
+  // Font loading can change the math width independently of the scroll viewport.
+  for (const segment of element.querySelectorAll('.katex-html > .base')) observer.observe(segment);
+  updateTabStop();
+  return () => observer.disconnect();
+}
+
 /** Scene copy is plain text except for authored mathematical notation. */
-export function SceneText({ children }: { readonly children: string }) {
+export function SceneText({
+  children,
+  scrollMath = false,
+}: {
+  readonly children: string;
+  readonly scrollMath?: boolean;
+}) {
   const ranges = getRenderedMathSourceRanges(children);
   if (!ranges.length) return scenePlainText(children);
   return (
     <>
       {ranges.map((range, index) => {
         const plain = children.slice(ranges[index - 1]?.end ?? 0, range.start);
+        const source = children.slice(range.start, range.end);
+        const math = (
+          <ReactMarkdown
+            remarkPlugins={remarkPlugins}
+            rehypePlugins={rehypePlugins}
+            components={components}
+          >
+            {normalizeMathMarkdownSegment(source)}
+          </ReactMarkdown>
+        );
         return (
           <Fragment key={range.start}>
             {scenePlainText(plain)}
-            <ReactMarkdown
-              remarkPlugins={remarkPlugins}
-              rehypePlugins={rehypePlugins}
-              components={components}
-            >
-              {normalizeMathMarkdownSegment(children.slice(range.start, range.end))}
-            </ReactMarkdown>
+            {scrollMath ? (
+              <span className="scene-math-scroll" key={source} ref={observeMathOverflow}>
+                {math}
+              </span>
+            ) : (
+              math
+            )}
           </Fragment>
         );
       })}

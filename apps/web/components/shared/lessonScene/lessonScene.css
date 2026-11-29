@@ -1798,12 +1798,21 @@
   background: var(--paper);
   overflow-wrap: anywhere;
 }
-.lesson-scene .type-concepts .concept-grid > .concept:last-child:nth-child(odd):has(.katex) {
+.lesson-scene .concept-grid > .concept:last-child:nth-child(odd):has(.scene-math-scroll) {
   grid-column: 1 / -1;
 }
-.lesson-scene .type-concepts .concept-grid > .concept > div:has(.katex) {
-  /* An unbreakable KaTeX group can still be wider than the available row. */
+.lesson-scene .concept-grid > .concept > div:has(.scene-math-scroll) {
+  min-inline-size: 0;
+}
+.lesson-scene .scene-math-scroll {
+  display: inline-block;
+  max-inline-size: 100%;
+  vertical-align: middle;
   overflow-x: auto;
+}
+.lesson-scene .scene-math-scroll .katex-display {
+  /* Size display math to its contents so centering cannot hide its start edge. */
+  inline-size: max-content;
 }
 .lesson-scene.lesson-scene-animated .interaction-card .guided-stops .guided-stop {
   display: flex;
