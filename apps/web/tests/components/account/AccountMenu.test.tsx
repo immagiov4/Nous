@@ -61,7 +61,25 @@ describe('AccountMenu', () => {
     expect(within(screen.getByRole('menu')).queryByText('student@example.com')).toBeNull();
   });
 
-  test('offers logout again after an older logout completes during an account switch', async () => {
+  test.each([
+    {
+      description: 'HTTP 204',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) =>
+        d.resolve(new Response(null, { status: 204 })),
+    },
+    {
+      description: 'HTTP 500',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) =>
+        d.resolve(new Response(null, { status: 500 })),
+    },
+    {
+      description: 'transport failure',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) =>
+        d.reject(new TypeError('offline')),
+    },
+  ])('offers logout without stale error after an older logout settles during an account switch ($description)', async ({
+    settle,
+  }) => {
     const user = userEvent.setup();
     const logout = createDeferred<Response>();
     saveAccountSession(['email']);
@@ -76,19 +94,35 @@ describe('AccountMenu', () => {
         accessToken: 'new-token',
         user: { id: 'new-user', email: 'new@example.com' },
       });
-      logout.resolve(new Response(null, { status: 204 }));
+      settle(logout);
     });
 
     await user.click(screen.getByRole('button', { name: 'Apri menu account per new@example.com' }));
     expect(screen.getByRole('menuitem', { name: 'Logout' })).toBeEnabled();
+    expect(screen.queryByText(/Logout non riuscito/)).toBeNull();
   });
 
   test.each([
-    { body: '{"id":"user-123"}', description: 'valid JSON' },
-    { body: 'null', description: 'unexpected JSON' },
-    { body: '{', description: 'invalid JSON' },
+    {
+      description: 'valid JSON',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) =>
+        d.resolve(new Response('{"id":"user-123"}')),
+    },
+    {
+      description: 'unexpected JSON',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) => d.resolve(new Response('null')),
+    },
+    {
+      description: 'invalid JSON',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) => d.resolve(new Response('{')),
+    },
+    {
+      description: 'transport failure',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) =>
+        d.reject(new TypeError('network down')),
+    },
   ])('keeps the account menu clear of errors from a replaced session ($description)', async ({
-    body,
+    settle,
   }) => {
     const user = userEvent.setup();
     const oldAccount = createDeferred<Response>();
@@ -103,7 +137,7 @@ describe('AccountMenu', () => {
         accessToken: 'new-token',
         user: { id: 'user-123', email: 'new@example.com' },
       });
-      oldAccount.resolve(new Response(body));
+      settle(oldAccount);
     });
 
     expect(

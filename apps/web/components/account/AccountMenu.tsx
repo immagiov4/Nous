@@ -74,6 +74,7 @@ export default function AccountMenu({
           setIsMenuOpen(false);
           setPanelSection(null);
           setIsFeedbackOpen(false);
+          setMenuError('');
           accountIdRef.current = session?.user?.id;
         }
         setAccount(session?.user || null);

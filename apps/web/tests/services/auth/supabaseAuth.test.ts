@@ -15,6 +15,7 @@ import {
   refreshSupabaseSession,
   requestSupabaseEmailChange,
   resolveBrowserReachableSupabaseUrl,
+  SupabaseAccountSessionChangedError,
   saveSupabaseSession,
   scheduleSupabaseSessionRefresh,
   sendMagicLink,
@@ -214,7 +215,36 @@ describe('Supabase auth session storage', () => {
     expect(readSupabaseSession()).toEqual(switched ? newerSession : null);
   });
 
-  test.each([204, 401])('keeps a newer session when an older logout returns %s', async status => {
+  test.each([
+    true,
+    false,
+  ])('classifies stale account transport failure as session change (switched: %s)', async switched => {
+    saveSupabaseSession({ accessToken: 'old-token', user: { id: 'old-user' } });
+    const response = createDeferred<Response>();
+    const sent = createDeferred<void>();
+    fetchMock.mockImplementationOnce(() => {
+      sent.resolve();
+      return response.promise;
+    });
+
+    const account = loadSupabaseAccount();
+    await sent.promise;
+    const newerSession = { accessToken: 'new-token', user: { id: 'new-user' } };
+    if (switched) saveSupabaseSession(newerSession);
+    const transportError = new TypeError('network down');
+    response.reject(transportError);
+
+    if (switched) {
+      await expect(account).rejects.toBeInstanceOf(SupabaseAccountSessionChangedError);
+      expect(readSupabaseSession()).toEqual(newerSession);
+    } else {
+      await expect(account).rejects.toBe(transportError);
+    }
+  });
+
+  test.each([
+    204, 401, 500,
+  ])('keeps a newer session when an older logout returns %s', async status => {
     saveSupabaseSession({ accessToken: 'old-token', user: { id: 'old-user' } });
     const response = createDeferred<Response>();
     fetchMock.mockReturnValueOnce(response.promise);
@@ -224,8 +254,32 @@ describe('Supabase auth session storage', () => {
     saveSupabaseSession(newerSession);
     response.resolve(new Response(null, { status }));
 
-    await logout;
+    await expect(logout).resolves.toBeUndefined();
     expect(readSupabaseSession()).toEqual(newerSession);
+  });
+
+  test.each([
+    true,
+    false,
+  ])('ignores stale logout transport rejection while preserving active logout failure (switched: %s)', async switched => {
+    const initialSession = { accessToken: 'old-token', user: { id: 'old-user' } };
+    saveSupabaseSession(initialSession);
+    const response = createDeferred<Response>();
+    fetchMock.mockReturnValueOnce(response.promise);
+
+    const logout = signOutSupabase();
+    const newerSession = { accessToken: 'new-token', user: { id: 'new-user' } };
+    if (switched) saveSupabaseSession(newerSession);
+    const transportError = new TypeError('logout offline');
+    response.reject(transportError);
+
+    if (switched) {
+      await expect(logout).resolves.toBeUndefined();
+      expect(readSupabaseSession()).toEqual(newerSession);
+    } else {
+      await expect(logout).rejects.toBe(transportError);
+      expect(readSupabaseSession()).toEqual(initialSession);
+    }
   });
 
   test('signs out the active session even if its credentials rotate during logout', async () => {

@@ -656,6 +656,29 @@ export const subscribeToSupabaseSession = (
   };
 };
 
+const fetchCurrentSupabaseAccountResponse = async (
+  session: SupabaseUserSession,
+  generation: number,
+  method: 'GET' | 'PUT',
+  body?: Record<string, unknown>
+): Promise<Response> => {
+  const { anonKey, supabaseUrl } = getSupabaseAuthConfig();
+  try {
+    return await fetch(`${supabaseUrl}/auth/v1/user`, {
+      method,
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${session.accessToken}`,
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (error) {
+    if (!getSessionInGeneration(generation)) throw new SupabaseAccountSessionChangedError();
+    throw error;
+  }
+};
+
 const requestCurrentSupabaseAccount = async (
   method: 'GET' | 'PUT',
   body?: Record<string, unknown>
@@ -667,16 +690,7 @@ const requestCurrentSupabaseAccount = async (
   const session = getSessionInGeneration(generation);
   if (!session) throw new SupabaseAccountSessionChangedError();
 
-  const { anonKey, supabaseUrl } = getSupabaseAuthConfig();
-  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
-    method,
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${session.accessToken}`,
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const response = await fetchCurrentSupabaseAccountResponse(session, generation, method, body);
 
   if (!response.ok) {
     const currentSession = getSessionInGeneration(generation);
@@ -898,18 +912,25 @@ export const signOutSupabase = async (): Promise<void> => {
   const generation = sessionGeneration;
 
   const { anonKey, supabaseUrl } = getSupabaseAuthConfig();
-  const response = await fetch(`${supabaseUrl}/auth/v1/logout?scope=local`, {
-    method: 'POST',
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${session.accessToken}`,
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${supabaseUrl}/auth/v1/logout?scope=local`, {
+      method: 'POST',
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${session.accessToken}`,
+      },
+    });
+  } catch (error) {
+    if (!getSessionInGeneration(generation)) return;
+    throw error;
+  }
+  if (!getSessionInGeneration(generation)) return;
   if (!response.ok && response.status !== 401) {
     throw new Error('Sign out failed.');
   }
 
-  if (getSessionInGeneration(generation)) clearSupabaseSession();
+  clearSupabaseSession();
 };
 
 const requestPasswordGrant = async ({
