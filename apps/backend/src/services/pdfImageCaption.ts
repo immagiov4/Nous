@@ -6,6 +6,7 @@ import {
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
 } from '../config/modelConfig.js';
+import { markModelCallPhase, withModelCallDiagnostics } from '../workflows/modelCallDiagnostics.js';
 import { createConfiguredTextModel } from './aiSdkTextModel.js';
 import { runCodexAppServerTurn } from './codexAppServer.js';
 
@@ -73,26 +74,30 @@ export const captionPdfImage = async (
       signal,
     });
   } else {
-    const configured = createConfiguredTextModel(config, 'research', {
-      model: resolveCaptionModel(config),
-      role: 'pdfImageCaption',
+    caption = await withModelCallDiagnostics(signal, async () => {
+      const configured = createConfiguredTextModel(config, 'research', {
+        model: resolveCaptionModel(config),
+        role: 'pdfImageCaption',
+      });
+      markModelCallPhase('awaiting-output');
+      const response = await generateText({
+        abortSignal: signal,
+        maxRetries: 0,
+        messages: [
+          {
+            content: [
+              { image: image.dataUrl, type: 'image' },
+              { text: prompt, type: 'text' },
+            ],
+            role: 'user',
+          },
+        ],
+        model: configured.model,
+        providerOptions: configured.providerOptions,
+      });
+      markModelCallPhase('completed');
+      return response.text;
     });
-    const response = await generateText({
-      abortSignal: signal,
-      maxRetries: 0,
-      messages: [
-        {
-          content: [
-            { image: image.dataUrl, type: 'image' },
-            { text: prompt, type: 'text' },
-          ],
-          role: 'user',
-        },
-      ],
-      model: configured.model,
-      providerOptions: configured.providerOptions,
-    });
-    caption = response.text;
   }
 
   const normalized = caption.trim();

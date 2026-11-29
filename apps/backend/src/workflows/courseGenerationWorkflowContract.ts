@@ -382,11 +382,13 @@ const CourseProfileSchema = PreControlsCourseProfileSchema.extend({
 
 const createCourseGenerationStateSchemas = (
   profileSchema: z.ZodType<z.infer<typeof CourseProfileSchema>>,
-  diagnostic = false,
-  routing = false,
-  verificationCriteria = false,
-  failureDiagnostics = false,
-  modelCallDiagnostics = false
+  {
+    diagnostic = false,
+    routing = false,
+    verificationCriteria = false,
+    failureDiagnostics = false,
+    modelCallDiagnostics = false,
+  } = {}
 ) => {
   const inputSchema = diagnostic
     ? CourseGenerationWorkflowInputSchema
@@ -527,31 +529,28 @@ const createCourseGenerationStateSchemas = (
 
 export const preModelCallCourseGenerationStateSchemas = createCourseGenerationStateSchemas(
   CourseProfileSchema,
-  true,
-  true,
-  true,
-  true
+  { diagnostic: true, routing: true, verificationCriteria: true, failureDiagnostics: true }
 );
 
 export const courseGenerationStateSchemas = createCourseGenerationStateSchemas(
   CourseProfileSchema,
-  true,
-  true,
-  true,
-  true,
-  true
+  {
+    diagnostic: true,
+    routing: true,
+    verificationCriteria: true,
+    failureDiagnostics: true,
+    modelCallDiagnostics: true,
+  }
 );
 export const preFailureDiagnosticsCourseGenerationStateSchemas = createCourseGenerationStateSchemas(
   CourseProfileSchema,
-  true,
-  true,
-  true
+  { diagnostic: true, routing: true, verificationCriteria: true }
 );
 export const preVerificationCriteriaCourseGenerationStateSchemas =
-  createCourseGenerationStateSchemas(CourseProfileSchema, true, true);
+  createCourseGenerationStateSchemas(CourseProfileSchema, { diagnostic: true, routing: true });
 export const preRoutingCourseGenerationStateSchemas = createCourseGenerationStateSchemas(
   CourseProfileSchema,
-  true
+  { diagnostic: true }
 );
 export const preDiagnosticCourseGenerationStateSchemas =
   createCourseGenerationStateSchemas(CourseProfileSchema);

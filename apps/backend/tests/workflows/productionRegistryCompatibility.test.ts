@@ -30,6 +30,24 @@ const registry = createProductionRegistry();
 const previousProduction = loadPreviousProductionBaseline();
 const candidateDeployments = registry.listDefinitionDeployments();
 const sha256 = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+test('preserves the exact current and historical registry from ed0512d', () => {
+  const definitions = registry.listRegisteredBoundaries().map(boundary => {
+    const definition = registry.resolve(boundary.workflowId, boundary.definitionHash);
+    if (!definition) throw new Error(`Unresolvable definition: ${boundary.workflowId}`);
+    return definition;
+  });
+  expect(sha256(candidateDeployments)).toBe(
+    '23001a7ed7b95eaea987bdea233f9a2c4b83da6a95f8f5253cf12f57c24bbb5c'
+  );
+  expect(sha256(definitions.map(({ manifest }) => manifest))).toBe(
+    'd31b7e5434b89eb8e48a6b02b584122214f59df1bbe32fdb1ace6620bcfd4332'
+  );
+  expect(sha256(definitions.map(({ executionDefaults }) => executionDefaults))).toBe(
+    'a60ed4ef09c69f7ac6450e71800cd037edac141e4e76968d6e8b3d484ae4f951'
+  );
+});
+
 const textOnlyPlayback = {
   workflowId: 'prepare-lesson-playback-block',
   definitionHash: 'da89fb448a37dfca3e44bccd159edd724b953c25ebcd1a2d6550238b55f235be',

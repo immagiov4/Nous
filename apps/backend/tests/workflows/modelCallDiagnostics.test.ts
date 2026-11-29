@@ -71,6 +71,42 @@ test('keeps concurrent attempts separate and records completed local processing'
   expect(second.snapshot()?.phase).toBe('awaiting-output');
 });
 
+test('snapshots the latest active call before falling back to the latest started call', async () => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  const observer = createModelCallObserver();
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  const start = (phase: 'awaiting-ack' | 'awaiting-output', pending: Promise<void>) =>
+    observer.run(() =>
+      withModelCallDiagnostics(controller.signal, async () => {
+        markModelCallPhase(phase);
+        await pending;
+        markModelCallPhase('completed');
+      })
+    );
+
+  const earlier = start('awaiting-output', first.promise);
+  await vi.advanceTimersByTimeAsync(10);
+  const newer = start('awaiting-ack', second.promise);
+  await vi.advanceTimersByTimeAsync(5);
+  const overlapping = observer.snapshot();
+  second.resolve();
+  await newer;
+
+  await vi.advanceTimersByTimeAsync(10);
+  const atInterruption = observer.snapshot();
+  controller.abort();
+  const afterInterruption = observer.snapshot();
+  first.resolve();
+  await earlier;
+
+  expect(overlapping).toMatchObject({ phase: 'awaiting-ack', elapsedMs: 5 });
+  expect(atInterruption).toMatchObject({ phase: 'awaiting-output', elapsedMs: 25 });
+  expect(afterInterruption).toEqual(atInterruption);
+  expect(observer.snapshot()).toMatchObject({ phase: 'completed', elapsedMs: 5 });
+});
+
 test('nested provider adapters keep the parent call phase and elapsed time', async () => {
   vi.useFakeTimers();
   const observer = createModelCallObserver();

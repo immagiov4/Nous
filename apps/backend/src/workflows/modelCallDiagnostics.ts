@@ -23,7 +23,7 @@ interface ModelCallObservation {
   snapshot(): ModelCallDiagnostic;
 }
 const calls = new AsyncLocalStorage<ModelCallObservation>();
-const attempts = new AsyncLocalStorage<(call: ModelCallObservation) => void>();
+const attempts = new AsyncLocalStorage<(call: ModelCallObservation) => () => void>();
 const errors = new WeakMap<object, ModelCallDiagnostic>();
 
 export const modelCallErrorDiagnostic = (error: object): ModelCallDiagnostic | undefined =>
@@ -38,15 +38,25 @@ export const bindModelCallPhase = () => {
   return (phase: ModelCallPhase): void => call?.mark(phase);
 };
 
-/** Retains only the latest call, scoped to one attempt; no request or output content. */
+/** Retains one observation per in-flight call and the latest started call for one attempt. */
 export const createModelCallObserver = () => {
+  const active = new Set<ModelCallObservation>();
   let latest: ModelCallObservation | undefined;
   return {
     run: <T>(operation: () => T): T =>
       attempts.run(call => {
         latest = call;
+        active.add(call);
+        return () => {
+          active.delete(call);
+        };
       }, operation),
-    snapshot: () => latest?.snapshot(),
+    snapshot: () => {
+      let selected = latest;
+      // Insertion order prefers a newer active retry over its still-running parent.
+      for (const call of active) selected = call;
+      return selected?.snapshot();
+    },
   };
 };
 
@@ -91,7 +101,7 @@ export const withModelCallDiagnostics = async <T>(
       };
     },
   };
-  attempts.getStore()?.(observation);
+  const unregister = attempts.getStore()?.(observation);
   try {
     return await calls.run(observation, operation);
   } catch (error) {
@@ -101,6 +111,7 @@ export const withModelCallDiagnostics = async <T>(
     throw error;
   } finally {
     stop();
+    unregister?.();
     signal?.removeEventListener('abort', stop);
   }
 };

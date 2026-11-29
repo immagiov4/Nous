@@ -195,6 +195,8 @@ The lesson starter resolves the learner's model profile before creating a run. `
 
 Failed document-source attempts retain `error.details.substages` with elapsed milliseconds and outcomes for project loading, PDF extraction, asset staging, captioning and provider-result persistence. The same diagnostic reaches the failed node and terminal run through the existing workflow failure records. A deadline snapshot includes interrupted work even when a dependency ignores cancellation; substage diagnostics contain technical error fields rather than source text, filenames, image bytes or captions. These observations identify the failing boundary without establishing the cause of an earlier run that lacks them.
 
+OpenRouter PDF caption requests contribute phase and timing to the workflow's `diagnostic.modelCall` field. An `awaiting-output` snapshot locates the wait within the hosted request. It contains no image bytes, prompt text or caption and cannot identify which part of the provider's request handling is stalled.
+
 Lesson-review fence classification is observable through the `workflow.lesson-fence-classification` event. The [workflow logger](../../../apps/backend/src/workflows/workflowObservability.ts) owns its diagnostic contract.
 
 For a profiled run, the saved `lessonModels` and `liveModels` contain the targets used by the worker after restart and on retry. Draft and review failures identify the model selected for that node. These records show routing and retry behavior. Model quality and billed costs require a provider run.

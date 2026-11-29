@@ -13,11 +13,14 @@ import {
 import { captionPdfImage } from '../../src/services/pdfImageCaption.js';
 import { generateStructuredOutput } from '../../src/services/structuredGeneration.js';
 import { generateCourseObject } from '../../src/workflows/courseGenerationModel.js';
+import { createModelCallObserver } from '../../src/workflows/modelCallDiagnostics.js';
 import { type ModelExchange, withModelExchanges } from '../../src/workflows/modelExchanges.js';
 import { runWithWorkflowAttemptMetering } from '../../src/workflows/workflowAiMetering.js';
+import { toWorkflowErrorDiagnostic } from '../../src/workflows/workflowErrorDiagnostics.js';
 
-const { chat, runCodexAppServerTurn } = vi.hoisted(() => ({
+const { chat, doGenerate, runCodexAppServerTurn } = vi.hoisted(() => ({
   chat: vi.fn(),
+  doGenerate: vi.fn(),
   runCodexAppServerTurn: vi.fn(),
 }));
 
@@ -74,26 +77,95 @@ beforeEach(() => {
   vi.stubEnv('OPENROUTER_API_KEY', 'synthetic-key');
   responseText = '{"title":"Corso"}';
   runCodexAppServerTurn.mockImplementation(runFakeCodexTurn);
+  doGenerate.mockImplementation(async () => ({
+    content: [{ type: 'text', text: responseText }],
+    finishReason: { unified: 'stop', raw: 'stop' },
+    usage: {
+      inputTokens: { total: 3 },
+      outputTokens: { total: 2 },
+    },
+    warnings: [],
+  }));
   chat.mockReturnValue({
     specificationVersion: 'v3',
     provider: 'openrouter',
     modelId: 'synthetic-model',
     supportedUrls: { 'image/*': [/^data:/] },
-    doGenerate: async () => ({
-      content: [{ type: 'text', text: responseText }],
-      finishReason: { unified: 'stop', raw: 'stop' },
-      usage: {
-        inputTokens: { total: 3 },
-        outputTokens: { total: 2 },
-      },
-      warnings: [],
-    }),
+    doGenerate,
   });
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.useRealTimers();
   vi.clearAllMocks();
+});
+
+test('observes a stalled hosted PDF caption using only phase and timing metadata', async () => {
+  vi.useFakeTimers();
+  const observer = createModelCallObserver();
+  const controller = new AbortController();
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const respond = doGenerate.getMockImplementation();
+  const image = 'data:image/png;base64,cHJpdmF0ZS1pbWFnZQ==';
+  const nearbyText = 'PRIVATE_PDF_CONTEXT';
+  responseText = 'PRIVATE_CAPTION';
+  doGenerate.mockImplementationOnce(async () => {
+    entered.resolve();
+    await release.promise;
+    return respond?.();
+  });
+
+  const caption = observer.run(() =>
+    captionPdfImage(
+      { dataUrl: image, textCurrent: nearbyText },
+      { ...getGlobalModelConfig(), aiProvider: 'openrouter', aiProviderOverrides: {} },
+      controller.signal
+    )
+  );
+  await entered.promise;
+  await vi.advanceTimersByTimeAsync(25);
+  const stalled = observer.snapshot();
+  release.resolve();
+  expect(await caption).toBe(responseText);
+
+  expect(stalled).toEqual({
+    phase: 'awaiting-output',
+    elapsedMs: 25,
+    phaseElapsedMs: 25,
+    durationsMs: { initializing: 0, 'awaiting-output': 25 },
+  });
+  const completed = observer.snapshot();
+  expect(completed).toMatchObject({ phase: 'completed', elapsedMs: 25 });
+  for (const content of [image, nearbyText, responseText]) {
+    expect(JSON.stringify([stalled, completed])).not.toContain(content);
+  }
+  expect(doGenerate).toHaveBeenCalledTimes(1);
+});
+
+test('observes a failed hosted PDF caption without retrying or exposing provider content', async () => {
+  vi.useFakeTimers();
+  const observer = createModelCallObserver();
+  const error = new Error('PRIVATE_PROVIDER_RESPONSE');
+  doGenerate.mockRejectedValueOnce(error);
+
+  const failure: unknown = await observer
+    .run(() =>
+      captionPdfImage(
+        { dataUrl: 'data:image/png;base64,aGVsbG8=' },
+        { ...getGlobalModelConfig(), aiProvider: 'openrouter', aiProviderOverrides: {} },
+        new AbortController().signal
+      )
+    )
+    .catch(reason => reason);
+  expect(failure).toBe(error);
+  expect(doGenerate).toHaveBeenCalledTimes(1);
+  expect(toWorkflowErrorDiagnostic(failure, { includeContent: false })).toEqual({
+    type: 'Error',
+    modelCall: observer.snapshot(),
+  });
+  expect(observer.snapshot()?.phase).toBe('awaiting-output');
 });
 
 const capture = async (operation: () => Promise<unknown>): Promise<ModelExchange[]> => {

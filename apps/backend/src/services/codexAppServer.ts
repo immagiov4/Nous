@@ -202,6 +202,15 @@ const makeProtocolError = (message: unknown): CodexAppServerError => {
   return new CodexAppServerError('Codex app-server request failed.', 'protocol');
 };
 
+const tagRpcFailure = (error: unknown, method: string) => {
+  const message = error instanceof Error ? error.message : 'Codex RPC request failed.';
+  const failure =
+    error instanceof CodexAppServerError
+      ? new CodexAppServerError(message, error.code, { cause: error.cause })
+      : new CodexAppServerError(message, 'process', { cause: error });
+  return Object.assign(failure, { stage: method });
+};
+
 export class CodexJsonRpcClient {
   readonly #lineReader: ReadLineInterface;
   readonly #notificationListeners = new Set<(method: string, params: unknown) => void>();
@@ -281,7 +290,7 @@ export class CodexJsonRpcClient {
   ): Promise<unknown> {
     options.signal?.throwIfAborted();
     if (this.#closed) {
-      throw this.#closedReason;
+      throw tagRpcFailure(this.#closedReason, method);
     }
 
     const id = this.#nextRequestId++;
@@ -311,20 +320,7 @@ export class CodexJsonRpcClient {
     return result.catch(error => {
       // Caller cancellation retains its identity for interruption handling.
       if (options.signal?.aborted && error === options.signal.reason) throw error;
-      if (error instanceof CodexAppServerError) {
-        throw Object.assign(
-          new CodexAppServerError(error.message, error.code, { cause: error.cause }),
-          { stage: method }
-        );
-      }
-      throw Object.assign(
-        new CodexAppServerError(
-          error instanceof Error ? error.message : 'Codex RPC request failed.',
-          'process',
-          { cause: error }
-        ),
-        { stage: method }
-      );
+      throw tagRpcFailure(error, method);
     });
   }
 
