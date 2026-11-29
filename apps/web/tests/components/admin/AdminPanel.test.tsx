@@ -20,12 +20,18 @@ import {
   sendAdminMagicLink,
   updateAdminUser,
 } from '../../../services/admin/adminApi.ts';
+import {
+  readSupabaseSession,
+  refreshSupabaseSession,
+} from '../../../services/auth/supabaseAuth.ts';
 
 const fetchWithSupabaseAuthMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../services/auth/supabaseAuth.ts', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../services/auth/supabaseAuth.ts')>()),
   fetchWithSupabaseAuth: fetchWithSupabaseAuthMock,
+  readSupabaseSession: vi.fn(),
+  refreshSupabaseSession: vi.fn(),
 }));
 
 const codexApiMocks = vi.hoisted(() => ({
@@ -174,6 +180,53 @@ describe('AdminPanel', () => {
     );
   });
 
+  test('reports a profile refresh failure after the assignment is saved', async () => {
+    const user = userEvent.setup();
+    render(<AdminPanel />);
+    const profile = await screen.findByLabelText('Profilo modelli per student@example.com');
+    vi.mocked(getAdminModelProfiles).mockRejectedValueOnce(new Error('private profile detail'));
+    vi.mocked(listAdminUsers).mockResolvedValueOnce({
+      hasMore: false,
+      page: 1,
+      pageSize: 8,
+      users: [
+        {
+          id: 'user-1',
+          email: 'student@example.com',
+          app_metadata: { modelProfileId: codexProfileId, role: 'user' },
+        },
+      ],
+    });
+
+    await user.selectOptions(profile, codexProfileId);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Caricamento profili modelli non riuscito.'
+    );
+    expect(profile).toHaveValue(codexProfileId);
+    expect(screen.queryByText('private profile detail')).not.toBeInTheDocument();
+  });
+
+  test('reports a failed session refresh after a self-assignment without starting more reads', async () => {
+    const user = userEvent.setup();
+    render(<AdminPanel />);
+    const profile = await screen.findByLabelText('Profilo modelli per student@example.com');
+    vi.mocked(readSupabaseSession).mockReturnValueOnce({
+      accessToken: 'synthetic-token',
+      user: { id: 'user-1' },
+    });
+    vi.mocked(refreshSupabaseSession).mockRejectedValueOnce(new Error('private session detail'));
+
+    await user.selectOptions(profile, codexProfileId);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Aggiornamento sessione non riuscito.'
+    );
+    expect(screen.queryByText('private session detail')).not.toBeInTheDocument();
+    expect(listAdminUsers).toHaveBeenCalledTimes(1);
+    expect(getAdminModelProfiles).toHaveBeenCalledTimes(1);
+  });
+
   test('changes review reasoning and Fast independently of the draft', async () => {
     const user = userEvent.setup();
     render(<AdminPanel />);
@@ -270,6 +323,13 @@ describe('AdminPanel', () => {
     const user = userEvent.setup();
     vi.mocked(sendAdminAccessEmail).mockResolvedValue('invitation');
     render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    vi.mocked(listAdminUsers).mockResolvedValueOnce({
+      hasMore: false,
+      page: 1,
+      pageSize: 8,
+      users: [{ id: 'user-2', email: 'new@example.com', app_metadata: { role: 'user' } }],
+    });
 
     await user.type(await screen.findByLabelText('Email per invito o accesso'), 'new@example.com');
     await user.click(screen.getByRole('button', { name: 'Invia email' }));
@@ -278,6 +338,73 @@ describe('AdminPanel', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Invito inviato a new@example.com. Dovrà scegliere una password prima di entrare.'
     );
+    expect(await screen.findByText('new@example.com')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('keeps invitation success visible when the user list cannot refresh', async () => {
+    const user = userEvent.setup();
+    vi.mocked(sendAdminAccessEmail).mockResolvedValue('invitation');
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    vi.mocked(listAdminUsers).mockRejectedValueOnce(new Error('private list failure detail'));
+
+    const email = screen.getByLabelText('Email per invito o accesso');
+    await user.type(email, 'new@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invia email' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
+    expect(screen.getByRole('status')).toHaveTextContent('Invito inviato a new@example.com.');
+    expect(screen.queryByText('private list failure detail')).not.toBeInTheDocument();
+    expect(screen.getByText('student@example.com')).toBeInTheDocument();
+    expect(email).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Invia email' })).toBeEnabled();
+  });
+
+  test('reports an access email send failure and keeps the address for retry', async () => {
+    const user = userEvent.setup();
+    vi.mocked(sendAdminAccessEmail).mockRejectedValueOnce(new Error('private send failure detail'));
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+
+    const email = screen.getByLabelText('Email per invito o accesso');
+    await user.type(email, 'new@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invia email' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Invio dell'email di accesso non riuscito."
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText('private send failure detail')).not.toBeInTheDocument();
+    expect(email).toHaveValue('new@example.com');
+    expect(listAdminUsers).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps account creation success visible when the user list cannot refresh', async () => {
+    const user = userEvent.setup();
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    vi.mocked(listAdminUsers).mockRejectedValueOnce(new Error('private list failure detail'));
+    const profilesRefresh = createDeferred<void>();
+    vi.mocked(getAdminModelProfiles).mockReturnValueOnce(
+      profilesRefresh.promise.then(() => {
+        throw new Error('private profile failure detail');
+      })
+    );
+
+    await user.type(screen.getByLabelText('Email nuovo account'), 'new@example.com');
+    await user.type(screen.getByLabelText('Password nuovo account'), 'password-example');
+    await user.selectOptions(
+      screen.getByLabelText('Profilo modelli nuovo account'),
+      codexProfileId
+    );
+    await user.click(screen.getByRole('button', { name: /^Crea$/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
+    expect(screen.getByRole('status')).toHaveTextContent('Account creato.');
+    expect(screen.queryByText('private list failure detail')).not.toBeInTheDocument();
+    await act(async () => profilesRefresh.resolve());
+    expect(screen.getByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
   });
 
   test('lets admins set a user password manually', async () => {
@@ -306,6 +433,69 @@ describe('AdminPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Aggiornamento rifiutato.');
     expect(screen.getByLabelText('Nuova password per student@example.com')).toHaveValue('g1ovann1');
     expect(screen.queryByText('Password aggiornata.')).toBeNull();
+  });
+
+  test('closes the password editor after the password changes even if the list refresh fails', async () => {
+    const user = userEvent.setup();
+    render(<AdminPanel />);
+    await user.click(
+      await screen.findByRole('button', { name: 'Imposta password per student@example.com' })
+    );
+    vi.mocked(listAdminUsers).mockRejectedValueOnce(new Error('private list failure detail'));
+    await user.type(
+      screen.getByLabelText('Nuova password per student@example.com'),
+      'password-example'
+    );
+    await user.click(screen.getByRole('button', { name: 'Salva password' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
+    expect(screen.getByRole('status')).toHaveTextContent('Password aggiornata.');
+    expect(
+      screen.queryByLabelText('Nuova password per student@example.com')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('private list failure detail')).not.toBeInTheDocument();
+  });
+
+  test('preserves another password draft while a failed list refresh finishes', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listAdminUsers).mockResolvedValueOnce({
+      hasMore: false,
+      page: 1,
+      pageSize: 8,
+      users: [
+        { id: 'user-1', email: 'student@example.com', app_metadata: { role: 'user' } },
+        { id: 'user-2', email: 'other@example.com', app_metadata: { role: 'user' } },
+      ],
+    });
+    const refresh = createDeferred<void>();
+    render(<AdminPanel />);
+    await user.click(
+      await screen.findByRole('button', { name: 'Imposta password per student@example.com' })
+    );
+    vi.mocked(listAdminUsers).mockReturnValueOnce(
+      refresh.promise.then(() => {
+        throw new Error('private list failure detail');
+      })
+    );
+    await user.type(
+      screen.getByLabelText('Nuova password per student@example.com'),
+      'password-example'
+    );
+    await user.click(screen.getByRole('button', { name: 'Salva password' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Imposta password per other@example.com' })
+    );
+    await user.type(
+      screen.getByLabelText('Nuova password per other@example.com'),
+      'unsaved-password'
+    );
+
+    await act(async () => refresh.resolve());
+
+    expect(screen.getByRole('status')).toHaveTextContent('Password aggiornata.');
+    expect(screen.getByLabelText('Nuova password per other@example.com')).toHaveValue(
+      'unsaved-password'
+    );
   });
 
   test('shows the magic-link destination and prevents duplicate sends while pending', async () => {

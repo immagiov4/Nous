@@ -83,8 +83,9 @@ export default function AdminPanel() {
   const [accessEmail, setAccessEmail] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [passwordDraft, setPasswordDraft] = useState('');
-  const [passwordEditorUserId, setPasswordEditorUserId] = useState<string | null>(null);
+  const [passwordEditor, setPasswordEditor] = useState<{ userId: string; draft: string } | null>(
+    null
+  );
   const [newUserProfileId, setNewUserProfileId] = useState<string | null>(null);
   const [role, setRole] = useState<'admin' | 'user'>('user');
   const [statusMessage, setStatusMessage] = useState('');
@@ -132,6 +133,34 @@ export default function AdminPanel() {
     });
   }, [loadAdminData]);
 
+  const reportRefreshFailure = (message: string, diagnostic: string) => {
+    console.warn(diagnostic);
+    // Keep an alert already shown if another request fails later.
+    setErrorMessage(current => current || message);
+  };
+
+  const refreshUserManagementData = async (includeModelProfiles = false) => {
+    const refreshUsers = loadUsers(userPage).catch(() =>
+      reportRefreshFailure(
+        t('Caricamento utenti non riuscito.'),
+        '[Nous][Admin] User list could not be refreshed after a user change.'
+      )
+    );
+    if (!includeModelProfiles) {
+      await refreshUsers;
+      return;
+    }
+    await Promise.all([
+      refreshUsers,
+      loadModelProfiles().catch(() =>
+        reportRefreshFailure(
+          t('Caricamento profili modelli non riuscito.'),
+          '[Nous][Admin] Model profiles could not be refreshed after a user change.'
+        )
+      ),
+    ]);
+  };
+
   const createUser = async () => {
     setErrorMessage('');
     try {
@@ -141,17 +170,18 @@ export default function AdminPanel() {
         role,
         ...(newUserProfileId ? { modelProfileId: newUserProfileId } : {}),
       });
-      setEmail('');
-      setPassword('');
-      setNewUserProfileId(null);
-      setRole('user');
-      setStatusMessage(t('Account creato.'));
-      await Promise.all([loadUsers(userPage), ...(newUserProfileId ? [loadModelProfiles()] : [])]);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : t('Creazione account non riuscita.')
       );
+      return;
     }
+    setEmail('');
+    setPassword('');
+    setNewUserProfileId(null);
+    setRole('user');
+    setStatusMessage(t('Account creato.'));
+    await refreshUserManagementData(Boolean(newUserProfileId));
   };
 
   const handleCreateUser = (event: SyntheticEvent<HTMLFormElement>) => {
@@ -169,14 +199,16 @@ export default function AdminPanel() {
     setStatusMessage('');
     setIsSendingAccessEmail(true);
     try {
-      const delivery = await sendAdminAccessEmail(destination);
+      const delivery = await sendAdminAccessEmail(destination).catch(() => null);
+      if (delivery === null) {
+        setErrorMessage(t("Invio dell'email di accesso non riuscito."));
+        return;
+      }
       setAccessEmail('');
       setStatusMessage(getAccessEmailStatusMessage(delivery, destination));
       if (delivery === 'invitation') {
-        await loadUsers(userPage);
+        await refreshUserManagementData();
       }
-    } catch {
-      setErrorMessage(t("Invio dell'email di accesso non riuscito."));
     } finally {
       setIsSendingAccessEmail(false);
     }
@@ -187,24 +219,35 @@ export default function AdminPanel() {
     void sendAccessEmail();
   };
 
-  const handleUserPatch = async (user: AdminUser, patch: AdminUserPatch): Promise<boolean> => {
+  const updateUser = async (user: AdminUser, patch: AdminUserPatch): Promise<boolean> => {
     setErrorMessage('');
     try {
       await updateAdminUser(user.id, patch);
-      if ('modelProfileId' in patch && readSupabaseSession()?.user?.id === user.id) {
-        await refreshSupabaseSession();
-      }
-      await Promise.all([
-        loadUsers(userPage),
-        ...('modelProfileId' in patch ? [loadModelProfiles()] : []),
-      ]);
-      return true;
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : t('Aggiornamento utente non riuscito.')
       );
       return false;
     }
+    return true;
+  };
+
+  const handleUserPatch = async (user: AdminUser, patch: AdminUserPatch) => {
+    if (!(await updateUser(user, patch))) return;
+
+    const profileChanged = 'modelProfileId' in patch;
+    if (profileChanged && readSupabaseSession()?.user?.id === user.id) {
+      try {
+        await refreshSupabaseSession();
+      } catch {
+        reportRefreshFailure(
+          t('Aggiornamento sessione non riuscito.'),
+          '[Nous][Admin] Session could not be refreshed after a profile change.'
+        );
+        return;
+      }
+    }
+    await refreshUserManagementData(profileChanged);
   };
 
   const handleMagicLinkSend = async (user: AdminUser) => {
@@ -222,18 +265,20 @@ export default function AdminPanel() {
   };
 
   const handlePasswordSave = async (user: AdminUser) => {
-    const nextPassword = passwordDraft.trim();
+    if (passwordEditor?.userId !== user.id) return;
+
+    const nextPassword = passwordEditor.draft.trim();
     if (!nextPassword) {
       setErrorMessage(t('Inserisci una password.'));
       return;
     }
 
-    if (!(await handleUserPatch(user, { password: nextPassword }))) {
+    if (!(await updateUser(user, { password: nextPassword }))) {
       return;
     }
-    setPasswordDraft('');
-    setPasswordEditorUserId(null);
+    setPasswordEditor(current => (current === passwordEditor ? null : current));
     setStatusMessage(t('Password aggiornata.'));
+    await refreshUserManagementData();
   };
 
   const handleUserPageChange = async (nextPage: number) => {
@@ -418,27 +463,28 @@ export default function AdminPanel() {
                           aria-label={t('Imposta password per {userName}', {
                             userName: user.email || user.id,
                           })}
-                          onClick={() => {
-                            setPasswordDraft('');
-                            setPasswordEditorUserId(currentUserId =>
-                              currentUserId === user.id ? null : user.id
-                            );
-                          }}
+                          onClick={() =>
+                            setPasswordEditor(current =>
+                              current?.userId === user.id ? null : { userId: user.id, draft: '' }
+                            )
+                          }
                           className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs font-medium dark:border-zinc-600"
                         >
                           <KeyRound className="h-3.5 w-3.5" />
                           Password
                         </button>
                       </div>
-                      {passwordEditorUserId === user.id ? (
+                      {passwordEditor?.userId === user.id ? (
                         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 p-3 sm:col-span-2 dark:border-zinc-700 dark:bg-zinc-800/50">
                           <input
                             type="password"
                             aria-label={t('Nuova password per {userName}', {
                               userName: user.email || user.id,
                             })}
-                            value={passwordDraft}
-                            onChange={event => setPasswordDraft(event.target.value)}
+                            value={passwordEditor.draft}
+                            onChange={event =>
+                              setPasswordEditor({ userId: user.id, draft: event.target.value })
+                            }
                             className={`${adminFieldClassName} min-w-[14rem] flex-1`}
                           />
                           <button

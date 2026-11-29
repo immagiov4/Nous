@@ -535,6 +535,8 @@ const ENGLISH_UI_MESSAGES = {
   'Cerca per email o ID': 'Search by email or ID',
   'Cerca in questa pagina per email o ID': 'Search this page by email or ID',
   'Caricamento utenti non riuscito.': 'Users could not be loaded.',
+  'Caricamento profili modelli non riuscito.': 'Model profiles could not be loaded.',
+  'Aggiornamento sessione non riuscito.': 'The session could not be refreshed.',
   'Nessun utente corrisponde alla ricerca.': 'No users match this search.',
   'Pagine utenti': 'User pages',
   'Pagine segnalazioni': 'Report pages',
