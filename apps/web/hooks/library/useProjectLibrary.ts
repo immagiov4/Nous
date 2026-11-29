@@ -1741,9 +1741,9 @@ export const useProjectLibrary = ({
           invalidateRemoteDeletedProject(projectId, imageSession);
           return null;
         }
-        if (project.revision >= (currentMetadata?.revision ?? 0)) {
-          reconcileProjectImageUrls(projectId, project.revision, project.snapshot, imageSession);
-        }
+        reconcileProjectImageUrls(projectId, project.revision, project.snapshot, imageSession, {
+          minimumRevision: currentMetadata?.revision,
+        });
         rememberProjectMetadata(project.snapshot);
         return project;
       }

@@ -73,10 +73,11 @@ export function reconcileProjectImageUrls(
   projectId: string,
   revision: number,
   snapshot: unknown,
-  generation: number
+  generation: number,
+  { minimumRevision = 0 }: { minimumRevision?: number } = {}
 ) {
   synchronizeSession();
-  if (sessionGeneration !== generation) return;
+  if (sessionGeneration !== generation || revision < minimumRevision) return;
   const scope = projectImageScope(projectId.trim());
   const previous = savedReferences.get(scope);
   if (previous && revision <= previous.revision) return;

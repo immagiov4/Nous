@@ -425,6 +425,14 @@ describe('useProjectLibrary', () => {
       expect(revokeObjectURL).not.toHaveBeenCalled();
 
       repositoryMocks.loadProjectWithRevision.mockResolvedValue({ revision: 2, snapshot: stored });
+      repositoryMocks.listProjects.mockResolvedValue([buildMeta(projectId, stored.updatedAt, 3)]);
+      await act(async () => {
+        await result.current.library.refreshSavedProjects();
+      });
+      await result.current.library.validateStoredProjectForOpen(projectId);
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({ revision: 3, snapshot: stored });
       await result.current.library.validateStoredProjectForOpen(projectId);
       expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
     });
