@@ -1,20 +1,21 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
+import { ModelProfilesSchema, PROFILE_TEXT_SLOTS } from '@shared/modelProfiles';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import AdminPanel from '../../../components/admin/AdminPanel.tsx';
 import {
-  type AdminModelConfig,
   createAdminUser,
-  getAdminModelConfig,
+  getAdminModelProfileCatalog,
+  getAdminModelProfiles,
   listAdminFeedback,
   listAdminUsers,
   loadAdminFeedbackScreenshot,
   loadCourseCoverRegenerationStatus,
-  patchAdminModelConfig,
   retryAdminFeedback,
+  saveAdminModelProfiles,
   sendAdminAccessEmail,
   sendAdminMagicLink,
   updateAdminUser,
@@ -41,12 +42,13 @@ vi.mock('../../../services/admin/adminApi.ts', async importOriginal => {
   return {
     ...actual,
     createAdminUser: vi.fn(),
-    getAdminModelConfig: vi.fn(),
+    getAdminModelProfiles: vi.fn(),
+    getAdminModelProfileCatalog: vi.fn(),
     listAdminFeedback: vi.fn(),
     listAdminUsers: vi.fn(),
     loadCourseCoverRegenerationStatus: vi.fn(),
     loadAdminFeedbackScreenshot: vi.fn(),
-    patchAdminModelConfig: vi.fn(),
+    saveAdminModelProfiles: vi.fn(),
     retryAdminFeedback: vi.fn(),
     sendAdminAccessEmail: vi.fn(),
     sendAdminMagicLink: vi.fn(),
@@ -55,61 +57,41 @@ vi.mock('../../../services/admin/adminApi.ts', async importOriginal => {
   };
 });
 
-const defaultModelConfig = {
-  aiProvider: 'openrouter',
-  aiProviderOverrides: {},
-  artifactModel: 'deepseek/deepseek-v4-pro',
-  artifactInteractiveModel: 'openai/gpt-5.6-terra',
-  artifactInteractiveReasoningEffort: 'low' as const,
-  artifactReasoningEffort: 'none' as const,
-  artifactVisualReviewEnabled: true,
-  artifactVisualReviewMaxRounds: 1,
-  assessmentModel: 'google/gemini-3.1-flash-lite',
-  assessmentReasoningEffort: 'medium' as const,
-  codexAssessmentModel: 'gpt-5.6-luna',
-  codexArtifactModel: 'gpt-5.6-sol',
-  codexArtifactInteractiveModel: 'gpt-5.6-sol',
-  codexContextModel: 'gpt-5.6-luna',
-  codexCourseModel: 'gpt-5.6-luna',
-  codexFastModelSlots: ['artifact', 'artifactInteractive', 'course', 'lesson'],
-  codexLessonModel: 'gpt-5.6-terra',
-  codexProgressModel: 'gpt-5.6-luna',
-  codexResearchModel: 'gpt-5.6-terra',
-  contextModel: 'google/gemini-3.1-flash-lite',
-  contextReasoningEffort: 'medium' as const,
-  courseModel: 'openai/gpt-5.6-luna',
-  courseReasoningEffort: 'medium' as const,
-  imageModel: 'google/gemini-3.1-flash-lite-image',
-  lessonModel: 'openai/gpt-5.6-luna',
-  lessonReasoningEffort: 'high' as const,
-  progressModel: 'google/gemini-3.1-flash-lite',
-  progressReasoningEffort: 'low' as const,
-  researchModel: 'perplexity/sonar-pro-search',
-  researchReasoningEffort: 'none' as const,
-  ttsModel: 'x-ai/grok-voice-tts-1.0',
-  codexSceneIconModel: 'gpt-6-luna',
-  codexPlaybackPreparationModel: 'gpt-6-luna',
-  codexSceneModel: 'gpt-6-luna',
-  embeddingModel: 'google/gemini-embedding-2',
-  sceneIconModel: 'openai/gpt-6-luna',
-  sceneIconReasoningEffort: 'none' as const,
-  playbackPreparationModel: 'anthropic/claude-haiku-5.5',
-  sceneModel: 'openai/gpt-6-luna',
-  playbackPreparationReasoningEffort: 'low' as const,
-  sceneReasoningEffort: 'low' as const,
-  ttsVoice: 'Ara',
-  updatedAt: '2026-07-07T00:00:00.000Z',
-} satisfies AdminModelConfig;
-
 const openConfiguration = async (user: ReturnType<typeof userEvent.setup>) => {
   await screen.findByText('student@example.com');
   await user.click(screen.getByRole('button', { name: 'Configurazione' }));
 };
 
-const openProviderSections = async (user: ReturnType<typeof userEvent.setup>) => {
-  for (const provider of ['OpenRouter', 'Codex app-server']) {
-    await user.click(screen.getByText(provider, { selector: 'summary span.flex-1' }));
-  }
+const codexProfileId = 'e93dbb6a-1aa2-4023-b482-b845fb9808b4';
+const openrouterDraft = {
+  provider: 'openrouter',
+  model: 'openai/gpt-6.1-terra',
+  reasoningEffort: 'medium',
+};
+const codexReview = { provider: 'codex', model: 'gpt-5.6-luna', reasoningEffort: 'high' };
+const defaultProfile = {
+  id: 'default',
+  name: 'Default',
+  text: Object.fromEntries(PROFILE_TEXT_SLOTS.map(slot => [slot, openrouterDraft])),
+  lesson: {
+    draftLesson: openrouterDraft,
+    reviewLesson: codexReview,
+    learningAids: openrouterDraft,
+  },
+  studioSelection: openrouterDraft,
+  image: { provider: 'openrouter', model: 'google/model-image' },
+  embedding: { provider: 'openrouter', model: 'google/model-embedding' },
+  tts: { provider: 'openrouter', model: 'google/model-tts' },
+  voice: 'Zephyr',
+  visualReview: { enabled: true, maxRounds: 1 },
+};
+const namedProfiles = {
+  ...ModelProfilesSchema.parse({
+    profiles: [defaultProfile, { ...defaultProfile, id: codexProfileId, name: 'Codex Famiglia' }],
+    defaultProfileId: 'default',
+  }),
+  assignedProfileIds: [codexProfileId],
+  updatedAt: '2026-07-11T00:00:00.000Z',
 };
 
 const createDeferred = <T,>() => {
@@ -141,7 +123,22 @@ describe('AdminPanel', () => {
         },
       ],
     });
-    vi.mocked(getAdminModelConfig).mockResolvedValue(defaultModelConfig);
+    vi.mocked(getAdminModelProfiles).mockResolvedValue(namedProfiles);
+    vi.mocked(saveAdminModelProfiles).mockImplementation(async next => next);
+    vi.mocked(getAdminModelProfileCatalog).mockResolvedValue({
+      openrouter: [{ id: openrouterDraft.model, supportsReasoning: true }],
+      codex: [
+        {
+          model: codexReview.model,
+          supportedReasoningEfforts: ['low', 'high'],
+          supportsFast: true,
+        },
+      ],
+      image: [],
+      embedding: [],
+      tts: [],
+      voices: ['Zephyr'],
+    });
     vi.mocked(listAdminFeedback).mockResolvedValue({
       page: 1,
       pageSize: 10,
@@ -151,11 +148,6 @@ describe('AdminPanel', () => {
     vi.mocked(loadAdminFeedbackScreenshot).mockResolvedValue(new Blob(['image']));
     vi.mocked(loadCourseCoverRegenerationStatus).mockResolvedValue(null);
     vi.mocked(retryAdminFeedback).mockResolvedValue();
-    vi.mocked(patchAdminModelConfig).mockImplementation(async patch => ({
-      ...defaultModelConfig,
-      ...patch,
-      updatedAt: '2026-07-11T00:00:00.000Z',
-    }));
     vi.mocked(updateAdminUser).mockResolvedValue({
       id: 'user-1',
       email: 'student@example.com',
@@ -170,227 +162,108 @@ describe('AdminPanel', () => {
     vi.mocked(sendAdminAccessEmail).mockResolvedValue('access');
   });
 
-  test('prefills model fields with backend defaults', async () => {
+  test('assigns a named model profile to a user', async () => {
     const user = userEvent.setup();
     render(<AdminPanel />);
-    await openConfiguration(user);
-    await openProviderSections(user);
-
-    expect(await screen.findByDisplayValue('deepseek/deepseek-v4-pro')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('openai/gpt-5.6-terra')).toBeInTheDocument();
-    expect(screen.getAllByDisplayValue('openai/gpt-5.6-luna')).toHaveLength(2);
-    expect(screen.getAllByDisplayValue('google/gemini-3.1-flash-lite')).toHaveLength(3);
-    expect(screen.getByDisplayValue('x-ai/grok-voice-tts-1.0')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('google/gemini-3.1-flash-lite-image')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('perplexity/sonar-pro-search')).toBeInTheDocument();
-    expect(screen.getAllByDisplayValue('gpt-5.6-sol')).toHaveLength(2);
-    expect(screen.getAllByDisplayValue('gpt-5.6-terra')).toHaveLength(2);
-    expect(screen.getByDisplayValue('Ara')).toBeInTheDocument();
-    const artifactReasoningSelects = screen.getAllByRole('combobox', {
-      name: /Ragionamento Artefatti visuali per/,
-    });
-    expect(artifactReasoningSelects).toHaveLength(2);
-    artifactReasoningSelects.forEach(select => {
-      expect(select).toHaveValue('none');
-    });
-    const interactiveReasoningSelects = screen.getAllByRole('combobox', {
-      name: /Ragionamento Artefatti interattivi per/,
-    });
-    expect(interactiveReasoningSelects).toHaveLength(2);
-    interactiveReasoningSelects.forEach(select => {
-      expect(select).toHaveValue('low');
-    });
-    const lessonReasoningSelects = screen.getAllByRole('combobox', {
-      name: /Ragionamento Lezioni per/,
-    });
-    expect(lessonReasoningSelects).toHaveLength(2);
-    lessonReasoningSelects.forEach(select => {
-      expect(select).toHaveValue('high');
-    });
-    expect(screen.getAllByRole('combobox', { name: /Ragionamento Contesto per/ })).toHaveLength(2);
-    expect(screen.getAllByRole('combobox', { name: /Ragionamento Assessment per/ })).toHaveLength(
-      2
-    );
-    expect(
-      screen.getAllByRole('combobox', { name: /Ragionamento Avanzamento per/ })[0]
-    ).toHaveValue('low');
-    const researchReasoningSelects = screen.getAllByRole('combobox', {
-      name: /Ragionamento Ricerca per/,
-    });
-    expect(researchReasoningSelects).toHaveLength(2);
-    researchReasoningSelects.forEach(select => {
-      expect(select).toBeEnabled();
-      expect(select).toHaveValue('none');
-    });
-    expect(screen.queryByRole('combobox', { name: 'Ragionamento TTS' })).toBeNull();
-  });
-
-  test('saves the selected provider together with the provider-specific model mappings', async () => {
-    const user = userEvent.setup();
-    render(<AdminPanel />);
-    await openConfiguration(user);
-
-    const providerSelect = await screen.findByRole('combobox', { name: 'Provider AI attivo' });
-    await user.selectOptions(providerSelect, 'codex');
-    await user.click(screen.getByRole('button', { name: 'Salva modelli' }));
-
-    await waitFor(() => expect(patchAdminModelConfig).toHaveBeenCalledTimes(1));
-    expect(patchAdminModelConfig).toHaveBeenCalledWith(
-      expect.objectContaining({
-        aiProvider: 'codex',
-        codexAssessmentModel: 'gpt-5.6-luna',
-        codexLessonModel: 'gpt-5.6-terra',
-        lessonModel: 'openai/gpt-5.6-luna',
-      })
-    );
-    expect(await screen.findByText('Modelli aggiornati.')).toBeInTheDocument();
-  });
-
-  test('saves a provider override for a single model function', async () => {
-    const user = userEvent.setup();
-    render(<AdminPanel />);
-    await openConfiguration(user);
-
     await user.selectOptions(
-      await screen.findByRole('combobox', { name: 'Provider per Lezioni' }),
-      'codex'
+      await screen.findByLabelText('Profilo modelli per student@example.com'),
+      codexProfileId
     );
-    await user.click(screen.getByRole('button', { name: 'Salva modelli' }));
-
     await waitFor(() =>
-      expect(patchAdminModelConfig).toHaveBeenCalledWith(
-        expect.objectContaining({
-          aiProvider: 'openrouter',
-          aiProviderOverrides: { lesson: 'codex' },
-        })
-      )
+      expect(updateAdminUser).toHaveBeenCalledWith('user-1', { modelProfileId: codexProfileId })
     );
   });
 
-  test('does not allow saving model defaults before persisted configuration loads', async () => {
-    const user = userEvent.setup();
-    const configRequest = createDeferred<AdminModelConfig>();
-    vi.mocked(getAdminModelConfig).mockReturnValue(configRequest.promise);
-    render(<AdminPanel />);
-
-    await user.click(screen.getByRole('button', { name: 'Configurazione' }));
-    expect(screen.getByRole('button', { name: 'Salva modelli' })).toBeDisabled();
-    expect(patchAdminModelConfig).not.toHaveBeenCalled();
-
-    await act(async () => configRequest.resolve(defaultModelConfig));
-    expect(screen.getByRole('button', { name: 'Salva modelli' })).toBeEnabled();
-  });
-
-  test('configures artifact models and reasoning independently from lessons', async () => {
+  test('changes review reasoning and Fast independently of the draft', async () => {
     const user = userEvent.setup();
     render(<AdminPanel />);
     await openConfiguration(user);
-    await openProviderSections(user);
-
-    const openRouterArtifactInput = await screen.findByLabelText(
-      'Modello Artefatti visuali per OpenRouter'
-    );
-    const codexArtifactInput = screen.getByLabelText(
-      'Modello Artefatti visuali per Codex app-server'
-    );
-    fireEvent.change(openRouterArtifactInput, { target: { value: 'openrouter/artifact-sol' } });
-    fireEvent.change(codexArtifactInput, { target: { value: 'codex-artifact-sol' } });
-    const artifactReasoningSelects = screen.getAllByRole('combobox', {
-      name: /Ragionamento Artefatti visuali per/,
-    });
-    const artifactReasoningSelect = artifactReasoningSelects[0];
-    if (!artifactReasoningSelect) {
-      throw new Error('Artifact reasoning select is missing.');
-    }
-    await user.selectOptions(artifactReasoningSelect, 'none');
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Round massimi di revisione' }), {
-      target: { value: '3' },
-    });
-    await user.click(screen.getByRole('checkbox', { name: 'Revisione visiva degli artefatti' }));
-    for (const select of artifactReasoningSelects) {
-      expect(select).toHaveValue('none');
-    }
-    await user.click(screen.getByRole('button', { name: 'Salva modelli' }));
-
-    await waitFor(() =>
-      expect(patchAdminModelConfig).toHaveBeenCalledWith(
-        expect.objectContaining({
-          artifactModel: 'openrouter/artifact-sol',
-          artifactReasoningEffort: 'none',
-          artifactVisualReviewEnabled: false,
-          artifactVisualReviewMaxRounds: 3,
-          codexArtifactModel: 'codex-artifact-sol',
-          lessonModel: defaultModelConfig.lessonModel,
-        })
-      )
-    );
-  });
-
-  test('saves playback preparation models and shared reasoning independently of lessons', async () => {
-    const user = userEvent.setup();
-    render(<AdminPanel />);
-    await openConfiguration(user);
-    await openProviderSections(user);
-
-    for (const [provider, model] of [
-      ['OpenRouter', 'openrouter/playback'],
-      ['Codex app-server', 'codex-playback'],
-    ]) {
-      fireEvent.change(screen.getByLabelText(`Modello Preparazione ascolto per ${provider}`), {
-        target: { value: model },
-      });
-    }
     await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Ragionamento Preparazione ascolto per OpenRouter' }),
-      'medium'
+      await screen.findByLabelText('Ragionamento Revisione e verifica'),
+      'low'
     );
-    for (const select of screen.getAllByRole('combobox', {
-      name: /Ragionamento Preparazione ascolto per/,
-    })) {
-      expect(select).toHaveValue('medium');
-    }
-    expect(
-      screen.queryByRole('combobox', { name: 'Provider per Preparazione ascolto' })
-    ).toBeNull();
-    expect(screen.getAllByRole('checkbox', { name: 'Modalità Fast' })).toHaveLength(8);
-    await user.click(screen.getByRole('button', { name: 'Salva modelli' }));
+    await waitFor(() => expect(saveAdminModelProfiles).toHaveBeenCalledTimes(1));
+    const fast = await screen.findByRole('button', {
+      name: 'Modalità Fast (Codex) Revisione e verifica',
+    });
+    await waitFor(() => expect(fast).toBeEnabled());
+    await user.click(fast);
+    await waitFor(() => expect(fast).toHaveAttribute('aria-pressed', 'true'));
+    expect(vi.mocked(saveAdminModelProfiles).mock.lastCall?.[0].profiles[0]?.lesson).toEqual({
+      draftLesson: openrouterDraft,
+      reviewLesson: { ...codexReview, reasoningEffort: 'low', serviceTier: 'fast' },
+      learningAids: openrouterDraft,
+    });
+  });
 
-    await waitFor(() =>
-      expect(patchAdminModelConfig).toHaveBeenCalledWith(
-        expect.objectContaining({
-          playbackPreparationModel: 'openrouter/playback',
-          codexPlaybackPreparationModel: 'codex-playback',
-          playbackPreparationReasoningEffort: 'medium',
-          lessonModel: defaultModelConfig.lessonModel,
-          lessonReasoningEffort: defaultModelConfig.lessonReasoningEffort,
-          aiProviderOverrides: {},
-          codexFastModelSlots: defaultModelConfig.codexFastModelSlots,
-        })
-      )
+  test('manages named profiles and protects the default and assigned ones', async () => {
+    const user = userEvent.setup();
+    render(<AdminPanel />);
+    await openConfiguration(user);
+    const selector = await screen.findByLabelText('Profilo');
+    const remove = screen.getByRole('button', { name: 'Elimina' });
+    expect(remove).toBeDisabled();
+    await user.selectOptions(selector, codexProfileId);
+    expect(remove).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Duplica' }));
+    const name = screen.getByLabelText('Nome del profilo');
+    await user.type(name, 'Default');
+    await user.click(screen.getByRole('button', { name: 'Crea profilo' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Controlla il nome');
+    expect(saveAdminModelProfiles).not.toHaveBeenCalled();
+    await user.clear(name);
+    await user.type(name, 'Sperimentale');
+    await user.click(screen.getByRole('button', { name: 'Crea profilo' }));
+    const created = await screen.findByRole('option', { name: 'Sperimentale' });
+    expect(created).toHaveProperty('selected', true);
+    await user.click(screen.getByRole('button', { name: 'Rinomina' }));
+    await user.clear(screen.getByLabelText('Nome del profilo'));
+    await user.type(screen.getByLabelText('Nome del profilo'), 'Verifica');
+    await user.click(screen.getByRole('button', { name: 'Rinomina profilo' }));
+    expect(await screen.findByRole('option', { name: 'Verifica' })).toHaveProperty(
+      'selected',
+      true
+    );
+    await user.click(remove);
+    await user.click(screen.getByRole('button', { name: 'Conferma eliminazione' }));
+    await waitFor(() => expect(screen.queryByRole('option', { name: 'Verifica' })).toBeNull());
+    expect(selector).toHaveValue('default');
+    await user.selectOptions(selector, codexProfileId);
+    await user.click(screen.getByRole('button', { name: 'Predefinito' }));
+    expect(vi.mocked(saveAdminModelProfiles).mock.lastCall?.[0].defaultProfileId).toBe(
+      codexProfileId
     );
   });
 
-  test('creates a user with the selected AI provider', async () => {
+  test('requires a model before saving a provider change and exposes only overflowed tabs', async () => {
     const user = userEvent.setup();
     render(<AdminPanel />);
-
-    fireEvent.change(await screen.findByLabelText('Email nuovo account'), {
-      target: { value: 'new@example.com' },
+    await openConfiguration(user);
+    const tabs = await screen.findByRole('tablist', { name: 'Flussi e connessioni' });
+    expect(screen.queryByRole('button', { name: 'Mostra altre schede' })).toBeNull();
+    Object.defineProperties(tabs, {
+      clientWidth: { value: 320 },
+      scrollWidth: { value: 600 },
+      scrollBy: { value: vi.fn() },
     });
-    fireEvent.change(screen.getByLabelText('Password nuovo account'), {
-      target: { value: 'g1ovann1' },
-    });
-    await user.selectOptions(screen.getByLabelText('Provider AI nuovo account'), 'openrouter');
-    await user.click(screen.getByRole('button', { name: 'Crea' }));
-
-    await waitFor(() =>
-      expect(createAdminUser).toHaveBeenCalledWith({
-        aiProvider: 'openrouter',
-        email: 'new@example.com',
-        password: 'g1ovann1',
-        role: 'user',
-      })
+    fireEvent.scroll(tabs);
+    await user.click(screen.getByRole('button', { name: 'Mostra altre schede' }));
+    expect(tabs.scrollBy).toHaveBeenCalledWith(
+      expect.objectContaining({ left: expect.any(Number) })
     );
+    expect(screen.queryByRole('button', { name: 'Mostra le schede precedenti' })).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Provider Stesura lezione'), 'codex');
+    expect(screen.getByLabelText('Modello Stesura lezione')).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    );
+    expect(saveAdminModelProfiles).not.toHaveBeenCalled();
+    await user.selectOptions(screen.getByLabelText('Modello Stesura lezione'), 'gpt-5.6-luna');
+    await waitFor(() => expect(saveAdminModelProfiles).toHaveBeenCalledTimes(1));
+    const lesson = screen.getByRole('tab', { name: 'Generazione lezione' });
+    lesson.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Corso' })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('sends an invitation for a new address and explains the required password step', async () => {
@@ -404,115 +277,6 @@ describe('AdminPanel', () => {
     await waitFor(() => expect(sendAdminAccessEmail).toHaveBeenCalledWith('new@example.com'));
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Invito inviato a new@example.com. Dovrà scegliere una password prima di entrare.'
-    );
-  });
-
-  test('sets and clears a user-specific AI provider', async () => {
-    const user = userEvent.setup();
-    vi.mocked(listAdminUsers).mockResolvedValue({
-      hasMore: false,
-      page: 1,
-      pageSize: 8,
-      users: [
-        {
-          id: 'user-1',
-          email: 'student@example.com',
-          app_metadata: { ai_provider: 'openrouter', role: 'user' },
-        },
-      ],
-    });
-    render(<AdminPanel />);
-
-    const providerSelect = await screen.findByRole('combobox', {
-      name: 'Provider AI per student@example.com',
-    });
-    expect(providerSelect).toHaveValue('openrouter');
-
-    await user.selectOptions(providerSelect, 'codex');
-    await waitFor(() =>
-      expect(updateAdminUser).toHaveBeenCalledWith('user-1', { aiProvider: 'codex' })
-    );
-
-    await user.selectOptions(providerSelect, 'default');
-    await waitFor(() =>
-      expect(updateAdminUser).toHaveBeenLastCalledWith('user-1', { aiProvider: null })
-    );
-  });
-
-  test('renders effective defaults for retired account providers through the admin API', async () => {
-    const actual = await vi.importActual<typeof import('../../../services/admin/adminApi.ts')>(
-      '../../../services/admin/adminApi.ts'
-    );
-    vi.mocked(listAdminUsers).mockImplementation(actual.listAdminUsers);
-    fetchWithSupabaseAuthMock.mockImplementation(async () =>
-      Response.json({
-        hasMore: false,
-        page: 1,
-        pageSize: 8,
-        users: [
-          {
-            id: 'user-1',
-            email: 'student@example.com',
-            app_metadata: {
-              ai_provider: 'openai',
-              ai_provider_overrides: { lesson: 'openai', research: 'openrouter' },
-              role: 'user',
-            },
-          },
-        ],
-      })
-    );
-    vi.mocked(getAdminModelConfig).mockResolvedValue({
-      ...defaultModelConfig,
-      aiProvider: 'openrouter',
-      aiProviderOverrides: { lesson: 'codex' },
-    });
-    const user = userEvent.setup();
-    render(<AdminPanel />);
-
-    expect(
-      await screen.findByRole('combobox', {
-        name: 'Provider AI per student@example.com',
-      })
-    ).toHaveValue('default');
-    await user.click(screen.getByText('Backend per funzione'));
-    const lessonProvider = screen.getByRole('combobox', { name: 'Provider per Lezioni' });
-    expect(lessonProvider).toHaveValue('default');
-    expect(lessonProvider.querySelector('option:checked')).toHaveTextContent(
-      'Predefinito: Codex app-server'
-    );
-    const contextProvider = screen.getByRole('combobox', { name: 'Provider per Contesto' });
-    expect(contextProvider).toHaveValue('default');
-    expect(contextProvider.querySelector('option:checked')).toHaveTextContent(
-      'Predefinito: OpenRouter'
-    );
-    expect(screen.getByRole('combobox', { name: 'Provider per Ricerca' })).toHaveValue(
-      'openrouter'
-    );
-
-    await user.selectOptions(contextProvider, 'codex');
-    await waitFor(() =>
-      expect(updateAdminUser).toHaveBeenCalledWith('user-1', {
-        aiProviderOverrides: { context: 'codex', research: 'openrouter' },
-      })
-    );
-  });
-
-  test('sets a user-specific provider override by function', async () => {
-    const user = userEvent.setup();
-    render(<AdminPanel />);
-
-    await screen.findByText('student@example.com');
-    await user.click(screen.getByText('Backend per funzione'));
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Provider per Contesto' }),
-      'codex'
-    );
-
-    await waitFor(() =>
-      expect(updateAdminUser).toHaveBeenCalledWith('user-1', {
-        aiProviderOverrides: { context: 'codex' },
-      })
     );
   });
 
@@ -542,29 +306,6 @@ describe('AdminPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Aggiornamento rifiutato.');
     expect(screen.getByLabelText('Nuova password per student@example.com')).toHaveValue('g1ovann1');
     expect(screen.queryByText('Password aggiornata.')).toBeNull();
-  });
-
-  test('preserves an unsaved model draft after updating a user', async () => {
-    const user = userEvent.setup();
-    render(<AdminPanel />);
-    await openConfiguration(user);
-    await openProviderSections(user);
-
-    const lessonModel = screen.getByLabelText('Modello Lezioni per OpenRouter');
-    await user.clear(lessonModel);
-    await user.type(lessonModel, 'draft/lesson-model');
-    await user.click(screen.getByRole('button', { name: 'Utenti' }));
-    await user.selectOptions(
-      await screen.findByRole('combobox', { name: 'Ruolo per student@example.com' }),
-      'admin'
-    );
-    await waitFor(() => expect(updateAdminUser).toHaveBeenCalledWith('user-1', { role: 'admin' }));
-
-    await user.click(screen.getByRole('button', { name: 'Configurazione' }));
-    await openProviderSections(user);
-    expect(screen.getByLabelText('Modello Lezioni per OpenRouter')).toHaveValue(
-      'draft/lesson-model'
-    );
   });
 
   test('shows the magic-link destination and prevents duplicate sends while pending', async () => {

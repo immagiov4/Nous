@@ -1,5 +1,9 @@
 import { describe, expect, test, vi } from 'vitest';
-import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
+import {
+  getGlobalModelConfig,
+  resolveAiProviderForSlot,
+  resolveTextModelConfig,
+} from '../../src/config/modelConfig.js';
 import type { ProjectSnapshot, ProjectStore } from '../../src/projects/types.js';
 import { CodexAppServerError } from '../../src/services/codexAppServer.js';
 import {
@@ -1240,6 +1244,57 @@ describe('lesson generation production stages', () => {
     await expect(services.draftLesson(stageContext(research))).rejects.toMatchObject({
       failure: { code: 'lesson_draft_output_invalid', kind: 'corrective' },
     });
+  });
+
+  test('uses the independently saved draft and review targets on each attempt', async () => {
+    const draft = {
+      contentBlocks: [{ markdown: 'Contenuto.', type: 'markdown' as const }],
+      generatedVisuals: [],
+      imageRefs: [],
+    };
+    const calls: unknown[] = [];
+    const capture = (models: typeof modelConfig) => {
+      calls.push({
+        provider: resolveAiProviderForSlot(models, 'lesson'),
+        ...resolveTextModelConfig(models, 'lesson'),
+      });
+      return draft;
+    };
+    const services = createLessonGenerationStageServices(
+      dependencies({
+        generateContent: async input => capture(input.config),
+        reviewContent: async ({ generationInput }) => capture(generationInput.config),
+      })
+    );
+    const research = LessonResearchStateSchema.parse({
+      ...lessonSourcesState(),
+      discoveredYoutubeSources: [],
+      lessonSources: [],
+      research: { context: '', summary: null, youtube: null },
+      stage: 'research',
+    });
+    const draftTarget = {
+      provider: 'openrouter',
+      model: 'openai/gpt-6.1-terra',
+      reasoningEffort: 'medium',
+    } as const;
+    const reviewTarget = {
+      provider: 'codex',
+      model: 'gpt-5.6-luna',
+      reasoningEffort: 'high',
+    } as const;
+    const snapshot = {
+      ...config,
+      lessonModels: {
+        draftLesson: draftTarget,
+        reviewLesson: reviewTarget,
+        learningAids: reviewTarget,
+      },
+    };
+    const written = await services.draftLesson({ ...stageContext(research), config: snapshot });
+    await services.reviewLesson({ ...stageContext(written), config: snapshot });
+    await services.reviewLesson({ ...stageContext(written), config: snapshot, attemptNumber: 2 });
+    expect(calls).toEqual([draftTarget, reviewTarget, reviewTarget]);
   });
 
   test('persists model image references without requiring a placement anchor', async () => {

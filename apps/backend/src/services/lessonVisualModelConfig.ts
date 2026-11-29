@@ -1,14 +1,15 @@
+import { MAX_ARTIFACT_REVIEW_ROUNDS } from '@shared/modelProfiles';
 import * as z from 'zod';
 
 import {
-  type AiProvider,
   type GlobalModelConfig,
   resolveAiProviderForSlot,
   resolveCodexServiceTierForSlot,
+  resolveImageModelConfig,
   resolveTextModelConfig,
 } from '../config/modelConfig.js';
 
-export const MAX_LESSON_VISUAL_REVIEW_ROUNDS = 4;
+export const MAX_LESSON_VISUAL_REVIEW_ROUNDS = MAX_ARTIFACT_REVIEW_ROUNDS;
 
 const ResolvedTextModelConfigSchema = z.object({
   model: z.string().min(1),
@@ -48,22 +49,13 @@ const resolveTextSlot = (
   });
 };
 
-const resolveImageModel = (config: GlobalModelConfig, provider: AiProvider): string => {
-  if (provider === 'codex') return config.codexArtifactModel;
-  return config.imageModel;
-};
-
 export const resolveLessonVisualModelConfig = (
   config: GlobalModelConfig
 ): LessonVisualModelConfig => {
-  const imageProvider = resolveAiProviderForSlot(config, 'image');
   return Object.freeze({
     artifact: resolveTextSlot(config, 'artifact'),
     artifactInteractive: resolveTextSlot(config, 'artifactInteractive'),
-    image: Object.freeze({
-      model: resolveImageModel(config, imageProvider),
-      provider: imageProvider,
-    }),
+    image: Object.freeze(resolveImageModelConfig(config)),
     review: Object.freeze({
       enabled: config.artifactVisualReviewEnabled,
       maxRounds: config.artifactVisualReviewMaxRounds,

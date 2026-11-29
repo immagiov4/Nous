@@ -25,6 +25,7 @@ export interface CurrentUser {
   aiProvider?: AiProvider;
   aiProviderOverrides?: ModelProviderOverrides;
   email?: string;
+  modelProfileId?: string;
   id: string;
   passwordSetupRequired: boolean;
   role?: string;
@@ -242,6 +243,11 @@ const readAiProviderOverrides = (
   return Object.keys(overrides).length > 0 ? overrides : undefined;
 };
 
+const readModelProfileId = (payload: Record<string, unknown>): string | undefined => {
+  const metadata = isRecord(payload.app_metadata) ? payload.app_metadata : undefined;
+  return readString(metadata?.modelProfileId);
+};
+
 const readPasswordSetupRequired = (payload: Record<string, unknown>): boolean => {
   const appMetadata = isRecord(payload.app_metadata) ? payload.app_metadata : undefined;
   return appMetadata?.password_setup_required === true;
@@ -329,9 +335,11 @@ const resolveSupabaseJwtUser = async (token: string): Promise<CurrentUser> => {
     throw new Error('JWT subject is required.');
   }
 
+  const modelProfileId = readModelProfileId(payload);
   return {
     aiProvider: readAiProvider(payload),
     aiProviderOverrides: readAiProviderOverrides(payload),
+    ...(modelProfileId ? { modelProfileId } : {}),
     id: userId,
     email: readString(payload.email),
     passwordSetupRequired: readPasswordSetupRequired(payload),

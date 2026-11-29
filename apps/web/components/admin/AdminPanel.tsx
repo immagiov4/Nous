@@ -1,57 +1,36 @@
 import {
   ArrowLeft,
-  BookOpen,
-  BrainCircuit,
   ChevronLeft,
   ChevronRight,
-  ClipboardCheck,
   Flag,
   FlaskConical,
-  GraduationCap,
-  Image,
   KeyRound,
-  LayoutGrid,
   Link2,
-  type LucideIcon,
-  MessageSquareText,
-  Mic,
   Plus,
   RefreshCw,
-  Save,
   Search,
   Settings2,
-  Shapes,
   ShieldCheck,
-  Sparkles,
-  TrendingUp,
   UsersRound,
-  Volume2,
 } from 'lucide-react';
 import { type SyntheticEvent, useCallback, useEffect, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {
   type AdminAccessEmailDelivery,
-  type AdminAiProvider,
-  type AdminModelConfig,
-  type AdminModelProviderOverrides,
-  type AdminModelProviderSlot,
-  type AdminReasoningEffort,
+  type AdminModelProfiles,
   type AdminUser,
   type AdminUserPatch,
   createAdminUser,
-  DEFAULT_ADMIN_MODEL_CONFIG,
-  getAdminModelConfig,
+  getAdminModelProfiles,
   listAdminUsers,
-  patchAdminModelConfig,
   sendAdminAccessEmail,
   sendAdminMagicLink,
   updateAdminUser,
 } from '../../services/admin/adminApi.ts';
 import { readSupabaseSession, refreshSupabaseSession } from '../../services/auth/supabaseAuth.ts';
-import AdminDisclosure from './AdminDisclosure.tsx';
 import AdminFeedbackPanel from './AdminFeedbackPanel.tsx';
-import CodexConnectionSettings from './CodexConnectionSettings.tsx';
-import CourseCoverRegenerationControl from './CourseCoverRegenerationControl.tsx';
+import { ModelProfileEditor } from './ModelProfileEditor.tsx';
+import { ModelProfileAssignmentSelect } from './UserModelProfileSelect.tsx';
 
 type AdminSection = 'configuration' | 'feedback' | 'users';
 
@@ -97,257 +76,22 @@ const getAccessEmailStatusMessage = (
   });
 };
 
-const AI_PROVIDER_OPTIONS = [
-  ['openrouter', 'OpenRouter'],
-  ['codex', 'Codex app-server'],
-] as const satisfies ReadonlyArray<readonly [AdminAiProvider, string]>;
-
-type UserAiProviderSelection = AdminAiProvider | 'default';
-
-const readAiProvider = (value: string): AdminAiProvider =>
-  value === 'codex' ? 'codex' : 'openrouter';
-
-const readUserAiProvider = (value: string): UserAiProviderSelection =>
-  value === 'default' ? 'default' : readAiProvider(value);
-
-const getUserAiProvider = (user: AdminUser): UserAiProviderSelection =>
-  user.app_metadata?.ai_provider || 'default';
-
-const getUserAiProviderOverrides = (user: AdminUser): AdminModelProviderOverrides =>
-  user.app_metadata?.ai_provider_overrides || {};
-
-const getUserDefaultAiProvider = (
-  user: AdminUser,
-  modelConfig: AdminModelConfig,
-  slot: AdminModelProviderSlot
-): AdminAiProvider =>
-  user.app_metadata?.ai_provider || modelConfig.aiProviderOverrides[slot] || modelConfig.aiProvider;
-
-const REASONING_OPTIONS = [
-  ['none', 'None'],
-  ['minimal', 'Minimal'],
-  ['low', 'Low'],
-  ['medium', 'Medium'],
-  ['high', 'High'],
-] as const satisfies ReadonlyArray<readonly [AdminReasoningEffort, string]>;
-
-type AdminTextModelKey =
-  | 'artifactModel'
-  | 'artifactInteractiveModel'
-  | 'assessmentModel'
-  | 'codexArtifactModel'
-  | 'codexArtifactInteractiveModel'
-  | 'codexAssessmentModel'
-  | 'codexContextModel'
-  | 'codexCourseModel'
-  | 'codexLessonModel'
-  | 'codexProgressModel'
-  | 'codexResearchModel'
-  | 'contextModel'
-  | 'courseModel'
-  | 'lessonModel'
-  | 'progressModel'
-  | 'researchModel'
-  | 'codexPlaybackPreparationModel'
-  | 'codexSceneModel'
-  | 'codexSceneIconModel'
-  | 'playbackPreparationModel'
-  | 'sceneModel'
-  | 'sceneIconModel';
-
-type AdminReasoningKey =
-  | 'artifactReasoningEffort'
-  | 'artifactInteractiveReasoningEffort'
-  | 'assessmentReasoningEffort'
-  | 'contextReasoningEffort'
-  | 'courseReasoningEffort'
-  | 'lessonReasoningEffort'
-  | 'progressReasoningEffort'
-  | 'researchReasoningEffort'
-  | 'playbackPreparationReasoningEffort'
-  | 'sceneReasoningEffort'
-  | 'sceneIconReasoningEffort';
-type AdminTextModelSlot = Exclude<AdminModelProviderSlot, 'image'>;
-
-const TEXT_MODEL_LABELS = {
-  artifacts: () => t('Artefatti visuali'),
-  interactiveArtifacts: () => t('Artefatti interattivi'),
-  assessment: () => 'Assessment',
-  context: () => t('Contesto'),
-  course: () => t('Corso'),
-  lessons: () => t('Lezioni'),
-  progress: () => t('Avanzamento'),
-  research: () => t('Ricerca'),
-  playbackPreparation: () => t('Preparazione ascolto'),
-  scenes: () => t('Scene delle lezioni'),
-  sceneIcons: () => t('Icone delle scene'),
-} as const;
-
-const TEXT_MODEL_ROWS: ReadonlyArray<{
-  icon: LucideIcon;
-  labelKey: keyof typeof TEXT_MODEL_LABELS;
-  models: Record<AdminAiProvider, AdminTextModelKey>;
-  reasoning?: AdminReasoningKey;
-  slot: AdminTextModelSlot;
-}> = [
-  {
-    icon: Shapes,
-    labelKey: 'artifacts',
-    models: {
-      openrouter: 'artifactModel',
-      codex: 'codexArtifactModel',
-    },
-    reasoning: 'artifactReasoningEffort',
-    slot: 'artifact',
-  },
-  {
-    icon: BrainCircuit,
-    labelKey: 'interactiveArtifacts',
-    models: {
-      openrouter: 'artifactInteractiveModel',
-      codex: 'codexArtifactInteractiveModel',
-    },
-    reasoning: 'artifactInteractiveReasoningEffort',
-    slot: 'artifactInteractive',
-  },
-  {
-    icon: GraduationCap,
-    labelKey: 'course',
-    models: {
-      openrouter: 'courseModel',
-      codex: 'codexCourseModel',
-    },
-    reasoning: 'courseReasoningEffort',
-    slot: 'course',
-  },
-  {
-    icon: BookOpen,
-    labelKey: 'lessons',
-    models: {
-      openrouter: 'lessonModel',
-      codex: 'codexLessonModel',
-    },
-    reasoning: 'lessonReasoningEffort',
-    slot: 'lesson',
-  },
-  {
-    icon: MessageSquareText,
-    labelKey: 'context',
-    models: {
-      openrouter: 'contextModel',
-      codex: 'codexContextModel',
-    },
-    reasoning: 'contextReasoningEffort',
-    slot: 'context',
-  },
-  {
-    icon: ClipboardCheck,
-    labelKey: 'assessment',
-    models: {
-      openrouter: 'assessmentModel',
-      codex: 'codexAssessmentModel',
-    },
-    reasoning: 'assessmentReasoningEffort',
-    slot: 'assessment',
-  },
-  {
-    icon: TrendingUp,
-    labelKey: 'progress',
-    models: {
-      openrouter: 'progressModel',
-      codex: 'codexProgressModel',
-    },
-    reasoning: 'progressReasoningEffort',
-    slot: 'progress',
-  },
-  {
-    icon: Search,
-    labelKey: 'research',
-    models: {
-      openrouter: 'researchModel',
-      codex: 'codexResearchModel',
-    },
-    reasoning: 'researchReasoningEffort',
-    slot: 'research',
-  },
-  {
-    icon: Volume2,
-    labelKey: 'playbackPreparation',
-    models: {
-      openrouter: 'playbackPreparationModel',
-      codex: 'codexPlaybackPreparationModel',
-    },
-    reasoning: 'playbackPreparationReasoningEffort',
-    slot: 'playbackPreparation',
-  },
-  {
-    icon: LayoutGrid,
-    labelKey: 'scenes',
-    models: {
-      openrouter: 'sceneModel',
-      codex: 'codexSceneModel',
-    },
-    reasoning: 'sceneReasoningEffort',
-    slot: 'scene',
-  },
-  {
-    icon: Sparkles,
-    labelKey: 'sceneIcons',
-    models: {
-      openrouter: 'sceneIconModel',
-      codex: 'codexSceneIconModel',
-    },
-    reasoning: 'sceneIconReasoningEffort',
-    slot: 'sceneIcon',
-  },
-];
-
-// Live slots follow the global provider and always run fast on Codex (see the backend model config).
-const LIVE_TEXT_MODEL_SLOTS = new Set<AdminTextModelSlot>([
-  'playbackPreparation',
-  'scene',
-  'sceneIcon',
-]);
-
-const PROVIDER_SECTIONS: ReadonlyArray<{
-  id: AdminAiProvider;
-  label: string;
-}> = [
-  { id: 'openrouter', label: 'OpenRouter' },
-  { id: 'codex', label: 'Codex app-server' },
-];
-
-const PROVIDER_OVERRIDE_ROWS: ReadonlyArray<{
-  icon: LucideIcon;
-  label: () => string;
-  slot: AdminModelProviderSlot;
-}> = [
-  ...TEXT_MODEL_ROWS.filter(row => !LIVE_TEXT_MODEL_SLOTS.has(row.slot)).map(row => ({
-    icon: row.icon,
-    label: TEXT_MODEL_LABELS[row.labelKey],
-    slot: row.slot,
-  })),
-  { icon: Image, label: () => t('Immagini'), slot: 'image' },
-];
-
 export default function AdminPanel() {
   const [activeSection, setActiveSection] = useState<AdminSection>('users');
   const [users, setUsers] = useState<AdminUser[]>([]);
-  const [modelConfig, setModelConfig] = useState<AdminModelConfig>(DEFAULT_ADMIN_MODEL_CONFIG);
+  const [modelProfiles, setModelProfiles] = useState<AdminModelProfiles | null>(null);
   const [accessEmail, setAccessEmail] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordDraft, setPasswordDraft] = useState('');
   const [passwordEditorUserId, setPasswordEditorUserId] = useState<string | null>(null);
-  const [newUserAiProvider, setNewUserAiProvider] = useState<UserAiProviderSelection>('default');
+  const [newUserProfileId, setNewUserProfileId] = useState<string | null>(null);
   const [role, setRole] = useState<'admin' | 'user'>('user');
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [magicLinkUserId, setMagicLinkUserId] = useState<string | null>(null);
   const [isSendingAccessEmail, setIsSendingAccessEmail] = useState(false);
-  const [isSavingModels, setIsSavingModels] = useState(false);
-  const [isModelConfigLoaded, setIsModelConfigLoaded] = useState(false);
   const [userSearch, setUserSearch] = useState('');
   const [userPage, setUserPage] = useState(1);
   const [userHasMore, setUserHasMore] = useState(false);
@@ -363,11 +107,8 @@ export default function AdminPanel() {
     setUserHasMore(result.hasMore);
   }, []);
 
-  const loadModelConfig = useCallback(async () => {
-    setIsModelConfigLoaded(false);
-    const nextModelConfig = await getAdminModelConfig();
-    setModelConfig(nextModelConfig);
-    setIsModelConfigLoaded(true);
+  const loadModelProfiles = useCallback(async () => {
+    setModelProfiles(await getAdminModelProfiles());
   }, []);
 
   const loadAdminData = useCallback(async () => {
@@ -375,7 +116,7 @@ export default function AdminPanel() {
     setErrorMessage('');
     setUserPage(1);
     try {
-      await Promise.all([loadUsers(1), loadModelConfig()]);
+      await Promise.all([loadUsers(1), loadModelProfiles()]);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : t('Pannello admin non disponibile.')
@@ -383,7 +124,7 @@ export default function AdminPanel() {
     } finally {
       setIsLoading(false);
     }
-  }, [loadModelConfig, loadUsers]);
+  }, [loadModelProfiles, loadUsers]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -398,14 +139,14 @@ export default function AdminPanel() {
         email,
         password,
         role,
-        ...(newUserAiProvider === 'default' ? {} : { aiProvider: newUserAiProvider }),
+        ...(newUserProfileId ? { modelProfileId: newUserProfileId } : {}),
       });
       setEmail('');
       setPassword('');
-      setNewUserAiProvider('default');
+      setNewUserProfileId(null);
       setRole('user');
       setStatusMessage(t('Account creato.'));
-      await loadUsers(userPage);
+      await Promise.all([loadUsers(userPage), ...(newUserProfileId ? [loadModelProfiles()] : [])]);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : t('Creazione account non riuscita.')
@@ -446,36 +187,17 @@ export default function AdminPanel() {
     void sendAccessEmail();
   };
 
-  const handleModelSave = async () => {
-    if (!isModelConfigLoaded) {
-      return;
-    }
-    setErrorMessage('');
-    setStatusMessage('');
-    setIsSavingModels(true);
-    try {
-      setModelConfig(await patchAdminModelConfig(modelConfig));
-      setStatusMessage(t('Modelli aggiornati.'));
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : t('Salvataggio modelli non riuscito.')
-      );
-    } finally {
-      setIsSavingModels(false);
-    }
-  };
-
   const handleUserPatch = async (user: AdminUser, patch: AdminUserPatch): Promise<boolean> => {
     setErrorMessage('');
     try {
       await updateAdminUser(user.id, patch);
-      if (
-        ('aiProvider' in patch || 'aiProviderOverrides' in patch) &&
-        readSupabaseSession()?.user?.id === user.id
-      ) {
+      if ('modelProfileId' in patch && readSupabaseSession()?.user?.id === user.id) {
         await refreshSupabaseSession();
       }
-      await loadUsers(userPage);
+      await Promise.all([
+        loadUsers(userPage),
+        ...('modelProfileId' in patch ? [loadModelProfiles()] : []),
+      ]);
       return true;
     } catch (error) {
       setErrorMessage(
@@ -528,177 +250,6 @@ export default function AdminPanel() {
       setIsLoading(false);
     }
   };
-
-  const renderProviderOverrideSelect = ({
-    defaultProvider,
-    label,
-    onChange,
-    overrides,
-    slot,
-  }: {
-    defaultProvider: AdminAiProvider;
-    label: string;
-    onChange: (overrides: AdminModelProviderOverrides) => void;
-    overrides: AdminModelProviderOverrides;
-    slot: AdminModelProviderSlot;
-  }) => {
-    const Icon =
-      PROVIDER_OVERRIDE_ROWS.find(providerSlot => providerSlot.slot === slot)?.icon || Settings2;
-    return (
-      <label
-        key={slot}
-        className="rounded-xl border border-stone-200 bg-stone-50/70 p-3 dark:border-zinc-700 dark:bg-zinc-800/40"
-      >
-        <span className="mb-2 flex items-center gap-2 text-xs font-semibold text-stone-700 dark:text-zinc-200">
-          <Icon className="h-3.5 w-3.5 text-stone-500 dark:text-zinc-400" />
-          {label}
-        </span>
-        <select
-          aria-label={t('Provider per {modelSlot}', { modelSlot: label })}
-          value={overrides[slot] || 'default'}
-          onChange={event => {
-            const { [slot]: _removed, ...remainingOverrides } = overrides;
-            onChange(
-              event.target.value === 'default'
-                ? remainingOverrides
-                : {
-                    ...remainingOverrides,
-                    [slot]: readAiProvider(event.target.value),
-                  }
-            );
-          }}
-          className={`${adminFieldClassName} py-2 text-xs`}
-        >
-          <option value="default">
-            {t('Predefinito: {provider}', {
-              provider:
-                AI_PROVIDER_OPTIONS.find(([provider]) => provider === defaultProvider)?.[1] ||
-                defaultProvider,
-            })}
-          </option>
-          {AI_PROVIDER_OPTIONS.map(([value, providerLabel]) => (
-            <option key={value} value={value}>
-              {providerLabel}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
-  };
-
-  const renderTextModelRow = (provider: AdminAiProvider, row: (typeof TEXT_MODEL_ROWS)[number]) => {
-    const Icon = row.icon;
-    const label = TEXT_MODEL_LABELS[row.labelKey]();
-    const modelKey = row.models[provider];
-    const providerLabel =
-      PROVIDER_SECTIONS.find(section => section.id === provider)?.label || provider;
-
-    return (
-      <div
-        key={modelKey}
-        className="border-b border-stone-100 py-3 last:border-b-0 dark:border-zinc-800"
-      >
-        <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-stone-800 dark:text-zinc-200">
-          <Icon className="h-4 w-4 shrink-0 text-stone-500 dark:text-zinc-400" />
-          <span>{label}</span>
-        </div>
-        <div className="grid grid-cols-[minmax(0,7fr)_minmax(6.5rem,3fr)] gap-2">
-          <label className="min-w-0">
-            <span className="sr-only">
-              {t('Modello {modelSlot} per {provider}', {
-                modelSlot: label,
-                provider: providerLabel,
-              })}
-            </span>
-            <input
-              value={modelConfig[modelKey]}
-              onChange={event =>
-                setModelConfig(current => ({ ...current, [modelKey]: event.target.value }))
-              }
-              className={adminFieldClassName}
-            />
-          </label>
-          <label className="min-w-0">
-            <span className="sr-only">
-              {t('Ragionamento {modelSlot} per {provider}', {
-                modelSlot: label,
-                provider: providerLabel,
-              })}
-            </span>
-            <select
-              aria-label={t('Ragionamento {modelSlot} per {provider}', {
-                modelSlot: label,
-                provider: providerLabel,
-              })}
-              value={row.reasoning ? modelConfig[row.reasoning] : 'none'}
-              disabled={!row.reasoning}
-              onChange={event => {
-                const reasoningKey = row.reasoning;
-                if (!reasoningKey) return;
-                setModelConfig(current => ({
-                  ...current,
-                  [reasoningKey]: event.target.value as AdminReasoningEffort,
-                }));
-              }}
-              className={`${adminFieldClassName} disabled:bg-stone-100 disabled:text-stone-400 dark:disabled:bg-zinc-800`}
-            >
-              {row.reasoning ? (
-                REASONING_OPTIONS.map(([value, optionLabel]) => (
-                  <option key={value} value={value}>
-                    {t(optionLabel)}
-                  </option>
-                ))
-              ) : (
-                <option value="none">{t('Nessuno')}</option>
-              )}
-            </select>
-          </label>
-        </div>
-        {provider === 'codex' && !LIVE_TEXT_MODEL_SLOTS.has(row.slot) ? (
-          <label className="mt-2 flex items-center gap-2 text-sm text-stone-600 dark:text-zinc-300">
-            <input
-              type="checkbox"
-              checked={modelConfig.codexFastModelSlots.includes(row.slot)}
-              onChange={event =>
-                setModelConfig(current => ({
-                  ...current,
-                  codexFastModelSlots: event.target.checked
-                    ? [...current.codexFastModelSlots, row.slot]
-                    : current.codexFastModelSlots.filter(slot => slot !== row.slot),
-                }))
-              }
-              className="h-4 w-4 rounded border-stone-300"
-            />
-            Modalità Fast
-          </label>
-        ) : null}
-      </div>
-    );
-  };
-
-  const renderSingleModelRow = ({
-    icon: Icon,
-    label,
-    modelKey,
-  }: {
-    icon: LucideIcon;
-    label: string;
-    modelKey: 'embeddingModel' | 'imageModel' | 'ttsModel' | 'ttsVoice';
-  }) => (
-    <label className="block border-b border-stone-100 py-3 last:border-b-0 dark:border-zinc-800">
-      <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-stone-800 dark:text-zinc-200">
-        <Icon className="h-4 w-4 shrink-0 text-stone-500 dark:text-zinc-400" />
-        {label}
-      </span>
-      <input
-        value={modelConfig[modelKey]}
-        onChange={event =>
-          setModelConfig(current => ({ ...current, [modelKey]: event.target.value }))
-        }
-        className={adminFieldClassName}
-      />
-    </label>
-  );
 
   return (
     <main className="min-h-screen bg-[#f8f7f4] px-3 py-4 text-stone-950 sm:px-5 sm:py-6 dark:bg-zinc-950 dark:text-zinc-100">
@@ -824,52 +375,17 @@ export default function AdminPanel() {
                               <option value="admin">Admin</option>
                             </select>
                           </label>
-                          <label className="flex items-center gap-2 text-xs text-stone-500 dark:text-zinc-400">
-                            <span>{t('Provider AI')}</span>
-                            <select
-                              aria-label={t('Provider AI per {userName}', {
-                                userName: user.email || user.id,
-                              })}
-                              value={getUserAiProvider(user)}
-                              onChange={event => {
-                                const provider = readUserAiProvider(event.target.value);
-                                void handleUserPatch(user, {
-                                  aiProvider: provider === 'default' ? null : provider,
-                                });
-                              }}
-                              className="rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs text-stone-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
-                            >
-                              <option value="default">{t('Predefinito globale')}</option>
-                              {AI_PROVIDER_OPTIONS.map(([value, label]) => (
-                                <option key={value} value={value}>
-                                  {label}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                          <ModelProfileAssignmentSelect
+                            label={t('Profilo modelli per {userName}', {
+                              userName: user.email || user.id,
+                            })}
+                            settings={modelProfiles}
+                            user={user}
+                            onChange={modelProfileId =>
+                              void handleUserPatch(user, { modelProfileId })
+                            }
+                          />
                         </div>
-                        <details className="mt-3 rounded-xl border border-stone-200 bg-stone-50/60 dark:border-zinc-700 dark:bg-zinc-800/30">
-                          <summary className="cursor-pointer list-none px-3 py-2 text-xs font-semibold text-stone-700 dark:text-zinc-200 [&::-webkit-details-marker]:hidden">
-                            {t('Backend per funzione')}
-                          </summary>
-                          <div className="grid gap-2 border-t border-stone-200 p-3 sm:grid-cols-2 dark:border-zinc-700">
-                            {PROVIDER_OVERRIDE_ROWS.map(providerSlot =>
-                              renderProviderOverrideSelect({
-                                defaultProvider: getUserDefaultAiProvider(
-                                  user,
-                                  modelConfig,
-                                  providerSlot.slot
-                                ),
-                                label: providerSlot.label(),
-                                overrides: getUserAiProviderOverrides(user),
-                                slot: providerSlot.slot,
-                                onChange: aiProviderOverrides => {
-                                  void handleUserPatch(user, { aiProviderOverrides });
-                                },
-                              })
-                            )}
-                          </div>
-                        </details>
                       </div>
                       <div className="flex flex-wrap items-start gap-1.5 sm:justify-end">
                         <button
@@ -1033,19 +549,13 @@ export default function AdminPanel() {
                     <option value="user">{t('Base')}</option>
                     <option value="admin">Admin</option>
                   </select>
-                  <select
-                    aria-label={t('Provider AI nuovo account')}
-                    value={newUserAiProvider}
-                    onChange={event => setNewUserAiProvider(readUserAiProvider(event.target.value))}
-                    className={`${adminFieldClassName} mt-2`}
-                  >
-                    <option value="default">{t('Predefinito globale')}</option>
-                    {AI_PROVIDER_OPTIONS.map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="mt-2">
+                    <ModelProfileAssignmentSelect
+                      label={t('Profilo modelli nuovo account')}
+                      settings={modelProfiles}
+                      onChange={setNewUserProfileId}
+                    />
+                  </div>
                   <button
                     type="submit"
                     className="mt-3 inline-flex items-center justify-center gap-2 rounded-full bg-stone-950 px-4 py-2.5 text-sm font-semibold text-white dark:bg-zinc-100 dark:text-zinc-950"
@@ -1060,191 +570,9 @@ export default function AdminPanel() {
 
           {activeSection === 'feedback' ? <AdminFeedbackPanel /> : null}
 
-          {activeSection === 'configuration' ? (
-            <section aria-labelledby="admin-configuration-title">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-orange-600 dark:text-orange-400">
-                  {t('Motore di Nous')}
-                </p>
-                <h2 id="admin-configuration-title" className="mt-1 font-serif text-2xl">
-                  {t('Configurazione')}
-                </h2>
-                <p className="mt-2 max-w-2xl text-sm leading-6 text-stone-500 dark:text-zinc-400">
-                  {t(
-                    'Apri solo il provider che devi modificare. Le impostazioni restano separate e leggibili.'
-                  )}
-                </p>
-              </div>
-
-              <CourseCoverRegenerationControl />
-
-              <div className="mt-5 overflow-hidden rounded-2xl border border-stone-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
-                <fieldset disabled={!isModelConfigLoaded} aria-busy={!isModelConfigLoaded}>
-                  <AdminDisclosure
-                    defaultOpen
-                    icon={Settings2}
-                    title={t('Modelli globali')}
-                    status={
-                      AI_PROVIDER_OPTIONS.find(([id]) => id === modelConfig.aiProvider)?.[1] ||
-                      modelConfig.aiProvider
-                    }
-                  >
-                    <label className="mt-4 block">
-                      <span className="flex items-center gap-2 text-sm font-semibold text-stone-800 dark:text-zinc-200">
-                        <Link2 className="h-4 w-4 text-stone-500 dark:text-zinc-400" />
-                        {t('Provider AI attivo')}
-                      </span>
-                      <select
-                        value={modelConfig.aiProvider}
-                        onChange={event =>
-                          setModelConfig(current => ({
-                            ...current,
-                            aiProvider: readAiProvider(event.target.value),
-                          }))
-                        }
-                        className={`${adminFieldClassName} mt-1`}
-                      >
-                        {AI_PROVIDER_OPTIONS.map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="mt-4">
-                      <p className="text-sm font-semibold text-stone-800 dark:text-zinc-200">
-                        {t('Backend per funzione')}
-                      </p>
-                      <p className="mt-1 text-xs leading-5 text-stone-500 dark:text-zinc-400">
-                        {t(
-                          'Ogni funzione eredita il provider globale, salvo gli override indicati qui.'
-                        )}
-                      </p>
-                      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        {PROVIDER_OVERRIDE_ROWS.map(providerSlot =>
-                          renderProviderOverrideSelect({
-                            defaultProvider: modelConfig.aiProvider,
-                            label: providerSlot.label(),
-                            overrides: modelConfig.aiProviderOverrides,
-                            slot: providerSlot.slot,
-                            onChange: aiProviderOverrides =>
-                              setModelConfig(current => ({
-                                ...current,
-                                aiProviderOverrides,
-                              })),
-                          })
-                        )}
-                      </div>
-                    </div>
-                    <label className="mt-4 flex items-start gap-3 rounded-xl border border-stone-200 px-3 py-3 dark:border-zinc-700">
-                      <input
-                        type="checkbox"
-                        aria-label={t('Revisione visiva degli artefatti')}
-                        checked={modelConfig.artifactVisualReviewEnabled}
-                        onChange={event =>
-                          setModelConfig(current => ({
-                            ...current,
-                            artifactVisualReviewEnabled: event.target.checked,
-                          }))
-                        }
-                        className="mt-0.5 h-4 w-4 rounded border-stone-300"
-                      />
-                      <span>
-                        <span className="block text-sm font-semibold text-stone-800 dark:text-zinc-200">
-                          {t('Revisione visiva degli artefatti')}
-                        </span>
-                        <span className="mt-1 block text-xs leading-5 text-stone-500 dark:text-zinc-400">
-                          {t(
-                            'Aggiunge un secondo passaggio di controllo dopo la prima generazione.'
-                          )}
-                        </span>
-                      </span>
-                    </label>
-                    <label className="mt-3 block">
-                      <span className="text-sm font-semibold text-stone-800 dark:text-zinc-200">
-                        {t('Round massimi di revisione')}
-                      </span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={4}
-                        disabled={!modelConfig.artifactVisualReviewEnabled}
-                        value={modelConfig.artifactVisualReviewMaxRounds}
-                        onChange={event =>
-                          setModelConfig(current => ({
-                            ...current,
-                            artifactVisualReviewMaxRounds: Math.min(
-                              4,
-                              Math.max(1, Number.parseInt(event.target.value, 10) || 1)
-                            ),
-                          }))
-                        }
-                        className={`${adminFieldClassName} mt-1 w-24 disabled:bg-stone-100 disabled:text-stone-400 dark:disabled:bg-zinc-800`}
-                      />
-                    </label>
-                  </AdminDisclosure>
-                  {PROVIDER_SECTIONS.map(({ id, label }) => (
-                    <AdminDisclosure
-                      key={id}
-                      icon={id === 'openrouter' ? Link2 : Settings2}
-                      title={label}
-                      status={
-                        modelConfig.aiProvider === id ? t('Provider attivo') : t('Configurato')
-                      }
-                    >
-                      {id === 'codex' ? (
-                        <div className="mb-5 [&>section]:border-0 [&>section]:bg-transparent [&>section]:p-0">
-                          <CodexConnectionSettings />
-                        </div>
-                      ) : null}
-                      <div className="mt-1">
-                        {TEXT_MODEL_ROWS.map(row => renderTextModelRow(id, row))}
-                      </div>
-                      {id === 'openrouter' ? (
-                        <>
-                          {renderSingleModelRow({
-                            icon: Image,
-                            label: t('Immagini'),
-                            modelKey: 'imageModel',
-                          })}
-                          {renderSingleModelRow({
-                            icon: Volume2,
-                            label: t('TTS'),
-                            modelKey: 'ttsModel',
-                          })}
-                          {renderSingleModelRow({
-                            icon: Mic,
-                            label: t('Voce'),
-                            modelKey: 'ttsVoice',
-                          })}
-                          {renderSingleModelRow({
-                            icon: Sparkles,
-                            label: t('Embedding delle icone'),
-                            modelKey: 'embeddingModel',
-                          })}
-                        </>
-                      ) : null}
-                    </AdminDisclosure>
-                  ))}
-                  <p className="border-t border-stone-200 px-5 pt-4 text-xs leading-5 text-stone-500 dark:border-zinc-700 dark:text-zinc-400">
-                    {t(
-                      'La forza di ragionamento è condivisa per funzione; i modelli restano separati per provider. TTS e immagini non usano reasoning.'
-                    )}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => void handleModelSave()}
-                    disabled={isSavingModels || !isModelConfigLoaded}
-                    aria-busy={isSavingModels}
-                    className="m-5 inline-flex items-center justify-center gap-2 rounded-full bg-stone-950 px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-950"
-                  >
-                    <Save className="h-4 w-4" />
-                    {t('Salva modelli')}
-                  </button>
-                </fieldset>
-              </div>
-            </section>
-          ) : null}
+          {activeSection === 'configuration' && modelProfiles && (
+            <ModelProfileEditor settings={modelProfiles} onSaved={setModelProfiles} />
+          )}
         </section>
       </div>
     </main>

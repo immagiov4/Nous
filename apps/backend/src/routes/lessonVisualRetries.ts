@@ -54,6 +54,7 @@ export const createLessonVisualRetryRouter = (starter: LessonVisualRetryStarter)
       const result = await starter.start({
         aiProvider: user.aiProvider,
         aiProviderOverrides: user.aiProviderOverrides,
+        ...(user.modelProfileId === undefined ? {} : { modelProfileId: user.modelProfileId }),
         projectId: parameters.data.projectId,
         requestKey: body.data.requestKey,
         sectionId: parameters.data.sectionId,

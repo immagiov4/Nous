@@ -68,6 +68,7 @@ export interface LessonGenerationDraft {
 export type LessonContentDraft = Omit<LessonGenerationDraft, 'learningAids'>;
 
 export interface LessonGenerationInput {
+  reviewReasoningEffort?: import('../config/modelConfig.js').ReasoningEffort;
   config: GlobalModelConfig;
   evidencePacket?: LessonEvidencePacket;
   coverageGaps?: string[];

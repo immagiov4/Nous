@@ -222,6 +222,7 @@ const generateNarratedScene = async (
       useOrderedSceneSelection: input.useOrderedSceneSelection,
       useClosedLoopSelection: input.useClosedLoopSelection,
       config: resolveLessonVisualModelConfig(config),
+      ...(config.liveModelTargets || config.modelProfile ? { models: config } : {}),
       lessonMarkdown,
       narration: block.speech,
       allowTextFallback,
@@ -459,6 +460,9 @@ const generateSectionScene = async (
   for (let attempt = 0; attempt < MAX_PLAYBACK_PREPARATION_ATTEMPTS; attempt++) {
     const outcome = await generateLessonScene({
       config: resolveLessonVisualModelConfig(input.config),
+      ...(input.config.liveModelTargets || input.config.modelProfile
+        ? { models: input.config }
+        : {}),
       allowedSceneRelationKinds: input.allowedSceneRelationKinds,
       allowedSceneTypes: types,
       supportsConceptLayout: input.supportsConceptLayout,

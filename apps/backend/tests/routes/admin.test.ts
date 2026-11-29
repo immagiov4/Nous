@@ -43,6 +43,34 @@ describe('/api/admin', () => {
     });
   });
 
+  test('rejects mismatched model targets before writing a named profile', async () => {
+    const app = createApp();
+    const adminToken = createSupabaseTestToken({ role: 'admin' });
+    const fetchMock = vi.fn(
+      async (input: string | URL | Request, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify(String(input).includes('/auth/v1/') ? { users: [] } : [{ id: 'global' }])
+        )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const settings = await request(app)
+      .get('/api/admin/model-profiles')
+      .set('Authorization', authHeader(adminToken));
+    expect(settings.status).toBe(200);
+    const { profiles, defaultProfileId, updatedAt } = settings.body;
+    profiles[0].lesson.reviewLesson = {
+      model: 'openai/gpt-5.6-luna',
+      provider: 'codex',
+      reasoningEffort: 'none',
+    };
+    const rejected = await request(app)
+      .patch('/api/admin/model-profiles')
+      .set('Authorization', authHeader(adminToken))
+      .send({ profiles, defaultProfileId, updatedAt });
+    expect(rejected.status).toBe(400);
+    expect(fetchMock.mock.calls.every(([, init]) => init?.method !== 'PATCH')).toBe(true);
+  });
+
   test('lets admins update and read the global model configuration', async () => {
     const app = createApp();
     const adminToken = createSupabaseTestToken({ role: 'admin' });
@@ -113,6 +141,53 @@ describe('/api/admin', () => {
       contextModel: 'google/gemini-3.1-flash-lite',
       contextReasoningEffort: 'none',
       imageModel: 'google/gemini-3.1-flash-lite-image',
+    });
+  });
+
+  test('persists a migrated named profile and assigns it without leaving legacy metadata', async () => {
+    const app = createApp();
+    const auth = authHeader(createSupabaseTestToken({ role: 'admin' }));
+    const originalRevision = '2026-11-24T09:12:31.123456+00:00';
+    let stored = { id: 'global', updated_at: originalRevision };
+    let assigned: unknown;
+    const mock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (init?.method === 'PUT') {
+        assigned = JSON.parse(String(init.body));
+        return Response.json({ id: 'user-1' });
+      }
+      if (url.pathname.includes('/auth/v1/')) return Response.json({ users: [] });
+      if (init?.method === 'PATCH') {
+        expect(url.searchParams.get('updated_at')).toBe(`eq.${stored.updated_at}`);
+        const next = JSON.parse(String(init.body));
+        stored = { ...stored, ...next };
+      }
+      return Response.json([stored]);
+    });
+    vi.stubGlobal('fetch', mock);
+    const original = await request(app).get('/api/admin/model-profiles').set('Authorization', auth);
+    expect(original.body.updatedAt).toBe(originalRevision);
+    const profileId = 'a710beb5-5112-490b-8810-401cf3dbe9a2';
+    const saved = await request(app)
+      .patch('/api/admin/model-profiles')
+      .set('Authorization', auth)
+      .send({
+        profiles: [
+          ...original.body.profiles,
+          { ...original.body.profiles[0], id: profileId, name: 'Family' },
+        ],
+        defaultProfileId: original.body.defaultProfileId,
+        updatedAt: original.body.updatedAt,
+      });
+    expect(saved.status).toBe(200);
+    resetModelConfigForTesting();
+    const assignment = await request(app)
+      .patch('/api/admin/users/user-1')
+      .set('Authorization', auth)
+      .send({ modelProfileId: profileId });
+    expect(assignment.status).toBe(200);
+    expect(assigned).toEqual({
+      app_metadata: { modelProfileId: profileId, ai_provider: null, ai_provider_overrides: null },
     });
   });
 

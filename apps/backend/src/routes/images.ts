@@ -1,10 +1,7 @@
 import { type Request, type Response, Router } from 'express';
 
 import { getCurrentUser } from '../auth/currentUser.js';
-import {
-  getResolvedModelConfigForProvider,
-  resolveAiProviderForSlot,
-} from '../config/modelConfig.js';
+import { getResolvedModelConfigForUser, resolveImageModelConfig } from '../config/modelConfig.js';
 import {
   DEFAULT_IMAGE_MODEL,
   imageClient,
@@ -17,13 +14,9 @@ const MAX_IMAGE_PROMPT_CHARS = 12_000;
 router.get('/models', async (req: Request, res: Response) => {
   try {
     const currentUser = getCurrentUser(req);
-    const modelConfig = await getResolvedModelConfigForProvider(
-      currentUser.aiProvider,
-      currentUser.aiProviderOverrides
-    );
-    const provider = resolveAiProviderForSlot(modelConfig, 'image');
+    const modelConfig = await getResolvedModelConfigForUser(currentUser);
+    const { provider, model } = resolveImageModelConfig(modelConfig);
     if (provider === 'codex') {
-      const model = modelConfig.codexArtifactModel;
       return res.json({
         success: true,
         available: true,
@@ -60,15 +53,10 @@ router.post('/generate', async (req: Request, res: Response) => {
 
   try {
     const currentUser = getCurrentUser(req);
-    const modelConfig = await getResolvedModelConfigForProvider(
-      currentUser.aiProvider,
-      currentUser.aiProviderOverrides
-    );
-    const provider = resolveAiProviderForSlot(modelConfig, 'image');
+    const modelConfig = await getResolvedModelConfigForUser(currentUser);
     const image = await imageClient.generateImage({
       prompt,
-      provider,
-      model: provider === 'codex' ? modelConfig.codexArtifactModel : modelConfig.imageModel,
+      ...resolveImageModelConfig(modelConfig),
     });
     if (image.generationId) {
       res.set('X-Generation-Id', image.generationId);

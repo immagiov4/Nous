@@ -4,7 +4,7 @@ import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
 import { type Request, type Response, Router } from 'express';
 import * as z from 'zod';
 import { getCurrentUser } from '../auth/currentUser.js';
-import { getResolvedGlobalModelConfig } from '../config/modelConfig.js';
+import { getResolvedModelConfigForUser } from '../config/modelConfig.js';
 import { prepareSpeech, synthesizeSpeech } from '../services/speechPreparation.js';
 import {
   DEFAULT_TTS_MODEL,
@@ -80,7 +80,8 @@ const sendSpeechError = (res: Response, error: unknown) => {
 router.post('/', async (req: Request, res: Response) => {
   try {
     const { text, speed, voice } = req.body;
-    const modelConfig = await getResolvedGlobalModelConfig();
+    const user = getCurrentUser(req);
+    const modelConfig = await getResolvedModelConfigForUser(user);
 
     if (!text || typeof text !== 'string') {
       return res.status(400).json({
@@ -110,7 +111,7 @@ router.post('/', async (req: Request, res: Response) => {
       const block = { ...raw, audio: [] };
       prepared.push(
         await prepareSpeech({
-          userId: getCurrentUser(req).id,
+          userId: user.id,
           block,
           target,
           config: modelConfig,

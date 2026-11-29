@@ -78,7 +78,7 @@ export interface CourseGenerationApi {
   retry(
     input: Pick<
       CourseGenerationStartRequest,
-      'aiProvider' | 'aiProviderOverrides' | 'projectId' | 'userId'
+      'aiProvider' | 'aiProviderOverrides' | 'modelProfileId' | 'projectId' | 'userId'
     > & { runId: string }
   ): Promise<{ created: boolean; job: CourseWorkflowSnapshot }>;
   get(input: { runId: string; userId: string }): Promise<CourseWorkflowSnapshot | null>;
@@ -241,6 +241,7 @@ export const createCourseGenerationApi = (
       ...parseRunInput(run),
       aiProvider: input.aiProvider,
       aiProviderOverrides: input.aiProviderOverrides,
+      ...(input.modelProfileId === undefined ? {} : { modelProfileId: input.modelProfileId }),
       // Keep retries idempotent and traceable without persisting learner content in diagnostics.
       requestKey: retryRequestKey(run.id),
       userId: input.userId,

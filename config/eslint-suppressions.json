@@ -162,11 +162,6 @@
       "count": 2
     }
   },
-  "apps/web/components/admin/AdminPanel.tsx": {
-    "sonarjs/no-nested-functions": {
-      "count": 1
-    }
-  },
   "apps/web/components/admin/CodexConnectionSettings.tsx": {
     "sonarjs/no-nested-conditional": {
       "count": 2

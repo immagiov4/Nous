@@ -1,3 +1,12 @@
+import {
+  DEFAULT_MODEL_PROFILE_ID,
+  type ModelProfile,
+  type ModelProfiles,
+  ModelProfilesSchema,
+  PROFILE_TEXT_SLOTS,
+  type TextModelTarget,
+} from '@shared/modelProfiles';
+
 export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high';
 export type AiProvider = 'codex' | 'openrouter';
 export type TextModelSlot =
@@ -14,6 +23,8 @@ export type TextModelSlot =
   | 'research';
 export type ModelProviderSlot = TextModelSlot | 'image';
 export type ModelProviderOverrides = Partial<Record<ModelProviderSlot, AiProvider>>;
+export type LiveModelSlot = 'playbackPreparation' | 'scene' | 'sceneIcon';
+export type LiveModelTargets = Record<LiveModelSlot, TextModelTarget>;
 
 export const DEFAULT_TTS_MODEL = 'google/gemini-3.8-flash-lite-tts';
 export const DEFAULT_TTS_VOICE = 'Zephyr';
@@ -27,6 +38,9 @@ const UNAVAILABLE_TTS_MODELS = new Set([
 ]);
 
 export interface GlobalModelConfig {
+  modelProfile?: ModelProfile;
+  liveModelTargets?: LiveModelTargets;
+  studioSelectionTarget?: TextModelTarget;
   aiProvider: AiProvider;
   aiProviderOverrides?: ModelProviderOverrides;
   artifactModel: string;
@@ -78,6 +92,9 @@ export interface GlobalModelConfig {
  */
 export type DurableGlobalModelConfig = Omit<
   GlobalModelConfig,
+  | 'modelProfile'
+  | 'liveModelTargets'
+  | 'studioSelectionTarget'
   | 'codexSceneIconModel'
   | 'codexPlaybackPreparationModel'
   | 'codexSceneModel'
@@ -194,8 +211,11 @@ let activeModelConfig: GlobalModelConfig = {
   updatedAt: new Date(0).toISOString(),
 };
 let persistedModelConfigPromise: Promise<GlobalModelConfig> | null = null;
+let savedModelProfiles: ModelProfiles | undefined;
+let modelConfigWriteRevision = 0;
 
 interface PersistedModelConfigRow {
+  model_profiles?: unknown;
   id?: 'global';
   ai_provider?: string;
   ai_provider_overrides?: unknown;
@@ -263,7 +283,13 @@ const TEXT_MODEL_SLOTS = new Set<TextModelSlot>([
 // Durable workflow config validates fast slots and provider overrides against the slots that
 // existed before lesson scenes. Live slots follow the global provider and always run fast on Codex,
 // so they never enter those lists and stored workflow config stays valid.
-const LIVE_TEXT_MODEL_SLOTS = new Set<TextModelSlot>(['playbackPreparation', 'scene', 'sceneIcon']);
+const LIVE_TEXT_MODEL_SLOTS: ReadonlySet<string> = new Set([
+  'playbackPreparation',
+  'scene',
+  'sceneIcon',
+]);
+const isLiveModelSlot = (slot: TextModelSlot): slot is LiveModelSlot =>
+  LIVE_TEXT_MODEL_SLOTS.has(slot);
 const DURABLE_TEXT_MODEL_SLOTS = new Set(
   [...TEXT_MODEL_SLOTS].filter(slot => !LIVE_TEXT_MODEL_SLOTS.has(slot))
 );
@@ -309,16 +335,30 @@ const readFastModelSlots = (value: unknown, fallback: TextModelSlot[]): TextMode
 
 export const getGlobalModelConfig = (): GlobalModelConfig => activeModelConfig;
 
+const resolveProfileTextModel = (config: GlobalModelConfig, slot: TextModelSlot) =>
+  config.modelProfile?.text[slot] ??
+  (isLiveModelSlot(slot) ? config.liveModelTargets?.[slot] : undefined);
+
 export const resolveAiProviderForSlot = (
   config: GlobalModelConfig,
   slot: ModelProviderSlot
-): AiProvider => config.aiProviderOverrides?.[slot] || config.aiProvider;
+): AiProvider =>
+  (slot === 'image'
+    ? config.modelProfile?.image.provider
+    : resolveProfileTextModel(config, slot)?.provider) ??
+  config.aiProviderOverrides?.[slot] ??
+  config.aiProvider;
 
 export const resolveCodexServiceTierForSlot = (
   config: GlobalModelConfig,
   slot: TextModelSlot
-): 'fast' | undefined =>
-  LIVE_TEXT_MODEL_SLOTS.has(slot) || config.codexFastModelSlots.includes(slot) ? 'fast' : undefined;
+): 'fast' | undefined => {
+  const target = resolveProfileTextModel(config, slot);
+  if (target) return target.provider === 'codex' ? target.serviceTier : undefined;
+  return LIVE_TEXT_MODEL_SLOTS.has(slot) || config.codexFastModelSlots.includes(slot)
+    ? 'fast'
+    : undefined;
+};
 
 const PROVIDER_MODEL_FIELDS: Record<AiProvider, Record<TextModelSlot, keyof GlobalModelConfig>> = {
   codex: {
@@ -367,6 +407,8 @@ export const resolveTextModelConfig = (
   config: GlobalModelConfig,
   slot: TextModelSlot
 ): { model: string; reasoningEffort: ReasoningEffort } => {
+  const target = resolveProfileTextModel(config, slot);
+  if (target) return { model: target.model, reasoningEffort: target.reasoningEffort };
   const provider = resolveAiProviderForSlot(config, slot);
   const model = config[PROVIDER_MODEL_FIELDS[provider][slot]];
   const reasoningEffort =
@@ -379,8 +421,97 @@ export const resolveTextModelConfig = (
   };
 };
 
+export const resolveImageModelConfig = (config: GlobalModelConfig) => {
+  if (config.modelProfile) return config.modelProfile.image;
+  const provider = resolveAiProviderForSlot(config, 'image');
+  return { provider, model: provider === 'codex' ? config.codexArtifactModel : config.imageModel };
+};
+
+/** Project a target into the existing slot contract so callers and durable schemas can reuse it. */
+export const withTextModelTarget = (
+  config: GlobalModelConfig,
+  slot: TextModelSlot,
+  target: TextModelTarget
+): GlobalModelConfig => {
+  const fastSlots = config.codexFastModelSlots.filter(candidate => candidate !== slot);
+  if (target.provider === 'codex' && target.serviceTier === 'fast') fastSlots.push(slot);
+  return {
+    ...config,
+    aiProviderOverrides: { ...config.aiProviderOverrides, [slot]: target.provider },
+    [PROVIDER_MODEL_FIELDS[target.provider][slot]]: target.model,
+    [REASONING_EFFORT_FIELDS[slot]]: target.reasoningEffort,
+    codexFastModelSlots: fastSlots,
+  };
+};
+
+const legacyTextModelTarget = (config: GlobalModelConfig, slot: TextModelSlot): TextModelTarget => {
+  const provider = resolveAiProviderForSlot(config, slot);
+  const { model, reasoningEffort } = resolveTextModelConfig(config, slot);
+  if (provider === 'openrouter') return { provider, model, reasoningEffort };
+  const serviceTier = resolveCodexServiceTierForSlot(config, slot);
+  return {
+    provider,
+    model,
+    reasoningEffort:
+      reasoningEffort === 'none' || reasoningEffort === 'minimal' ? 'low' : reasoningEffort,
+    ...(serviceTier ? { serviceTier } : {}),
+  };
+};
+
+export const migrateFlatModelConfig = (config: GlobalModelConfig): ModelProfiles => {
+  const reviewLesson = legacyTextModelTarget(config, 'lesson');
+  const draftLesson: TextModelTarget =
+    reviewLesson.provider === 'openrouter' &&
+    reviewLesson.model === 'openai/gpt-5.6-luna' &&
+    reviewLesson.reasoningEffort === 'high'
+      ? { provider: 'openrouter', model: 'openai/gpt-6.1-terra', reasoningEffort: 'medium' }
+      : reviewLesson;
+  return ModelProfilesSchema.parse({
+    defaultProfileId: DEFAULT_MODEL_PROFILE_ID,
+    profiles: [
+      {
+        id: DEFAULT_MODEL_PROFILE_ID,
+        name: 'Default',
+        text: Object.fromEntries(
+          PROFILE_TEXT_SLOTS.map(slot => [slot, legacyTextModelTarget(config, slot)])
+        ),
+        lesson: { draftLesson, reviewLesson, learningAids: reviewLesson },
+        studioSelection: resolveStudioSelectionModel(config),
+        image: resolveImageModelConfig(config),
+        embedding: { provider: 'openrouter', model: config.embeddingModel },
+        tts: { provider: 'openrouter', model: config.ttsModel },
+        voice: config.ttsVoice,
+        visualReview: {
+          enabled: config.artifactVisualReviewEnabled,
+          maxRounds: config.artifactVisualReviewMaxRounds,
+        },
+      },
+    ],
+  });
+};
+
+const applyModelProfile = (config: GlobalModelConfig, profile: ModelProfile): GlobalModelConfig => {
+  const resolved = [...DURABLE_TEXT_MODEL_SLOTS].reduce(
+    (models, slot) => withTextModelTarget(models, slot, profile.text[slot]),
+    config
+  );
+  return {
+    ...resolved,
+    aiProviderOverrides: { ...resolved.aiProviderOverrides, image: profile.image.provider },
+    imageModel: profile.image.provider === 'openrouter' ? profile.image.model : config.imageModel,
+    artifactVisualReviewEnabled: profile.visualReview.enabled,
+    artifactVisualReviewMaxRounds: profile.visualReview.maxRounds,
+    embeddingModel: profile.embedding.model,
+    ttsModel: profile.tts.model,
+    ttsVoice: profile.voice,
+    modelProfile: profile,
+  };
+};
+
 /** Studio selection runs on the standard tier, independently of the live scene slot's fast tier. */
-export const resolveStudioSelectionModel = (config: GlobalModelConfig) => {
+export const resolveStudioSelectionModel = (config: GlobalModelConfig): TextModelTarget => {
+  const target = config.modelProfile?.studioSelection ?? config.studioSelectionTarget;
+  if (target) return target;
   const provider = resolveAiProviderForSlot(config, 'scene');
   const model = 'gpt-6.1-terra';
   return {
@@ -417,6 +548,36 @@ export const getResolvedModelConfigForProvider = async (
   };
 };
 
+export interface ModelProfileAssignment {
+  aiProvider?: unknown;
+  aiProviderOverrides?: unknown;
+  modelProfileId?: string | null;
+}
+
+/** A legacy assignment keeps its original provider routes until an admin selects a named profile. */
+export const getResolvedModelConfigForUser = async (
+  assignment: ModelProfileAssignment
+): Promise<GlobalModelConfig> => {
+  const { aiProvider, aiProviderOverrides, modelProfileId } = assignment;
+  const config = await getResolvedGlobalModelConfig();
+  if (
+    !modelProfileId &&
+    (isAiProvider(aiProvider) ||
+      Object.keys(readModelProviderOverrides(aiProviderOverrides)).length)
+  ) {
+    const legacy = await getResolvedModelConfigForProvider(aiProvider, aiProviderOverrides);
+    const [profile] = migrateFlatModelConfig(legacy).profiles;
+    if (!profile) throw new Error('Cannot resolve the legacy model profile.');
+    return applyModelProfile(legacy, profile);
+  }
+  const profiles = savedModelProfiles ?? migrateFlatModelConfig(config);
+  const profile = profiles.profiles.find(
+    candidate => candidate.id === (modelProfileId ?? profiles.defaultProfileId)
+  );
+  if (!profile) throw new Error('The assigned model profile is unavailable.');
+  return applyModelProfile(config, profile);
+};
+
 function readEnabledLessonStudios(): 'all' | ReadonlySet<string> {
   const enabled = process.env.LESSON_STUDIOS_ENABLED;
   const legacy = process.env.LESSON_STUDIO_SELECTION_ENABLED;
@@ -434,8 +595,11 @@ function readEnabledLessonStudios(): 'all' | ReadonlySet<string> {
   );
 }
 
-export const getResolvedLessonSceneConfig = async (requestedProvider: unknown) => ({
-  config: await getResolvedModelConfigForProvider(requestedProvider),
+export const getResolvedLessonSceneConfig = async (
+  requestedProvider: unknown,
+  configuredModels?: GlobalModelConfig
+) => ({
+  config: configuredModels ?? (await getResolvedModelConfigForProvider(requestedProvider)),
   enabledStudios: readEnabledLessonStudios(),
 });
 
@@ -567,6 +731,7 @@ const buildPatchedGlobalModelConfig = (
 
 export const patchGlobalModelConfig = (patch: GlobalModelConfigPatch): GlobalModelConfig => {
   activeModelConfig = buildPatchedGlobalModelConfig(activeModelConfig, patch);
+  modelConfigWriteRevision += 1;
   return activeModelConfig;
 };
 
@@ -745,6 +910,7 @@ export const loadPersistedGlobalModelConfig = async (): Promise<GlobalModelConfi
   }
 
   const { serviceRoleKey, supabaseUrl } = getSupabaseRestConfig();
+  const readRevision = modelConfigWriteRevision;
   const response = await fetch(`${supabaseUrl}/rest/v1/model_config?id=eq.global&limit=1`, {
     headers: {
       apikey: serviceRoleKey,
@@ -757,11 +923,57 @@ export const loadPersistedGlobalModelConfig = async (): Promise<GlobalModelConfi
   }
 
   const rows = (await response.json()) as PersistedModelConfigRow[];
-  if (rows[0]) {
+  // A read started before a successful save must not re-activate the older settings.
+  if (rows[0] && readRevision === modelConfigWriteRevision) {
+    const profiles =
+      rows[0].model_profiles == null
+        ? undefined
+        : ModelProfilesSchema.parse(rows[0].model_profiles);
     activeModelConfig = readPersistedModelConfig(rows[0]);
+    savedModelProfiles = profiles;
   }
 
   return activeModelConfig;
+};
+
+export const loadModelProfiles = async () => {
+  const config = await loadPersistedGlobalModelConfig();
+  return {
+    ...(savedModelProfiles ?? migrateFlatModelConfig(config)),
+    updatedAt: config.updatedAt,
+    legacyRouting: { provider: config.aiProvider, overrides: config.aiProviderOverrides ?? {} },
+  };
+};
+
+export const saveModelProfiles = async (profiles: ModelProfiles, expectedUpdatedAt: string) => {
+  if (activeModelConfig.updatedAt !== expectedUpdatedAt)
+    throw new Error('I profili sono cambiati. Ricarica la pagina.');
+  let updatedAt = new Date(Math.max(Date.now(), Date.parse(expectedUpdatedAt) + 1)).toISOString();
+  if (isPersistentModelConfigEnabled()) {
+    const { serviceRoleKey, supabaseUrl } = getSupabaseRestConfig();
+    const query = new URLSearchParams({ id: 'eq.global', updated_at: `eq.${expectedUpdatedAt}` });
+    const response = await fetch(`${supabaseUrl}/rest/v1/model_config?${query}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+      },
+      body: JSON.stringify({ model_profiles: profiles, updated_at: updatedAt }),
+    });
+    if (!response.ok) throw new Error(`Failed to persist model profiles: ${response.status}`);
+    const rows: unknown = await response.json();
+    if (!Array.isArray(rows) || rows.length !== 1)
+      throw new Error('I profili sono cambiati. Ricarica la pagina.');
+    // Keep the storage timestamp verbatim. Postgres may use microsecond precision.
+    updatedAt = readConfigValue(rows[0]?.updated_at) ?? updatedAt;
+  }
+  savedModelProfiles = profiles;
+  activeModelConfig = { ...activeModelConfig, updatedAt };
+  modelConfigWriteRevision += 1;
+  persistedModelConfigPromise = Promise.resolve(activeModelConfig);
+  return { ...profiles, updatedAt };
 };
 
 export const patchAndPersistGlobalModelConfig = async (
@@ -770,6 +982,7 @@ export const patchAndPersistGlobalModelConfig = async (
   if (!isPersistentModelConfigEnabled()) {
     const config = buildPatchedGlobalModelConfig(activeModelConfig, patch);
     activeModelConfig = config;
+    modelConfigWriteRevision += 1;
     persistedModelConfigPromise = null;
     return config;
   }
@@ -793,6 +1006,7 @@ export const patchAndPersistGlobalModelConfig = async (
   }
 
   activeModelConfig = config;
+  modelConfigWriteRevision += 1;
   persistedModelConfigPromise = Promise.resolve(config);
   return config;
 };
@@ -803,4 +1017,6 @@ export const resetModelConfigForTesting = (): void => {
     updatedAt: new Date(0).toISOString(),
   };
   persistedModelConfigPromise = null;
+  savedModelProfiles = undefined;
+  modelConfigWriteRevision += 1;
 };

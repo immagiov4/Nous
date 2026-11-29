@@ -7,6 +7,7 @@ import {
   SublessonFocusSchema,
   SublessonGenerationInputSchema,
 } from './lessonGenerationWorkflowContract.js';
+import { snapshotProfiledLiveModels } from './profiledWorkflowModels.js';
 import type { JsonValue, WorkflowRun } from './types.js';
 import type { WorkflowTransientEventPublisher } from './workflowObservability.js';
 import type { WorkflowRunCreator } from './workflowStart.js';
@@ -17,6 +18,7 @@ export const LESSON_GENERATION_WORKFLOW_ID = 'lesson-generation';
 export type LessonGenerationStartInput = LessonGenerationWorkflowInput & {
   readonly aiProvider?: unknown;
   readonly aiProviderOverrides?: unknown;
+  readonly modelProfileId?: string | null;
   readonly idempotencyInput?: unknown;
   readonly requestKey: string;
 };
@@ -31,7 +33,8 @@ interface LessonGenerationStartDependencies {
   readonly resolveModels: (
     aiProvider?: unknown,
     aiProviderOverrides?: unknown,
-    userId?: string
+    userId?: string,
+    modelProfileId?: string | null
   ) => Promise<GlobalModelConfig>;
   readonly store: WorkflowRunCreator;
 }
@@ -64,11 +67,21 @@ export const createLessonGenerationStarter = (
     const models = await dependencies.resolveModels(
       input.aiProvider,
       input.aiProviderOverrides,
-      input.userId
+      input.userId,
+      ...(input.modelProfileId === undefined ? [] : ([input.modelProfileId] as const))
     );
     const workflowInput = LessonGenerationWorkflowInputSchema.parse(input);
     return startWorkflowRun({
-      configOverride: { models, visual: resolveLessonVisualModelConfig(models) },
+      configOverride: {
+        models,
+        visual: resolveLessonVisualModelConfig(models),
+        ...(models.modelProfile
+          ? {
+              lessonModels: models.modelProfile.lesson,
+              liveModels: snapshotProfiledLiveModels(models),
+            }
+          : {}),
+      },
       dedupeKey: lessonGenerationDedupeKey(input.projectId),
       ...(input.idempotencyInput === undefined ? {} : { idempotencyInput: input.idempotencyInput }),
       input: workflowInput,

@@ -1,3 +1,4 @@
+import { ModelProfileIdSchema, ModelProfilesSchema } from '@shared/modelProfiles';
 import { type NextFunction, type Request, type Response, Router } from 'express';
 
 import { getCurrentUser } from '../auth/currentUser.js';
@@ -6,11 +7,17 @@ import {
   isAiProvider,
   isReasoningEffort,
   isTextModelSlot,
+  loadModelProfiles,
   loadPersistedGlobalModelConfig,
   patchAndPersistGlobalModelConfig,
   readModelProviderOverrides,
+  saveModelProfiles,
 } from '../config/modelConfig.js';
 import { imageClient } from '../services/imageClient.js';
+import {
+  loadModelProfileCatalog,
+  validateNewModelTargets,
+} from '../services/modelProfileCatalog.js';
 import { requestSupabaseAdmin, SUPABASE_ADMIN_USERS_PATH } from '../services/supabaseAdmin.js';
 import { sendErrorResponse } from '../utils/httpResponses.js';
 import { isRecord, readOptionalString } from '../utils/validation.js';
@@ -53,6 +60,7 @@ const readCreateUserBody = (body: unknown) => {
     aiProvider: readAiProviderPatch(body.aiProvider),
     aiProviderOverrides: readModelProviderOverrides(body.aiProviderOverrides),
     email,
+    modelProfileId: body.modelProfileId,
     password,
     role: readAdminRole(body.role),
   };
@@ -103,6 +111,39 @@ const readAdminUserPatch = (body: Record<string, unknown>) => {
 
 const readSupabaseUsers = (data: Record<string, unknown>): Array<Record<string, unknown>> =>
   Array.isArray(data.users) ? data.users.filter(isRecord) : [];
+
+const listAssignedProfileIds = async (): Promise<string[]> => {
+  const ids = new Set<string>();
+  for (let page = 1; ; page += 1) {
+    const users = readSupabaseUsers(
+      await requestSupabaseAdmin({
+        method: 'GET',
+        path: `${SUPABASE_ADMIN_USERS_PATH}?page=${page}&per_page=${ADMIN_USER_LIST_PAGE_SIZE}`,
+      })
+    );
+    for (const user of users) {
+      if (isRecord(user.app_metadata) && typeof user.app_metadata.modelProfileId === 'string') {
+        ids.add(user.app_metadata.modelProfileId);
+      }
+    }
+    if (users.length < ADMIN_USER_LIST_PAGE_SIZE)
+      return [...ids].sort((left, right) => left.localeCompare(right));
+  }
+};
+
+const profileAssignmentMetadata = async (value: unknown) => {
+  if (value === undefined) return {};
+  if (value !== null) {
+    const id = ModelProfileIdSchema.safeParse(value);
+    if (
+      !id.success ||
+      !(await loadModelProfiles()).profiles.some(profile => profile.id === id.data)
+    ) {
+      throw new Error('Il profilo modelli selezionato non esiste.');
+    }
+  }
+  return { modelProfileId: value, ai_provider: null, ai_provider_overrides: null };
+};
 
 const readPositiveInteger = (value: unknown, fallback: number, maximum?: number): number => {
   const parsed = typeof value === 'string' ? Number.parseInt(value, 10) : Number.NaN;
@@ -181,6 +222,53 @@ const readAiProviderPatch = (value: unknown) => {
 };
 
 router.use(requireAdminUser);
+
+router.get('/model-profiles', async (_req, res) => {
+  try {
+    const [settings, assignedProfileIds] = await Promise.all([
+      loadModelProfiles(),
+      listAssignedProfileIds(),
+    ]);
+    res.json({ success: true, ...settings, assignedProfileIds });
+  } catch (error) {
+    sendErrorResponse(res, 400, error, 'Failed to load model profiles');
+  }
+});
+
+router.get('/model-profile-catalog', async (_req, res) => {
+  res.json({ success: true, catalog: await loadModelProfileCatalog() });
+});
+
+router.patch('/model-profiles', async (req, res) => {
+  try {
+    if (!isRecord(req.body)) throw new Error('Corpo della richiesta non valido.');
+    const { profiles, defaultProfileId, updatedAt } = req.body;
+    const proposed = ModelProfilesSchema.safeParse({ profiles, defaultProfileId });
+    if (!proposed.success || typeof updatedAt !== 'string') {
+      console.info('[Model profiles] Rejected settings.', {
+        issues: proposed.error?.issues.map(issue => issue.path),
+      });
+      throw new Error('Controlla i nomi dei profili e le impostazioni dei modelli.');
+    }
+    const current = await loadModelProfiles();
+    if (current.updatedAt !== updatedAt)
+      throw new Error('I profili sono cambiati. Ricarica la pagina.');
+    const assignedProfileIds = await listAssignedProfileIds();
+    const ids = new Set(proposed.data.profiles.map(profile => profile.id));
+    if ([current.defaultProfileId, ...assignedProfileIds].some(id => !ids.has(id))) {
+      throw new Error('Un profilo predefinito o assegnato agli utenti non può essere eliminato.');
+    }
+    await validateNewModelTargets(current, proposed.data);
+    res.json({
+      success: true,
+      ...(await saveModelProfiles(proposed.data, updatedAt)),
+      assignedProfileIds,
+      legacyRouting: current.legacyRouting,
+    });
+  } catch (error) {
+    sendErrorResponse(res, 400, error, 'Failed to update model profiles');
+  }
+});
 
 router.get('/model-config', async (_req: Request, res: Response) => {
   try {
@@ -313,6 +401,7 @@ router.post('/users', async (req: Request, res: Response) => {
             ? { ai_provider_overrides: body.aiProviderOverrides }
             : {}),
           role: body.role,
+          ...(await profileAssignmentMetadata(body.modelProfileId)),
         },
       },
     });
@@ -414,10 +503,14 @@ router.patch('/users/:id', async (req: Request, res: Response) => {
       throw new Error('Corpo della richiesta non valido.');
     }
 
+    const patch = readAdminUserPatch(req.body);
+    const assignment = await profileAssignmentMetadata(req.body.modelProfileId);
     const user = await requestSupabaseAdmin({
       method: 'PUT',
       path: `${SUPABASE_ADMIN_USERS_PATH}/${encodeURIComponent(getRouteParam(req.params.id))}`,
-      body: readAdminUserPatch(req.body),
+      body: Object.hasOwn(assignment, 'modelProfileId')
+        ? { ...patch, app_metadata: { ...patch.app_metadata, ...assignment } }
+        : patch,
     });
 
     res.json({

@@ -27,6 +27,7 @@ import { startWorkflowRun } from './workflowStart.js';
 export type ArtifactDraftStartInput = Omit<ArtifactDraftWorkflowInput, 'sourceVisual'> & {
   readonly aiProvider?: unknown;
   readonly aiProviderOverrides?: unknown;
+  readonly modelProfileId?: string;
   readonly requestKey: string;
   readonly sourceVisualId?: string;
 };
@@ -47,6 +48,7 @@ interface ArtifactDraftApiDependencies {
   readonly resolveVisualConfig: (input: {
     aiProvider?: unknown;
     aiProviderOverrides?: unknown;
+    modelProfileId?: string;
   }) => Promise<LessonVisualModelConfig>;
   readonly runReader: ArtifactDraftRunReader;
   readonly runStore: WorkflowRunCreator;

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { LessonPlaybackBlock, PlaybackContentBlock } from '@shared/lessonPlayback';
 import { isRetiredLessonScene } from '@shared/lessonScene';
 import { hasPreparedVisualSections } from '@shared/playbackVisualSections';
+import type { GlobalModelConfig, ModelProfileAssignment } from '../config/modelConfig.js';
 
 import { lessonPlaybackContent, readLessonPlayback } from '../projects/lessonPlayback.js';
 import { findProjectLessonSection } from '../projects/projectLesson.js';
@@ -12,6 +13,7 @@ import {
   LESSON_PLAYBACK_WORKFLOW_ID,
   LessonPlaybackPreparationInputSchema,
 } from './lessonPlaybackWorkflow.js';
+import { snapshotProfiledLiveModels } from './profiledWorkflowModels.js';
 import { WorkflowRuntimeUnavailableError } from './runtime/workflowRuntimeApi.js';
 import type { WorkflowTransientEventPublisher } from './workflowObservability.js';
 import { startWorkflowRun, type WorkflowRunCreator } from './workflowStart.js';
@@ -46,7 +48,7 @@ export interface LessonPlaybackApi {
       blockId: string;
       voice: string;
       visualOnly?: boolean;
-    }
+    } & ModelProfileAssignment
   ): Promise<PlaybackPreparationResult>;
 }
 
@@ -72,6 +74,7 @@ export const isPlaybackVisualReady = (
 export const createLessonPlaybackApi = (dependencies: {
   projectReader: Pick<ProjectStore, 'loadProjectWithRevision'>;
   resolveTtsModel: () => Promise<string>;
+  resolveModels?: (assignment: ModelProfileAssignment) => Promise<GlobalModelConfig>;
   registry: WorkflowRegistry;
   store: WorkflowRunCreator;
   publishTransientEvent?: WorkflowTransientEventPublisher;
@@ -106,7 +109,8 @@ export const createLessonPlaybackApi = (dependencies: {
       if (playback.lessonKey !== input.lessonKey) throw new LessonPlaybackStaleError();
       const block = playback.blocks.find(candidate => candidate.id === input.blockId);
       if (!block) throw new LessonPlaybackTargetError();
-      const model = await dependencies.resolveTtsModel();
+      const models = await dependencies.resolveModels?.(input);
+      const model = models?.ttsModel ?? (await dependencies.resolveTtsModel());
       const voice = ttsClient.resolveVoice(model, input.voice);
       if (
         input.visualOnly
@@ -126,6 +130,9 @@ export const createLessonPlaybackApi = (dependencies: {
         return { block, voice, model };
       }
       const { run, created } = await startWorkflowRun({
+        ...(models?.modelProfile
+          ? { configOverride: { liveModels: snapshotProfiledLiveModels(models) } }
+          : {}),
         input: { ...input, incarnationId: project.incarnationId, model },
         // Voices share one block preparation so narration stays canonical; other blocks can fill the buffer.
         dedupeKey: JSON.stringify([

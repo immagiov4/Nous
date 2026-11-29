@@ -131,10 +131,8 @@ Sources: [apps/backend/tests/integration/supabaseLocal.integration.test.ts](http
 
 ## Configuration Data
 
-The `public.model_config` table stores global settings for AI providers and models.
+The `global` row in `public.model_config` stores named model profiles and the default profile ID in `model_profiles`. Each profile owns the provider and model for every configurable node, with reasoning and Fast mode where supported. Supabase `app_metadata.modelProfileId` assigns a profile to one user. Users without an assignment use the global default. Legacy provider assignments keep their original routing until an administrator assigns a profile or explicitly selects the default for that user.
 
-*   **Global Record**: A single row with ID `global` contains the default configuration.
-*   **Model Mapping**: Fields like `course_model`, `lesson_model`, and `context_model` map internal workflow slots to specific provider strings (e.g., `google/gemini-2.0-flash`).
-*   **TTS Config**: Manages Text-to-Speech settings, including the current model and voice selected for pedagogical narration.
+A row with no named profiles resolves the retained flat columns into a `Default` profile. The first profile save persists that catalog. The old columns remain the source for legacy account routing. The named-profile API checks the expected row revision and the database prevents removal of assigned profiles, including when a save and an assignment overlap.
 
 Sources: [apps/backend/tests/integration/supabaseLocal.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/integration/supabaseLocal.integration.test.ts)

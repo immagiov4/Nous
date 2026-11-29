@@ -1,9 +1,9 @@
 import type { FeedbackProductContext } from '@shared/feedbackDiagnosticsContract';
+import type { ModelProfileCatalog, ModelProfiles } from '@shared/modelProfiles';
 import type { YouTubeTranscriptSegment } from '@shared/youtubeTranscript';
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';
 import { getBackendUrl } from '../openrouter/config.ts';
 
-export type AdminReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high';
 export type AdminAiProvider = 'codex' | 'openrouter';
 export type AdminModelProviderSlot =
   | 'artifact'
@@ -27,6 +27,7 @@ export interface AdminUser {
   app_metadata?: {
     ai_provider?: AdminAiProvider;
     ai_provider_overrides?: AdminModelProviderOverrides;
+    modelProfileId?: string;
     password_setup_required?: boolean;
     role?: string;
   };
@@ -35,6 +36,7 @@ export interface AdminUser {
 export interface AdminUserCreateInput {
   aiProvider?: AdminAiProvider;
   email: string;
+  modelProfileId?: string | null;
   password: string;
   role: 'admin' | 'user';
 }
@@ -43,6 +45,7 @@ export interface AdminUserPatch {
   aiProvider?: AdminAiProvider | null;
   aiProviderOverrides?: AdminModelProviderOverrides;
   disabled?: boolean;
+  modelProfileId?: string | null;
   password?: string;
   role?: 'admin' | 'user';
 }
@@ -219,168 +222,6 @@ export interface AdminYouTubeResearchLabResult {
   productionVideoClipsEnabled: boolean;
 }
 
-export interface AdminModelConfig {
-  aiProvider: AdminAiProvider;
-  aiProviderOverrides: AdminModelProviderOverrides;
-  artifactModel: string;
-  artifactInteractiveModel: string;
-  artifactInteractiveReasoningEffort: AdminReasoningEffort;
-  artifactReasoningEffort: AdminReasoningEffort;
-  artifactVisualReviewMaxRounds: number;
-  artifactVisualReviewEnabled: boolean;
-  assessmentModel: string;
-  assessmentReasoningEffort: AdminReasoningEffort;
-  codexAssessmentModel: string;
-  codexArtifactModel: string;
-  codexArtifactInteractiveModel: string;
-  codexContextModel: string;
-  codexCourseModel: string;
-  codexFastModelSlots: Array<
-    | 'artifact'
-    | 'artifactInteractive'
-    | 'assessment'
-    | 'context'
-    | 'course'
-    | 'lesson'
-    | 'progress'
-    | 'playbackPreparation'
-    | 'scene'
-    | 'sceneIcon'
-    | 'research'
-  >;
-  codexLessonModel: string;
-  codexProgressModel: string;
-  codexPlaybackPreparationModel: string;
-  codexSceneModel: string;
-  codexSceneIconModel: string;
-  codexResearchModel: string;
-  contextModel: string;
-  contextReasoningEffort: AdminReasoningEffort;
-  courseModel: string;
-  courseReasoningEffort: AdminReasoningEffort;
-  imageModel: string;
-  embeddingModel: string;
-  lessonModel: string;
-  lessonReasoningEffort: AdminReasoningEffort;
-  progressModel: string;
-  playbackPreparationModel: string;
-  sceneModel: string;
-  sceneIconModel: string;
-  progressReasoningEffort: AdminReasoningEffort;
-  playbackPreparationReasoningEffort: AdminReasoningEffort;
-  sceneReasoningEffort: AdminReasoningEffort;
-  sceneIconReasoningEffort: AdminReasoningEffort;
-  researchModel: string;
-  researchReasoningEffort: AdminReasoningEffort;
-  ttsModel: string;
-  ttsVoice: string;
-  updatedAt: string;
-}
-
-export type AdminModelConfigPatch = Partial<
-  Pick<
-    AdminModelConfig,
-    | 'aiProvider'
-    | 'aiProviderOverrides'
-    | 'artifactModel'
-    | 'artifactInteractiveModel'
-    | 'artifactInteractiveReasoningEffort'
-    | 'artifactReasoningEffort'
-    | 'artifactVisualReviewMaxRounds'
-    | 'artifactVisualReviewEnabled'
-    | 'assessmentModel'
-    | 'assessmentReasoningEffort'
-    | 'codexAssessmentModel'
-    | 'codexArtifactModel'
-    | 'codexArtifactInteractiveModel'
-    | 'codexContextModel'
-    | 'codexCourseModel'
-    | 'codexFastModelSlots'
-    | 'codexLessonModel'
-    | 'codexProgressModel'
-    | 'codexPlaybackPreparationModel'
-    | 'codexSceneModel'
-    | 'codexSceneIconModel'
-    | 'codexResearchModel'
-    | 'contextModel'
-    | 'contextReasoningEffort'
-    | 'courseModel'
-    | 'courseReasoningEffort'
-    | 'imageModel'
-    | 'embeddingModel'
-    | 'lessonModel'
-    | 'lessonReasoningEffort'
-    | 'progressModel'
-    | 'playbackPreparationModel'
-    | 'sceneModel'
-    | 'sceneIconModel'
-    | 'progressReasoningEffort'
-    | 'playbackPreparationReasoningEffort'
-    | 'sceneReasoningEffort'
-    | 'sceneIconReasoningEffort'
-    | 'researchModel'
-    | 'researchReasoningEffort'
-    | 'ttsModel'
-    | 'ttsVoice'
-  >
->;
-
-export const DEFAULT_ADMIN_MODEL_CONFIG: AdminModelConfig = {
-  aiProvider: 'openrouter',
-  aiProviderOverrides: {},
-  artifactModel: 'deepseek/deepseek-v4-pro',
-  artifactInteractiveModel: 'openai/gpt-5.6-terra',
-  artifactInteractiveReasoningEffort: 'low',
-  artifactReasoningEffort: 'none',
-  artifactVisualReviewMaxRounds: 1,
-  artifactVisualReviewEnabled: true,
-  assessmentModel: 'google/gemini-3.1-flash-lite',
-  assessmentReasoningEffort: 'medium',
-  codexAssessmentModel: 'gpt-5.6-luna',
-  codexArtifactModel: 'gpt-5.6-sol',
-  codexArtifactInteractiveModel: 'gpt-5.6-sol',
-  codexContextModel: 'gpt-5.6-luna',
-  codexCourseModel: 'gpt-5.6-luna',
-  codexFastModelSlots: ['artifact', 'artifactInteractive', 'course', 'lesson'],
-  codexLessonModel: 'gpt-5.6-terra',
-  codexProgressModel: 'gpt-5.6-luna',
-  codexPlaybackPreparationModel: 'gpt-6-luna',
-  codexSceneModel: 'gpt-6-luna',
-  codexSceneIconModel: 'gpt-6-luna',
-  codexResearchModel: 'gpt-5.6-terra',
-  contextModel: 'google/gemini-3.1-flash-lite',
-  contextReasoningEffort: 'medium',
-  courseModel: 'openai/gpt-5.6-luna',
-  courseReasoningEffort: 'medium',
-  imageModel: 'google/gemini-3.1-flash-lite-image',
-  embeddingModel: 'google/gemini-embedding-2',
-  lessonModel: 'openai/gpt-5.6-luna',
-  lessonReasoningEffort: 'high',
-  progressModel: 'google/gemini-3.1-flash-lite',
-  playbackPreparationModel: 'anthropic/claude-haiku-5.5',
-  sceneModel: 'openai/gpt-6-luna',
-  sceneIconModel: 'openai/gpt-6-luna',
-  progressReasoningEffort: 'low',
-  playbackPreparationReasoningEffort: 'low',
-  sceneReasoningEffort: 'low',
-  sceneIconReasoningEffort: 'none',
-  researchModel: 'perplexity/sonar-pro-search',
-  researchReasoningEffort: 'none',
-  ttsModel: 'google/gemini-3.8-flash-lite-tts',
-  ttsVoice: 'Zephyr',
-  updatedAt: '',
-};
-
-const readConfigValue = (value: unknown, fallback: string): string =>
-  typeof value === 'string' && value.trim() ? value.trim() : fallback;
-
-const ADMIN_REASONING_EFFORTS = new Set<AdminReasoningEffort>([
-  'none',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-]);
 const ADMIN_AI_PROVIDERS = new Set<AdminAiProvider>(['codex', 'openrouter']);
 const ADMIN_MODEL_PROVIDER_SLOTS = new Set<AdminModelProviderSlot>([
   'artifact',
@@ -393,11 +234,6 @@ const ADMIN_MODEL_PROVIDER_SLOTS = new Set<AdminModelProviderSlot>([
   'progress',
   'research',
 ]);
-
-const readAiProvider = (value: unknown): AdminAiProvider =>
-  typeof value === 'string' && ADMIN_AI_PROVIDERS.has(value as AdminAiProvider)
-    ? (value as AdminAiProvider)
-    : DEFAULT_ADMIN_MODEL_CONFIG.aiProvider;
 
 const readAiProviderOverrides = (value: unknown): AdminModelProviderOverrides => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -429,159 +265,11 @@ const normalizeAdminUser = (user: AdminUser): AdminUser => {
   };
 };
 
-const readReasoningEffort = (
-  value: unknown,
-  fallback: AdminReasoningEffort
-): AdminReasoningEffort =>
-  typeof value === 'string' && ADMIN_REASONING_EFFORTS.has(value as AdminReasoningEffort)
-    ? (value as AdminReasoningEffort)
-    : fallback;
-
-const normalizeAdminModelConfig = (
-  config: Partial<AdminModelConfig> | null | undefined
-): AdminModelConfig => ({
-  aiProvider: readAiProvider(config?.aiProvider),
-  aiProviderOverrides: readAiProviderOverrides(config?.aiProviderOverrides),
-  artifactModel: readConfigValue(config?.artifactModel, DEFAULT_ADMIN_MODEL_CONFIG.artifactModel),
-  artifactInteractiveModel: readConfigValue(
-    config?.artifactInteractiveModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.artifactInteractiveModel
-  ),
-  artifactInteractiveReasoningEffort: readReasoningEffort(
-    config?.artifactInteractiveReasoningEffort,
-    DEFAULT_ADMIN_MODEL_CONFIG.artifactInteractiveReasoningEffort
-  ),
-  artifactReasoningEffort: readReasoningEffort(
-    config?.artifactReasoningEffort,
-    DEFAULT_ADMIN_MODEL_CONFIG.artifactReasoningEffort
-  ),
-  artifactVisualReviewEnabled:
-    typeof config?.artifactVisualReviewEnabled === 'boolean'
-      ? config.artifactVisualReviewEnabled
-      : DEFAULT_ADMIN_MODEL_CONFIG.artifactVisualReviewEnabled,
-  artifactVisualReviewMaxRounds:
-    Number.isInteger(config?.artifactVisualReviewMaxRounds) &&
-    Number(config?.artifactVisualReviewMaxRounds) >= 1 &&
-    Number(config?.artifactVisualReviewMaxRounds) <= 4
-      ? Number(config?.artifactVisualReviewMaxRounds)
-      : DEFAULT_ADMIN_MODEL_CONFIG.artifactVisualReviewMaxRounds,
-  assessmentModel: readConfigValue(
-    config?.assessmentModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.assessmentModel
-  ),
-  assessmentReasoningEffort: readReasoningEffort(
-    config?.assessmentReasoningEffort,
-    DEFAULT_ADMIN_MODEL_CONFIG.assessmentReasoningEffort
-  ),
-  codexAssessmentModel: readConfigValue(
-    config?.codexAssessmentModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.codexAssessmentModel
-  ),
-  codexArtifactModel: readConfigValue(
-    config?.codexArtifactModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.codexArtifactModel
-  ),
-  codexArtifactInteractiveModel: readConfigValue(
-    config?.codexArtifactInteractiveModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.codexArtifactInteractiveModel
-  ),
-  codexContextModel: readConfigValue(
-    config?.codexContextModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.codexContextModel
-  ),
-  codexCourseModel: readConfigValue(
-    config?.codexCourseModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.codexCourseModel
-  ),
-  codexFastModelSlots: Array.isArray(config?.codexFastModelSlots)
-    ? config.codexFastModelSlots
-    : DEFAULT_ADMIN_MODEL_CONFIG.codexFastModelSlots,
-  codexLessonModel: readConfigValue(
-    config?.codexLessonModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.codexLessonModel
-  ),
-  codexProgressModel: readConfigValue(
-    config?.codexProgressModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.codexProgressModel
-  ),
-  codexPlaybackPreparationModel: readConfigValue(
-    config?.codexPlaybackPreparationModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.codexPlaybackPreparationModel
-  ),
-  codexSceneModel: readConfigValue(
-    config?.codexSceneModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.codexSceneModel
-  ),
-  codexSceneIconModel: readConfigValue(
-    config?.codexSceneIconModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.codexSceneIconModel
-  ),
-  codexResearchModel: readConfigValue(
-    config?.codexResearchModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.codexResearchModel
-  ),
-  contextModel: readConfigValue(config?.contextModel, DEFAULT_ADMIN_MODEL_CONFIG.contextModel),
-  contextReasoningEffort: readReasoningEffort(
-    config?.contextReasoningEffort,
-    DEFAULT_ADMIN_MODEL_CONFIG.contextReasoningEffort
-  ),
-  courseModel: readConfigValue(config?.courseModel, DEFAULT_ADMIN_MODEL_CONFIG.courseModel),
-  courseReasoningEffort: readReasoningEffort(
-    config?.courseReasoningEffort,
-    DEFAULT_ADMIN_MODEL_CONFIG.courseReasoningEffort
-  ),
-  imageModel: readConfigValue(config?.imageModel, DEFAULT_ADMIN_MODEL_CONFIG.imageModel),
-  embeddingModel: readConfigValue(
-    config?.embeddingModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.embeddingModel
-  ),
-  lessonModel: readConfigValue(config?.lessonModel, DEFAULT_ADMIN_MODEL_CONFIG.lessonModel),
-  lessonReasoningEffort: readReasoningEffort(
-    config?.lessonReasoningEffort,
-    DEFAULT_ADMIN_MODEL_CONFIG.lessonReasoningEffort
-  ),
-  progressModel: readConfigValue(config?.progressModel, DEFAULT_ADMIN_MODEL_CONFIG.progressModel),
-  playbackPreparationModel: readConfigValue(
-    config?.playbackPreparationModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.playbackPreparationModel
-  ),
-  sceneModel: readConfigValue(config?.sceneModel, DEFAULT_ADMIN_MODEL_CONFIG.sceneModel),
-  sceneIconModel: readConfigValue(
-    config?.sceneIconModel,
-    DEFAULT_ADMIN_MODEL_CONFIG.sceneIconModel
-  ),
-  progressReasoningEffort: readReasoningEffort(
-    config?.progressReasoningEffort,
-    DEFAULT_ADMIN_MODEL_CONFIG.progressReasoningEffort
-  ),
-  playbackPreparationReasoningEffort: readReasoningEffort(
-    config?.playbackPreparationReasoningEffort,
-    DEFAULT_ADMIN_MODEL_CONFIG.playbackPreparationReasoningEffort
-  ),
-  sceneReasoningEffort: readReasoningEffort(
-    config?.sceneReasoningEffort,
-    DEFAULT_ADMIN_MODEL_CONFIG.sceneReasoningEffort
-  ),
-  sceneIconReasoningEffort: readReasoningEffort(
-    config?.sceneIconReasoningEffort,
-    DEFAULT_ADMIN_MODEL_CONFIG.sceneIconReasoningEffort
-  ),
-  researchModel: readConfigValue(config?.researchModel, DEFAULT_ADMIN_MODEL_CONFIG.researchModel),
-  researchReasoningEffort: readReasoningEffort(
-    config?.researchReasoningEffort,
-    DEFAULT_ADMIN_MODEL_CONFIG.researchReasoningEffort
-  ),
-  ttsModel: readConfigValue(config?.ttsModel, DEFAULT_ADMIN_MODEL_CONFIG.ttsModel),
-  ttsVoice: readConfigValue(config?.ttsVoice, DEFAULT_ADMIN_MODEL_CONFIG.ttsVoice),
-  updatedAt: readConfigValue(config?.updatedAt, DEFAULT_ADMIN_MODEL_CONFIG.updatedAt),
-});
-
 const readAdminResponse = async <T>(response: Response): Promise<T> => {
   const data = (await response.json().catch(() => ({}))) as { error?: string } & T;
   if (!response.ok) {
     throw new Error(data.error || response.statusText || 'Richiesta admin non riuscita.');
   }
-
   return data;
 };
 
@@ -696,17 +384,25 @@ export const updateAdminUser = async (
   return normalizeAdminUser(response.user);
 };
 
-export const getAdminModelConfig = async (): Promise<AdminModelConfig> => {
-  const response = await requestAdmin<{ config: AdminModelConfig }>('/api/admin/model-config');
-  return normalizeAdminModelConfig(response.config);
-};
+export interface AdminModelProfiles extends ModelProfiles {
+  updatedAt: string;
+  assignedProfileIds: string[];
+  legacyRouting?: { provider: AdminAiProvider; overrides: AdminModelProviderOverrides };
+}
 
-export const patchAdminModelConfig = async (
-  patch: AdminModelConfigPatch
-): Promise<AdminModelConfig> => {
-  const response = await requestAdmin<{ config: AdminModelConfig }>('/api/admin/model-config', {
+export const getAdminModelProfiles = () =>
+  requestAdmin<AdminModelProfiles>('/api/admin/model-profiles');
+
+export const saveAdminModelProfiles = ({
+  profiles,
+  defaultProfileId,
+  updatedAt,
+}: AdminModelProfiles) =>
+  requestAdmin<AdminModelProfiles>('/api/admin/model-profiles', {
     method: 'PATCH',
-    body: JSON.stringify(patch),
+    body: JSON.stringify({ profiles, defaultProfileId, updatedAt }),
   });
-  return normalizeAdminModelConfig(response.config);
-};
+
+export const getAdminModelProfileCatalog = async () =>
+  (await requestAdmin<{ catalog: ModelProfileCatalog }>('/api/admin/model-profile-catalog'))
+    .catalog;

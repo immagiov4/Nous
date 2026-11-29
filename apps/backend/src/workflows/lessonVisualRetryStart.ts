@@ -9,6 +9,7 @@ import {
   type LessonVisualWorkflowInput,
   LessonVisualWorkflowInputSchema,
 } from './lessonVisualWorkflow.js';
+import type { ProfiledLiveModels } from './profiledWorkflowModels.js';
 import { WorkflowRuntimeUnavailableError } from './runtime/workflowRuntimeApi.js';
 import type { WorkflowRun } from './types.js';
 import type { WorkflowTransientEventPublisher } from './workflowObservability.js';
@@ -32,6 +33,7 @@ export class LessonVisualRetryPlanError extends Error {
 export interface LessonVisualRetryStartInput {
   readonly aiProvider?: unknown;
   readonly aiProviderOverrides?: unknown;
+  readonly modelProfileId?: string;
   readonly projectId: string;
   readonly requestKey: string;
   readonly sectionId: string;
@@ -52,7 +54,8 @@ interface LessonVisualRetryStartDependencies {
   readonly resolveVisualConfig: (input: {
     aiProvider?: unknown;
     aiProviderOverrides?: unknown;
-  }) => Promise<LessonVisualModelConfig>;
+    modelProfileId?: string;
+  }) => Promise<LessonVisualModelConfig & { liveModels?: ProfiledLiveModels }>;
   readonly store: WorkflowRunCreator & {
     getRunByRequestKey(input: {
       requestKey: string;
@@ -158,9 +161,10 @@ export const createLessonVisualRetryStarter = (
     const visual = await dependencies.resolveVisualConfig({
       aiProvider: input.aiProvider,
       aiProviderOverrides: input.aiProviderOverrides,
+      ...(input.modelProfileId === undefined ? {} : { modelProfileId: input.modelProfileId }),
     });
     return startWorkflowRun({
-      configOverride: { visual },
+      configOverride: { visual, ...(visual.liveModels ? { liveModels: visual.liveModels } : {}) },
       dedupeKey: retryDedupeKey(input),
       input: workflowInput,
       projectId: input.projectId,

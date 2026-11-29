@@ -10,6 +10,7 @@ import { startWorkflowRun } from './workflowStart.js';
 export interface CourseGenerationStartInput extends CourseGenerationWorkflowInput {
   readonly aiProvider?: unknown;
   readonly aiProviderOverrides?: unknown;
+  readonly modelProfileId?: string;
   readonly requestKey: string;
 }
 
@@ -31,7 +32,8 @@ export interface CourseGenerationResolvedStartDependencies {
 interface CourseGenerationStartDependencies extends CourseGenerationResolvedStartDependencies {
   readonly resolveModels: (
     aiProvider?: unknown,
-    aiProviderOverrides?: unknown
+    aiProviderOverrides?: unknown,
+    modelProfileId?: string
   ) => Promise<GlobalModelConfig>;
 }
 
@@ -65,7 +67,11 @@ export const createCourseGenerationStarter = (
   dependencies: CourseGenerationStartDependencies
 ): CourseGenerationStarter => ({
   start: async input => {
-    const models = await dependencies.resolveModels(input.aiProvider, input.aiProviderOverrides);
+    const models = await dependencies.resolveModels(
+      input.aiProvider,
+      input.aiProviderOverrides,
+      ...(input.modelProfileId === undefined ? [] : ([input.modelProfileId] as const))
+    );
     return startCourseGenerationWithModels(dependencies, {
       ...(input.diagnosticRef ? { diagnosticRef: input.diagnosticRef } : {}),
       assessmentHistory: input.assessmentHistory,

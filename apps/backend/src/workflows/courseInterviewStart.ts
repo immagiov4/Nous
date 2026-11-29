@@ -17,6 +17,7 @@ import { startWorkflowRun, type WorkflowRunCreator } from './workflowStart.js';
 export interface CourseInterviewStartInput extends CourseInterviewStartRequest {
   readonly aiProvider?: unknown;
   readonly aiProviderOverrides?: unknown;
+  readonly modelProfileId?: string;
   readonly userId: string;
 }
 
@@ -30,7 +31,8 @@ interface CourseInterviewStartDependencies {
   readonly publishTransientEvent?: WorkflowTransientEventPublisher;
   readonly resolveModels: (
     aiProvider?: unknown,
-    aiProviderOverrides?: unknown
+    aiProviderOverrides?: unknown,
+    modelProfileId?: string
   ) => Promise<GlobalModelConfig>;
   readonly store: WorkflowRunCreator;
 }
@@ -39,7 +41,11 @@ export const createCourseInterviewStarter = (
   dependencies: CourseInterviewStartDependencies
 ): CourseInterviewStarter => ({
   start: async input => {
-    const models = await dependencies.resolveModels(input.aiProvider, input.aiProviderOverrides);
+    const models = await dependencies.resolveModels(
+      input.aiProvider,
+      input.aiProviderOverrides,
+      ...(input.modelProfileId === undefined ? [] : ([input.modelProfileId] as const))
+    );
     const preferences = await dependencies.readPreferences?.(input.userId);
     const requestInput = {
       ...CoursePlanningPreferencesSchema.parse(input),

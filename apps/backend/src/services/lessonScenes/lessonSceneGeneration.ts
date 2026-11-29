@@ -103,6 +103,7 @@ export type LessonSceneOutcome =
     };
 
 export type GenerateLessonSceneInput = Omit<RenderResolvedLessonVisualInput, 'plan'> & {
+  readonly models?: GlobalModelConfig;
   readonly allowedSceneRelationKinds?: readonly LessonSceneRelationKind[];
   readonly allowedSceneTypes?: readonly LessonSceneType[];
   readonly authoredFormulaFallback?: boolean;
@@ -1105,7 +1106,6 @@ const findBoundaryDraftProblems = (
 };
 
 const findConceptFamilyDraftProblems = (
-  draft: SceneDraft,
   scene: LessonScene,
   {
     narration,
@@ -1161,7 +1161,7 @@ const findDraftProblems = (
     ? ['Use either an essential closing question or a necessary note, or leave both empty.']
     : []),
   ...findBoundaryDraftProblems(draft, source, input.supportsConceptLayout ?? true),
-  ...findConceptFamilyDraftProblems(draft, scene, input),
+  ...findConceptFamilyDraftProblems(scene, input),
   ...findLessonSceneProblems(scene, source, input.narration),
 ];
 
@@ -1886,7 +1886,8 @@ export async function generateLessonScene(
   // Scenes replace the artifact pipeline, so they run on the provider resolved for this run's
   // visuals (the learner's provider), while scene models come from the live configuration.
   const { config, enabledStudios } = await getResolvedLessonSceneConfig(
-    input.config.artifact.provider
+    input.config.artifact.provider,
+    input.models
   );
   const catalog = catalogSelection(input, enabledStudios);
   const { outputSchema, types, studio: offered, traceStudio: studio, system } = catalog;

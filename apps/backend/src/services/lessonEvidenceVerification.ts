@@ -155,7 +155,7 @@ export const verifyLessonEvidence = async (
     config: input.config,
     output: { name: 'lesson_factual_verification', schema },
     prompt,
-    reasoningEffort: LESSON_EVIDENCE_REASONING_EFFORT,
+    reasoningEffort: input.reviewReasoningEffort ?? LESSON_EVIDENCE_REASONING_EFFORT,
     signal: input.signal,
     slot: 'lesson',
     system: FACTUAL_REVIEW_INSTRUCTIONS,
