@@ -5,6 +5,7 @@ import { usePersistedLibraryFolderExpansion } from '../../hooks/library/usePersi
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import type { LibraryContextRef, LibraryTree, LibraryTreeNode } from '../../types.ts';
 import { getAttachedContextProjectIds } from '../../utils/library/tree.ts';
+import ModalDialog from '../shared/ModalDialog.tsx';
 
 type MenuAlign = 'start' | 'end';
 type MenuVerticalPlacement = 'above' | 'below';
@@ -20,6 +21,7 @@ interface HomeChatLibraryContextPickerProps {
   readonly menuVerticalPlacement: MenuVerticalPlacement;
   readonly onToggleContextRef: (reference: LibraryContextRef) => void;
   readonly onUploadSourceClick: () => void;
+  readonly openerRef?: RefObject<HTMLButtonElement | null>;
 }
 
 interface LibraryContextTreeNodeProps {
@@ -239,7 +241,9 @@ export default function HomeChatLibraryContextPicker({
   menuVerticalPlacement,
   onToggleContextRef,
   onUploadSourceClick,
+  openerRef,
 }: HomeChatLibraryContextPickerProps) {
+  const titleId = useId();
   const { expandedFolderIds, toggleFolderExpansion } =
     usePersistedLibraryFolderExpansion(libraryTree);
   const attachedProjectIds = useMemo(
@@ -294,29 +298,28 @@ export default function HomeChatLibraryContextPicker({
 
   if (isMobileViewport) {
     return (
-      <dialog
-        open
-        aria-modal="true"
-        className="fixed inset-0 z-[55] m-0 flex h-full max-h-none w-full max-w-none items-end border-0 bg-black/30 p-3 md:hidden"
+      <ModalDialog
+        labelledBy={titleId}
+        onDismiss={close}
+        openerRef={openerRef}
+        className="items-end p-3 backdrop:bg-black/30 open:flex md:hidden"
       >
-        <button
-          type="button"
-          className="absolute inset-0"
-          aria-label={t('Chiudi selettore contesto')}
-          onClick={close}
-        />
         <div className="relative z-10 w-full rounded-[1.8rem] border border-gray-200 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-[0.7rem] font-semibold uppercase tracking-[0.18em] text-gray-400 dark:text-zinc-500">
                 {t('Allega contesto')}
               </p>
-              <h4 className="mt-1 text-lg font-semibold text-gray-900 dark:text-zinc-100">
+              <h4
+                id={titleId}
+                className="mt-1 text-lg font-semibold text-gray-900 dark:text-zinc-100"
+              >
                 {t('Contesto libreria')}
               </h4>
             </div>
             <button
               type="button"
+              aria-label={t('Chiudi selettore contesto')}
               onClick={close}
               className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-800 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
             >
@@ -328,7 +331,7 @@ export default function HomeChatLibraryContextPicker({
           </div>
           {tree}
         </div>
-      </dialog>
+      </ModalDialog>
     );
   }
 
@@ -340,11 +343,12 @@ export default function HomeChatLibraryContextPicker({
           ? 'bottom-[calc(100%+0.75rem)]'
           : 'top-[calc(100%+0.75rem)]'
       } ${menuAlign === 'end' ? 'right-0' : 'left-0'}`}
-      role="menu"
+      role="dialog"
+      aria-labelledby={titleId}
     >
       <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-zinc-700/70">
         <div>
-          <p className="text-sm font-semibold text-gray-900 dark:text-zinc-100">
+          <p id={titleId} className="text-sm font-semibold text-gray-900 dark:text-zinc-100">
             {t('Contesto libreria')}
           </p>
           <p className="text-xs text-gray-500 dark:text-zinc-400">
