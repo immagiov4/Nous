@@ -135,6 +135,8 @@ if (new URLSearchParams(location.search).has('case')) {
     quote: '',
   };
   const conceptExample = new URLSearchParams(location.search).get('concept-example');
+  const conceptReveal =
+    conceptExample === 'grid-formula' && new URLSearchParams(location.search).has('reveal');
   if (conceptExample) {
     scene = { ...scene, type: 'concepts', diagram: undefined };
     const items = (entries: readonly [string, string, string][]) =>
@@ -152,6 +154,50 @@ if (new URLSearchParams(location.search).has('case')) {
           ]),
         };
         break;
+      case 'grid-formula': {
+        const paired = new URLSearchParams(location.search).has('paired');
+        const additionRule = String.raw`P(A\text{ oppure }B)=P(A)+P(B)`;
+        const formula = paired
+          ? additionRule
+          : String.raw`\underbrace{${additionRule}}_{\text{eventi disgiunti}}`;
+        const display = new URLSearchParams(location.search).has('display');
+        const overlap = new URLSearchParams(location.search).has('overlap')
+          ? String.raw`\llap{X}`
+          : '';
+        let detail = display
+          ? String.raw`Nessun esito in comune: \[${formula}\]`
+          : String.raw`Nessun esito in comune: \(${overlap}${formula}\)`;
+        if (new URLSearchParams(location.search).has('tall')) {
+          detail = String.raw`Nessun esito in comune: \(\smash[t]{\frac{\rule{0.15em}{2em}}{2}}\rule{30em}{0.1em}\)`;
+        }
+        if (new URLSearchParams(location.search).has('centered')) {
+          detail = String.raw`Nessun esito in comune: \(\mathclap{\rule{8em}{0.2em}}\rule{30em}{0.1em}\)`;
+        }
+        if (new URLSearchParams(location.search).has('tagged')) {
+          detail = String.raw`Prima: \[x=\frac{1}{2}\tag{1}\] Dopo.`;
+        }
+        if (new URLSearchParams(location.search).has('tagged-overlap')) {
+          detail = String.raw`Prima: \[\llap{\rule{5em}{0.2em}}x=\frac{1}{2}\tag{1111111111}\] Dopo.`;
+        }
+        scene = {
+          ...scene,
+          title: 'Regole della probabilità',
+          conceptLayout: 'grid',
+          items: items([
+            ['Evento', 'Un insieme di esiti possibili', 'point'],
+            ['Eventi disgiunti', 'Due eventi senza esiti in comune', 'point'],
+            ['Additività per eventi disgiunti', detail, 'point'],
+          ]),
+        };
+        if (paired) {
+          scene.items.push({
+            label: 'Complemento',
+            detail: 'Tutti gli esiti fuori da un evento',
+            icon: 'point',
+          });
+        }
+        break;
+      }
       case 'roles':
         scene = {
           ...scene,
@@ -225,8 +271,8 @@ if (new URLSearchParams(location.search).has('case')) {
               scene,
               motion: [
                 {
-                  effect: 'focus',
-                  targets: ['item:0'],
+                  effect: conceptReveal ? 'reveal' : 'focus',
+                  targets: [conceptReveal ? 'item:2' : 'item:0'],
                   quote: source.speech.slice(source.speech.lastIndexOf(' ') + 1),
                 },
               ],
@@ -365,8 +411,12 @@ if (new URLSearchParams(location.search).has('case')) {
       </main>
     );
   } else {
-    renderBlock(formulaPath === 'inherited' ? 1 : 0);
+    renderBlock(formulaPath === 'inherited' ? 1 : 0, conceptReveal ? 0 : undefined);
   }
+  if (conceptReveal)
+    addEventListener('concept-seek', event =>
+      renderBlock(0, (event as CustomEvent<number>).detail)
+    );
   if (boundaryProof) {
     let index = 0;
     addEventListener('playback-next', () => {
