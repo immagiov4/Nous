@@ -192,7 +192,9 @@ test('lets the graph planner claim an explicitly rooted path before asking for a
   const passage =
     'Cammino: sequenza di nodi <n0, n1, …, nk> dove il nodo ni è padre del nodo ni+1, per 0 ≤ i < k. Il livello della radice è 0.';
   const stageStudioImage = vi.fn(async () => undefined);
-  generateStructuredOutputMock.mockResolvedValue(sceneDraft(passage));
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'graph', imageFit: false })
+    .mockResolvedValue(sceneDraft(passage));
 
   await generateLessonScene({
     ...whiteboardInput,
@@ -201,8 +203,67 @@ test('lets the graph planner claim an explicitly rooted path before asking for a
     stageStudioImage,
   });
 
-  expect(whiteboardRoles()).toEqual(['lesson_studio_selection']);
+  expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_studio_selection']);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[0][0].prompt).rootedPathCandidate).toBe(
+    true
+  );
   expect(stageStudioImage).not.toHaveBeenCalled();
+});
+
+test('reads the correction to a quoted rooted path before reserving the graph studio', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
+  const passage = [
+    'Esaminiamo un esempio di definizione errata.',
+    'Cammino: sequenza di nodi <n0, n1, …, nk> dove il nodo ni è padre del nodo ni+1, per 0 ≤ i < k.',
+    'Si dice anche che il livello della radice è 0.',
+    'Questa definizione non si applica: la sequenza descritta qui non rappresenta un albero.',
+  ].join('\n');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValue(sceneDraft(passage));
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_studio_selection',
+  ]);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[0][0].prompt).section).toBe(passage);
+});
+
+test('uses a shared prefix when the first sentence exceeds the selection cap', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const firstWords = 'Ada trasferisce 37 euro a Bruno, ';
+  const filler = 'a condizione che la richiesta sia valida, ';
+  const passage = firstWords + filler.repeat(Math.ceil(MAX_VISUAL_LESSON_CHARS / filler.length));
+  const draft = compactWhiteboard();
+  draft.spec.relations[0].label = '37 euro';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, lessonMarkdown: passage })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram' } },
+  });
+  const [claim, extraction, review] = generateStructuredOutputMock.mock.calls.map(
+    ([call]) => JSON.parse(call.prompt).section
+  );
+  expect(claim).toMatch(/^Ada trasferisce 37 euro a Bruno,/u);
+  expect(claim.length).toBeGreaterThan(MAX_VISUAL_LESSON_CHARS - filler.length);
+  expect(claim.length).toBeLessThanOrEqual(MAX_VISUAL_LESSON_CHARS);
+  expect(extraction).toBe(claim);
+  expect(review).toBe(claim);
 });
 
 test('only offers the whiteboard when both the workflow and the opt-in enable it', async () => {
@@ -476,6 +537,36 @@ test('keeps a sourced containment caption on the staged board', async () => {
   });
 });
 
+test('repairs competing containment parents before any source review', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const draft = compactWhiteboard();
+  draft.spec.entities.push({ id: 'ufficio', label: 'Ufficio' });
+  draft.spec.relations = [
+    { from: 'ada', to: 'bruno', kind: 'contains', label: 'Membro' },
+    { from: 'ufficio', to: 'bruno', kind: 'contains', label: 'Membro' },
+  ];
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram', spec: { links: [{ from: 'ada', to: 'bruno' }] } } },
+  });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_repair',
+    'lesson_whiteboard_source_review',
+  ]);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
+    stage: 'geometry',
+    field: 'relations.1.to',
+  });
+});
+
 test('compiles a diagram when a source entity ID resembles a connector ID', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const draft = compactWhiteboard();
@@ -527,6 +618,10 @@ test('does not claim a symbolically listed path where only even indices have the
 test.each([
   ['1 euro', 'Ada trasferisce 1e5 euro a Bruno.'],
   ['12 euro', 'Ada trasferisce 12\u202f000 euro a Bruno.'],
+  [
+    '1 euro',
+    `${'x'.repeat(MAX_VISUAL_LESSON_CHARS - ' Ada versa 1'.length)} Ada versa 1\u202f000 euro a Bruno.`,
+  ],
   [
     '1 euro',
     whiteboardSource +

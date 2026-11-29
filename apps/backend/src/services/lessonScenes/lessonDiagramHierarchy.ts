@@ -4,8 +4,8 @@ const symbolicPath =
   /(?:^|[.\n])\s*[•-]?\s*(?:cammino\s*:\s*sequenza di nodi|path\s*:\s*sequence of nodes)\s*[<⟨]\s*(?<stem>[a-z])_?0\s*,\s*\k<stem>_?1\s*,\s*(?:\.{3}|…)\s*,\s*\k<stem>_?k\s*[>⟩]\s*(?:dove\s+il|where\s+the)\s+/iu;
 const rootLevel = /(?:livello della radice\s+(?:è|vale)|level of the root\s+is)\s+0(?!\d|[.,]\d)/iu;
 
-/** A declared root and a symbolic parent chain provide a concrete, engine-supported relation. */
-export function claimsSymbolicRootedPath(section: string) {
+/** A symbolic parent chain with a root fits the graph planner if the passage affirms it. */
+export function hasSymbolicRootedPath(section: string) {
   const source = section.normalize('NFKC');
   const path = symbolicPath.exec(source);
   const stem = path?.groups?.stem;
