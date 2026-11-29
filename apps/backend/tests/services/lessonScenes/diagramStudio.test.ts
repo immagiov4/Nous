@@ -265,6 +265,36 @@ test('does not treat a device name inside another name as a second endpoint', ()
   expect(planDiagram({ spec, anchors: [narration] }, source)).toBeDefined();
 });
 
+test('requires unique endpoint identifiers when devices have the same name', () => {
+  const first = 'Il Server 192.168.10.1 risponde. Il Server esegue una verifica.';
+  const pair = 'Il Server 192.168.10.1 invia al Server 192.168.10.2.';
+  const source = { section: `${first} ${pair}`, narration: pair };
+  const spec = {
+    kind: 'board',
+    title: 'Scambio',
+    regions: [],
+    nodes: ['192.168.10.1', '192.168.10.2'].map((address, index) => ({
+      id: `server-${index}`,
+      name: cite('Server', pair),
+      address: cite(address, pair),
+      glyph: 'server',
+      regions: [],
+    })),
+    links: [
+      {
+        id: 'edge',
+        from: 'server-0',
+        to: 'server-1',
+        evidence: { source: 'section', quote: first },
+      },
+    ],
+    beats: [{ kind: 'link', link: 'edge' }],
+  };
+  expect(planDiagram({ spec, anchors: [pair] }, source)).toBeUndefined();
+  spec.links[0].evidence.quote = pair;
+  expect(planDiagram({ spec, anchors: [pair] }, source)).toBeDefined();
+});
+
 test('rejects node membership without a citation for both the member and the region', () => {
   const narration = 'Client appartiene alla LAN.';
   const spec = {
@@ -462,13 +492,22 @@ test('moves the bit boundary at the spoken cue and restores it on rewind', () =>
   expect(boundary()?.children[0].attrs.d).toEqual(origin);
 });
 
-test('rejects a focus stroke that leaves the stage while its device and label fit', () => {
+test('sketches an underline below the focused label without crossing the device', () => {
   const spec = orderedLane('Focus', ['I']);
   const focus = { ...spec, beats: [{ kind: 'focus', node: 'node-0' }] } satisfies DiagramSpec;
-  expect(renderDiagramFrame(focus, { width: 24, height: 100 }, 0, 0).problems).toContain('overlap');
+  const { surface, problems } = renderDiagramFrame(focus, phone, 0, 1);
+  const underline = [...descendants(surface)].find(node => node.data.diagramPart === 'focus');
+  expect(underline?.attrs.d).toBeDefined();
+  expect(problems).toEqual([]);
 });
 
 const motionStage = { left: 0, top: 0, right: 100, bottom: 100 };
+
+test('rejects a drawn focus ring that leaves the stage', () => {
+  const paint = diagramInk(new VectorNode('root', {}, { width: 100, height: 100 }));
+  paint.circleBit([12, 20], [28, 28]);
+  expect(paint.motionOverlaps(motionStage)).toBe(true);
+});
 
 test('rejects a drawn arrowhead that reaches a label below the shaft', () => {
   const paint = diagramInk(new VectorNode('root', {}, { width: 100, height: 100 }));
@@ -481,6 +520,19 @@ test('rejects a drawn arrowhead that reaches a label below the shaft', () => {
   );
   expect(paint.motionOverlaps(motionStage)).toBe(false);
   paint.label('I', [73, 44]);
+  expect(paint.motionOverlaps(motionStage)).toBe(true);
+});
+
+test('still measures label ink when a device ID matches the label element ID', () => {
+  const paint = diagramInk(new VectorNode('root', {}, { width: 100, height: 100 }));
+  paint.label('I', [73, 44]);
+  paint.arrow(
+    [
+      [20, 30],
+      [80, 30],
+    ],
+    { carriesPacket: false, deviceIds: ['text-0'] }
+  );
   expect(paint.motionOverlaps(motionStage)).toBe(true);
 });
 

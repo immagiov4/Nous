@@ -2,7 +2,12 @@ import rough from 'roughjs';
 import { textAt } from './chart';
 import { diagramGlyphs } from './diagramGlyphs';
 import { crossesLabel, pointOnPath } from './diagramRoute';
-import { type LayoutBounds, type LayoutElement, MIN_TEXT_PX } from './layoutValidation';
+import {
+  type LayoutBounds,
+  type LayoutElement,
+  MIN_TEXT_GAP_PX,
+  MIN_TEXT_PX,
+} from './layoutValidation';
 import type { StudioAnchor } from './studioTypography';
 import { overlaps, vectorBounds } from './vectorBounds';
 import { type Point, shiftBounds, svg, type VectorNode } from './vectorScene';
@@ -33,6 +38,10 @@ function outsideStage(stage: LayoutBounds, bounds: LayoutBounds) {
   );
 }
 
+function isAttachedDevice(obstacle: LayoutElement, deviceIds: readonly string[]) {
+  return obstacle.mark && deviceIds.includes(obstacle.id);
+}
+
 function packetOverlaps(
   { points, deviceIds }: { points: readonly Point[]; deviceIds: readonly string[] },
   obstacles: readonly LayoutElement[],
@@ -55,7 +64,7 @@ function packetOverlaps(
     .some((to, index) =>
       obstacles.some(
         obstacle =>
-          !deviceIds.includes(obstacle.id) &&
+          !isAttachedDevice(obstacle, deviceIds) &&
           crossesLabel(points[index], to, obstacle.bounds, radius)
       )
     );
@@ -91,7 +100,7 @@ function movingStrokeOverlaps(
     return (
       outsideStage(stage, swept) ||
       obstacles.some(
-        obstacle => !deviceIds.includes(obstacle.id) && overlaps(swept, obstacle.bounds)
+        obstacle => !isAttachedDevice(obstacle, deviceIds) && overlaps(swept, obstacle.bounds)
       )
     );
   });
@@ -159,20 +168,21 @@ export function diagramInk(surface: VectorNode) {
     });
   }
 
-  function focus(
-    [x, y]: Point,
-    [width, height]: Point,
-    { part = 'focus', deviceIds = [] }: { part?: string; deviceIds?: readonly string[] } = {}
-  ) {
+  function circleBit([x, y]: Point, [width, height]: Point) {
     drawOn(
       generator.ellipse(x, y, width, height, {
         ...stroke(accent),
         curveFitting: 1,
         roughness: 0.7,
       }),
-      part,
-      deviceIds
+      'decisive-bit',
+      []
     );
+  }
+
+  function underline({ left, right, bottom }: LayoutBounds) {
+    const y = bottom + MIN_TEXT_GAP_PX / 2;
+    drawOn(generator.line(left, y, right, y, stroke(accent)), 'focus', []);
   }
 
   function arrow(
@@ -296,7 +306,8 @@ export function diagramInk(surface: VectorNode) {
     animate,
     label,
     box,
-    focus,
+    circleBit,
+    underline,
     arrow,
     glyph,
     port,

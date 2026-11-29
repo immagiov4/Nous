@@ -93,9 +93,7 @@ function drawBitStrip(
       const x = firstBit + bitSpacing * (i + 0.5);
       paint.label(bit, [x, y], { data: true, part: 'bit-value' });
       if (i === (highlight ?? -1) - 24)
-        paint.focus([x, y - MIN_TEXT_PX / 3], [MIN_TEXT_PX + PAD / 2, MIN_TEXT_PX + PAD], {
-          part: 'decisive-bit',
-        });
+        paint.circleBit([x, y - MIN_TEXT_PX / 3], [MIN_TEXT_PX + PAD / 2, MIN_TEXT_PX + PAD]);
     }
   }
 }
@@ -420,13 +418,8 @@ function drawBoard(
   if (!distinguishableDevices(spec)) return 'label-association';
   if (!beat) return;
   if (beat.kind === 'focus') {
-    const target = nodes.get(beat.node);
-    if (target) {
-      const [x, y] = target.at;
-      paint.focus([x, y - PAD / 2], [target.size + PAD, target.size], {
-        deviceIds: [beat.node],
-      });
-    }
+    const target = paint.labels.find(label => label.containerId === beat.node);
+    if (target) paint.underline(target.bounds);
     return;
   }
   const link = spec.links.find(link => link.id === beat.link);

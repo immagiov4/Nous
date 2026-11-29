@@ -72,7 +72,7 @@ function areCited(citation: Citation, source: DiagramSource, literal: string, ot
 function boardNode(
   node: BoardDraft['nodes'][number],
   source: DiagramSource,
-  regionNames: ReadonlyMap<string, string>,
+  relationship: { node: string | undefined; regions: ReadonlyMap<string, string | undefined> },
   portLabels: ReadonlyMap<string, string>
 ) {
   const { name, address, ports, regions, ...data } = node;
@@ -80,8 +80,13 @@ function boardNode(
   if (!areCited(name, source, name.value)) return undefined;
   if (address && !areCited(address, source, address.value, name.value)) return undefined;
   for (const { region, evidence } of regions) {
-    const regionName = regionNames.get(region);
-    if (!regionName || !areCited(evidence, source, name.value, regionName)) return undefined;
+    const regionName = relationship.regions.get(region);
+    if (
+      !regionName ||
+      !relationship.node ||
+      !areCited(evidence, source, relationship.node, regionName)
+    )
+      return undefined;
   }
   for (const port of ports ?? []) {
     if (!areCited(port.address, source, port.address.value, name.value)) return undefined;
@@ -95,6 +100,30 @@ function boardNode(
       label: portLabels.get(port.address.value) ?? port.address.value,
     })),
   };
+}
+
+function uniqueReferences(values: readonly (string | undefined)[]) {
+  const unique = new Set<string>();
+  const repeats = new Set<string>();
+  for (const value of values) {
+    if (value === undefined) continue;
+    const key = normalize(value);
+    if (unique.has(key)) repeats.add(key);
+    unique.add(key);
+  }
+  return (value: string | undefined) =>
+    value === undefined || repeats.has(normalize(value)) ? undefined : value;
+}
+
+function nodeReferences(nodes: BoardDraft['nodes']) {
+  const uniqueName = uniqueReferences(nodes.map(node => node.name.value));
+  const uniqueAddress = uniqueReferences(nodes.map(node => node.address?.value));
+  return new Map(
+    nodes.map(({ id, name, address }) => [
+      id,
+      uniqueName(name.value) ?? uniqueAddress(address?.value),
+    ])
+  );
 }
 
 function distinctPortLabels(nodes: BoardDraft['nodes']) {
@@ -116,7 +145,7 @@ function distinctPortLabels(nodes: BoardDraft['nodes']) {
 function compileBoard(spec: BoardDraft, source: DiagramSource): DiagramSpec | undefined {
   const { nodes, regions, links, packetDestination, ...data } = spec;
   if (regions.some(({ name }) => !areCited(name, source, name.value))) return undefined;
-  const nodeNames = new Map(nodes.map(({ id, name }) => [id, name.value]));
+  const nodeNames = nodeReferences(nodes);
   for (const link of links) {
     const from = nodeNames.get(link.from);
     const to = nodeNames.get(link.to);
@@ -125,8 +154,11 @@ function compileBoard(spec: BoardDraft, source: DiagramSource): DiagramSpec | un
   if (packetDestination && !areCited(packetDestination, source, packetDestination.value))
     return undefined;
   const portLabels = distinctPortLabels(nodes);
-  const regionNames = new Map(regions.map(({ id, name }) => [id, name.value]));
-  const compiled = nodes.map(node => boardNode(node, source, regionNames, portLabels));
+  const uniqueRegion = uniqueReferences(regions.map(({ name }) => name.value));
+  const regionNames = new Map(regions.map(({ id, name }) => [id, uniqueRegion(name.value)]));
+  const compiled = nodes.map(node =>
+    boardNode(node, source, { node: nodeNames.get(node.id), regions: regionNames }, portLabels)
+  );
   if (compiled.some(node => !node)) return undefined;
   return {
     ...data,
