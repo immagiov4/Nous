@@ -14,6 +14,15 @@ type DiagramSource = { section: string; narration: string };
 type Citation = { source: keyof DiagramSource; quote: string };
 type BoardDraft = Extract<DiagramDraft['spec'], { kind: 'board' }>;
 
+function followsAddress(text: string, start: number, literal: string) {
+  if (!/^[./]\d/u.test(literal)) return false;
+  const address = text.slice(0, start).match(/(?:^|[^\p{L}\p{N}_.])((?:\d{1,3}\.)+\d{1,3})$/u)?.[1];
+  const parts = address?.split('.') ?? [];
+  return (
+    parts.length === (literal.startsWith('.') ? 3 : 4) && parts.every(part => Number(part) <= 255)
+  );
+}
+
 function containsValue(quote: string, value: string) {
   const excerpt = normalize(quote);
   const literal = normalize(value);
@@ -25,9 +34,8 @@ function containsValue(quote: string, value: string) {
     const left = excerpt[start - 1] ?? '';
     const right = excerpt[start + literal.length] ?? '';
     // A stated suffix can match its full IPv4 value. The last digit still needs a boundary.
-    const numericSuffix = /^[./]\d/u.test(literal);
     if (
-      (!token.test(left) || numericSuffix) &&
+      (!token.test(left) || followsAddress(excerpt, start, literal)) &&
       !token.test(right) &&
       (!/\d$/u.test(literal) || !/^\.\d/u.test(excerpt.slice(start + literal.length)))
     )
@@ -41,10 +49,18 @@ function isQuoted({ source: field, quote }: Citation, source: DiagramSource) {
 }
 
 function isCited(citation: Citation, source: DiagramSource, literal: string) {
-  return isQuoted(citation, source) && containsValue(citation.quote, literal);
+  return (
+    isQuoted(citation, source) &&
+    containsValue(citation.quote, literal) &&
+    containsValue(source[citation.source], literal)
+  );
 }
 
-function boardNode(node: BoardDraft['nodes'][number], source: DiagramSource) {
+function boardNode(
+  node: BoardDraft['nodes'][number],
+  source: DiagramSource,
+  portLabels: ReadonlyMap<string, string>
+) {
   const { name, address, ports, ...data } = node;
   if (/[\r\n]|(?:\d{1,3}\.){3}\d{1,3}/u.test(name.value)) return undefined;
   if (!isCited(name, source, name.value)) return undefined;
@@ -59,9 +75,25 @@ function boardNode(node: BoardDraft['nodes'][number], source: DiagramSource) {
     label: address ? copy.nodeAddress(name.value, address.value) : name.value,
     ports: ports?.map(port => ({
       region: port.region,
-      label: copy.portAddress(port.address.value),
+      label: portLabels.get(port.address.value) ?? port.address.value,
     })),
   };
+}
+
+function distinctPortLabels(nodes: BoardDraft['nodes']) {
+  const addresses = [
+    ...new Set(nodes.flatMap(node => node.ports?.map(port => port.address.value) ?? [])),
+  ];
+  const suffixes = addresses.map(copy.portAddress);
+  return new Map(
+    addresses.map((address, index) => {
+      const suffix = suffixes[index];
+      return [
+        address,
+        suffixes.indexOf(suffix) === suffixes.lastIndexOf(suffix) ? suffix : address,
+      ];
+    })
+  );
 }
 
 function compileBoard(spec: BoardDraft, source: DiagramSource): DiagramSpec | undefined {
@@ -70,7 +102,8 @@ function compileBoard(spec: BoardDraft, source: DiagramSource): DiagramSpec | un
   if (links.some(({ evidence }) => !isQuoted(evidence, source))) return undefined;
   if (packetDestination && !isCited(packetDestination, source, packetDestination.value))
     return undefined;
-  const compiled = nodes.map(node => boardNode(node, source));
+  const portLabels = distinctPortLabels(nodes);
+  const compiled = nodes.map(node => boardNode(node, source, portLabels));
   if (compiled.some(node => !node)) return undefined;
   return {
     ...data,
@@ -100,6 +133,7 @@ function anchorsInOrder(anchors: readonly string[], narration: string) {
     const offset = narration.indexOf(anchor, end);
     if (
       offset < 0 ||
+      token.test(narration[offset - 1] ?? '') ||
       narration.indexOf(anchor) !== offset ||
       narration.indexOf(anchor, offset + 1) >= 0
     )

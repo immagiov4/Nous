@@ -94,7 +94,8 @@ export function buildAlgorithmLayout(
     const drawing = buildDiagram(
       scene.geometryStudio.spec,
       viewport ?? readerStudioViewports.desktop,
-      cues
+      cues,
+      durationMs
     );
     return {
       surface: drawing.surface,

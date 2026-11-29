@@ -6,6 +6,7 @@ import {
 } from '@shared/lessonStudios/diagram';
 import { planDiagram } from '@shared/lessonStudios/diagramPlan';
 import { type DiagramSpec, isPlayableDiagram } from '@shared/lessonStudios/diagramSpec';
+import { findGeometryProblems } from '@shared/lessonStudios/geometry';
 import { descendants } from '@shared/lessonStudios/vectorScene';
 import { expect, test } from 'vitest';
 
@@ -234,6 +235,49 @@ test('rejects two anchors in one spoken token and repeated bit states', () => {
       source
     )
   ).toBeUndefined();
+});
+
+test('requires true IPv4 notation and a whole spoken anchor', () => {
+  const narration = 'Il rapporto è 1/25. I numeri sono 1.25 e 1.150.';
+  const spec = {
+    kind: 'bit-strip',
+    title: 'Confronto',
+    octets: [cite(25, narration), cite(150, narration)],
+    beats: [{ prefix: cite(25, narration) }],
+  };
+  expect(
+    planDiagram({ spec, anchors: [narration] }, { section: narration, narration })
+  ).toBeUndefined();
+  const trueNarration = 'Con /25 confronta gli ultimi ottetti .25 e .150.';
+  const trueSpec = {
+    ...spec,
+    octets: [cite(25, trueNarration), cite(150, trueNarration)],
+    beats: [{ prefix: cite(25, trueNarration) }],
+  };
+  expect(
+    planDiagram(
+      { spec: trueSpec, anchors: ['ronta'] },
+      { section: trueNarration, narration: trueNarration }
+    )
+  ).toBeUndefined();
+});
+
+test('rejects an inline diagram ending before its last cue', () => {
+  const scene = {
+    geometryStudio: { id: 'diagram', spec: { ...strip, beats: [strip.beats[0]] } },
+    narration: 'Uno due tre /24.',
+    studioCues: [{ anchor: '/24.' }],
+    autoplay: true,
+    durationMs: 500,
+  };
+  expect(findGeometryProblems(scene)).toEqual(['Every diagram cue needs time to play.']);
+});
+
+test('settles the prefix before a short spoken cue ends', () => {
+  const drawing = buildDiagram(strip, phone, [0, 250, 500], 750);
+  drawing.seek(0.49);
+  const prefix = [...descendants(drawing.surface)].find(node => node.textContent === '/25');
+  expect(prefix?.opacity).toBe(1);
 });
 
 function orderedLane(title: string, labels: string[]) {

@@ -135,12 +135,17 @@ function proportionalStepCount(scene: ProportionalLessonScene): number {
     : scene.max - scene.initial + 1;
 }
 
+export function studioNarrationDuration(
+  scene: Pick<StudioLessonScene, 'narration' | 'durationMs'>
+) {
+  return (
+    scene.durationMs ?? (scene.narration.match(/\S+/gu)?.length ?? 1) * interactionTiming.wordMs
+  );
+}
+
 export function automaticDuration(scene: AnimatedLessonScene): number {
-  if (scene.type === 'algorithm' || scene.type === 'geometry') {
-    return (
-      scene.durationMs ?? (scene.narration.match(/\S+/gu)?.length ?? 1) * interactionTiming.wordMs
-    );
-  }
+  if (scene.type === 'algorithm' || scene.type === 'geometry')
+    return studioNarrationDuration(scene);
   const steps = scene.type === 'guided-path' ? scene.steps.length : proportionalStepCount(scene);
   return scene.durationMs ?? steps * interactionTiming.stepMs;
 }

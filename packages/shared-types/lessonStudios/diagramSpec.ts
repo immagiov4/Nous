@@ -127,6 +127,9 @@ function hasValidBoardReferences(spec: DiagramBoard) {
   if (!hasValidMembership(spec)) return false;
   const nodes = new Map(spec.nodes.map(node => [node.id, node]));
   const links = new Map(spec.links.map(link => [link.id, link]));
+  if (spec.nodes.some(node => /[♯♭]/u.test(node.label))) return false;
+  const directedPairs = spec.links.map(link => JSON.stringify([link.from, link.to]));
+  if (new Set(directedPairs).size !== directedPairs.length) return false;
   if (
     spec.links.some(link => link.from === link.to || !nodes.has(link.from) || !nodes.has(link.to))
   )
@@ -151,8 +154,10 @@ function hasValidPacketHops(
     if (!link || !spec.packetDestination || (previousHop && link.from !== previousHop))
       return false;
     const target = nodes.get(link.to);
-    if (!target) return false;
+    const sender = nodes.get(link.from);
+    if (!target || !sender) return false;
     const name = target.label.split('\n', 1)[0];
+    if (sender.label.split('\n', 1)[0] === name) return false;
     const other = recipients.get(name);
     if (other && other !== target.id) return false;
     recipients.set(name, target.id);

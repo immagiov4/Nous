@@ -9,6 +9,7 @@ export const diagramCopy = {
   route: (from: string, to: string) => `Da ${from} a ${to}`,
   decisiveBit: (number: number) => `Bit evidenziato: ${number}`,
   prefixDescription: (prefix: number) => `Prefisso /${prefix}`,
+  focus: (name: string) => `In evidenza: ${name}`,
   prefix: (value: number) => `/${value}`,
   octet: (value: number) => `.${value}`,
 };

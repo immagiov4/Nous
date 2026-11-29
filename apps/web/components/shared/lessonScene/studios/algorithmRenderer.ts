@@ -113,7 +113,10 @@ export function algorithmRenderer(
   }
   function paintFrame(frame: SceneAnimationFrame) {
     if (!layout || !paint) return;
-    const { time, cueAt } = layoutClock(frame, layout.cues, layout.durationMs);
+    const mapped = layoutClock(frame, layout.cues, layout.durationMs);
+    const firstCue = frame.cueTimes?.[0];
+    const time = diagram && firstCue !== undefined && frame.elapsedMs < firstCue ? -1 : mapped.time;
+    const { cueAt } = mapped;
     const playbackTime = music ? frame.elapsedMs : undefined;
     if (time === previousTime && playbackTime === previousPlaybackTime) {
       if (layout.refreshHold?.(time, frame)) paint();

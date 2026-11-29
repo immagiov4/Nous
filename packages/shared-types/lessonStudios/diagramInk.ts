@@ -11,6 +11,9 @@ const ink = 'var(--diagram-ink)';
 const accent = 'var(--diagram-accent)';
 const paper = 'var(--diagram-paper)';
 const regionColors = ['var(--diagram-region-a)', 'var(--diagram-region-b)'];
+const PACKET_RADIUS = 4;
+const PACKET_STROKE_WIDTH = 2;
+export const DIAGRAM_PACKET_FOOTPRINT = PACKET_RADIUS + PACKET_STROKE_WIDTH / 2;
 
 type Sketch = ReturnType<typeof generator.rectangle>;
 
@@ -102,9 +105,9 @@ export function diagramInk(surface: VectorNode) {
     drawOn(generator.linearPath([wing(0.5), to, wing(-0.5)], stroke(accent)), 'arrowhead');
     if (carriesPacket) {
       const token = svg(surface, 'circle', {
-        r: 4,
+        r: PACKET_RADIUS,
         stroke: accent,
-        'stroke-width': 2,
+        'stroke-width': PACKET_STROKE_WIDTH,
         fill: paper,
       });
       token.data.diagramPart = 'packet';
