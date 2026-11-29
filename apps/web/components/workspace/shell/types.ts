@@ -112,7 +112,7 @@ export interface WorkspaceReaderVoiceOption {
 }
 
 export interface WorkspaceReaderSidebarModel {
-  onPlayLesson?: () => void;
+  onPlayLesson?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   activeSectionId: string | null;
   canRepairApplicationExercises: boolean;
   expandedModuleId: string | null;
@@ -180,7 +180,7 @@ export interface WorkspaceReaderTextPickerModel {
 }
 
 export interface WorkspaceReaderHeaderModel {
-  onPlayLesson?: () => void;
+  onPlayLesson?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   lastAudioTab: AudioPanelTab;
   onSetLastAudioTab: (tab: AudioPanelTab) => void;
   hasActiveSection: boolean;

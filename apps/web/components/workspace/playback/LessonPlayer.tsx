@@ -161,6 +161,7 @@ type LessonPlayerProps = Readonly<{
     'currentVoice' | 'playbackRate' | 'availableVoices' | 'onVoiceChange' | 'onSpeedChange'
   >;
   onClose: () => void;
+  opener?: HTMLButtonElement | null;
   autoPlay?: boolean;
   open?: boolean;
   audioSessionRef?: RefObject<LessonPlaybackAudio>;
@@ -280,6 +281,7 @@ function LessonPlayerDialog({
   overlays,
   tts,
   onClose,
+  opener,
   autoPlay = true,
   sourceBlocks,
   initialBlocks,
@@ -354,16 +356,30 @@ function LessonPlayerDialog({
   useEffect(() => {
     if (autoPlay && initialBlocks.length) void play();
   }, [autoPlay, initialBlocks.length, play]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) throw new Error('Lesson player dialog must be mounted');
     mounted.current = true;
-    const previous = document.activeElement as HTMLElement | null;
+    const previous = document.activeElement;
+    const returnFocusTo = opener ?? previous;
+    dialog.showModal();
     if (openedOnMobile.current) backButton.current?.focus();
-    else dialogRef.current?.focus({ preventScroll: true });
+    else dialog.focus({ preventScroll: true });
     return () => {
       mounted.current = false;
-      previous?.focus({ preventScroll: true });
+      dialog.close();
+      // Let the browser finish the close request and React remove the dialog before restoring focus.
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (
+          !dialog.open &&
+          returnFocusTo instanceof HTMLElement &&
+          (active === document.body || active === previous)
+        )
+          returnFocusTo.focus({ preventScroll: true });
+      });
     };
-  }, [dialogRef]);
+  }, [dialogRef, opener]);
   useEffect(() => {
     if (noteStatus !== 'saved') return;
     const timer = setTimeout(() => setNoteStatus('idle'), NOTE_SAVED_MS);
@@ -677,24 +693,30 @@ function LessonPlayerDialog({
     else void playback.play();
   };
 
+  const dismissPlaybackLayer = () => {
+    if (draft) {
+      changeDraft('');
+      setNoteMode(false);
+      setNoteStatus('idle');
+    } else if (questionActive) closeAnswer();
+    else onClose();
+  };
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) throw new Error('Lesson player dialog must be mounted');
     const handleDialogKeyDown = (event: KeyboardEvent) => {
       if (!(event.target instanceof Node) || !dialog.contains(event.target)) return;
+      if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
         if (
           event.target instanceof Element &&
           event.target.closest('dialog, [role="dialog"]') !== dialog
         )
           return;
+        event.preventDefault();
         event.stopPropagation();
-        if (draft) {
-          changeDraft('');
-          setNoteMode(false);
-          setNoteStatus('idle');
-        } else if (questionActive) closeAnswer();
-        else onClose();
+        dismissPlaybackLayer();
       }
       if (event.key === 'Tab') {
         const controls = Array.from(
@@ -723,9 +745,13 @@ function LessonPlayerDialog({
     <dialog
       ref={dialogRef}
       tabIndex={-1}
-      open
       aria-modal="true"
       aria-label={t('Riproduci lezione')}
+      onCancel={event => {
+        if (event.target !== event.currentTarget || event.defaultPrevented) return;
+        event.preventDefault();
+        dismissPlaybackLayer();
+      }}
       className={`lesson-player-dialog ${content.isDarkMode ? 'dark' : ''} fixed inset-0 z-[80] m-0 flex w-full max-w-none max-h-none flex-col border-0 bg-paper-light p-0 font-sans text-stone-800 dark:bg-paper-dark dark:text-stone-100`}
       style={{ height: viewportHeight ?? '100dvh' }}
     >
@@ -872,6 +898,7 @@ function LessonPlayerDialog({
                   isMobileViewport={mobile}
                   docked
                   composerPortal={composerPortal}
+                  artifactPortalContainer={composerPortal}
                   onReuseDraft={text => changeDraft(appendSpeechTranscription(draft, text))}
                   renderComposer={(send, disabled, stopResponse, tools) =>
                     renderComposer({ send, disabled, conversation: true, stopResponse, tools })

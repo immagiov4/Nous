@@ -396,7 +396,7 @@ test('changing color theme preserves the open question and its focus', () => {
   }
 });
 
-test('opening the player uses preventScroll and restores the opening control on close', () => {
+test('opening the player uses preventScroll and restores the opening control on close', async () => {
   const opener = document.createElement('button');
   document.body.append(opener);
   opener.focus();
@@ -404,7 +404,7 @@ test('opening the player uses preventScroll and restores the opening control on 
   const view = render(<LessonPlayer {...props} autoPlay={false} />);
   expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
   view.unmount();
-  expect(opener).toHaveFocus();
+  await waitFor(() => expect(opener).toHaveFocus());
   focus.mockRestore();
   opener.remove();
 });
@@ -462,6 +462,20 @@ test.each([
   expect(screen.getByRole('dialog', { name: 'Riproduci lezione' })).toBeInTheDocument();
   expect(props.onClose).not.toHaveBeenCalled();
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+  expect(props.onClose).toHaveBeenCalledOnce();
+});
+
+test('native cancel clears a draft before requesting playback close', () => {
+  render(<LessonPlayer {...props} autoPlay={false} />);
+  const dialog = screen.getByRole('dialog', { name: 'Riproduci lezione' });
+  const composer = screen.getByRole('textbox');
+  fireEvent.change(composer, { target: { value: 'Una domanda' } });
+
+  expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(false);
+  expect(composer).toHaveValue('');
+  expect(props.onClose).not.toHaveBeenCalled();
+
+  expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(false);
   expect(props.onClose).toHaveBeenCalledOnce();
 });
 

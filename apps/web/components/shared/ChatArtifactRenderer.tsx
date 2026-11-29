@@ -167,6 +167,7 @@ const ArtifactPreview = ({
 };
 
 const ArtifactOverlay = ({
+  portalContainer,
   actionFeedbackOverride,
   artifact,
   isDarkMode,
@@ -177,6 +178,7 @@ const ArtifactOverlay = ({
   onSaveArtifact,
   onOpenArtifactSource,
 }: {
+  portalContainer?: HTMLElement | null;
   actionFeedbackOverride?: ArtifactActionFeedback;
   artifact: LearningArtifactRenderPayload;
   onOpenArtifactSource?: (artifactId: string) => void;
@@ -209,15 +211,32 @@ const ArtifactOverlay = ({
     visibleActionFeedback === 'actionFailed' || visibleActionFeedback === 'regenerationFailed';
 
   useEffect(() => {
+    const parentDialog = portalContainer?.closest('dialog');
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (parentDialog) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
         onClose();
       }
     };
-
-    globalThis.window.addEventListener('keydown', handleKeyDown);
-    return () => globalThis.window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+    if (!parentDialog) {
+      window.addEventListener('keydown', handleKeyDown);
+      return () => window.removeEventListener('keydown', handleKeyDown);
+    }
+    const handleCancel = (event: Event) => {
+      event.preventDefault();
+      onClose();
+    };
+    // An open preview takes precedence even when focus is still on its trigger.
+    parentDialog.addEventListener('keydown', handleKeyDown, true);
+    parentDialog.addEventListener('cancel', handleCancel, true);
+    return () => {
+      parentDialog.removeEventListener('keydown', handleKeyDown, true);
+      parentDialog.removeEventListener('cancel', handleCancel, true);
+    };
+  }, [onClose, portalContainer]);
 
   const handleDiscardArtifact = async () => {
     setActionFeedback(null);
@@ -662,6 +681,7 @@ const ChatArtifactRenderer = ({
   const artifactOverlay = openArtifact ? (
     <ArtifactOverlay
       key={openArtifact.summary.id}
+      portalContainer={portalContainer}
       actionFeedbackOverride={actionFeedbackOverride}
       artifact={openArtifact}
       isDarkMode={isDarkMode}

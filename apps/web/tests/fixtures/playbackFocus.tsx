@@ -3,12 +3,14 @@ import { createRoot } from 'react-dom/client';
 import LessonPlayer from '../../components/workspace/playback/LessonPlayer';
 import type { WorkspaceReaderContentModel } from '../../components/workspace/shell/types';
 import { setAccountLocale } from '../../i18n/uiMessages';
+import type { LearningArtifactRenderPayload } from '../../types';
 import '../../styles/app.css';
 
 setAccountLocale('it');
 const layout = new URLSearchParams(location.search).has('layout');
 const long = new URLSearchParams(location.search).has('long');
 const mobile = new URLSearchParams(location.search).has('mobile');
+const lessonTitle = 'Prova del fuoco';
 const content = {
   sectionContent: layout
     ? `# Passaggio sintetico\n\n${long ? 'La descrizione collega ogni passaggio alla figura e mantiene il contesto durante la lettura. '.repeat(12) : 'Una breve spiegazione.'}\n\n{{VISUAL_EXAMPLE:layout-scene}}`
@@ -38,7 +40,7 @@ const content = {
         },
       }
     : {},
-  activeSectionTitle: 'Prova del fuoco',
+  activeSectionTitle: lessonTitle,
   isDarkMode: new URLSearchParams(location.search).has('dark'),
   isMobileViewport: mobile,
   activeSectionAssetsById: {},
@@ -47,22 +49,46 @@ const content = {
 
 document.documentElement.classList.toggle('dark', content.isDarkMode);
 
+const example: LearningArtifactRenderPayload = {
+  summary: {
+    id: 'focus-example',
+    title: 'Synthetic example',
+    kind: 'generated-visual',
+    projectId: 'focus-project',
+    projectTitle: 'Playback focus',
+    lessonId: 'focus-lesson',
+    lessonTitle,
+    previewMode: 'chip-only',
+  },
+  visual: {
+    id: 'focus-example',
+    kind: 'html',
+    title: 'Synthetic example',
+    code: '<p>A worked example.</p>',
+    createdAt: '',
+  },
+};
+
 function Fixture() {
-  const [open, setOpen] = useState(false);
+  const [opener, setOpener] = useState<HTMLButtonElement | null>(null);
   const [voice, setVoice] = useState('Kore');
   const [speed, setSpeed] = useState(1);
   return (
     <main style={{ height: '200vh', paddingTop: '50vh' }}>
-      <button type="button" onClick={() => setOpen(true)}>
+      <button type="button" onClick={event => setOpener(event.currentTarget)}>
         Riproduci
       </button>
-      {open ? (
+      <button type="button" id="reader-control">
+        Reader control
+      </button>
+      {opener ? (
         <LessonPlayer
           projectId="focus-project"
           sectionId="focus-lesson"
           content={content}
           autoPlay={false}
-          onClose={() => setOpen(false)}
+          opener={opener}
+          onClose={() => setOpener(null)}
           tts={{
             currentVoice: voice,
             playbackRate: speed,
@@ -75,6 +101,7 @@ function Fixture() {
           }}
           overlays={{
             contextAnswerSize: { width: 480, height: 400 },
+            currentLessonArtifactPayloads: [example],
             libraryAssistantDataSource: {
               attachedContextRefs: [],
               folders: [],
