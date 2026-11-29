@@ -1,5 +1,6 @@
 import type { LessonScene } from '@shared/lessonScene';
 import { playbackVisualSections } from '@shared/playbackVisualSections';
+import { collectProjectAssetReferences } from '@shared/projectBackupAssets';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -8,12 +9,14 @@ import {
   buildLessonPlaybackCommitPatch,
   createLessonPlaybackPersistence,
 } from '../../src/workflows/lessonPlaybackPersistence.js';
+import { InMemoryProjectStore } from '../helpers/inMemoryProjectStore.js';
 import {
   playbackProject,
   playbackResult,
   playbackSection,
   preparedPlayback,
 } from '../helpers/lessonPlayback.js';
+import { imageAnnotateGold } from '../services/lessonScenes/imageAnnotateGold';
 
 test.each([
   false,
@@ -295,5 +298,100 @@ test.each([
     )
   ).toThrow(
     expect.objectContaining({ failure: expect.objectContaining({ code: 'lesson_playback_stale' }) })
+  );
+});
+
+test.each([
+  'audio',
+  'visual-only',
+  'already-prepared',
+] as const)('adopts only the annotated image that the playback revision retains (%s)', async mode => {
+  const section = playbackSection();
+  const visualOnly = mode !== 'audio';
+  const image = { id: 'c'.repeat(64), hash: 'd'.repeat(64), byteSize: 7, mediaType: 'image/png' };
+  const spec = imageAnnotateGold[0];
+  const scene: LessonScene = {
+    type: 'geometry',
+    title: spec.title,
+    body: '',
+    quote: '',
+    note: '',
+    items: [],
+    groups: [],
+    narration: 'Il viale prosegue. Le rette convergono. Le file si stringono.',
+    autoplay: true,
+    studioCues: [{ anchor: 'Il viale' }, { anchor: 'Le rette' }, { anchor: 'Le file' }],
+    geometryStudio: { id: 'image-annotate', asset: image, spec },
+  };
+  const previous = preparedPlayback(section);
+  section.playback =
+    mode === 'already-prepared'
+      ? {
+          ...previous,
+          blocks: previous.blocks.map(block => ({
+            ...block,
+            prepared: {
+              motion: [],
+              scene: {
+                type: 'concepts',
+                title: 'Riscontri',
+                body: '',
+                quote: '',
+                note: '',
+                groups: [],
+                items: [
+                  { label: 'Prima frase', detail: '', icon: '' },
+                  { label: 'Seconda frase', detail: '', icon: '' },
+                ],
+              },
+            },
+          })),
+        }
+      : previous;
+  const base = playbackResult(section);
+  const store = new InMemoryProjectStore();
+  const { userId, projectId } = base.target;
+  store.seedProject(userId, playbackProject(section));
+  const before = await store.loadProjectWithRevision(userId, projectId);
+  if (!before) throw new Error('Expected a seeded project.');
+  const input = {
+    ...base,
+    target: { ...base.target, incarnationId: before.incarnationId, visualOnly },
+    imageAssetIds: [image.id],
+    block: { ...base.block, prepared: { motion: [], scene } },
+  };
+  const transaction = {} as TransactionSql;
+  const adoptNodeAssets = vi.fn(async () => {
+    await Promise.resolve();
+    expect(await store.loadProjectWithRevision(userId, projectId)).toEqual(before);
+    return [];
+  });
+  await createLessonPlaybackPersistence({
+    assets: { adoptNodeAssets },
+    patchProject: store.patchProjectInTransaction,
+    appendRevision: async () => undefined,
+  })({
+    transaction,
+    input,
+    output: input,
+    execution: { runId: 'run-1', nodeInstanceId: 'root/persist-block' },
+    config: { maxAttempts: 3, timeoutMs: 60_000 },
+    services: {} as never,
+  });
+  const keepsImage = mode !== 'already-prepared';
+  expect(adoptNodeAssets).toHaveBeenCalledExactlyOnceWith(
+    transaction,
+    expect.objectContaining({
+      assetIds: [
+        ...(visualOnly ? [] : [base.block.audio[0]?.asset.id]),
+        ...(keepsImage ? [image.id] : []),
+      ],
+    })
+  );
+  const saved = await store.loadProjectWithRevision(userId, projectId);
+  if (!saved) throw new Error('Expected a saved project.');
+  expect(saved.revision).toBe(before.revision + 1);
+  expect(collectProjectAssetReferences(saved.snapshot).some(asset => asset.id === image.id)).toBe(
+    keepsImage
   );
 });

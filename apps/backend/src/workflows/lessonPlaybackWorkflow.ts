@@ -32,10 +32,13 @@ export const LessonPlaybackInputSchema = z.object({
 export const LessonPlaybackPreparationInputSchema = LessonPlaybackInputSchema.extend({
   visualOnly: z.boolean().optional(),
 });
-const LessonPlaybackResultSchema = z.object({
+const LegacyLessonPlaybackResultSchema = z.object({
   target: LessonPlaybackPreparationInputSchema,
   block: LessonPlaybackBlockSchema,
   assetOwner: z.string().optional(),
+});
+const LessonPlaybackResultSchema = LegacyLessonPlaybackResultSchema.extend({
+  imageAssetIds: z.array(z.string().length(64)).optional(),
 });
 export type LessonPlaybackInput = z.infer<typeof LessonPlaybackPreparationInputSchema>;
 export type LessonPlaybackResult = z.infer<typeof LessonPlaybackResultSchema>;
@@ -65,7 +68,8 @@ export interface LessonPlaybackServices {
     useOrderedSceneSelection?: boolean,
     useClosedLoopSelection?: boolean,
     allowedGeometryStudios?: readonly GeometryStudioId[],
-    supportsBankGraphForms?: boolean
+    supportsBankGraphForms?: boolean,
+    prepareStudios?: boolean
   ) => Promise<LessonPlaybackResult>;
   persistPlayback: (
     context: StepCommitContext<
@@ -85,15 +89,15 @@ export const createLessonPlaybackWorkflow = (
   supportsVisualPreparation = false,
   useOrderedSceneSelection = false,
   useClosedLoopSelection = false,
-  configSchema: z.ZodType<PlaybackExecutionConfig> = WorkflowExecutionDefaultsSchema
+  configSchema: z.ZodType<PlaybackExecutionConfig> = WorkflowExecutionDefaultsSchema,
+  prepareStudios = false
 ) => {
   const inputSchema = (
     supportsVisualPreparation ? LessonPlaybackPreparationInputSchema : LessonPlaybackInputSchema
   ) as typeof LessonPlaybackPreparationInputSchema;
-  const resultSchema = LessonPlaybackResultSchema.extend({
-    block: blockSchema,
-    target: inputSchema,
-  });
+  const resultSchema = (
+    prepareStudios ? LessonPlaybackResultSchema : LegacyLessonPlaybackResultSchema
+  ).extend({ block: blockSchema, target: inputSchema });
   const supportsFencedCode = 'fencedCode' in blockSchema.shape.prepared.unwrap().shape;
   const supportsSpokenMath = 'spokenMath' in blockSchema.shape.prepared.unwrap().shape;
   const sceneSchema = blockSchema.shape.prepared.unwrap().shape.scene.unwrap();
@@ -127,7 +131,8 @@ export const createLessonPlaybackWorkflow = (
         useOrderedSceneSelection,
         useClosedLoopSelection,
         sceneGeometryStudioIds(sceneSchema),
-        sceneSupportsBankGraphForms(sceneSchema)
+        sceneSupportsBankGraphForms(sceneSchema),
+        prepareStudios
       ),
   });
   const persist = step<
@@ -164,11 +169,12 @@ export const createLessonPlaybackWorkflow = (
   const previousPreparationId = useOrderedSceneSelection
     ? 'prepare-lesson-playback-block-v2'
     : 'prepare-lesson-playback-block-v1';
+  const previousCompatibilityId = useClosedLoopSelection
+    ? 'prepare-lesson-playback-block-v3'
+    : previousPreparationId;
   return workflow({
     id: LESSON_PLAYBACK_WORKFLOW_ID,
-    compatibilityId: useClosedLoopSelection
-      ? 'prepare-lesson-playback-block-v3'
-      : previousPreparationId,
+    compatibilityId: prepareStudios ? 'prepare-lesson-playback-block-v4' : previousCompatibilityId,
     configSchema,
     executionDefaults,
     inputSchema,

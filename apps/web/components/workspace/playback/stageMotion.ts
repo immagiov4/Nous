@@ -167,10 +167,18 @@ export function visualWindowAtTime(
 export function studioCaptionRanges(
   scene: LessonScene | null | undefined,
   block: LessonPlaybackBlock,
-  original = block,
-  narrationOccurrence = 0
+  {
+    original = block,
+    narrationOccurrence = 0,
+    sectionRange,
+  }: {
+    original?: LessonPlaybackBlock;
+    narrationOccurrence?: number;
+    sectionRange?: PlaybackRange;
+  } = {}
 ): PlaybackRange[] | undefined {
   if (!scene || !isStudioLessonScene(scene) || !scene.studioCues?.length) return undefined;
+  if (sectionRange) return projectStudioCues(scene.studioCues, block, block, sectionRange);
   if (plannedStudioNarration(scene) !== undefined) {
     const span = block.spans
       .filter(
@@ -198,10 +206,12 @@ export function studioCaptionRanges(
 function projectStudioCues(
   cues: readonly StudioNarrationCue[],
   block: LessonPlaybackBlock,
-  source: LessonPlaybackBlock
+  source: LessonPlaybackBlock,
+  range?: PlaybackRange
 ): PlaybackRange[] | undefined {
+  const speech = range ? source.speech.slice(range.start, range.end) : source.speech;
   try {
-    cueTimes(source.speech, cues);
+    cueTimes(speech, cues);
   } catch {
     return undefined;
   }
@@ -229,7 +239,7 @@ function projectStudioCues(
   }
   const ranges: PlaybackRange[] = [];
   for (const cue of cues) {
-    const offset = studioCueOffset(source.speech, cue);
+    const offset = studioCueOffset(speech, cue) + (range?.start ?? 0);
     const start = projectCharacter(offset, 'start');
     const last = projectCharacter(offset + cue.anchor.length - 1, 'end');
     if (start === undefined || last === undefined || last < start) return undefined;

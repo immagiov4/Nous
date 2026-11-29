@@ -68,6 +68,8 @@ interface PrepareLessonPlaybackBlockInput {
   readonly supportsConceptLayout?: boolean;
   readonly allowedGeometryStudios?: GenerateLessonSceneInput['allowedGeometryStudios'];
   readonly supportsBankGraphForms?: boolean;
+  readonly studioLanguage?: string;
+  readonly stageStudioImage?: GenerateLessonSceneInput['stageStudioImage'];
   readonly useOrderedSceneSelection?: boolean;
   readonly useClosedLoopSelection?: boolean;
   readonly allowedSceneTypes?: readonly LessonSceneType[];
@@ -154,10 +156,12 @@ const sceneRetainsSourceMath = (scene: LessonScene, formulas: readonly string[])
   formulaSpotlightCovers(scene as FormulaSpotlightData, formulas);
 
 /** Historical frozen contracts require an anchor for every symbol; choose another visual form. */
-const compatibleSceneTypes = (input: PrepareLessonPlaybackBlockInput) =>
-  input.supportsUnlinkedFormulaSymbols === false
-    ? (input.allowedSceneTypes ?? LESSON_SCENE_TYPES).filter(type => type !== 'formula-spotlight')
-    : input.allowedSceneTypes;
+const compatibleSceneTypes = (input: PrepareLessonPlaybackBlockInput) => {
+  const types = input.allowedSceneTypes ?? (input.studioLanguage ? LESSON_SCENE_TYPES : undefined);
+  return input.supportsUnlinkedFormulaSymbols === false
+    ? (types ?? LESSON_SCENE_TYPES).filter(type => type !== 'formula-spotlight')
+    : types;
+};
 
 /** Scene service failures retain narration and the source presentation; cancellation still propagates. */
 const generatePlaybackScene = async (
@@ -195,6 +199,17 @@ const hasNonSceneSourceVisual = ({ block, lesson }: PrepareLessonPlaybackBlockIn
     return render && render.kind !== 'scene';
   });
 
+const playbackStudioContext = (input: PrepareLessonPlaybackBlockInput, speech: string) =>
+  input.studioLanguage
+    ? {
+        studioNarration: speech,
+        studioLanguage: input.studioLanguage,
+        stageStudioImage: input.stageStudioImage,
+        // Playback already has its narration and may already have a recording of it.
+        studioBeatPolicy: 'authored' as const,
+      }
+    : {};
+
 const generateNarratedScene = async (
   input: PrepareLessonPlaybackBlockInput,
   lessonMarkdown: string,
@@ -227,6 +242,7 @@ const generateNarratedScene = async (
       ...(config.liveModelTargets || config.modelProfile ? { models: config } : {}),
       lessonMarkdown,
       narration: block.speech,
+      ...playbackStudioContext(input, block.speech),
       allowTextFallback,
       authoredFormulaFallback,
       retryFeedback,
@@ -478,6 +494,7 @@ const generateSectionScene = async (
       useClosedLoopSelection: input.useClosedLoopSelection,
       lessonMarkdown: speech,
       narration: speech,
+      ...playbackStudioContext(input, speech),
       allowTextFallback,
       sectionTitle: '',
       sectionDescription: '',

@@ -4,6 +4,7 @@ import {
   LEARNING_ARTIFACT_ID_SEPARATOR,
   type LearningArtifactKind,
 } from './learningArtifact';
+import { playbackSceneImageAssets } from './lessonPlayback';
 import { isValidLessonPlayback } from './lessonPlaybackSchema';
 import { isLessonScene } from './lessonScene';
 import {
@@ -117,7 +118,10 @@ export const collectProjectAssetReferences = (project: unknown): readonly Projec
   if (!isRecord(project)) throw new InvalidProjectBackupAssetError();
   const refs = [
     ...readProjectSections(project).flatMap(section =>
-      playbackBlocks(section).flatMap(block => block.audio.map(audio => readAssetRef(audio.asset)))
+      playbackBlocks(section).flatMap(block => [
+        ...block.audio.map(audio => readAssetRef(audio.asset)),
+        ...playbackSceneImageAssets(block.prepared).map(readAssetRef),
+      ])
     ),
     ...readProjectSections(project).flatMap(section =>
       Array.isArray(section.generatedVisuals)
@@ -345,6 +349,18 @@ export const remapProjectAssetReferences = <T>(
         blocks: playbackBlocks(section).map(block => ({
           ...block,
           audio: block.audio.map(audio => ({ ...audio, asset: remapRef(audio.asset, idMap) })),
+          ...(block.prepared && {
+            prepared: {
+              ...block.prepared,
+              ...(block.prepared.scene && { scene: remapScene(block.prepared.scene, idMap) }),
+              ...(block.prepared.sections && {
+                sections: block.prepared.sections.map(section => ({
+                  ...section,
+                  scene: remapScene(section.scene, idMap),
+                })),
+              }),
+            },
+          }),
         })),
       };
     }

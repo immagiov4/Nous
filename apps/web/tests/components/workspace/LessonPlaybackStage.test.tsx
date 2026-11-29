@@ -165,7 +165,7 @@ test('plays an engine cue in its appended narration even when the lesson repeats
       },
     ],
   };
-  const [range] = studioCaptionRanges(studio, spoken, block) ?? [];
+  const [range] = studioCaptionRanges(studio, spoken, { original: block }) ?? [];
   expect(range?.start).toBe(source.length + 1);
   const { container } = render(
     <LessonPlaybackStage
@@ -201,6 +201,19 @@ test('locates the shorter studio in its own narration when a later studio starts
   expect(studioCaptionRanges(later, spoken)?.[0]?.start).toBe(
     source.speech.length + first.length + 2
   );
+});
+
+test('locates a repeated studio cue inside its prepared section', () => {
+  const anchor = 'Confrontiamo 4 e 3.';
+  const prefix = `${anchor} Prima spieghiamo il metodo. `;
+  const narration = `${anchor} Ora vediamo lo scambio.`;
+  const studio = arrayStudio(narration, [anchor]);
+  const [block] = segmentLessonPlayback([{ type: 'markdown', markdown: prefix + narration }]);
+  expect(
+    studioCaptionRanges(studio, block, {
+      sectionRange: { start: prefix.length, end: block.speech.length },
+    })
+  ).toEqual([{ start: prefix.length, end: prefix.length + anchor.length }]);
 });
 
 test('shows each stored studio during its own segment of identical narration', async () => {
@@ -284,7 +297,7 @@ test('projects a saved cue inside a formula onto its shorter spoken replacement'
   const previous = resolvePlaybackNarration(raw, [{ formula, spoken: 'alfa più beta più gamma' }]);
   const studio = arrayStudio(previous.speech, ['gamma']);
   const spoken = resolvePlaybackNarration(raw, [{ formula, spoken: 'somma' }]);
-  const ranges = studioCaptionRanges(studio, spoken, previous);
+  const ranges = studioCaptionRanges(studio, spoken, { original: previous });
   expect(ranges?.map(range => spoken.speech.slice(range.start, range.end))).toEqual(['somma']);
 });
 

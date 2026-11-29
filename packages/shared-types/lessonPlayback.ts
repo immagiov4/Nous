@@ -6,7 +6,7 @@ import { isAnimatedLessonScene, isStudioLessonScene, type LessonScene } from './
 import { projectMarkdownRenderingControls } from './markdownControlCharacters';
 import { getMarkdownMathRangeAt } from './markdownMathSyntax';
 import type { PlaybackWordAlignment } from './playbackWordTiming';
-import type { ProjectAssetRef } from './projectAsset';
+import { lessonSceneImageAsset, type ProjectAssetRef } from './projectAsset';
 
 /** UTF-16 offsets, end exclusive. */
 export interface PlaybackRange {
@@ -117,6 +117,16 @@ export interface LessonPlayback {
   readonly version: 1;
   readonly lessonKey: string;
   readonly blocks: readonly LessonPlaybackBlock[];
+}
+
+export function playbackSceneImageAssets(
+  prepared: LessonPlaybackBlock['prepared']
+): ProjectAssetRef[] {
+  const scenes = [prepared?.scene, ...(prepared?.sections?.map(section => section.scene) ?? [])];
+  return scenes.flatMap(scene => {
+    const asset = scene && lessonSceneImageAsset(scene);
+    return asset ? [asset] : [];
+  });
 }
 
 export type PlaybackContentBlock =

@@ -27,6 +27,7 @@ export interface LockedProjectSnapshot {
 }
 
 export interface TransactionalProjectPatchInput {
+  beforeRevisionWrite?: (snapshot: ProjectSnapshot) => Promise<void>;
   playbackWrite?: boolean;
   buildPatch: (project: LockedProjectSnapshot) => TransactionProjectPatch | null;
   projectId: string;
@@ -130,7 +131,7 @@ export const planProjectPatch = (
 /**
  * Applies a project patch while the workflow checkpoint transaction owns the
  * project row lock. The callback performs only synchronous validation and
- * transformation; external work must finish before entering this function.
+ * transformation. Transactional preparation may run before saving a planned revision.
  */
 export const patchProjectInTransaction = async (
   transaction: ProjectWriteSql,
@@ -158,6 +159,7 @@ export const patchProjectInTransaction = async (
       snapshot: currentSnapshot,
     };
   }
+  await input.beforeRevisionWrite?.(planned.snapshot);
   const meta = await commitProjectRevision(transaction, {
     playbackWrite: input.playbackWrite,
     expectedRevision: currentRevision,
