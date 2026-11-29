@@ -21,6 +21,233 @@ const formulaViewports = [
   { width: 390, height: 844 },
 ];
 
+test.each([
+  { width: 1440, height: 900, mobile: false, paired: false },
+  { width: 1440, height: 900, mobile: false, paired: true },
+  { width: 390, height: 844, mobile: true, paired: false },
+])('contains concept-grid math at $width px (paired=$paired)', async ({
+  width,
+  height,
+  mobile,
+  paired,
+}) => {
+  const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+  try {
+    await page.goto(
+      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula&boundary${paired ? '&paired' : ''}`
+    );
+    const scene = page.locator('.lesson-scene');
+    const cards = scene.locator('.concept-grid > .concept');
+    const formula = cards.nth(2).locator('.katex-html');
+    await formula.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const geometry = await scene.evaluate(element => {
+      const edges = (target: Element) => {
+        const { left, right, top, bottom } = target.getBoundingClientRect();
+        return { left, right, top, bottom };
+      };
+      const cards = [...element.querySelectorAll('.concept-grid > .concept')];
+      return {
+        scene: edges(element),
+        cards: cards.map(edges),
+        math: [...element.querySelectorAll('.katex-html > .base')].map(edges),
+      };
+    });
+    await evidence(page, `concept-grid-formula-${width}-${paired}`);
+    expect(geometry.cards).toHaveLength(paired ? 4 : 3);
+    expect(geometry.math.length).toBeGreaterThan(0);
+    const [first, second, formulaCard, fourth] = geometry.cards;
+    if (mobile) {
+      expect(geometry.cards.map(card => card.left)).toEqual([first.left, first.left, first.left]);
+      expect(second.top).toBeGreaterThanOrEqual(first.bottom);
+      expect(formulaCard.top).toBeGreaterThanOrEqual(second.bottom);
+    } else {
+      expect(second.left).toBeGreaterThanOrEqual(first.right);
+      expect(second.top).toBe(first.top);
+      if (paired) {
+        expect(fourth.left).toBe(second.left);
+        expect(fourth.top).toBe(formulaCard.top);
+      }
+    }
+    for (const box of geometry.math) {
+      expect(box.left).toBeGreaterThanOrEqual(formulaCard.left);
+      expect(box.right).toBeLessThanOrEqual(formulaCard.right);
+      expect(box.top).toBeGreaterThanOrEqual(formulaCard.top);
+      expect(box.bottom).toBeLessThanOrEqual(formulaCard.bottom);
+    }
+    for (const box of [...geometry.cards, ...geometry.math]) {
+      expect(box.left).toBeGreaterThanOrEqual(geometry.scene.left);
+      expect(box.right).toBeLessThanOrEqual(geometry.scene.right);
+      expect(box.top).toBeGreaterThanOrEqual(geometry.scene.top);
+      expect(box.bottom).toBeLessThanOrEqual(geometry.scene.bottom);
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+test.each([
+  'inline',
+  'display',
+  'overlap',
+  'tall',
+  'centered',
+])('scrolls only the %s formula on a narrow phone', async mode => {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 800 },
+    reducedMotion: 'reduce',
+  });
+  try {
+    const modeQuery = mode === 'inline' ? '' : `&${mode}`;
+    await page.goto(
+      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula${modeQuery}`
+    );
+    const card = page.locator('.concept-grid > .concept').last();
+    const math = card.locator('.katex-html');
+    const label = card.locator('strong');
+    await math.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const initialLabel = await label.boundingBox();
+    await page.keyboard.press('Tab');
+    const focused = page.locator(':focus');
+    expect(await focused.evaluate(element => !!element.querySelector('.katex-html'))).toBe(true);
+    const mathEdges = () =>
+      math.evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const { left, right } = range.getBoundingClientRect();
+        return { left, right };
+      });
+    const initial = await mathEdges();
+    const viewport = await focused.boundingBox();
+    if (!viewport) throw new Error('Expected the formula scroll viewport');
+    expect(Math.round(initial.left)).toBeGreaterThanOrEqual(Math.round(viewport.x));
+    if (mode === 'tall') {
+      const numerator = await math.locator('.rule').first().boundingBox();
+      if (!numerator) throw new Error('Expected the tall numerator');
+      expect(Math.round(numerator.y)).toBeGreaterThanOrEqual(Math.round(viewport.y));
+      expect(Math.round(numerator.y + numerator.height)).toBeLessThanOrEqual(
+        Math.round(viewport.y + viewport.height)
+      );
+    }
+    if (mode === 'centered') {
+      const overlap = await math.locator('.clap .rule').boundingBox();
+      if (!overlap) throw new Error('Expected the centered overlap');
+      expect(Math.round(overlap.x)).toBeGreaterThanOrEqual(Math.round(viewport.x));
+    }
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => focused.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    await focused.evaluate(element => {
+      element.scrollLeft = element.scrollWidth;
+    });
+    const end = await mathEdges();
+    expect(Math.round(end.right)).toBeLessThanOrEqual(Math.round(viewport.x + viewport.width));
+    expect(await label.boundingBox()).toEqual(initialLabel);
+  } finally {
+    await page.close();
+  }
+});
+
+test.each([
+  'tagged',
+  'tagged-overlap',
+])('keeps a %s equation and its number on their own line in a concept card', async mode => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(
+      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula&paired&${mode}`
+    );
+    const detail = page.locator('.concept-grid > .concept').nth(2).locator('p');
+    await detail.locator('.katex-html .tag').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const geometry = await detail.evaluate(element => {
+      const equation = element.querySelector('.katex-html > .base');
+      const number = element.querySelector('.katex-html > .tag');
+      if (!equation || !number || !element.firstChild || !element.lastChild) {
+        throw new Error('Expected a tagged equation between two text fragments');
+      }
+      const range = document.createRange();
+      range.selectNode(element.firstChild);
+      const precedingBottom = range.getBoundingClientRect().bottom;
+      range.selectNode(element.lastChild);
+      const followingTop = range.getBoundingClientRect().top;
+      const { top, bottom, right } = equation.getBoundingClientRect();
+      return {
+        precedingBottom,
+        followingTop,
+        top,
+        bottom,
+        right,
+        numberLeft: number.getBoundingClientRect().left,
+      };
+    });
+    expect(Math.round(geometry.top)).toBeGreaterThanOrEqual(Math.round(geometry.precedingBottom));
+    expect(Math.round(geometry.followingTop)).toBeGreaterThanOrEqual(Math.round(geometry.bottom));
+    expect(geometry.numberLeft).toBeGreaterThanOrEqual(geometry.right);
+    if (mode === 'tagged-overlap') {
+      const viewport = detail.locator('.scene-math-scroll');
+      const prefix = detail.locator('.katex-html .llap .rule');
+      const [scrollBounds, prefixBounds] = await Promise.all([
+        viewport.boundingBox(),
+        prefix.boundingBox(),
+      ]);
+      if (!scrollBounds || !prefixBounds) throw new Error('Expected the viewport and overlap');
+      expect(Math.round(prefixBounds.x)).toBeGreaterThanOrEqual(Math.round(scrollBounds.x));
+      expect(await viewport.evaluate(element => element.scrollWidth)).toBeGreaterThan(
+        scrollBounds.width
+      );
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+test('keeps reader concept cards in their original tracks when the last card has math', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(
+      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula&concept-surface=reader`
+    );
+    const cards = page.locator('.concept-grid > .concept');
+    await cards.last().locator('.katex-html').waitFor();
+    const tracks = await cards.evaluateAll(elements =>
+      elements.map(element => {
+        const { x, width } = element.getBoundingClientRect();
+        return { x, width };
+      })
+    );
+    expect(tracks).toHaveLength(3);
+    expect(tracks[1].x).toBeGreaterThan(tracks[0].x);
+    expect(tracks[2]).toEqual(tracks[0]);
+  } finally {
+    await page.close();
+  }
+});
+
+test('reaches the scrollable formula by Tab only after its card is revealed', async () => {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 800 },
+    reducedMotion: 'reduce',
+  });
+  try {
+    await page.goto(
+      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula&boundary&reveal`
+    );
+    const card = page.locator('.concept-grid > .concept').last();
+    await card.locator('.katex-html').waitFor({ state: 'attached' });
+    await page.evaluate(() => document.fonts.ready);
+    const containsFocus = () => card.evaluate(element => element.contains(document.activeElement));
+    await page.keyboard.press('Tab');
+    expect(await containsFocus()).toBe(false);
+    await page.evaluate(() => dispatchEvent(new CustomEvent('concept-seek', { detail: 30 })));
+    await card.locator('.katex-html').waitFor();
+    await page.keyboard.press('Tab');
+    await expect.poll(containsFocus).toBe(true);
+  } finally {
+    await page.close();
+  }
+});
+
 test.each(
   formulaViewports.flatMap(viewport => [false, true].map(dark => ({ viewport, dark })))
 )('centers arithmetic highlights at $viewport.width px (dark=$dark) without moving the tokens', async ({

@@ -85,7 +85,7 @@ const conceptLayouts: Record<
   NonNullable<SceneRenderContext['scene']['conceptLayout']>,
   SceneRenderer
 > = {
-  grid: c => concepts(c, { className: 'parts concept-grid' }),
+  grid: c => concepts(c, { className: 'parts concept-grid', scrollMath: c.playback }),
   featured: featuredConcepts,
   roles,
 };

@@ -104,6 +104,27 @@ function hasMissingMotionTargets(
   return events.some(event => event.targets.some(target => !elements.has(target)));
 }
 
+function drawSceneMotionTargets(
+  elements: ReturnType<typeof sceneElements>,
+  states: ReturnType<typeof motionStates>,
+  hideUnrevealedCards: boolean
+) {
+  for (const [id, targets] of elements) {
+    const state = states.get(id);
+    if (!state) throw new Error('Motion target state must exist');
+    for (const target of targets) {
+      target.dataset.motionId = id;
+      target.classList.add('motion-target');
+      target.style.opacity = String(state.opacity);
+      target.style.setProperty('--motion-emphasis', String(state.emphasis));
+      if (hideUnrevealedCards) {
+        // An unrevealed card may contain a keyboard-scrollable formula.
+        target.style.visibility = state.opacity === 0 ? 'hidden' : '';
+      }
+    }
+  }
+}
+
 function captionTag(word: CaptionWord) {
   if (word.code && !word.mathHtml) return 'code';
   return word.bold ? 'strong' : 'span';
@@ -203,6 +224,7 @@ function PlaybackScene({
     const element = host.current;
     if (!element) throw new Error('Playback scene must be mounted');
     let elements = sceneElements(element, scene);
+    const conceptGrid = scene.type === 'concepts' && scene.conceptLayout === 'grid';
     const timing = createCaptionTiming(block.speech, {
       events: block.prepared?.motion,
       itemRanges,
@@ -226,16 +248,7 @@ function PlaybackScene({
       if (frameKey === previousFrame) return;
       previousFrame = frameKey;
       const states = motionStates(Array.from(elements.keys()), events, voiceTime, !animate, 0);
-      for (const [id, targets] of elements) {
-        const state = states.get(id);
-        if (!state) throw new Error('Motion target state must exist');
-        for (const target of targets) {
-          target.dataset.motionId = id;
-          target.classList.add('motion-target');
-          target.style.opacity = String(state.opacity);
-          target.style.setProperty('--motion-emphasis', String(state.emphasis));
-        }
-      }
+      drawSceneMotionTargets(elements, states, conceptGrid);
       if (!scrollport || scrollport.closest('[inert]')) return;
       const { onset, targets: targetIds } = activeFocusCue(events, voiceTime);
       const key = `${current.seekRevision}:${onset}:${targetIds.join(',')}`;
@@ -287,6 +300,7 @@ function PlaybackScene({
       for (const target of Array.from(elements.values()).flat()) {
         target.classList.remove('motion-target');
         target.style.removeProperty('opacity');
+        if (conceptGrid) target.style.removeProperty('visibility');
         target.style.removeProperty('--motion-emphasis');
         delete target.dataset.motionId;
       }

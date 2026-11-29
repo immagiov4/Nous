@@ -1798,6 +1798,43 @@
   background: var(--paper);
   overflow-wrap: anywhere;
 }
+.lesson-scene .concept-grid > .concept:last-child:nth-child(odd):has(.scene-math-scroll) {
+  grid-column: 1 / -1;
+}
+.lesson-scene .concept-grid > .concept > div:has(.scene-math-scroll) {
+  min-inline-size: 0;
+}
+.lesson-scene .scene-math-scroll {
+  display: inline-block;
+  max-inline-size: 100%;
+  vertical-align: middle;
+}
+.lesson-scene .scene-math-scroll[data-math-overflow] {
+  overflow-x: auto;
+}
+.lesson-scene .scene-math-scroll:has(.katex-display) {
+  display: block;
+}
+.lesson-scene .scene-math-scroll .katex-display {
+  /* Size display math to its contents so centering cannot hide its start edge. */
+  inline-size: max-content;
+  min-inline-size: 100%;
+}
+.lesson-scene .scene-math-scroll .katex-display .katex-html:has(> .tag) {
+  display: flex;
+  align-items: baseline;
+}
+.lesson-scene .scene-math-scroll .katex-display .katex-html:has(> .tag)::before {
+  /* Balance the tag's extra space so the equation stays centered when it fits. */
+  content: "";
+  flex: 1;
+}
+.lesson-scene .scene-math-scroll .katex-display > .katex > .katex-html > .tag {
+  position: static;
+  flex: 1;
+  margin-inline-start: var(--diagram-gap);
+  text-align: end;
+}
 .lesson-scene.lesson-scene-animated .interaction-card .guided-stops .guided-stop {
   display: flex;
   width: 100%;
