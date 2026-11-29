@@ -21,6 +21,7 @@ import {
   sendPasswordRecovery,
   signInWithPassword,
   signOutSupabase,
+  subscribeToSupabaseSession,
   updateSupabasePassword,
 } from '../../../services/auth/supabaseAuth.ts';
 import { TransientRequestError } from '../../../services/core/errorMessage.ts';
@@ -627,6 +628,60 @@ describe('Supabase auth session storage', () => {
     expect(readSupabaseSession()?.accessToken).toBe('valid-rotated-token');
   });
 
+  test('retries with the current credentials if another tab rotates them after refresh', async () => {
+    const initialToken = createAccessToken({ sessionId: originalSessionId, issuedAt: 1 });
+    const refreshedToken = createAccessToken({ sessionId: originalSessionId, issuedAt: 2 });
+    const currentToken = createAccessToken({ sessionId: originalSessionId, issuedAt: 3 });
+    saveSupabaseSession({ accessToken: initialToken, refreshToken: 'initial-refresh' });
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ access_token: refreshedToken }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const unsubscribe = subscribeToSupabaseSession(session => {
+      if (session?.accessToken === refreshedToken) {
+        globalThis.localStorage.setItem(
+          'nousSupabaseSession',
+          JSON.stringify({ accessToken: currentToken, refreshToken: 'current-refresh' })
+        );
+      }
+    });
+
+    try {
+      const request = fetchWithSupabaseAuth('https://backend.test/api/projects');
+      await expect(request).resolves.toMatchObject({ status: 204 });
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        'https://backend.test/api/projects',
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: `Bearer ${currentToken}` }),
+        })
+      );
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  test('clears a rejected account bearer even if only the refresh token rotated', async () => {
+    saveSupabaseSession({ accessToken: 'old-token', refreshToken: 'old-refresh-token' });
+    const response = createDeferred<Response>();
+    const sent = createDeferred();
+    fetchMock
+      .mockImplementationOnce(() => {
+        sent.resolve();
+        return response.promise;
+      })
+      .mockResolvedValueOnce(
+        Response.json({ access_token: 'old-token', refresh_token: 'rotated-refresh-token' })
+      );
+
+    const account = loadSupabaseAccount();
+    await sent.promise;
+    await refreshSupabaseSession();
+    response.resolve(new Response(null, { status: 401 }));
+
+    await expect(account).rejects.toThrow('Account update failed.');
+    expect(readSupabaseSession()).toBeNull();
+  });
+
   test('clears an invalid refresh session instead of retrying indefinitely', async () => {
     saveSupabaseSession({
       accessToken: 'expired-token',
@@ -1044,6 +1099,39 @@ describe('Supabase auth session storage', () => {
       user: { id: 'invited-user', passwordSetupRequired: false },
     });
     expect(readSupabaseSession()?.authAction).toBeUndefined();
+  });
+
+  test.each([
+    'setup',
+    'grant',
+  ])('finishes an accepted invite when it expires during %s', async stage => {
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    const pendingToken = createAccessToken({ passwordSetupRequired: true });
+    const completedToken = createAccessToken();
+    saveSupabaseSession({
+      accessToken: pendingToken,
+      authAction: 'invite',
+      expiresAt: Math.floor(start / 1000) + 60,
+    });
+    const setupResponse = Response.json({ success: true });
+    const grantResponse = Response.json({ access_token: completedToken });
+    fetchMock
+      .mockImplementationOnce(() => {
+        if (stage === 'setup') clock.mockReturnValue(start + 31_000);
+        return setupResponse;
+      })
+      .mockImplementationOnce(() => {
+        if (stage === 'grant') clock.mockReturnValue(start + 31_000);
+        return grantResponse;
+      });
+
+    try {
+      await completeSupabasePasswordSetup('new-password');
+      expect(readSupabaseSession()?.accessToken).toBe(completedToken);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   test('a final setup 401 clears the session instead of retrying the same token', async () => {
