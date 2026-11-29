@@ -173,6 +173,56 @@ test('continues audio preparation after a joined optional visual releases its ru
   ).toHaveLength(2);
   expect(result.current.failed).toBe(false);
   expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
+  const [ready] = performance.getEntriesByName('nous.playback.preparation') as PerformanceMeasure[];
+  expect(ready.detail).toMatchObject({
+    outcome: 'ready',
+    runId: 'visual-run',
+    ownership: 'joined',
+  });
+  const [passage] = performance.getEntriesByName('nous.playback.passage') as PerformanceMeasure[];
+  expect(passage.detail).toMatchObject({ runId: 'visual-run' });
+});
+
+test.each([
+  'pause',
+  'failure',
+])('a follow-up audio request stopped by %s before returning an ID does not name the visual run', async interruption => {
+  const audioRequest = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
+  vi.mocked(getLessonPlayback).mockResolvedValue({
+    lessonKey: 'a'.repeat(64),
+    blocks: blocks.slice(0, 1),
+  });
+  vi.mocked(prepareLessonPlayback)
+    .mockResolvedValueOnce({
+      runId: 'visual-run',
+      blockId: '0',
+      voice: 'Kore',
+      created: false,
+      visualOnly: true,
+    })
+    .mockReturnValueOnce(audioRequest.promise);
+  const detail = () =>
+    (performance.getEntriesByName('nous.playback.preparation')[0] as PerformanceMeasure).detail;
+  const { result } = renderHook(() => useLessonPlayback(target));
+  act(() => {
+    void result.current.play();
+  });
+  await waitFor(() => expect(prepareLessonPlayback).toHaveBeenCalledTimes(2));
+  try {
+    expect(detail()).toMatchObject({ outcome: 'server-released', runId: 'visual-run' });
+    if (interruption === 'pause') {
+      await act(async () => result.current.pause());
+      expect(detail()).toMatchObject({ outcome: 'cancelled', cancellationCause: 'pause' });
+    } else {
+      await act(async () => audioRequest.reject(new Error('Audio request failed')));
+      expect(detail()).toMatchObject({ outcome: 'failed' });
+    }
+    expect(detail().runId).toBeUndefined();
+    expect(detail().ownership).toBeUndefined();
+    expect(audio.start).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => audioRequest.resolve({ block: blocks[0], voice: 'Kore', model: 'tts' }));
+  }
 });
 
 function pendingUntilAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -957,20 +1007,23 @@ test.each([
     void result.current.play();
   });
   await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalled());
-  act(() => result.current.pause());
-  expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
-  await act(async () => pending.resolve(undefined));
-  const preparation = performance.getEntriesByName(
-    'nous.playback.preparation'
-  )[0] as PerformanceMeasure;
-  expect(preparation.detail).toMatchObject({
-    index: 0,
-    runId: 'run',
-    ownership: created ? 'created' : 'joined',
-    stage: 'server',
-    outcome: 'cancelled',
-    cancellationCause: 'pause',
-  });
+  await act(async () => result.current.pause());
+  try {
+    expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
+    const preparation = performance.getEntriesByName(
+      'nous.playback.preparation'
+    )[0] as PerformanceMeasure;
+    expect(preparation.detail).toMatchObject({
+      index: 0,
+      runId: 'run',
+      ownership: created ? 'created' : 'joined',
+      stage: 'server',
+      outcome: 'cancelled',
+      cancellationCause: 'pause',
+    });
+  } finally {
+    await act(async () => pending.resolve(undefined));
+  }
 });
 
 test('time updates do not retry a failed paid prefetch automatically', async () => {

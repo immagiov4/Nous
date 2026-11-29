@@ -41,21 +41,22 @@ type PreparedPlayback = {
   runId?: string;
 };
 
-type PreparationRun = { runId?: string; ownership?: 'created' | 'joined' };
+type PreparationRun = { runId: string; ownership: 'created' | 'joined' };
+type PreparationRuns = { active?: PreparationRun; lastWaited?: PreparationRun };
 type PreparationProgress = {
   stage: 'queue' | 'server' | 'download-decode' | 'visual-queue' | 'visuals';
-  run?: PreparationRun;
+  runs?: PreparationRuns;
 };
 type PreparationResponse = Awaited<ReturnType<typeof prepareLessonPlayback>>;
 type RecordedPreparation = Exclude<PreparationResponse, { runId: string }>;
 type SubmittedPreparation = {
-  run: PreparationRun;
+  runs: PreparationRuns;
   listener: { signal: AbortSignal };
   result: Promise<RecordedPreparation>;
 };
 
 function preparationDetail(progress: PreparationProgress | undefined) {
-  return { stage: progress?.stage, ...progress?.run };
+  return { stage: progress?.stage, ...progress?.runs?.active };
 }
 
 type PlaybackCancellationCause =
@@ -118,19 +119,19 @@ async function requestPreparation({
     target.voice,
   ]);
   const submitted = requests.get(key);
-  const run = submitted?.run ?? {};
+  const runs = submitted?.runs ?? {};
   const listener = submitted?.listener ?? { signal };
   listener.signal = signal;
-  progress.run = run;
+  progress.runs = runs;
   if (submitted) onSubmission();
   const result =
     submitted?.result ??
     playbackServerPreparations.run(() => {
       onSubmission();
-      const result = submitPreparation(target, run, blockIndex, listener).finally(() =>
+      const result = submitPreparation(target, runs, blockIndex, listener).finally(() =>
         requests.delete(key)
       );
-      requests.set(key, { run, listener, result });
+      requests.set(key, { runs, listener, result });
       return result;
     }, signal);
   await waitForPlaybackCancellation(
@@ -165,18 +166,22 @@ async function readSavedRecording(
 async function observePreparation({
   response,
   target,
-  run,
+  runs,
   blockIndex,
   signal,
 }: {
   response: Extract<PreparationResponse, { runId: string }>;
   target: Parameters<typeof prepareLessonPlayback>[0];
-  run: PreparationRun;
+  runs: PreparationRuns;
   blockIndex: number;
   signal: AbortSignal;
 }) {
-  run.runId = response.runId;
-  run.ownership = response.created ? 'created' : 'joined';
+  const run: PreparationRun = {
+    runId: response.runId,
+    ownership: response.created ? 'created' : 'joined',
+  };
+  runs.active = run;
+  runs.lastWaited = run;
   const attachedAt = performance.now();
   try {
     await waitForLessonPlayback(
@@ -204,7 +209,7 @@ async function observePreparation({
 
 async function submitPreparation(
   target: Parameters<typeof prepareLessonPlayback>[0],
-  run: PreparationRun,
+  runs: PreparationRuns,
   blockIndex: number,
   listener: { signal: AbortSignal }
 ) {
@@ -224,10 +229,11 @@ async function submitPreparation(
       const recorded = await observePreparation({
         response,
         target,
-        run,
+        runs,
         blockIndex,
         signal: serverSignal,
       });
+      runs.active = undefined;
       if (recorded) {
         const saved =
           requestSignal === listener.signal
@@ -598,7 +604,7 @@ export function useLessonPlayback({
           block: preparedBlock,
           buffer,
           readyAt,
-          runId: progress.run?.runId,
+          runId: progress.runs?.lastWaited?.runId,
         };
         ready.current.set(`${playback.lessonKey}:${blockIndex}:${requestedVoice}`, prepared);
         const profile = { voice: result.voice, model: result.model };
@@ -629,6 +635,7 @@ export function useLessonPlayback({
           tracePlayback('preparation', blockIndex, queuedAt, {
             ...timing,
             ...preparationDetail(progress),
+            ...(prepared && progress.runs?.lastWaited),
             outcome: prepared ? 'ready' : 'superseded',
           });
           pending.current.delete(pendingKey);
