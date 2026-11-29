@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { warnOnDirectoryGrowth } from './inspect-directory-structure.mjs';
 
 function git(directory, ...args) {
   // This developer CLI intentionally uses the caller's Git installation; arguments are fixed.
@@ -33,9 +34,36 @@ function runCheck(check, files, directory) {
 export function main(directory = process.cwd()) {
   // The merge base selects this branch's changes without including incoming main changes.
   const base = git(directory, 'merge-base', 'origin/main', 'HEAD').trim();
+  const untracked = git(directory, 'ls-files', '--others', '--exclude-standard', '-z')
+    .split('\0')
+    .filter(Boolean);
+  // Treat renames as an addition and a removal to reconstruct the working tree.
+  const changes = git(
+    directory,
+    'diff',
+    '--name-status',
+    '--no-renames',
+    '--diff-filter=AMD',
+    '-z',
+    base,
+    '--'
+  ).split('\0');
+  const added = [...untracked];
+  const removed = new Set();
+  const changed = [];
+  for (let index = 0; index < changes.length - 1; index += 2) {
+    const status = changes[index];
+    const path = changes[index + 1];
+    if (status === 'D') {
+      removed.add(path);
+      continue;
+    }
+    if (status === 'A') added.push(path);
+    changed.push(path);
+  }
   const files = [
     ...new Set([
-      ...git(directory, 'diff', '--name-only', '--diff-filter=ACMR', '-z', base, '--').split('\0'),
+      ...changed,
       ...git(
         directory,
         'diff',
@@ -46,7 +74,7 @@ export function main(directory = process.cwd()) {
         base,
         '--'
       ).split('\0'),
-      ...git(directory, 'ls-files', '--others', '--exclude-standard', '-z').split('\0'),
+      ...untracked,
     ]),
   ]
     .filter(Boolean)
@@ -57,6 +85,7 @@ export function main(directory = process.cwd()) {
     console.log('No changed files.');
     return 0;
   }
+  if (added.length) warnOnDirectoryGrowth(base, directory, { added, removed });
   const checks = [
     ['node_modules/@biomejs/biome/bin/biome', 'check', '--no-errors-on-unmatched'],
     [

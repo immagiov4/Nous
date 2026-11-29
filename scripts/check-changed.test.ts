@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { main } from './check-changed.mjs';
+import { reportPrefixClusters } from './inspect-directory-structure.mjs';
 
 const directories: string[] = [];
 
@@ -23,8 +24,6 @@ function fixture() {
   git('add', '.');
   git('commit', '--quiet', '-m', 'baseline');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  mkdirSync(join(directory, 'scripts'));
-  copyFileSync(resolve('scripts/check-changed.mjs'), join(directory, 'scripts/check-changed.mjs'));
   mkdirSync(join(directory, 'config'));
   for (const config of ['eslint.config.mjs', 'eslint.sonar.config.mjs']) {
     writeFileSync(join(directory, 'config', config), 'export default [];');
@@ -47,12 +46,12 @@ function fixture() {
     mkdirSync(join(directory, file, '..'), { recursive: true });
     writeFileSync(join(directory, file), reporter);
   }
-  writeFileSync(join(directory, '.gitignore'), 'node_modules/\nscripts/\nobserved.jsonl\n');
+  writeFileSync(join(directory, '.gitignore'), 'node_modules/\nobserved.jsonl\n');
   git('add', '.gitignore', 'config');
   git('commit', '--quiet', '-m', 'fixture ignores');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   const run = (environment = {}) =>
-    spawnSync(process.execPath, ['scripts/check-changed.mjs'], {
+    spawnSync(process.execPath, [resolve('scripts/check-changed.mjs')], {
       cwd: directory,
       windowsHide: true,
       env: { ...process.env, ...environment },
@@ -63,6 +62,7 @@ function fixture() {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   for (const directory of directories.splice(0))
     rmSync(directory, { recursive: true, force: true });
 });
@@ -126,6 +126,103 @@ test('a failed check fails the command', () => {
   const { directory, run } = fixture();
   writeFileSync(join(directory, 'working.ts'), 'change');
   expect(run({ FIXTURE_EXIT: '7' }).status).toBe(7);
+});
+
+test('warns only for new and growing crowded directories without failing the check', () => {
+  const { directory, git } = fixture();
+  for (const folder of [
+    'crossing',
+    'growing',
+    'steady',
+    'split',
+    'nested-split',
+    'apps/backend/tests/mirror',
+    'apps/web/public/source-shelf',
+  ]) {
+    mkdirSync(join(directory, folder), { recursive: true });
+    const files = folder === 'crossing' ? 21 : 24;
+    for (let index = 0; index < files; index++) {
+      writeFileSync(join(directory, folder, `file-${index}.ts`), `${folder}-${index}`);
+    }
+  }
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'directory baseline');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+
+  writeFileSync(join(directory, 'crossing', 'extra.ts'), 'untracked');
+  writeFileSync(join(directory, 'growing', 'extra.ts'), 'staged');
+  git('add', 'growing/extra.ts');
+  writeFileSync(join(directory, 'steady', 'file-0.ts'), 'edit');
+  writeFileSync(join(directory, 'apps/backend/tests/mirror', 'extra.ts'), 'mirror grows');
+  mkdirSync(join(directory, 'split/domain'));
+  mkdirSync(join(directory, 'nested-split/domain/models'), { recursive: true });
+  mkdirSync(join(directory, 'new-crowded'));
+  for (let index = 0; index < 23; index++) {
+    renameSync(
+      join(directory, `split/file-${index}.ts`),
+      join(directory, `split/domain/file-${index}.ts`)
+    );
+    renameSync(
+      join(directory, `nested-split/file-${index}.ts`),
+      join(directory, `nested-split/domain/models/file-${index}.ts`)
+    );
+    writeFileSync(join(directory, `new-crowded/file-${index}.ts`), 'new');
+    writeFileSync(
+      join(directory, `apps/web/public/source-shelf/preparation-${index}.png`),
+      'generated'
+    );
+  }
+
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  expect(main(directory)).toBe(0);
+  const warnings = log.mock.calls.flat().filter(line => line.includes('directory crowding'));
+  expect(warnings).toEqual([
+    expect.stringContaining('"crossing": 21 → 22'),
+    expect.stringContaining('"growing": 24 → 25'),
+    expect.stringContaining('"new-crowded": 0 → 23'),
+  ]);
+});
+
+test('reports only large domain prefix groups from the index or a requested revision', () => {
+  const { directory, git } = fixture();
+  for (const [folder, prefix, count] of [
+    ['services', 'PDFPage', 12],
+    ['services', 'coursePlan', 11],
+    ['services', 'lessonPlan', 11],
+    ['workflows', 'coursePlan', 11],
+    ['services', 'graphNode', 10],
+    ['services', 'runJob', 11],
+    ['services', '123-', 11],
+    ['supabase/migrations', 'coursePlan', 11],
+  ] as const) {
+    mkdirSync(join(directory, folder), { recursive: true });
+    for (let index = 0; index < count; index++) {
+      writeFileSync(join(directory, folder, `${prefix}${index}.ts`), 'fixture');
+    }
+  }
+  git('add', '.');
+  writeFileSync(join(directory, 'services', 'graphNode10.ts'), 'untracked');
+
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  expect(reportPrefixClusters([], directory)).toBe(0);
+  expect(log.mock.calls.flat().slice(1)).toEqual([
+    '"services": pdf* (12 files)',
+    '"services": course* (11 files)',
+    '"services": lesson* (11 files)',
+    '"workflows": course* (11 files)',
+  ]);
+  log.mockClear();
+  expect(reportPrefixClusters(['HEAD'], directory)).toBe(0);
+  expect(log.mock.calls.flat()).toEqual([
+    'Directories with more than 10 files sharing a first name segment:',
+  ]);
+  log.mockClear();
+  expect(reportPrefixClusters(['--help'], directory)).toBe(0);
+  expect(reportPrefixClusters(['HEAD', 'extra'], directory)).toBe(1);
+  expect(reportPrefixClusters(['--invalid'], directory)).toBe(1);
+  expect(log.mock.calls.flat()).toEqual(
+    Array(3).fill('Usage: bun scripts/inspect-directory-structure.mjs [revision]')
+  );
 });
 
 test('checks every file when the path list exceeds the Windows command-line capacity', () => {
