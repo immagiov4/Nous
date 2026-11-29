@@ -461,6 +461,9 @@ export const withTextModelTarget = (
 const OPENROUTER_MODEL_ID_PATTERN = /^[\w.-]+\/[\w.:-]+$/;
 const CODEX_MODEL_ID_PATTERN = /^[\w.-]+$/;
 
+const FALLBACK_OPENROUTER_MODEL = 'openai/gpt-5.6-luna';
+const FALLBACK_CODEX_MODEL = 'gpt-5.6-luna';
+
 const sanitizeLegacyTextTarget = (
   target: TextModelTarget,
   fallback: TextModelTarget,
@@ -469,7 +472,11 @@ const sanitizeLegacyTextTarget = (
   const parsed = TextModelTargetSchema.safeParse(target);
   if (parsed.success) return parsed.data;
   console.warn('[Model profiles] Falling back from invalid legacy text model.', { slot, target });
-  return fallback;
+  const parsedFallback = TextModelTargetSchema.safeParse(fallback);
+  if (parsedFallback.success) return parsedFallback.data;
+  return target.provider === 'codex'
+    ? { provider: 'codex', model: FALLBACK_CODEX_MODEL, reasoningEffort: 'low' }
+    : { provider: 'openrouter', model: FALLBACK_OPENROUTER_MODEL, reasoningEffort: 'none' };
 };
 
 const sanitizeLegacyModelId = (
@@ -482,7 +489,9 @@ const sanitizeLegacyModelId = (
   const pattern = provider === 'codex' ? CODEX_MODEL_ID_PATTERN : OPENROUTER_MODEL_ID_PATTERN;
   if (pattern.test(trimmed)) return trimmed;
   console.warn('[Model profiles] Falling back from invalid legacy model id.', { slot, model });
-  return fallback;
+  const trimmedFallback = fallback.trim();
+  if (pattern.test(trimmedFallback)) return trimmedFallback;
+  return provider === 'codex' ? FALLBACK_CODEX_MODEL : FALLBACK_OPENROUTER_MODEL;
 };
 
 const defaultConfigWithTimestamp = (): GlobalModelConfig => ({
@@ -657,20 +666,20 @@ export const getResolvedModelConfigForUser = async (
       Object.keys(readModelProviderOverrides(aiProviderOverrides)).length)
   ) {
     const legacy = await getResolvedModelConfigForProvider(aiProvider, aiProviderOverrides);
-    const artifactOverride = legacy.aiProviderOverrides?.artifact;
-    const legacyWithLiveScene: GlobalModelConfig = artifactOverride
-      ? {
-          ...legacy,
-          aiProviderOverrides: {
-            ...legacy.aiProviderOverrides,
-            scene: legacy.aiProviderOverrides?.scene ?? artifactOverride,
-            sceneIcon: legacy.aiProviderOverrides?.sceneIcon ?? artifactOverride,
-          },
-        }
-      : legacy;
-    const [profile] = migrateFlatModelConfig(legacyWithLiveScene).profiles;
-    if (!profile) throw new Error('Cannot resolve the legacy model profile.');
-    return applyModelProfile(legacyWithLiveScene, profile);
+    const [migrated] = migrateFlatModelConfig(legacy).profiles;
+    if (!migrated) throw new Error('Cannot resolve the legacy model profile.');
+    const profile: ModelProfile =
+      legacy.aiProviderOverrides?.artifact === 'codex'
+        ? {
+            ...migrated,
+            text: {
+              ...migrated.text,
+              scene: legacyTextModelTarget({ ...legacy, aiProvider: 'codex' }, 'scene'),
+              sceneIcon: legacyTextModelTarget({ ...legacy, aiProvider: 'codex' }, 'sceneIcon'),
+            },
+          }
+        : migrated;
+    return applyModelProfile(legacy, profile);
   }
   const profiles = savedModelProfiles ?? migrateFlatModelConfig(config);
   const assignedProfile = modelProfileId
@@ -1086,20 +1095,78 @@ export const saveModelProfiles = async (profiles: ModelProfiles, expectedUpdated
   return { ...profiles, updatedAt };
 };
 
-const syncDefaultProfileFromFlatConfig = (
+const FLAT_PATCH_TEXT_SLOT_KEYS: Record<TextModelSlot, readonly (keyof GlobalModelConfigPatch)[]> =
+  {
+    artifact: ['artifactModel', 'codexArtifactModel', 'artifactReasoningEffort'],
+    artifactInteractive: [
+      'artifactInteractiveModel',
+      'codexArtifactInteractiveModel',
+      'artifactInteractiveReasoningEffort',
+    ],
+    assessment: ['assessmentModel', 'codexAssessmentModel', 'assessmentReasoningEffort'],
+    context: ['contextModel', 'codexContextModel', 'contextReasoningEffort'],
+    course: ['courseModel', 'codexCourseModel', 'courseReasoningEffort'],
+    lesson: ['lessonModel', 'codexLessonModel', 'lessonReasoningEffort'],
+    progress: ['progressModel', 'codexProgressModel', 'progressReasoningEffort'],
+    playbackPreparation: [
+      'playbackPreparationModel',
+      'codexPlaybackPreparationModel',
+      'playbackPreparationReasoningEffort',
+    ],
+    scene: ['sceneModel', 'codexSceneModel', 'sceneReasoningEffort'],
+    sceneIcon: ['sceneIconModel', 'codexSceneIconModel', 'sceneIconReasoningEffort'],
+    research: ['researchModel', 'codexResearchModel', 'researchReasoningEffort'],
+  };
+
+const syncDefaultProfileFromFlatPatch = (
   profiles: ModelProfiles | undefined,
-  config: GlobalModelConfig
+  config: GlobalModelConfig,
+  patch: GlobalModelConfigPatch
 ): ModelProfiles | undefined => {
   if (!profiles) return undefined;
   const [migrated] = migrateFlatModelConfig(config).profiles;
   if (!migrated) return profiles;
+  const globalProviderChanged =
+    patch.aiProvider !== undefined ||
+    patch.aiProviderOverrides !== undefined ||
+    patch.codexFastModelSlots !== undefined;
+  const slotChanged = (slot: TextModelSlot) =>
+    globalProviderChanged || FLAT_PATCH_TEXT_SLOT_KEYS[slot].some(key => patch[key] !== undefined);
+  const imageChanged =
+    patch.imageModel !== undefined ||
+    patch.aiProvider !== undefined ||
+    patch.aiProviderOverrides !== undefined;
   return {
     ...profiles,
-    profiles: profiles.profiles.map(profile =>
-      profile.id === profiles.defaultProfileId
-        ? { ...migrated, id: profile.id, name: profile.name }
-        : profile
-    ),
+    profiles: profiles.profiles.map(profile => {
+      if (profile.id !== profiles.defaultProfileId) return profile;
+      const nextText = Object.fromEntries(
+        PROFILE_TEXT_SLOTS.map(slot => [
+          slot,
+          slotChanged(slot) ? migrated.text[slot] : profile.text[slot],
+        ])
+      ) as ModelProfile['text'];
+      return {
+        ...profile,
+        text: nextText,
+        lesson: slotChanged('lesson') ? migrated.lesson : profile.lesson,
+        image:
+          imageChanged && migrated.image.provider === 'openrouter' ? migrated.image : profile.image,
+        embedding: patch.embeddingModel !== undefined ? migrated.embedding : profile.embedding,
+        tts: patch.ttsModel !== undefined ? migrated.tts : profile.tts,
+        voice: patch.ttsVoice !== undefined ? migrated.voice : profile.voice,
+        visualReview: {
+          enabled:
+            patch.artifactVisualReviewEnabled !== undefined
+              ? migrated.visualReview.enabled
+              : profile.visualReview.enabled,
+          maxRounds:
+            patch.artifactVisualReviewMaxRounds !== undefined
+              ? migrated.visualReview.maxRounds
+              : profile.visualReview.maxRounds,
+        },
+      };
+    }),
   };
 };
 
@@ -1109,7 +1176,7 @@ export const patchAndPersistGlobalModelConfig = async (
   if (!isPersistentModelConfigEnabled()) {
     const config = buildPatchedGlobalModelConfig(activeModelConfig, patch);
     activeModelConfig = config;
-    savedModelProfiles = syncDefaultProfileFromFlatConfig(savedModelProfiles, config);
+    savedModelProfiles = syncDefaultProfileFromFlatPatch(savedModelProfiles, config, patch);
     modelConfigWriteRevision += 1;
     persistedModelConfigPromise = null;
     return config;
@@ -1117,24 +1184,38 @@ export const patchAndPersistGlobalModelConfig = async (
 
   const persistedConfig = await loadPersistedGlobalModelConfig();
   const config = buildPatchedGlobalModelConfig(persistedConfig, patch);
-  const nextProfiles = syncDefaultProfileFromFlatConfig(savedModelProfiles, config);
+  const nextProfiles = syncDefaultProfileFromFlatPatch(savedModelProfiles, config, patch);
   const { serviceRoleKey, supabaseUrl } = getSupabaseRestConfig();
-  const response = await fetch(`${supabaseUrl}/rest/v1/model_config?on_conflict=id`, {
-    method: 'POST',
-    headers: {
-      apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
-      'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=representation',
-    },
-    body: JSON.stringify({
-      ...buildPersistedModelConfig(config),
-      ...(nextProfiles ? { model_profiles: nextProfiles } : {}),
-    }),
-  });
+  const response = await fetch(
+    nextProfiles
+      ? `${supabaseUrl}/rest/v1/model_config?id=eq.global&updated_at=eq.${encodeURIComponent(persistedConfig.updatedAt)}`
+      : `${supabaseUrl}/rest/v1/model_config?on_conflict=id`,
+    {
+      method: nextProfiles ? 'PATCH' : 'POST',
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        'Content-Type': 'application/json',
+        Prefer: nextProfiles
+          ? 'return=representation'
+          : 'resolution=merge-duplicates,return=representation',
+      },
+      body: JSON.stringify({
+        ...buildPersistedModelConfig(config),
+        ...(nextProfiles ? { model_profiles: nextProfiles } : {}),
+      }),
+    }
+  );
 
   if (!response.ok) {
     throw new Error(`Failed to persist model config: ${response.status}`);
+  }
+  if (nextProfiles) {
+    const rows: unknown = await response.json();
+    if (!Array.isArray(rows) || rows.length !== 1) {
+      throw new Error('I profili sono cambiati. Ricarica la pagina.');
+    }
+    config.updatedAt = readConfigValue(rows[0]?.updated_at) ?? config.updatedAt;
   }
 
   activeModelConfig = config;

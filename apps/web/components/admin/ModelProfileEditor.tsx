@@ -41,6 +41,7 @@ export function ModelProfileEditor({
   const [selected, setSelected] = useState(settings.defaultProfileId);
   const [catalog, setCatalog] = useState<ModelProfileCatalog>(emptyCatalog);
   const catalogRequestId = useRef(0);
+  const catalogLoaded = useRef(false);
   const lastCodexConnected = useRef<boolean | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -57,12 +58,14 @@ export function ModelProfileEditor({
     void getAdminModelProfileCatalog()
       .then(result => {
         if (requestId === catalogRequestId.current) {
+          catalogLoaded.current = true;
           setCatalog(result);
           setError('');
         }
       })
       .catch(() => {
         if (requestId === catalogRequestId.current) {
+          catalogLoaded.current = true;
           setError(t('Il catalogo dei modelli non è disponibile.'));
         }
       });
@@ -74,7 +77,7 @@ export function ModelProfileEditor({
       lastCodexConnected.current = connected;
       if (
         (previous !== null && previous !== connected) ||
-        (connected && catalog.codex.length === 0)
+        (connected && catalogLoaded.current && catalog.codex.length === 0)
       ) {
         refreshCatalog();
       }
