@@ -644,6 +644,58 @@ describe('useProjectLibrary', () => {
       image.release();
     });
 
+    test('a replacement opened from stale metadata survives the old project’s deletion event', async () => {
+      const original = { ...metadata(4), incarnationId: 'original-project' };
+      const replacement = { ...metadata(1), incarnationId: 'replacement-project' };
+      repositoryMocks.listProjects.mockResolvedValue([original]);
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toEqual([original]));
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({
+        incarnationId: replacement.incarnationId,
+        revision: 1,
+        snapshot: { ...stored, documentAssets },
+      });
+      await act(async () => {
+        await result.current.library.validateStoredProjectForOpen(projectId);
+      });
+      act(() => result.current.library.setCurrentProjectId(projectId));
+      const image = await loadImage();
+      image.release();
+
+      repositoryMocks.listProjects.mockResolvedValue([replacement]);
+      await act(async () => {
+        revisionListener?.({
+          deleted: true,
+          incarnationId: original.incarnationId,
+          projectId,
+          revision: 5,
+        });
+        await result.current.library.refreshSavedProjects();
+      });
+
+      expect(result.current.library.currentProjectId).toBe(projectId);
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+    });
+
+    test('refreshing the library retires a newly saved project deleted before its first listing', async () => {
+      repositoryMocks.listProjects.mockResolvedValue([]);
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.isLibraryLoading).toBe(false));
+      const snapshot = { ...stored, documentAssets };
+      repositoryMocks.saveProject.mockResolvedValueOnce({ meta: metadata(1), snapshot });
+      await act(async () => {
+        await result.current.library.persistSnapshot(snapshot);
+      });
+      expect(result.current.library.savedProjects).toHaveLength(1);
+      const image = await loadImage();
+      image.release();
+
+      await act(async () => result.current.library.refreshSavedProjects());
+
+      expect(result.current.library.savedProjects).toEqual([]);
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+    });
+
     test('opening a saved project retries under a new session for the same account', async () => {
       const { result } = renderHook(useSession);
       await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
@@ -713,9 +765,11 @@ describe('useProjectLibrary', () => {
         revision: 2,
         snapshot: { ...snapshot, documentAssets: null },
       });
-      await act(async () => {
-        revisionListener?.({ projectId, revision: 2 });
-      });
+      if (viewOpen) await act(async () => result.current.library.refreshSavedProjects());
+      else
+        await act(async () => {
+          revisionListener?.({ projectId, revision: 2 });
+        });
 
       expect(result.current.domain.domainState.learningPlan?.title).toBe('Local edit');
       if (viewOpen) {

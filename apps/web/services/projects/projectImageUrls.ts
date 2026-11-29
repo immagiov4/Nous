@@ -33,7 +33,7 @@ type ImageEntry = PendingImage | ReadyImage;
 const entries = new Map<string, ImageEntry>();
 const savedReferences = new Map<
   string,
-  { revision: number; ids: Set<string>; awaitingRevision?: number }
+  { revision: number; ids: Set<string>; awaitingRevision?: number; incarnationId?: string }
 >();
 let sessionGeneration: number | undefined;
 let accountId: string | undefined;
@@ -101,12 +101,19 @@ export function reconcileProjectImageUrls(
   projectId: string,
   revision: number,
   snapshot: unknown,
-  generation = getSupabaseSessionGeneration()
+  {
+    generation = getSupabaseSessionGeneration(),
+    incarnationId,
+  }: { generation?: number; incarnationId?: string } = {}
 ) {
   synchronizeSession();
   if (sessionGeneration !== generation) return;
   const scope = projectImageScope(projectId.trim());
-  const previous = savedReferences.get(scope);
+  let previous = savedReferences.get(scope);
+  if (previous?.incarnationId && incarnationId && previous.incarnationId !== incarnationId) {
+    invalidateProjectImageUrls(projectId);
+    previous = undefined;
+  }
   if (previous && (revision <= previous.revision || revision < (previous.awaitingRevision ?? 0))) {
     return;
   }
@@ -118,14 +125,20 @@ export function reconcileProjectImageUrls(
     console.warn('[ProjectImage] Could not reconcile stored image references.');
     return;
   }
-  savedReferences.set(scope, { revision, ids: referenced });
+  savedReferences.set(scope, {
+    revision,
+    ids: referenced,
+    incarnationId: incarnationId ?? previous?.incarnationId,
+  });
+  updateImageRetention(scope, referenced);
+}
+
+function updateImageRetention(scope: string, referenced: Set<string>) {
   for (const [key, entry] of entries) {
     if (entry.projectScope !== scope) continue;
     const retired = !referenced.has(entry.assetId);
     entry.retention = retired ? 'removed' : 'retained';
-    if (retired && entry.kind === 'ready' && entry.viewers === 0) {
-      discard(key, entry);
-    }
+    if (retired && entry.kind === 'ready') scheduleUnusedRetirement(key, entry);
   }
 }
 

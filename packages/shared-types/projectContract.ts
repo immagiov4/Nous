@@ -63,6 +63,7 @@ export interface SavedProjectMeta {
 
 export interface ProjectRevisionEvent {
   deleted?: boolean;
+  incarnationId?: string;
   projectId: ProjectId;
   revision: number;
 }

@@ -647,7 +647,7 @@ export const subscribeToSupabaseSession = (
 
   const handleSessionChange = () => listener(readSupabaseSession());
   const handleStorageChange = (event: StorageEvent) => {
-    if (event.key === SUPABASE_SESSION_STORAGE_KEY) {
+    if (event.key === SUPABASE_SESSION_STORAGE_KEY || event.key === null) {
       handleSessionChange();
     }
   };

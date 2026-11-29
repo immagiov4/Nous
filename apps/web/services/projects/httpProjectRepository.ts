@@ -66,6 +66,7 @@ import type {
   ProjectRepository,
   ProjectSaveOptions,
   ProjectSaveResult,
+  ProjectSnapshotWithRevision,
 } from './projectRepository';
 import {
   PROJECT_COVER_REVISION_CONFLICT_MESSAGE,
@@ -571,11 +572,9 @@ export class HttpProjectRepository implements ProjectRepository {
         | { waitForSourcePreparation: false; signal?: AbortSignal }
         | { waitForSourcePreparation?: true; signal?: never }
       )
-  ): Promise<{
-    revision: number;
-    snapshot: ProjectSnapshot;
-  } | null> {
+  ): Promise<ProjectSnapshotWithRevision | null> {
     const response = await this.request<{
+      incarnationId?: string;
       project?: ProjectSnapshot | null;
       revision?: number;
       preparation?: ApiResponse['preparation'];
@@ -597,6 +596,7 @@ export class HttpProjectRepository implements ProjectRepository {
         }
       );
       return {
+        ...(saved.meta.incarnationId ? { incarnationId: saved.meta.incarnationId } : {}),
         snapshot: saved.snapshot,
         revision: assertValue(
           saved.meta.revision,
@@ -613,7 +613,8 @@ export class HttpProjectRepository implements ProjectRepository {
       );
     }
     const snapshot = normalizeProjectResponse(response.project, response);
-    return { revision, snapshot };
+    const { incarnationId } = response;
+    return { ...(incarnationId ? { incarnationId } : {}), revision, snapshot };
   }
 
   async loadProjectCover(id: ProjectId): Promise<FileData | null> {

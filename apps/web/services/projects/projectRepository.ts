@@ -85,6 +85,7 @@ export interface ProjectSaveResult {
 }
 
 export interface ProjectSnapshotWithRevision {
+  incarnationId?: string;
   revision: number;
   snapshot: ProjectSnapshot;
 }

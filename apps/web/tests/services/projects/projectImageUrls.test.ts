@@ -154,6 +154,7 @@ test('a confirmed replacement releases retired images while keeping shared refer
   const shared = await acquireProjectImageUrl('project', ref, signal);
 
   reconcileProjectImageUrls('project', 2, { documentAssets: { usedImages: [{ asset: ref }] } });
+  await Promise.resolve();
   expect(revoke.mock.calls).toEqual([[retired.url]]);
   expect((await acquireProjectImageUrl('project', ref, signal)).url).toBe(shared.url);
   expect(download).toHaveBeenCalledTimes(2);
@@ -229,6 +230,7 @@ test('a delayed save from a previous account cannot delay the current account’
 
   expectProjectImageRevision('project', 10, previousGeneration);
   reconcileProjectImageUrls('project', 2, {});
+  await Promise.resolve();
 
   expect(revoke.mock.calls).toEqual([[image.url]]);
 });
@@ -243,7 +245,36 @@ test('same-account reauthentication replaces the URL and keeps the saved referen
   expect(revoke.mock.calls).toEqual([[previousSession.url]]);
   currentSession.release();
   reconcileProjectImageUrls('project', 2, {});
+  await Promise.resolve();
   expect(revoke.mock.calls).toEqual([[previousSession.url], [currentSession.url]]);
+});
+
+test('same-account reauthentication can open a project whose revision history restarted', async () => {
+  reconcileProjectImageUrls('project', 3, {}, { incarnationId: 'original-project' });
+  saveSupabaseSession({ accessToken: 'new-login-for-same-account', user: { id: 'first' } });
+  reconcileProjectImageUrls(
+    'project',
+    1,
+    { documentAssets: { usedImages: [{ asset }] } },
+    { incarnationId: 'replacement-project' }
+  );
+
+  const image = await lease();
+  image.release();
+  await Promise.resolve();
+
+  expect((await lease()).url).toBe(image.url);
+  expect(download).toHaveBeenCalledOnce();
+});
+
+test('clearing site storage in another tab releases the prior session’s blob URLs', async () => {
+  const image = await lease();
+  image.release();
+
+  localStorage.clear();
+  globalThis.dispatchEvent(new StorageEvent('storage'));
+
+  expect(revoke.mock.calls).toEqual([[image.url]]);
 });
 
 test('a removed saved reference does not abort an image still being used by a draft', async () => {
@@ -261,6 +292,22 @@ test('a removed saved reference does not abort an image still being used by a dr
   image.release();
   await Promise.resolve();
   expect(revoke).toHaveBeenCalledWith(image.url);
+});
+
+test('a completing download survives reconciliation until its waiting view can acquire it', async () => {
+  const transfer = createDeferred<Uint8Array>();
+  download.mockReturnValueOnce(transfer.promise);
+  reconcileProjectImageUrls('project', 1, { documentAssets: { usedImages: [{ asset }] } });
+  const waiting = lease();
+
+  transfer.resolve(imageBytes);
+  queueMicrotask(() => reconcileProjectImageUrls('project', 2, {}));
+
+  const image = await waiting;
+  expect(revoke).not.toHaveBeenCalled();
+  image.release();
+  await Promise.resolve();
+  expect(revoke.mock.calls).toEqual([[image.url]]);
 });
 
 test('a new viewer can load after the last viewer abandons a pending request', async () => {

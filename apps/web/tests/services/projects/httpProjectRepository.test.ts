@@ -1702,6 +1702,7 @@ test('a saved-revision read can complete while another source is still preparing
         success: true,
         project: snapshot,
         revision: 2,
+        incarnationId: 'stored-project-identity',
         preparation: { uploadId: crypto.randomUUID(), status: 'finalizing' },
       })
     )
@@ -1712,7 +1713,11 @@ test('a saved-revision read can complete while another source is still preparing
     { waitForSourcePreparation: false }
   );
 
-  expect(loaded).toMatchObject({ revision: 2, snapshot: { id: snapshot.id } });
+  expect(loaded).toMatchObject({
+    incarnationId: 'stored-project-identity',
+    revision: 2,
+    snapshot: { id: snapshot.id },
+  });
   expect(fetchMock).toHaveBeenCalledOnce();
 });
 
