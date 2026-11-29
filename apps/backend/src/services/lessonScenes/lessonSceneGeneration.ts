@@ -25,6 +25,7 @@ import {
   supportsComparisonRelations,
 } from '@shared/lessonScene';
 import { interactiveSelectionRules } from '@shared/lessonSceneAnimation';
+import { DIAGRAM_STUDIO_ID } from '@shared/lessonStudios/diagramSpec';
 import type { GeometryStudioId } from '@shared/lessonStudios/geometry';
 import { BANK_GRAPH_STUDIO_OPTION } from '@shared/lessonStudios/graphSpec';
 import type { StudioCheck } from '@shared/lessonStudios/layoutValidation';
@@ -58,6 +59,7 @@ import {
   generateStructuredOutput,
   type StructuredGenerationRequest,
 } from '../structuredGeneration.js';
+import { resolveLessonDiagram } from './lessonDiagram.js';
 import {
   resolveImageAnnotation,
   type StageStudioImage,
@@ -1378,7 +1380,8 @@ function studioSelection(
     : undefined;
   const imageAnnotate =
     allowsGeometry && allowsGeometryStudio('image-annotate') ? input.stageStudioImage : undefined;
-  if (!(algorithm || geometry || imageAnnotate)) return skip('no-compatible-studio');
+  const diagram = allowsGeometry && enabled !== 'all' && allowsGeometryStudio(DIAGRAM_STUDIO_ID);
+  if (!(algorithm || geometry || imageAnnotate || diagram)) return skip('no-compatible-studio');
   const phrases = segmentStudioPhrases(narration);
   if (!phrases.length) return skip('no-numbered-phrases');
   const numbered = phrases.map((phrase, index) => `${index + 1}. ${phrase}`).join('\n');
@@ -1386,6 +1389,7 @@ function studioSelection(
     ...(algorithm?.ids ?? []),
     ...(geometry?.ids ?? []),
     ...(imageAnnotate ? ['image-annotate'] : []),
+    ...(diagram ? [DIAGRAM_STUDIO_ID] : []),
   ];
   console.info('[lesson-studio] offered', {
     decisionId,
@@ -1402,6 +1406,7 @@ function studioSelection(
     expandedStudioMechanisms: input.expandedStudioMechanisms,
     bankGraphForms,
     imageAnnotate,
+    diagram,
     decisionId,
   };
 }
@@ -1897,6 +1902,24 @@ export async function generateLessonScene(
   if (offered?.bankGraphForms) {
     const bankOutcome = await tryBankGraph(offered, input, model);
     if (bankOutcome) return bankOutcome;
+  }
+  if (offered?.diagram) {
+    const scene = await resolveLessonDiagram({
+      decisionId: offered.decisionId,
+      narration: offered.narration,
+      section: input.lessonMarkdown.slice(0, MAX_VISUAL_LESSON_CHARS),
+      model,
+      signal: input.signal,
+    });
+    if (scene) {
+      console.info('[lesson-studio] selected', {
+        decisionId: offered.decisionId,
+        studio: DIAGRAM_STUDIO_ID,
+        form: scene.geometryStudio.spec.kind,
+      });
+      input.onValidatedScene?.(scene);
+      return { kind: 'scene', scene };
+    }
   }
   if (offered?.imageAnnotate) {
     const imageOutcome = await tryImageStudio(offered, types, input, model);

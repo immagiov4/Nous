@@ -118,6 +118,128 @@ const studioRequest = {
   ...italianStudioInput(studioNarration),
   allowedSceneTypes: ['algorithm', 'beforeafter', 'concepts'] as const,
 };
+
+const cubbyNarration =
+  'La scatola contiene una bottiglia. La bottiglia contiene acqua. L’acqua va nel bicchiere.';
+const citedBoardLabel = (value: string) => ({ value, source: 'section', quote: cubbyNarration });
+const pouringLink = {
+  id: 'pour',
+  from: 'water',
+  to: 'glass',
+  evidence: { source: 'section', quote: 'L’acqua va nel bicchiere.' },
+};
+const diagramRouteDraft = {
+  route: 'diagram',
+  draft: {
+    spec: {
+      kind: 'board',
+      title: 'Dalla bottiglia al bicchiere',
+      regions: [],
+      nodes: [
+        { id: 'bottle', name: citedBoardLabel('bottiglia'), glyph: 'concept', regions: [] },
+        { id: 'water', name: citedBoardLabel('acqua'), glyph: 'concept', regions: [] },
+        { id: 'glass', name: citedBoardLabel('bicchiere'), glyph: 'concept', regions: [] },
+      ],
+      links: [pouringLink],
+      beats: [
+        { kind: 'focus', node: 'bottle' },
+        { kind: 'link', link: 'pour' },
+      ],
+    },
+    anchors: ['La bottiglia contiene acqua.', 'L’acqua va nel bicchiere.'],
+  },
+};
+const diagramInput = {
+  ...italianStudioInput(cubbyNarration),
+  studioBeatPolicy: 'engine' as const,
+  allowedSceneTypes: ['geometry', 'concepts'] as const,
+  allowedGeometryStudios: ['diagram', 'graph', 'image-annotate'] as const,
+};
+
+test('uses independently reviewed diagram beats before Commons with explicit opt-in', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce(diagramRouteDraft)
+    .mockResolvedValueOnce({ assessment: 'matches' });
+  await expect(
+    generateLessonScene({
+      ...diagramInput,
+      stageStudioImage: async () => {
+        throw new Error('Unexpected asset staging');
+      },
+    })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { type: 'geometry', geometryStudio: { id: 'diagram' } },
+  });
+  expect(generateStructuredOutputMock.mock.calls.map(([request]) => request.output.name)).toEqual([
+    'lesson_diagram_selection',
+    'lesson_diagram_source_review',
+  ]);
+});
+
+test.each([
+  { setting: undefined, legacy: undefined, request: 'lesson_studio_selection' },
+  { setting: '', legacy: 'true', request: 'lesson_scene' },
+  { setting: undefined, legacy: 'true', request: 'lesson_studio_selection' },
+])('keeps diagram absent from the default, empty and legacy lists ($setting, $legacy)', async ({
+  setting,
+  legacy,
+  request,
+}) => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', setting);
+  vi.stubEnv('LESSON_STUDIO_SELECTION_ENABLED', legacy);
+  generateStructuredOutputMock.mockResolvedValueOnce(sceneDraft(cubbyNarration));
+  await expect(generateLessonScene(diagramInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { type: 'concepts' },
+  });
+  expect(generateStructuredOutputMock.mock.calls.map(([call]) => call.output.name)).toEqual([
+    request,
+  ]);
+});
+
+test('rejects a reversed route with the same cited labels and recovers the catalog', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const reversed = structuredClone(diagramRouteDraft);
+  reversed.draft.spec.links[0] = { ...pouringLink, from: 'glass', to: 'water' };
+  generateStructuredOutputMock
+    .mockResolvedValueOnce(reversed)
+    .mockResolvedValueOnce({ assessment: 'wrong-role' })
+    .mockResolvedValueOnce(sceneDraft(cubbyNarration));
+  await expect(generateLessonScene(diagramInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { type: 'concepts' },
+  });
+  expect(generateStructuredOutputMock.mock.calls.map(([request]) => request.output.name)).toEqual([
+    'lesson_diagram_selection',
+    'lesson_diagram_source_review',
+    'lesson_scene',
+  ]);
+});
+
+test('rejects a cited IP address stated in a negated device role before source review', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const negated = 'La bottiglia non ha l’indirizzo 192.168.10.50.';
+  const draft = structuredClone(diagramRouteDraft);
+  draft.draft.spec.nodes[0] = {
+    ...draft.draft.spec.nodes[0],
+    ...{ address: { value: '192.168.10.50', source: 'section', quote: negated } },
+  };
+  generateStructuredOutputMock
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce(sceneDraft(cubbyNarration));
+  await expect(
+    generateLessonScene({
+      ...diagramInput,
+      lessonMarkdown: `${cubbyNarration} ${negated}`,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  expect(generateStructuredOutputMock.mock.calls.map(([call]) => call.output.name)).toEqual([
+    'lesson_diagram_selection',
+    'lesson_scene',
+  ]);
+});
 const bubbleDraft = {
   type: 'algorithm',
   studio: 'array-algorithm',
