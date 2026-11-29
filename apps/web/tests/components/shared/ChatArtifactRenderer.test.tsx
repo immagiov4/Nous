@@ -4,7 +4,7 @@ import '@testing-library/jest-dom/vitest';
 import type { ProjectDocumentImageAsset } from '@shared/projectAsset';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import ChatArtifactRenderer, {
@@ -634,5 +634,67 @@ describe('ChatArtifactRenderer', () => {
     expect(
       screen.getByRole('button', { name: /Apri simulatore chiusura definitivo/i })
     ).toBeInTheDocument();
+  });
+
+  test('dismisses stacked dialog-portaled previews one at a time on Escape and cancel without closing the parent dialog', async () => {
+    const user = userEvent.setup();
+    const onParentCancel = vi.fn();
+
+    const DialogHostedArtifacts = () => {
+      const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null);
+      const dialogRef = useRef<HTMLDialogElement>(null);
+      return (
+        <dialog
+          ref={dialogRef}
+          open
+          aria-label="Modal ospite"
+          onCancel={event => {
+            if (!event.defaultPrevented) onParentCancel();
+          }}
+        >
+          <ChatArtifactRenderer
+            artifacts={[htmlArtifact]}
+            isDarkMode={false}
+            portalContainer={portalContainer}
+          />
+          <ChatArtifactRenderer
+            artifacts={[pdfArtifact]}
+            isDarkMode={false}
+            portalContainer={portalContainer}
+          />
+          <div ref={setPortalContainer} />
+        </dialog>
+      );
+    };
+
+    render(<DialogHostedArtifacts />);
+    const parentDialog = screen.getByRole('dialog', { name: 'Modal ospite' });
+
+    await user.click(screen.getByRole('button', { name: /Apri simulatore chiusura/i }));
+    await user.click(screen.getByRole('button', { name: /Apri Schema ER/i }));
+    expect(screen.getByRole('dialog', { name: /simulatore chiusura/i })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: /Schema ER/i })).toBeInTheDocument();
+
+    // First Escape dismisses only the topmost preview while keeping the lower preview open.
+    const escapeEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      parentDialog.dispatchEvent(escapeEvent);
+    });
+    expect(escapeEvent.defaultPrevented).toBe(true);
+    expect(screen.queryByRole('dialog', { name: /Schema ER/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: /simulatore chiusura/i })).toBeInTheDocument();
+
+    // Native cancel on the parent dialog dismisses the remaining preview and prevents closing the dialog.
+    const cancelEvent = new Event('cancel', { cancelable: true });
+    act(() => {
+      parentDialog.dispatchEvent(cancelEvent);
+    });
+    expect(cancelEvent.defaultPrevented).toBe(true);
+    expect(onParentCancel).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: /simulatore chiusura/i })).not.toBeInTheDocument();
   });
 });

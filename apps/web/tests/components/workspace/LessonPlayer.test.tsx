@@ -396,7 +396,7 @@ test('changing color theme preserves the open question and its focus', () => {
   }
 });
 
-test('opening the player uses preventScroll and restores the opening control on close', () => {
+test('opening the player uses preventScroll and restores the opening control on close', async () => {
   const opener = document.createElement('button');
   document.body.append(opener);
   opener.focus();
@@ -404,7 +404,7 @@ test('opening the player uses preventScroll and restores the opening control on 
   const view = render(<LessonPlayer {...props} autoPlay={false} />);
   expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
   view.unmount();
-  expect(opener).toHaveFocus();
+  await waitFor(() => expect(opener).toHaveFocus());
   focus.mockRestore();
   opener.remove();
 });
@@ -462,6 +462,32 @@ test.each([
   expect(screen.getByRole('dialog', { name: 'Riproduci lezione' })).toBeInTheDocument();
   expect(props.onClose).not.toHaveBeenCalled();
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+  expect(props.onClose).toHaveBeenCalledOnce();
+});
+
+test('native cancel clears a draft before requesting playback close', () => {
+  render(<LessonPlayer {...props} autoPlay={false} />);
+  const dialog = screen.getByRole('dialog', { name: 'Riproduci lezione' });
+  const composer = screen.getByRole('textbox');
+  fireEvent.change(composer, { target: { value: 'Una domanda' } });
+
+  expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(false);
+  expect(composer).toHaveValue('');
+  expect(props.onClose).not.toHaveBeenCalled();
+
+  expect(fireEvent(dialog, new Event('cancel', { cancelable: true }))).toBe(false);
+  expect(props.onClose).toHaveBeenCalledOnce();
+});
+
+test('a browser-forced close ends playback even with a draft open', () => {
+  render(<LessonPlayer {...props} autoPlay={false} />);
+  const dialog = screen.getByRole('dialog', { name: 'Riproduci lezione' });
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Una domanda' } });
+
+  fireEvent(dialog, new Event('cancel'));
+  dialog.removeAttribute('open');
+  fireEvent(dialog, new Event('close'));
+
   expect(props.onClose).toHaveBeenCalledOnce();
 });
 
@@ -540,6 +566,55 @@ test('saves a note after API parsing reorders the source span properties', async
   ]);
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('a note save that finishes after native cancel preserves the new draft', async () => {
+  let finishSave!: (result: Awaited<ReturnType<typeof save>>) => void;
+  save.mockReturnValueOnce(
+    new Promise(resolve => {
+      finishSave = resolve;
+    })
+  );
+  render(<LessonPlayer {...props} autoPlay={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Nota' }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Prima nota.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Salva nota' }));
+  expect(save).toHaveBeenCalledOnce();
+
+  const dialog = screen.getByRole('dialog', { name: 'Riproduci lezione' });
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Una nuova domanda' } });
+  await act(async () => finishSave({ saved: true, merged: false, annotationId: 'saved' }));
+
+  expect(screen.getByRole('textbox')).toHaveValue('Una nuova domanda');
+});
+
+test('a note save that finishes after reusing draft text on the same anchor preserves the updated draft', async () => {
+  let finishSave!: (result: Awaited<ReturnType<typeof save>>) => void;
+  save.mockReturnValueOnce(
+    new Promise(resolve => {
+      finishSave = resolve;
+    })
+  );
+  render(<LessonPlayer {...props} autoPlay={false} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Domanda aperta?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Invia domanda' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Nota' }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Prima nota.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Salva nota' }));
+  expect(save).toHaveBeenCalledOnce();
+
+  const latestAnswerProps = answerPanelProps.mock.calls.at(-1)?.[0] as
+    | { onReuseDraft?: (text: string) => void }
+    | undefined;
+  expect(latestAnswerProps?.onReuseDraft).toBeTypeOf('function');
+  act(() => latestAnswerProps?.onReuseDraft?.('Testo recuperato.'));
+
+  await act(async () => finishSave({ saved: true, merged: false, annotationId: 'saved' }));
+
+  expect(screen.getByRole('textbox')).toHaveValue('Prima nota. Testo recuperato.');
+  expect(screen.getByRole('button', { name: 'Salva nota' })).toBeEnabled();
 });
 
 test('retains note text and the original sentence after a failed save and retries', async () => {

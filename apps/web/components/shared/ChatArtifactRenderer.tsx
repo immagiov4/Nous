@@ -9,7 +9,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { type Dispatch, memo, type SetStateAction, useEffect, useMemo, useState } from 'react';
+import {
+  type Dispatch,
+  memo,
+  type SetStateAction,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
@@ -167,6 +175,7 @@ const ArtifactPreview = ({
 };
 
 const ArtifactOverlay = ({
+  portalContainer,
   actionFeedbackOverride,
   artifact,
   isDarkMode,
@@ -177,6 +186,7 @@ const ArtifactOverlay = ({
   onSaveArtifact,
   onOpenArtifactSource,
 }: {
+  portalContainer?: HTMLElement | null;
   actionFeedbackOverride?: ArtifactActionFeedback;
   artifact: LearningArtifactRenderPayload;
   onOpenArtifactSource?: (artifactId: string) => void;
@@ -191,6 +201,7 @@ const ArtifactOverlay = ({
     request: ChatArtifactActionRequest
   ) => Promise<ChatArtifactActionResult | undefined>;
 }) => {
+  const overlayRef = useRef<HTMLDivElement>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isRegenerationFormOpen, setIsRegenerationFormOpen] = useState(false);
@@ -209,15 +220,40 @@ const ArtifactOverlay = ({
     visibleActionFeedback === 'actionFailed' || visibleActionFeedback === 'regenerationFailed';
 
   useEffect(() => {
+    const parentDialog = portalContainer?.closest('dialog');
+    // Previews share a portal and z-index, so the last sibling is the one on top.
+    const ownsDismissal = (event: Event) =>
+      !event.defaultPrevented &&
+      Array.from(
+        portalContainer?.querySelectorAll(':scope > [data-artifact-target="overlay"]') ?? []
+      ).at(-1) === overlayRef.current;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (parentDialog) {
+          if (!ownsDismissal(event)) return;
+          event.preventDefault();
+          event.stopPropagation();
+        }
         onClose();
       }
     };
-
-    globalThis.window.addEventListener('keydown', handleKeyDown);
-    return () => globalThis.window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+    if (!parentDialog) {
+      window.addEventListener('keydown', handleKeyDown);
+      return () => window.removeEventListener('keydown', handleKeyDown);
+    }
+    const handleCancel = (event: Event) => {
+      if (event.target !== parentDialog || !event.cancelable || !ownsDismissal(event)) return;
+      event.preventDefault();
+      onClose();
+    };
+    // An open preview takes precedence even when focus is still on its trigger.
+    parentDialog.addEventListener('keydown', handleKeyDown, true);
+    parentDialog.addEventListener('cancel', handleCancel, true);
+    return () => {
+      parentDialog.removeEventListener('keydown', handleKeyDown, true);
+      parentDialog.removeEventListener('cancel', handleCancel, true);
+    };
+  }, [onClose, portalContainer]);
 
   const handleDiscardArtifact = async () => {
     setActionFeedback(null);
@@ -304,7 +340,9 @@ const ArtifactOverlay = ({
 
   return (
     <div
+      ref={overlayRef}
       role="presentation"
+      data-artifact-target="overlay"
       data-playtest-overlay
       className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 p-3 sm:p-6"
     >
@@ -662,6 +700,7 @@ const ChatArtifactRenderer = ({
   const artifactOverlay = openArtifact ? (
     <ArtifactOverlay
       key={openArtifact.summary.id}
+      portalContainer={portalContainer}
       actionFeedbackOverride={actionFeedbackOverride}
       artifact={openArtifact}
       isDarkMode={isDarkMode}

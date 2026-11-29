@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { chromium, firefox } from 'playwright';
+import { chromium, firefox, type Page } from 'playwright';
 import { build, loadConfigFromFile, preview } from 'vite';
 import { withMutedAudio } from '../../../../../scripts/browser-audio.ts';
 
@@ -25,6 +25,113 @@ function focusOutline(element: Element) {
     rules,
     classes: element.className,
   };
+}
+
+async function exerciseMobileModal(page: Page, url: string) {
+  const opener = page.getByRole('button', { name: 'Riproduci', exact: true });
+  await page.route('**/api/**', route => {
+    if (new URL(route.request().url()).pathname !== '/api/chat/context') {
+      return route.fulfill({ status: 204 });
+    }
+    const chunks = [
+      { type: 'start', messageId: 'reply' },
+      { type: 'start-step' },
+      ...['focus-example', 'focus-alternate'].flatMap(id => [
+        {
+          type: 'tool-input-available',
+          toolCallId: id,
+          toolName: 'getCurrentLessonArtifacts',
+          input: { renderMode: 'attachments' },
+          providerExecuted: true,
+        },
+        {
+          type: 'tool-output-available',
+          toolCallId: id,
+          output: { renderMode: 'attachments', artifacts: [{ id }] },
+          providerExecuted: true,
+        },
+      ]),
+      { type: 'finish-step' },
+      { type: 'finish' },
+    ];
+    return route.fulfill({
+      headers: { 'content-type': 'text/event-stream', 'x-vercel-ai-ui-message-stream': 'v1' },
+      body: `${chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n\n`).join('')}data: [DONE]\n\n`,
+    });
+  });
+  await page.goto(`${url}?mobile`);
+  await opener.tap();
+  const player = page.getByRole('dialog', { name: 'Riproduci lezione', exact: true });
+  const back = player.getByRole('button', { name: 'Torna alla lezione', exact: true });
+  assert(await back.evaluate(element => element === document.activeElement));
+  assert(await player.evaluate(element => element.matches(':modal')));
+
+  const composer = player.getByRole('textbox');
+  await composer.tap();
+  await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) throw new Error('Mobile fixture requires a visual viewport');
+    Object.defineProperty(viewport, 'height', { configurable: true, value: 580 });
+    viewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForFunction(() => document.querySelector('dialog:modal')?.clientHeight === 580);
+  const bounds = await composer.boundingBox();
+  assert(bounds && bounds.y + bounds.height <= 580, 'Composer remains above the keyboard');
+  await page.keyboard.type('Spiega il passaggio');
+  assert.equal(await composer.inputValue(), 'Spiega il passaggio');
+  await page.keyboard.press('Enter');
+
+  const closeAnswer = player.getByRole('button', { name: 'Chiudi', exact: true });
+  const openPreview = player.getByRole('button', { name: 'Apri Synthetic example', exact: true });
+  await openPreview.tap();
+  const preview = player.getByRole('dialog', { name: 'Synthetic example', exact: true });
+  await preview.waitFor();
+  const closePreview = preview.getByRole('button', { name: 'Chiudi artefatto', exact: true });
+  await closePreview.focus();
+  assert(await closePreview.evaluate(element => element === document.activeElement));
+  await closePreview.tap();
+  await preview.waitFor({ state: 'detached' });
+
+  await composer.fill('Una seconda domanda');
+  await openPreview.tap();
+  await page.keyboard.press('Escape');
+  await preview.waitFor({ state: 'detached' });
+  assert.equal(await composer.inputValue(), 'Una seconda domanda');
+  assert(await closeAnswer.isVisible());
+
+  await openPreview.tap();
+  await player.getByRole('button', { name: 'Apri Another example', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  const secondPreview = player.getByRole('dialog', { name: 'Another example', exact: true });
+  await secondPreview.waitFor();
+  await player.evaluate(element => {
+    if (!(element instanceof HTMLDialogElement)) throw new Error('Expected playback dialog');
+    element.requestClose();
+  });
+  await secondPreview.waitFor({ state: 'detached' });
+  assert(await preview.isVisible(), 'Native cancel dismisses only the top preview');
+  await page.keyboard.press('Escape');
+  await preview.waitFor({ state: 'detached' });
+  assert(await closeAnswer.isVisible());
+
+  await composer.focus();
+  await page.keyboard.press('Escape');
+  assert.equal(await composer.inputValue(), '');
+  assert(await closeAnswer.isVisible());
+  await page.keyboard.press('Escape');
+  await closeAnswer.waitFor({ state: 'detached' });
+  assert(await player.evaluate(element => element.matches(':modal')));
+  await page.keyboard.press('Escape');
+  await player.waitFor({ state: 'detached' });
+  await opener.and(page.locator(':focus')).waitFor();
+
+  await opener.tap();
+  await player.evaluate(element => {
+    if (!(element instanceof HTMLDialogElement)) throw new Error('Expected playback dialog');
+    element.close();
+  });
+  await player.waitFor({ state: 'detached' });
+  await opener.and(page.locator(':focus')).waitFor();
 }
 
 const output = await realpath(await mkdtemp(path.join(tmpdir(), 'nous-playback-focus-')));
@@ -164,6 +271,9 @@ try {
         await page.getByRole('button', { name: 'Riproduci', exact: true }).click();
         const player = page.getByRole('dialog', { name: 'Riproduci lezione', exact: true });
         await player.waitFor();
+        assert(await player.evaluate(element => element.matches(':modal')), 'Playback is modal');
+        const readerControl = page.locator('#reader-control');
+        await readerControl.focus();
         assert(await player.evaluate(element => element === document.activeElement));
         assert.equal(await page.evaluate(() => scrollY), scroll);
         const openingOutline = await player.evaluate(focusOutline);
@@ -199,6 +309,11 @@ try {
         assert(await back.evaluate(element => element === document.activeElement));
         // Reopening through the keyboard must also leave the surface outline-free.
         await page.keyboard.press('Enter');
+        const opener = page.getByRole('button', { name: 'Riproduci', exact: true });
+        await opener.and(page.locator(':focus')).waitFor();
+        await readerControl.focus();
+        assert(await readerControl.evaluate(element => element === document.activeElement));
+        await opener.focus();
         await page.keyboard.press('Enter');
         await player.waitFor();
         assert(await player.evaluate(element => element === document.activeElement));
@@ -311,8 +426,14 @@ try {
         await page.goto(`${base}tests/fixtures/playbackFocus.html?mobile`);
         await page.getByRole('button', { name: 'Riproduci', exact: true }).click();
         assert(await back.evaluate(element => element === document.activeElement));
+        const mobile = await browser.newPage({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          reducedMotion: 'reduce',
+        });
+        await exerciseMobileModal(mobile, `${base}tests/fixtures/playbackFocus.html`);
         console.log(
-          `PASS ${engine.name()}: initial/reload focus, voice capture, text spaces, Tab, menus, mobile`
+          `PASS ${engine.name()}: modal focus, voice capture, menus, mobile keyboard, nested Escape`
         );
       } finally {
         await browser.close();

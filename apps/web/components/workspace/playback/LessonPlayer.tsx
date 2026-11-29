@@ -161,6 +161,7 @@ type LessonPlayerProps = Readonly<{
     'currentVoice' | 'playbackRate' | 'availableVoices' | 'onVoiceChange' | 'onSpeedChange'
   >;
   onClose: () => void;
+  opener?: HTMLButtonElement | null;
   autoPlay?: boolean;
   open?: boolean;
   audioSessionRef?: RefObject<LessonPlaybackAudio>;
@@ -280,6 +281,7 @@ function LessonPlayerDialog({
   overlays,
   tts,
   onClose,
+  opener,
   autoPlay = true,
   sourceBlocks,
   initialBlocks,
@@ -301,6 +303,8 @@ function LessonPlayerDialog({
   const [noteMode, setNoteMode] = useState(false);
   const [draft, setDraft] = useState('');
   const anchor = useRef<ReturnType<typeof currentAnchor>>(null);
+  const draftVersion = useRef(0);
+  const activeSaveId = useRef(0);
   const questionContextRef = useRef<(() => PlaybackQuestionContext) | null>(null);
   const [noteStatus, setNoteStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [answer, setAnswer] = useState<ContextAnswerState | null>(null);
@@ -354,16 +358,30 @@ function LessonPlayerDialog({
   useEffect(() => {
     if (autoPlay && initialBlocks.length) void play();
   }, [autoPlay, initialBlocks.length, play]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) throw new Error('Lesson player dialog must be mounted');
     mounted.current = true;
-    const previous = document.activeElement as HTMLElement | null;
+    const previous = document.activeElement;
+    const returnFocusTo = opener ?? previous;
+    dialog.showModal();
     if (openedOnMobile.current) backButton.current?.focus();
-    else dialogRef.current?.focus({ preventScroll: true });
+    else dialog.focus({ preventScroll: true });
     return () => {
       mounted.current = false;
-      previous?.focus({ preventScroll: true });
+      dialog.close();
+      // Let the browser finish the close request and React remove the dialog before restoring focus.
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (
+          !dialog.open &&
+          returnFocusTo instanceof HTMLElement &&
+          (active === document.body || active === previous)
+        )
+          returnFocusTo.focus({ preventScroll: true });
+      });
     };
-  }, [dialogRef]);
+  }, [dialogRef, opener]);
   useEffect(() => {
     if (noteStatus !== 'saved') return;
     const timer = setTimeout(() => setNoteStatus('idle'), NOTE_SAVED_MS);
@@ -414,6 +432,7 @@ function LessonPlayerDialog({
     };
   };
   const changeDraft = (value: string) => {
+    draftVersion.current += 1;
     if (!draft && value) anchor.current = currentAnchor();
     if (!value) anchor.current = null;
     setDraft(value);
@@ -425,6 +444,14 @@ function LessonPlayerDialog({
       setNoteStatus('error');
       return;
     }
+    const saveVersion = draftVersion.current;
+    const saveId = activeSaveId.current + 1;
+    activeSaveId.current = saveId;
+    const isCurrentDraft = () =>
+      mounted.current && anchor.current === selector && draftVersion.current === saveVersion;
+    const resetSupersededSave = () => {
+      if (mounted.current && activeSaveId.current === saveId) setNoteStatus('idle');
+    };
     setNoteStatus('saving');
     try {
       const result = await overlays.onSaveConversationNote(
@@ -438,18 +465,23 @@ function LessonPlayerDialog({
           contextAfter: selector.suffix,
         }
       );
-      if (!mounted.current) return;
+      if (!isCurrentDraft()) {
+        resetSupersededSave();
+        return;
+      }
       if (!result.saved) {
         setNoteStatus('error');
         return;
       }
+      draftVersion.current += 1;
       setDraft('');
       anchor.current = null;
       setNoteMode(false);
       setNoteStatus('saved');
     } catch (error) {
       console.error('Playback note save failed', error);
-      if (mounted.current) setNoteStatus('error');
+      if (isCurrentDraft()) setNoteStatus('error');
+      else resetSupersededSave();
     }
   };
   const createQuestion = (
@@ -491,6 +523,7 @@ function LessonPlayerDialog({
       return;
     }
     send(draft.trim());
+    draftVersion.current += 1;
     setDraft('');
     anchor.current = null;
   };
@@ -677,24 +710,30 @@ function LessonPlayerDialog({
     else void playback.play();
   };
 
+  const dismissPlaybackLayer = () => {
+    if (draft) {
+      changeDraft('');
+      setNoteMode(false);
+      setNoteStatus('idle');
+    } else if (questionActive) closeAnswer();
+    else onClose();
+  };
+
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) throw new Error('Lesson player dialog must be mounted');
     const handleDialogKeyDown = (event: KeyboardEvent) => {
       if (!(event.target instanceof Node) || !dialog.contains(event.target)) return;
+      if (event.defaultPrevented) return;
       if (event.key === 'Escape') {
         if (
           event.target instanceof Element &&
           event.target.closest('dialog, [role="dialog"]') !== dialog
         )
           return;
+        event.preventDefault();
         event.stopPropagation();
-        if (draft) {
-          changeDraft('');
-          setNoteMode(false);
-          setNoteStatus('idle');
-        } else if (questionActive) closeAnswer();
-        else onClose();
+        dismissPlaybackLayer();
       }
       if (event.key === 'Tab') {
         const controls = Array.from(
@@ -723,10 +762,19 @@ function LessonPlayerDialog({
     <dialog
       ref={dialogRef}
       tabIndex={-1}
-      open
       aria-modal="true"
       aria-label={t('Riproduci lezione')}
-      className={`lesson-player-dialog ${content.isDarkMode ? 'dark' : ''} fixed inset-0 z-[80] m-0 flex w-full max-w-none max-h-none flex-col border-0 bg-paper-light p-0 font-sans text-stone-800 dark:bg-paper-dark dark:text-stone-100`}
+      onCancel={event => {
+        if (event.target !== event.currentTarget || event.defaultPrevented || !event.cancelable)
+          return;
+        event.preventDefault();
+        dismissPlaybackLayer();
+      }}
+      onClose={event => {
+        if (mounted.current && event.target === event.currentTarget && !event.currentTarget.open)
+          onClose();
+      }}
+      className={`lesson-player-dialog ${content.isDarkMode ? 'dark' : ''} fixed inset-0 z-[80] m-0 w-full max-w-none max-h-none flex-col border-0 bg-paper-light p-0 font-sans text-stone-800 open:flex dark:bg-paper-dark dark:text-stone-100`}
       style={{ height: viewportHeight ?? '100dvh' }}
     >
       <header className="lesson-player-header flex shrink-0 items-center gap-3 px-4 py-3 md:pt-6">
@@ -872,6 +920,7 @@ function LessonPlayerDialog({
                   isMobileViewport={mobile}
                   docked
                   composerPortal={composerPortal}
+                  artifactPortalContainer={composerPortal}
                   onReuseDraft={text => changeDraft(appendSpeechTranscription(draft, text))}
                   renderComposer={(send, disabled, stopResponse, tools) =>
                     renderComposer({ send, disabled, conversation: true, stopResponse, tools })

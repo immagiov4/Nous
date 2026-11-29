@@ -1,5 +1,6 @@
 import {
   lazy,
+  type MouseEvent,
   memo,
   type RefObject,
   Suspense,
@@ -46,6 +47,7 @@ function useReaderPlaybackSession(lessonKey: string | null, canPlayLesson: boole
   const [player, setPlayer] = useState<{
     lessonKey: string;
     audioSessionRef: RefObject<LessonPlaybackAudio> | null;
+    opener: HTMLButtonElement | null;
   } | null>(null);
   const activePlayer = lessonKey && player?.lessonKey === lessonKey ? player : null;
   const audioSessionRef = activePlayer ? activePlayer.audioSessionRef : prewarmSession;
@@ -63,16 +65,16 @@ function useReaderPlaybackSession(lessonKey: string | null, canPlayLesson: boole
       });
     };
   }, [audioSessionRef]);
-  const open = () => {
+  const open = (opener: HTMLButtonElement) => {
     if (!lessonKey) return;
     const session = audioSessionRef ?? { current: new LessonPlaybackAudio() };
     unlockLessonPlaybackAudio(session.current);
-    setPlayer({ lessonKey, audioSessionRef: session });
+    setPlayer({ lessonKey, audioSessionRef: session, opener });
   };
   const close = () => {
-    if (lessonKey) setPlayer({ lessonKey, audioSessionRef: null });
+    if (lessonKey) setPlayer({ lessonKey, audioSessionRef: null, opener: null });
   };
-  return { audioSessionRef, playerOpen, open, close };
+  return { audioSessionRef, playerOpen, opener: activePlayer?.opener, open, close };
 }
 
 const WorkspaceReaderShell = memo(function WorkspaceReaderShell({
@@ -97,12 +99,12 @@ const WorkspaceReaderShell = memo(function WorkspaceReaderShell({
       banners.storageError ||
       banners.pdfMappingWarning
   );
-  const openPlayer = () => {
+  const openPlayer = (event: MouseEvent<HTMLButtonElement>) => {
     if (!lessonKey || !canPlayLesson) return;
     header.tts.onStop();
     overlays.onCloseContextAnswer();
     overlays.onCloseContextMenu();
-    player.open();
+    player.open(event.currentTarget);
   };
   const { viewportHeight } = useMobileKeyboardOffset();
 
@@ -245,6 +247,7 @@ const WorkspaceReaderShell = memo(function WorkspaceReaderShell({
             open={player.playerOpen}
             autoPlay={player.playerOpen}
             audioSessionRef={player.audioSessionRef}
+            opener={player.opener}
             onClose={player.close}
           />
         </Suspense>

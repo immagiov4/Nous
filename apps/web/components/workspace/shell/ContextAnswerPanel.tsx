@@ -2172,6 +2172,7 @@ function ContextAnswerPanelSession({
                 <div className="pt-1">
                   <ChatArtifactRenderer
                     onOverlayClose={onOverlayClose}
+                    portalContainer={artifactPortalContainer}
                     artifacts={noteArtifactPayloads}
                     isDarkMode={isDarkMode}
                     regenerationLifecycle={artifactRegenerationLifecycle}
@@ -2542,6 +2543,7 @@ function ContextAnswerPanelSession({
             {replacementDraftPayloads.length > 0 ? (
               <ChatArtifactRenderer
                 onOverlayClose={onOverlayClose}
+                portalContainer={artifactPortalContainer}
                 artifacts={replacementDraftPayloads}
                 savedArtifactIds={savedArtifactIds}
                 isDarkMode={isDarkMode}

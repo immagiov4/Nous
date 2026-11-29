@@ -994,6 +994,7 @@ function SpeedMenu({
   };
   const closeOnEscape = (event: ReactKeyboardEvent) => {
     if (event.key === 'Escape' && open) {
+      event.preventDefault();
       event.stopPropagation();
       setOpen(false);
       trigger.current?.focus();
