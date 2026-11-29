@@ -29,7 +29,7 @@ type PendingImage = ImageScope & {
 type ImageEntry = PendingImage | (Extract<ImageResult, { kind: 'ready' }> & ImageScope);
 
 const entries = new Map<string, ImageEntry>();
-const savedReferences = new Map<string, Set<string>>();
+const savedReferences = new Map<string, { revision: number; ids: Set<string> }>();
 let sessionGeneration: number | undefined;
 
 const projectImageScope = (projectId: string) => JSON.stringify([getBackendUrl(), projectId]);
@@ -66,10 +66,11 @@ export function invalidateProjectImageUrls(projectId: string) {
 }
 
 /** Only a previously saved reference can be retired by a newer snapshot. */
-export function reconcileProjectImageUrls(projectId: string, snapshot: unknown) {
+export function reconcileProjectImageUrls(projectId: string, revision: number, snapshot: unknown) {
   synchronizeSession();
   const scope = projectImageScope(projectId.trim());
-  const previousReferences = savedReferences.get(scope);
+  const previous = savedReferences.get(scope);
+  if (previous && revision <= previous.revision) return;
   let referenced: Set<string>;
   try {
     referenced = new Set(collectProjectAssetReferences(snapshot).map(asset => asset.id));
@@ -78,12 +79,12 @@ export function reconcileProjectImageUrls(projectId: string, snapshot: unknown) 
     console.warn('[ProjectImage] Could not reconcile stored image references.');
     return;
   }
-  savedReferences.set(scope, referenced);
-  if (!previousReferences) return;
+  savedReferences.set(scope, { revision, ids: referenced });
+  if (!previous) return;
   for (const [key, entry] of entries) {
     if (
       entry.projectScope === scope &&
-      previousReferences.has(entry.assetId) &&
+      previous.ids.has(entry.assetId) &&
       !referenced.has(entry.assetId)
     ) {
       discard(key, entry);

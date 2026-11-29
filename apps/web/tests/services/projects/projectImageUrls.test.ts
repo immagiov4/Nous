@@ -140,25 +140,36 @@ test('deleting a project revokes its URLs and aborts unfinished reads without di
 
 test('a confirmed replacement releases retired images while keeping shared references', async () => {
   const ref = { ...asset, id: 'd'.repeat(64) };
-  reconcileProjectImageUrls('project', {
+  reconcileProjectImageUrls('project', 1, {
     documentAssets: { usedImages: [{ asset }, { asset: ref }] },
   });
   const retired = await lease();
   const signal = new AbortController().signal;
   const shared = await acquireProjectImageUrl('project', ref, signal);
 
-  reconcileProjectImageUrls('project', { documentAssets: { usedImages: [{ asset: ref }] } });
+  reconcileProjectImageUrls('project', 2, { documentAssets: { usedImages: [{ asset: ref }] } });
   expect(revoke.mock.calls).toEqual([[retired.url]]);
   expect((await acquireProjectImageUrl('project', ref, signal)).url).toBe(shared.url);
   expect(download).toHaveBeenCalledTimes(2);
 });
 
+test('an older snapshot cannot revoke an image saved at a newer revision', async () => {
+  reconcileProjectImageUrls('project', 3, { documentAssets: { usedImages: [{ asset }] } });
+  const image = await lease();
+
+  reconcileProjectImageUrls('project', 2, {});
+
+  expect(revoke).not.toHaveBeenCalled();
+  expect((await lease()).url).toBe(image.url);
+  expect(download).toHaveBeenCalledOnce();
+});
+
 test('an unrelated saved revision does not cancel an unsaved draft image', async () => {
-  reconcileProjectImageUrls('project', { title: 'Draft preview project' });
+  reconcileProjectImageUrls('project', 1, { title: 'Draft preview project' });
   const response = createDeferred<Uint8Array>();
   download.mockReturnValueOnce(response.promise);
   const draft = lease();
-  reconcileProjectImageUrls('project', { title: 'A new project title' });
+  reconcileProjectImageUrls('project', 2, { title: 'A new project title' });
   response.resolve(imageBytes);
 
   expect((await draft).url).toBe('blob:image-1');

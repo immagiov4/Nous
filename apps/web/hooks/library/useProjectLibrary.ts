@@ -252,7 +252,10 @@ export const useProjectLibrary = ({
     new Map<string, Pick<ProjectSnapshot, 'title' | 'extensions'>>()
   );
   const pendingImageReconciliationsRef = useRef(
-    new Map<string, { generation: number; revision: number; inFlight: boolean }>()
+    new Map<
+      string,
+      { generation: number; revision: number; inFlight: boolean; retryAfterCatchUp: boolean }
+    >()
   );
   const loadedProjectRevisionRef = useRef<{ projectId: string | null; revision?: number }>({
     projectId: null,
@@ -325,26 +328,32 @@ export const useProjectLibrary = ({
   const reconcileCurrentProjectImages = useCallback(
     (
       projectId: string,
-      project: { revision: number; snapshot: ProjectSnapshot } | null,
+      project: { revision: number | undefined; snapshot: ProjectSnapshot } | null,
       generation: number,
       minimumRevision = 0
     ): boolean => {
-      const knownRevision = Math.max(minimumRevision, getExpectedRevision(projectId) ?? 0);
+      const metadata = savedProjectsRef.current.find(candidate => candidate.id === projectId);
+      const knownRevision = Math.max(
+        minimumRevision,
+        getExpectedRevision(projectId) ?? 0,
+        metadata?.revision ?? 0
+      );
       if (
-        !project ||
+        project?.revision === undefined ||
         project.revision < knownRevision ||
+        deletedProjectIdsRef.current.has(projectId) ||
         generation !== getSupabaseSessionGeneration()
       ) {
         return false;
       }
-      reconcileProjectImageUrls(projectId, project.snapshot);
+      reconcileProjectImageUrls(projectId, project.revision, project.snapshot);
       return true;
     },
     [getExpectedRevision]
   );
 
   const reconcileImagesAfterProjectWrite = useCallback(
-    (projectId: string, savedRevision?: number) => {
+    function reconcileImagesAfterWrite(projectId: string, savedRevision?: number) {
       const pending = pendingImageReconciliationsRef.current;
       const generation = getSupabaseSessionGeneration();
       const previous = pending.get(projectId);
@@ -355,6 +364,7 @@ export const useProjectLibrary = ({
         generation,
         revision: Math.max(minimumRevision, matching?.revision ?? 0),
         inFlight: true,
+        retryAfterCatchUp: false,
       };
       pending.set(projectId, reconciliation);
       void projectRepositoryRef.current
@@ -370,6 +380,13 @@ export const useProjectLibrary = ({
         .catch(() => console.warn('[ProjectImage] Could not read the saved image references.'))
         .finally(() => {
           reconciliation.inFlight = false;
+          if (
+            pending.get(projectId) === reconciliation &&
+            reconciliation.retryAfterCatchUp &&
+            generation === getSupabaseSessionGeneration()
+          ) {
+            reconcileImagesAfterWrite(projectId, reconciliation.revision);
+          }
         });
     },
     [reconcileCurrentProjectImages]
@@ -390,7 +407,9 @@ export const useProjectLibrary = ({
       for (const [projectId, pending] of pendingImageReconciliationsRef.current) {
         if (!currentIds.has(projectId) || pending.generation !== generation) {
           pendingImageReconciliationsRef.current.delete(projectId);
-        } else if (!pending.inFlight) {
+        } else if (pending.inFlight) {
+          pending.retryAfterCatchUp = true;
+        } else {
           reconcileImagesAfterProjectWrite(projectId, pending.revision);
         }
       }
@@ -614,6 +633,7 @@ export const useProjectLibrary = ({
       acceptNewerRevision?: boolean;
     }): Promise<boolean> => {
       const adopt = async (attempt: number): Promise<boolean> => {
+        const generation = getSupabaseSessionGeneration();
         const queuedAt = performance.now();
         await getProjectWriteState(projectId).queue;
         const queueWaitMs = performance.now() - queuedAt;
@@ -668,7 +688,7 @@ export const useProjectLibrary = ({
         const hydrateStarted = performance.now();
         const hydratedSnapshot = prepareSnapshotForHydration(persisted.snapshot);
         rememberProjectMetadata(hydratedSnapshot);
-        reconcileProjectImageUrls(projectId, persisted.snapshot);
+        reconcileCurrentProjectImages(projectId, persisted, generation);
         if (
           currentMeta &&
           (currentMeta.revision === undefined || persisted.revision > currentMeta.revision)
@@ -694,7 +714,13 @@ export const useProjectLibrary = ({
       };
       return adopt(0);
     },
-    [getProjectWriteState, invalidateRemoteDeletedProject, rememberProjectMetadata, syncProjectMeta]
+    [
+      getProjectWriteState,
+      invalidateRemoteDeletedProject,
+      reconcileCurrentProjectImages,
+      rememberProjectMetadata,
+      syncProjectMeta,
+    ]
   );
 
   const reconcileRebasedProjectWrites = useCallback(
@@ -956,12 +982,11 @@ export const useProjectLibrary = ({
         );
         if (!meta) return null;
         rememberProjectMetadata(detachedSnapshot || snapshot);
-        if (
-          imageCacheGeneration === getSupabaseSessionGeneration() &&
-          (meta.revision ?? 0) >= (getExpectedRevision(snapshot.id) ?? 0)
-        ) {
-          reconcileProjectImageUrls(snapshot.id, detachedSnapshot || snapshot);
-        }
+        reconcileCurrentProjectImages(
+          snapshot.id,
+          { revision: meta.revision, snapshot: detachedSnapshot || snapshot },
+          imageCacheGeneration
+        );
         if (currentProjectIdRef.current === snapshot.id) {
           adoptSavedSnapshotBaseline(snapshot, detachedSnapshot);
         }
@@ -994,6 +1019,7 @@ export const useProjectLibrary = ({
     },
     [
       adoptSavedSnapshotBaseline,
+      reconcileCurrentProjectImages,
       rememberProjectMetadata,
       getExpectedRevision,
       requestPersistentStorage,
@@ -1547,6 +1573,7 @@ export const useProjectLibrary = ({
 
     isApplyingRemoteRevisionRef.current = true;
     const importVersion = committedImportVersionRef.current;
+    const generation = getSupabaseSessionGeneration();
     try {
       const persisted = await projectRepositoryRef.current.loadProjectWithRevision(
         pendingEvent.projectId
@@ -1566,7 +1593,7 @@ export const useProjectLibrary = ({
         return;
       }
       rememberProjectMetadata(persisted.snapshot);
-      reconcileProjectImageUrls(pendingEvent.projectId, persisted.snapshot);
+      reconcileCurrentProjectImages(pendingEvent.projectId, persisted, generation);
       const hydrateStarted = performance.now();
       const hydratedSnapshot = prepareSnapshotForHydration(persisted.snapshot);
       pendingRemoteRevisionRef.current = null;
@@ -1593,7 +1620,12 @@ export const useProjectLibrary = ({
         requestRevisionCatchUpRef.current();
       }
     }
-  }, [getProjectWriteState, invalidateRemoteDeletedProject, rememberProjectMetadata]);
+  }, [
+    getProjectWriteState,
+    invalidateRemoteDeletedProject,
+    reconcileCurrentProjectImages,
+    rememberProjectMetadata,
+  ]);
 
   useEffect(() => {
     processPendingRemoteRevisionRef.current = processPendingRemoteRevision;
@@ -1602,8 +1634,7 @@ export const useProjectLibrary = ({
   const reconcileProjectRevisions = useCallback(async (): Promise<void> => {
     const refreshed = await refreshProjectList();
     if (
-      !refreshed ||
-      refreshed.refreshVersion !== libraryRefreshVersionRef.current ||
+      refreshed?.refreshVersion !== libraryRefreshVersionRef.current ||
       refreshed.generation !== getSupabaseSessionGeneration()
     ) {
       return;
@@ -2039,6 +2070,7 @@ export const useProjectLibrary = ({
     importProjectArchive: async (archive: Blob, targetProjectId: string) => {
       setProjectSyncState({ kind: 'import', phase: 'pending' });
       try {
+        const generation = getSupabaseSessionGeneration();
         const imported = await projectRepositoryRef.current.importProjectArchive(
           archive,
           targetProjectId
@@ -2046,6 +2078,11 @@ export const useProjectLibrary = ({
         libraryRefreshVersionRef.current += 1;
         committedImportVersionRef.current += 1;
         rememberProjectMetadata(imported.snapshot);
+        reconcileCurrentProjectImages(
+          imported.snapshot.id,
+          { revision: imported.meta.revision, snapshot: imported.snapshot },
+          generation
+        );
         setProjectSyncState({ kind: 'idle' });
         return imported;
       } catch (error) {
@@ -2058,6 +2095,7 @@ export const useProjectLibrary = ({
       try {
         const importedProjectId = normalizeStoredProject(data).id;
         const writeState = getProjectWriteState(importedProjectId);
+        const generation = getSupabaseSessionGeneration();
         const importOperation = writeState.queue.then(() =>
           projectRepositoryRef.current.importProject(data)
         );
@@ -2070,6 +2108,11 @@ export const useProjectLibrary = ({
         committedImportVersionRef.current += 1;
         rememberProjectMetadata(imported.snapshot);
         deletedProjectIdsRef.current.delete(imported.snapshot.id);
+        reconcileCurrentProjectImages(
+          imported.snapshot.id,
+          { revision: imported.meta.revision, snapshot: imported.snapshot },
+          generation
+        );
         try {
           await refreshLibraryState({ afterImport: true });
         } catch (refreshError) {

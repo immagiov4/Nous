@@ -459,7 +459,11 @@ describe('useProjectLibrary', () => {
       expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
     });
 
-    test('a write retires an image first opened after it was saved', async () => {
+    test.each([
+      'removal',
+      'legacy import',
+      'removal overlapping catch-up',
+    ])('%s retires an image first opened after it was saved', async operation => {
       const documentAssets = {
         kind: 'pdf' as const,
         parsedAt: stored.updatedAt,
@@ -483,19 +487,38 @@ describe('useProjectLibrary', () => {
       const image = await loadImage();
       image.release();
 
-      repositoryMocks.patchProject.mockResolvedValue(metadata(3));
-      repositoryMocks.loadProjectWithRevision.mockResolvedValue({ revision: 3, snapshot: stored });
-      await act(async () => {
-        expect(
-          await result.current.library.patchSectionLessonContent(
-            'lesson',
-            {},
-            { documentAssets: null }
-          )
-        ).toBe(true);
-      });
+      repositoryMocks.listProjects.mockResolvedValue([metadata(3)]);
+      if (operation === 'legacy import') {
+        repositoryMocks.importProject.mockResolvedValue({ meta: metadata(3), snapshot: stored });
+        await act(async () => {
+          await result.current.library.importProjectData(stored);
+        });
+      } else {
+        const delayedRead = createDeferred<{ revision: number; snapshot: ProjectSnapshot }>();
+        repositoryMocks.patchProject.mockResolvedValue(metadata(3));
+        repositoryMocks.loadProjectWithRevision.mockResolvedValue({
+          revision: 3,
+          snapshot: stored,
+        });
+        if (operation === 'removal overlapping catch-up') {
+          repositoryMocks.loadProjectWithRevision.mockReturnValueOnce(delayedRead.promise);
+        }
+        await act(async () => {
+          expect(
+            await result.current.library.patchSectionLessonContent(
+              'lesson',
+              {},
+              { documentAssets: null }
+            )
+          ).toBe(true);
+        });
+        if (operation === 'removal overlapping catch-up') {
+          await act(async () => result.current.library.refreshSavedProjects());
+          delayedRead.resolve({ revision: 2, snapshot: { ...stored, documentAssets } });
+        }
+      }
 
-      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+      await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith(image.url));
     });
   });
 
