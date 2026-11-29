@@ -466,6 +466,7 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
 
   async close(): Promise<void> {
     await this.projectRevisionInbox.stop();
+    await this.playbackObservations.drain();
     if (this.ownsConnection) await this.sql.end();
   }
 

@@ -20,10 +20,21 @@ const writePlaybackObservation = async (
   });
 };
 
-export const createPostgresPlaybackObservations = (sql: Sql) =>
-  ({
+export const createPostgresPlaybackObservations = (sql: Sql) => {
+  const pending = new Set<Promise<void>>();
+  const write = (operation: (transaction: TransactionSql) => Promise<void>) => {
+    const result = writePlaybackObservation(sql, operation);
+    pending.add(result);
+    const forget = () => pending.delete(result);
+    void result.then(forget, forget);
+    return result;
+  };
+  return {
+    async drain() {
+      while (pending.size > 0) await Promise.allSettled(pending);
+    },
     async recordAttempt(claim: WorkflowStepClaim, observation: PlaybackAttemptObservation) {
-      await writePlaybackObservation(sql, async transaction => {
+      await write(async transaction => {
         await transaction`
         update public.workflow_node_attempts
         set playback_observation = ${transaction.json(asPostgresJson(observation))}
@@ -36,7 +47,7 @@ export const createPostgresPlaybackObservations = (sql: Sql) =>
       });
     },
     async recordDecision(input) {
-      await writePlaybackObservation(sql, async transaction => {
+      await write(async transaction => {
         await transaction`
       insert into public.lesson_playback_decisions (
         user_id, project_id, section_id, incarnation_id, lesson_key, block_id,
@@ -54,7 +65,7 @@ export const createPostgresPlaybackObservations = (sql: Sql) =>
       });
     },
     async recordStall(input) {
-      await writePlaybackObservation(sql, async transaction => {
+      await write(async transaction => {
         await transaction`
       insert into public.lesson_playback_stalls (
         user_id, project_id, section_id, incarnation_id, lesson_key, block_id, session_id,
@@ -80,6 +91,8 @@ export const createPostgresPlaybackObservations = (sql: Sql) =>
       `;
       });
     },
-  }) satisfies PlaybackObservationStore & {
+  } satisfies PlaybackObservationStore & {
+    drain(): Promise<void>;
     recordAttempt(claim: WorkflowStepClaim, observation: PlaybackAttemptObservation): Promise<void>;
   };
+};
