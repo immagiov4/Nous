@@ -23,14 +23,16 @@ export function whiteboardFocusOpacity(elapsedMs: number, settledMs: number, nex
 export type WhiteboardTimeline = {
   starts: readonly number[];
   durationMs: number;
+  pastCueCount?: number;
 };
 
 export function whiteboardTimeline({
   cueTimes,
   durationMs,
+  pastCueCount,
 }: SceneAnimationFrame): WhiteboardTimeline | undefined {
   // A clipped recording supplies only the cues that can play in its window.
-  if (cueTimes) return { starts: cueTimes, durationMs };
+  if (cueTimes) return { starts: cueTimes, durationMs, pastCueCount };
 }
 
 function validHold(spec: DiagramSpec, index: number, cue: StudioNarrationCue) {
@@ -67,6 +69,7 @@ export function whiteboardHasDeadStage({
   cues,
   starts,
   durationMs,
+  pastCueCount = 0,
   allowPartial = false,
 }: WhiteboardTimeline & {
   spec: DiagramSpec;
@@ -89,7 +92,9 @@ export function whiteboardHasDeadStage({
   const active: StudioActiveWindow[] = [];
   for (const [index, startMs] of starts.entries()) {
     const next = starts[index + 1] ?? durationMs;
-    if (!Number.isFinite(startMs) || next <= startMs || startMs < 0) return true;
+    const collapsedPastCue = startMs === 0 && next === 0 && index < pastCueCount;
+    if (!Number.isFinite(startMs) || startMs < 0 || (next <= startMs && !collapsedPastCue))
+      return true;
     const cue = cues[index];
     if (cue.hold && !validHold(spec, index, cue)) return true;
     // Visible ink keeps explaining the passage after the movement settles.

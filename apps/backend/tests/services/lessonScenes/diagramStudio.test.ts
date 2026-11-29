@@ -158,6 +158,12 @@ test('keeps subtraction and identifier punctuation literal', () => {
   ).toBe(false);
 });
 
+test('cites the unsigned operand of subtraction after a variable', () => {
+  const context = { section: 'x −1', narration };
+  expect(citeDiagramText('-1', cite('-1', '−1'), context)).toBe(false);
+  expect(citeDiagramText('1', cite('1'), context)).toBe(true);
+});
+
 test('keeps exact endpoint spellings when citing a relation', () => {
   const clause = 'After −1, -1 precedes Ada.';
   expect(
@@ -517,6 +523,31 @@ test('starts a full-turn arc from its authored angle', () => {
   const firstX = Number(String(path?.attrs.d).match(/^M\s*([\d.-]+)/u)?.[1]);
   expect(frame.problems).toEqual([]);
   expect(firstX).toBeLessThan(viewport.width / 2);
+});
+
+test('draws the clockwise half-turn of a saved arc that wraps across zero', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Arc',
+    world: [12, 6],
+    parts: [{ id: 'arc', kind: 'arc', at: [6, 3], rx: 2, arc: [(3 * Math.PI) / 2, Math.PI / 2] }],
+    beats: [{ show: ['arc'] }],
+  });
+  const viewport = diagramViewports.briefDesktop;
+  const frame = renderDiagramFrame(spec, viewport, 0, 1);
+  const path = frame.surface.children.find(node => node.tag === 'path');
+  expect(frame.problems).toEqual([]);
+  const coordinates =
+    String(path?.attrs.d)
+      .match(/-?\d+(?:\.\d+)?/gu)
+      ?.map(Number) ?? [];
+  const xs = coordinates.filter((_, index) => index % 2 === 0);
+  const ys = coordinates.filter((_, index) => index % 2 === 1);
+  const quarterHeight = viewport.height / 4;
+  expect(Math.min(...xs)).toBeGreaterThan(viewport.width / 2 - quarterHeight / 2);
+  expect(Math.max(...xs)).toBeGreaterThan(viewport.width / 2 + quarterHeight / 2);
+  expect(ys[0]).toBeLessThan(viewport.height / 2 - quarterHeight / 2);
+  expect(ys.at(-1)).toBeGreaterThan(viewport.height / 2 + quarterHeight / 2);
 });
 
 test('seeks a narrated drawing from the saved diagram contract', () => {

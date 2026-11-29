@@ -210,6 +210,24 @@ test('reveals an in-window cue after a long lead-in to clipped playback', () => 
   }
 });
 
+test('opens a clipped diagram with all past cues already drawn', () => {
+  const anchors = ['Ada.', 'Bruno.', 'Carla.', 'Dario.'];
+  const { renderer, drawing } = mountDrawing(anchors.join(' '), anchors);
+  const frame = { durationMs: 2000, cueTimes: [0, 0, 1000], pastCueCount: 2 };
+  try {
+    renderer.render({ ...frame, elapsedMs: 0 });
+    expect(drawing?.hidden).toBe(false);
+    expect(drawing?.querySelectorAll('path')).toHaveLength(2);
+    expect(drawing?.querySelector('path[stroke-dashoffset]')).toBeNull();
+    renderer.render({ ...frame, elapsedMs: 999 });
+    expect(drawing?.querySelectorAll('path')).toHaveLength(2);
+    renderer.render({ ...frame, elapsedMs: 1000 });
+    expect(drawing?.querySelectorAll('path')).toHaveLength(3);
+  } finally {
+    renderer.dispose();
+  }
+});
+
 test('keeps a diagram waiting when the clip ends before its first cue', () => {
   const { renderer, drawing, onCatalogFallback } = mountDrawing('Intro. Ada.', ['Ada.']);
   const durationMs = 1000;

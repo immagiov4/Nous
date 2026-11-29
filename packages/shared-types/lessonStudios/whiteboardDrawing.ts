@@ -275,8 +275,9 @@ function drawPath(
 }
 
 function sketchArc([x, y]: Point, [rx, ry]: Point, [start, end]: Point, options: SketchOptions) {
-  const sweep = end - start;
-  if (sweep <= 0) return;
+  const delta = end - start;
+  const sweep = delta < 0 ? (FULL_TURN + (delta % FULL_TURN)) % FULL_TURN : delta;
+  if (sweep === 0) return;
   const wrappedStart = start < 0 ? (FULL_TURN + (start % FULL_TURN)) % FULL_TURN : start;
   const from = sweep > FULL_TURN ? 0 : wrappedStart;
   const to = from + Math.min(sweep, FULL_TURN);

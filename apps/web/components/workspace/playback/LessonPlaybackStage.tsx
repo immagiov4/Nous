@@ -196,6 +196,7 @@ function PlaybackScene({
           elapsedMs: blockTime * 1000 - startMs,
           durationMs: endMs - startMs,
           cueTimes: activeCues?.map(time => Math.max(0, time - startMs)),
+          pastCueCount: activeCues?.filter(time => time < startMs).length,
           cueEndTimes: cueEndTimes
             ?.slice(0, activeCues?.length ?? 0)
             .map(time => Math.max(0, Math.min(time, endMs) - startMs)),

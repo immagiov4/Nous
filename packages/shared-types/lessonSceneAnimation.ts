@@ -10,6 +10,7 @@ export interface SceneAnimationFrame {
   readonly durationMs: number;
   readonly cueTimes?: number[];
   readonly cueEndTimes?: number[];
+  readonly pastCueCount?: number;
 }
 
 export type ReadSceneAnimationFrame = () => SceneAnimationFrame | undefined;
