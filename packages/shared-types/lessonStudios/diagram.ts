@@ -190,7 +190,8 @@ function placeRegions(
     );
     const bodyHeight = bottom - bodyTop - NODE_LABEL_GAP;
     const glyphSize = glyphSizeForRows(size, bodyHeight / Math.max(1, members.length));
-    const inward = spec.regions.length === 2 ? (index === 0 ? 0.34 : 0.66) : 0.5;
+    const twoRegionPosition = index === 0 ? 0.34 : 0.66;
+    const inward = spec.regions.length === 2 ? twoRegionPosition : 0.5;
     members.forEach((node, row) => {
       positions.set(node.id, {
         at: [left + groupWidth * inward, bodyTop + ((row + 0.5) * bodyHeight) / members.length],
@@ -272,21 +273,11 @@ function routeLink(
   }
 }
 
-function drawBoard(
+function drawDevices(
   paint: DiagramInk,
   spec: DiagramBoard,
-  { width, height }: StudioViewport,
-  index: number
-): StudioCheck | undefined {
-  const beat = spec.beats[index];
-  const packet = beat?.kind === 'packet';
-  const hasPacket = spec.packetDestination !== undefined;
-  const top = hasPacket && spec.regions.length === 0 ? PACKET_HEIGHT - PAD / 2 : PAD;
-  const bottom = height - (hasPacket && spec.regions.length > 0 ? PACKET_HEIGHT : PAD);
-  const glyphSize = Math.max(MIN_TEXT_PX, Math.min(34, (bottom - top) / 5));
-  const nodes = spec.regions.length
-    ? placeRegions(paint, spec, width, top, bottom, glyphSize)
-    : placeLane(spec, width, top, bottom - NODE_LABEL_GAP, glyphSize);
+  nodes: ReadonlyMap<string, PlacedNode>
+) {
   for (const node of spec.nodes) {
     const placed = nodes.get(node.id);
     if (!placed) continue;
@@ -303,6 +294,24 @@ function drawBoard(
       paint.port([x + side * (size / 2 + PAD / 2), y], side, port.label, node.id);
     }
   }
+}
+
+function drawBoard(
+  paint: DiagramInk,
+  spec: DiagramBoard,
+  { width, height }: StudioViewport,
+  index: number
+): StudioCheck | undefined {
+  const beat = spec.beats[index];
+  const packet = beat?.kind === 'packet';
+  const hasPacket = spec.packetDestination !== undefined;
+  const top = hasPacket && spec.regions.length === 0 ? PACKET_HEIGHT - PAD / 2 : PAD;
+  const bottom = height - (hasPacket && spec.regions.length > 0 ? PACKET_HEIGHT : PAD);
+  const glyphSize = Math.max(MIN_TEXT_PX, Math.min(34, (bottom - top) / 5));
+  const nodes = spec.regions.length
+    ? placeRegions(paint, spec, width, top, bottom, glyphSize)
+    : placeLane(spec, width, top, bottom - NODE_LABEL_GAP, glyphSize);
+  drawDevices(paint, spec, nodes);
   if (!beat) return;
   if (beat.kind === 'focus') {
     const target = nodes.get(beat.node);

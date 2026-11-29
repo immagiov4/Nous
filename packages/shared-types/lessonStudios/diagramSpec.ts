@@ -103,51 +103,60 @@ function hasUniqueIds(entries: readonly { id: string }[]) {
   return new Set(entries.map(entry => entry.id)).size === entries.length;
 }
 
+function hasValidMembership(spec: DiagramBoard) {
+  const regionPosition = new Map(spec.regions.map((region, index) => [region.id, index]));
+  return spec.nodes.every(({ regions, ports }) => {
+    if (regions.some(region => !regionPosition.has(region))) return false;
+    if (regions.length === 0) return regionPosition.size === 0 && !ports?.length;
+    if (regions.length > 2) return false;
+    if (regions.length === 2) {
+      const first = regionPosition.get(regions[0]) ?? 0;
+      const last = regionPosition.get(regions[1]) ?? 0;
+      if (Math.abs(first - last) !== 1) return false;
+    }
+    const portRegions = (ports ?? []).map(port => port.region);
+    return (
+      new Set(portRegions).size === portRegions.length &&
+      portRegions.every(region => regions.includes(region))
+    );
+  });
+}
+
 function hasValidBoardReferences(spec: DiagramBoard) {
   if (![spec.regions, spec.nodes, spec.links].every(hasUniqueIds)) return false;
-  const regions = new Set(spec.regions.map(region => region.id));
-  const regionPosition = new Map(spec.regions.map((region, index) => [region.id, index]));
-  const nodes = new Set(spec.nodes.map(node => node.id));
+  if (!hasValidMembership(spec)) return false;
+  const nodes = new Map(spec.nodes.map(node => [node.id, node]));
   const links = new Map(spec.links.map(link => [link.id, link]));
-  if (
-    spec.nodes.some(
-      node =>
-        node.regions.some(region => !regions.has(region)) ||
-        (regions.size > 0 && node.regions.length === 0) ||
-        node.regions.length > 2 ||
-        (node.regions.length === 2 &&
-          Math.abs(
-            (regionPosition.get(node.regions[0]) ?? 0) - (regionPosition.get(node.regions[1]) ?? 0)
-          ) !== 1) ||
-        new Set(node.regions).size !== node.regions.length ||
-        node.ports?.some(port => !node.regions.includes(port.region)) ||
-        new Set(node.ports?.map(port => port.region)).size !== (node.ports?.length ?? 0)
-    )
-  )
-    return false;
   if (
     spec.links.some(link => link.from === link.to || !nodes.has(link.from) || !nodes.has(link.to))
   )
     return false;
+  if (
+    spec.beats.some(beat => (beat.kind === 'focus' ? !nodes.has(beat.node) : !links.has(beat.link)))
+  )
+    return false;
+  return hasValidPacketHops(spec, nodes, links);
+}
+
+function hasValidPacketHops(
+  spec: DiagramBoard,
+  nodes: ReadonlyMap<string, DiagramBoard['nodes'][number]>,
+  links: ReadonlyMap<string, DiagramBoard['links'][number]>
+) {
   let previousHop: string | undefined;
   const recipients = new Map<string, string>();
   for (const beat of spec.beats) {
-    if (beat.kind === 'focus') {
-      if (!nodes.has(beat.node)) return false;
-      continue;
-    }
+    if (beat.kind !== 'packet') continue;
     const link = links.get(beat.link);
-    if (!link) return false;
-    if (beat.kind === 'packet') {
-      if (!spec.packetDestination || (previousHop && link.from !== previousHop)) return false;
-      const target = spec.nodes.find(node => node.id === link.to);
-      if (!target) return false;
-      const name = target.label.split('\n', 1)[0];
-      const other = recipients.get(name);
-      if (other && other !== target.id) return false;
-      recipients.set(name, target.id);
-      previousHop = link.to;
-    }
+    if (!link || !spec.packetDestination || (previousHop && link.from !== previousHop))
+      return false;
+    const target = nodes.get(link.to);
+    if (!target) return false;
+    const name = target.label.split('\n', 1)[0];
+    const other = recipients.get(name);
+    if (other && other !== target.id) return false;
+    recipients.set(name, target.id);
+    previousHop = link.to;
   }
   return Boolean(spec.packetDestination) === Boolean(previousHop);
 }
@@ -157,7 +166,7 @@ export function isPlayableDiagram(spec: DiagramSpec): boolean {
     return (
       spec.beats.every((beat, index) => {
         const previous = spec.beats[index - 1];
-        if (!previous || previous.kind !== beat.kind) return true;
+        if (previous?.kind !== beat.kind) return true;
         return beat.kind === 'focus'
           ? previous.kind === 'focus' && previous.node !== beat.node
           : previous.kind !== 'focus' && previous.link !== beat.link;
