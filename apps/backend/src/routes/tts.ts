@@ -11,6 +11,7 @@ import {
   LessonPlaybackStaleError,
   LessonPlaybackTargetError,
 } from '../workflows/lessonPlaybackApi.js';
+import { raceOperationWithAbort } from '../workflows/workflowStepAttempt.js';
 
 const router = Router();
 const speechTargetSchema = z
@@ -29,8 +30,17 @@ const TTS_AUDIO_CACHE_MAX_AGE_SECONDS = 3_600;
  * Describe the reader's profile-selected speech model.
  */
 router.get('/models', async (req: Request, res: Response) => {
+  const controller = new AbortController();
+  res.once('close', () => controller.abort());
   try {
-    const { ttsModel } = await getResolvedModelConfigForUser(getCurrentUser(req));
+    const user = getCurrentUser(req);
+    const resolution = await raceOperationWithAbort(
+      () => getResolvedModelConfigForUser(user),
+      controller.signal
+    );
+    if (resolution.status === 'aborted') return;
+    if (resolution.status === 'failed') throw resolution.error;
+    const { ttsModel } = resolution.value;
     const models = await ttsClient.listModels();
     res.json({
       success: true,

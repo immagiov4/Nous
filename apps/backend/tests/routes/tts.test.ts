@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -27,12 +29,13 @@ vi.mock('../../src/services/ttsClient.js', async original => {
 });
 
 const { createApp } = await import('../../src/index.js');
+const modelConfig = await import('../../src/config/modelConfig.js');
 const {
   migrateFlatModelConfig,
   patchGlobalModelConfig,
   resetModelConfigForTesting,
   saveModelProfiles,
-} = await import('../../src/config/modelConfig.js');
+} = modelConfig;
 const { MAX_TTS_TEXT_CHARS, ttsClient } = await import('../../src/services/ttsClient.js');
 const LITE_MODEL = 'google/gemini-3.8-flash-lite-tts';
 const FLASH_MODEL = 'google/gemini-3.8-flash-tts';
@@ -137,6 +140,46 @@ describe('POST /api/tts', () => {
       LITE_MODEL,
       FLASH_MODEL,
     ]);
+  });
+
+  test('abandons catalog work when the reader disconnects during profile resolution', async () => {
+    const config = await modelConfig.getResolvedModelConfigForUser({});
+    const entered = Promise.withResolvers<void>();
+    const resolved = Promise.withResolvers<typeof config>();
+    const closed = Promise.withResolvers<void>();
+    const resolveProfile = vi
+      .spyOn(modelConfig, 'getResolvedModelConfigForUser')
+      .mockImplementationOnce(() => {
+        entered.resolve();
+        return resolved.promise;
+      });
+    const listModels = vi.spyOn(ttsClient, 'listModels');
+    const app = express();
+    app.use((_req, res, next) => {
+      res.once('close', () => closed.resolve());
+      next();
+    });
+    app.use(createApp());
+    const server = createServer(app);
+    const pending = request(server).get('/api/tts/models');
+
+    try {
+      pending.end(() => {});
+      await entered.promise;
+      pending.abort();
+      await closed.promise;
+      resolved.resolve(config);
+
+      const retry = await request(server).get('/api/tts/models');
+      expect(retry.status).toBe(200);
+      expect(listModels).toHaveBeenCalledOnce();
+    } finally {
+      pending.abort();
+      resolved.resolve(config);
+      server.close();
+      resolveProfile.mockRestore();
+      listModels.mockRestore();
+    }
   });
 
   test('prepares inline and display mathematics before standard reader synthesis', async () => {
