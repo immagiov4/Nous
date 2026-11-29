@@ -3,7 +3,8 @@ import { hasDeadStage, type StudioActiveWindow } from './layoutValidation';
 import { MOVE } from './motionTiming';
 import { namesLabel } from './studioBeatSync';
 import { whiteboardStateAt } from './whiteboard';
-import type { WhiteboardSpec } from './whiteboardSpec';
+import type { DiagramSpec } from './diagramSpec';
+import { drawingPartsAt } from './whiteboardDrawingSpec';
 
 const MOVE_FRACTION = 0.8;
 
@@ -12,16 +13,24 @@ export function whiteboardMotionDuration(startMs: number, endMs: number) {
 }
 
 type WhiteboardTiming = {
-  spec: WhiteboardSpec;
+  spec: DiagramSpec;
   cues: readonly StudioNarrationCue[];
   starts: readonly number[];
   durationMs: number;
   cueEnds?: readonly number[];
 };
 
-function validHold(spec: WhiteboardSpec, index: number, cue: StudioNarrationCue) {
+function validHold(spec: DiagramSpec, index: number, cue: StudioNarrationCue) {
   const { anchor, hold } = cue;
   if (!hold || !namesLabel(anchor, hold)) return false;
+  if (spec.kind === 'drawing') {
+    const hidden = spec.beats[index].hide ?? [];
+    return (
+      drawingPartsAt(spec, index - 1).filter(
+        part => 'text' in part && part.text === hold && !hidden.includes(part.id)
+      ).length === 1
+    );
+  }
   const state = whiteboardStateAt(spec, index - 1);
   const action = spec.beats[index];
   return (

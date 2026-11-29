@@ -120,12 +120,12 @@ function checkedActions(spec: WhiteboardDraft['spec'], source: DiagramSource) {
 function checkedNodes(
   spec: WhiteboardDraft['spec'],
   source: DiagramSource,
-  resolveIcon: (keyword: string) => string | undefined
+  resolveIcon: (concept: string) => string | undefined
 ) {
   const byId = new Map(spec.nodes.map(node => [node.id, node.label.value]));
   const names = [...byId.values()];
   const nodes: WhiteboardSpec['nodes'] = [];
-  for (const { label, iconKeyword, membership, ...node } of spec.nodes) {
+  for (const { label, iconConcept, membership, ...node } of spec.nodes) {
     if (!citeDiagramText(label.value, label, source)) return undefined;
     if (node.parent) {
       const parent = byId.get(node.parent);
@@ -136,7 +136,7 @@ function checkedNodes(
       )
         return undefined;
     }
-    const icon = iconKeyword && (resolveIcon(iconKeyword) ?? 'point');
+    const icon = iconConcept && (resolveIcon(iconConcept) ?? 'point');
     nodes.push({ ...node, label: normalizeDiagramText(label.value), ...(icon && { icon }) });
   }
   return nodes;
@@ -180,7 +180,7 @@ function checkCues(cues: WhiteboardDraft['cues'], narration: string) {
 export function planWhiteboard(
   draft: unknown,
   source: DiagramSource,
-  resolveIcon: (keyword: string) => string | undefined = () => undefined
+  resolveIcon: (concept: string) => string | undefined = () => undefined
 ) {
   const parsed = WhiteboardDraftSchema.safeParse(draft);
   if (!parsed.success) return undefined;

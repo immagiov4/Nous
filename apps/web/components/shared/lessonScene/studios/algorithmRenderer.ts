@@ -241,7 +241,9 @@ export function algorithmRenderer(
   if (
     scene.type === 'geometry' &&
     scene.geometryStudio.id === 'diagram' &&
-    scene.geometryStudio.spec.nodes.some(node => node.icon) &&
+    (scene.geometryStudio.spec.kind === 'drawing'
+      ? scene.geometryStudio.spec.parts.some(part => part.kind === 'icon')
+      : scene.geometryStudio.spec.nodes.some(node => node.icon)) &&
     !readSceneIconNodes()
   ) {
     void loadSceneIconNodes().then(

@@ -59,7 +59,7 @@ const nodeDraft = node
   .omit({ icon: true })
   .extend({
     label: citedText,
-    iconKeyword: text.optional(),
+    iconConcept: text.optional(),
     membership: relationCitation.optional(),
   })
   .strict();

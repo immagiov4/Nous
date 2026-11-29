@@ -1,7 +1,7 @@
 import { diagram as stage } from './chart';
 import type { StudioViewport } from './chartDimensions';
 import { type DiagramIconNodes, type DiagramInk, diagramInk } from './diagramInk';
-import { crossesLabel } from './diagramRoute';
+import { countRouteCrossings, crossesLabel } from './diagramRoute';
 import {
   checkStudioLayout,
   type LayoutBounds,
@@ -88,7 +88,8 @@ type Route = [Point, Point, ...Point[]];
 function connectorRoute(
   from: LayoutBounds,
   to: LayoutBounds,
-  obstacles: LayoutBounds[]
+  obstacles: LayoutBounds[],
+  existing: Route[] = []
 ): Route | undefined {
   const routes = sides(from).flatMap(start =>
     sides(to).flatMap((end): Route[] => [
@@ -104,14 +105,21 @@ function connectorRoute(
         (total, [x, y], index) => total + Math.hypot(x - route[index][0], y - route[index][1]),
         0
       );
-  routes.sort((a, b) => length(a) - length(b));
-  return routes.find(route =>
-    route
-      .slice(1)
-      .every((end, index) =>
-        obstacles.every(obstacle => !crossesLabel(route[index], end, obstacle, PAD / 4))
-      )
-  );
+  const viable = routes
+    .filter(route =>
+      route
+        .slice(1)
+        .every((end, index) =>
+          obstacles.every(obstacle => !crossesLabel(route[index], end, obstacle, PAD / 4))
+        )
+    )
+    .map(route => ({
+      route,
+      length: length(route),
+      crossings: existing.reduce((count, drawn) => count + countRouteCrossings([drawn, route]), 0),
+    }));
+  viable.sort((a, b) => a.crossings - b.crossings || a.length - b.length);
+  return viable[0]?.route;
 }
 
 function putCallout(
@@ -229,6 +237,7 @@ type WhiteboardFrame = {
   state: ReturnType<typeof whiteboardStateAt>;
   labelElements: Map<string, LayoutElement>;
   anchors: Map<string, LayoutBounds>;
+  routes: Route[];
   problems: Set<ReturnType<typeof checkStudioLayout>[number]>;
 };
 
@@ -254,7 +263,7 @@ function paintNodes(
 }
 
 function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
-  const { paint, stageBounds, state, reserved, anchors, problems } = frame;
+  const { paint, stageBounds, state, reserved, anchors, problems, routes } = frame;
   for (const link of links) {
     if (!state.revealed.has(link.id)) continue;
     const from = anchors.get(link.from);
@@ -265,12 +274,14 @@ function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
       connectorRoute(
         from,
         to,
-        paint.labels.map(label => label.bounds)
+        paint.labels.map(label => label.bounds),
+        routes
       );
     if (!path) {
       problems.add('label-placement');
       continue;
     }
+    routes.push(path);
     paint.connector(path, link.arrow, state.active?.target === link.id);
     const area = midpointArea(path);
     anchors.set(link.id, area);
@@ -343,6 +354,7 @@ export function renderWhiteboardFrame(
     labelElements: new Map(),
     anchors: new Map(),
     problems: new Set(),
+    routes: [],
   };
   paintNodes(frame, placements.values(), icons);
   paintLinks(frame, spec.links);
@@ -355,5 +367,10 @@ export function renderWhiteboardFrame(
   if (paint.motionOverlaps(stageBounds)) frame.problems.add('overlap');
   surface.setAttribute('aria-label', humanDescription(spec, frame.state));
   paint.pose(progress);
-  return { surface, pose: paint.pose, problems: [...frame.problems] };
+  return {
+    surface,
+    pose: paint.pose,
+    problems: [...frame.problems],
+    crossings: countRouteCrossings(frame.routes),
+  };
 }

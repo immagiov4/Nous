@@ -5,10 +5,25 @@ import { type DiagramSpec, isPlayableDiagram } from './diagramSpec';
 import type { StudioCheck } from './layoutValidation';
 import { VectorNode } from './vectorScene';
 import { renderWhiteboardFrame } from './whiteboard';
+import { renderWhiteboardDrawing } from './whiteboardDrawing';
 import { layoutWhiteboard } from './whiteboardLayout';
 import { whiteboardMotionDuration } from './whiteboardTiming';
 
-export { renderWhiteboardFrame as renderDiagramFrame } from './whiteboard';
+export function renderDiagramFrame(
+  spec: DiagramSpec,
+  viewport: StudioViewport,
+  index: number,
+  progress: number,
+  icons: DiagramIconNodes = {},
+  placements?: ReturnType<typeof layoutWhiteboard>
+) {
+  return spec.kind === 'drawing'
+    ? renderWhiteboardDrawing(spec, viewport, index, progress, icons)
+    : {
+        ...renderWhiteboardFrame(spec, viewport, index, progress, icons, placements),
+        missingLabels: [],
+      };
+}
 
 export const diagramViewports = {
   ...readerStudioViewports,
@@ -29,10 +44,10 @@ export function checkDiagram(
   viewport: StudioViewport = readerStudioViewports.desktop
 ): StudioCheck[] {
   if (!isPlayableDiagram(spec)) return ['label-association'];
-  const placements = layoutWhiteboard(spec, viewport);
+  const placements = spec.kind === 'whiteboard' ? layoutWhiteboard(spec, viewport) : undefined;
   const problems = new Set<StudioCheck>();
   for (const index of spec.beats.keys()) {
-    for (const problem of renderWhiteboardFrame(spec, viewport, index, 1, {}, placements).problems)
+    for (const problem of renderDiagramFrame(spec, viewport, index, 1, {}, placements).problems)
       problems.add(problem);
   }
   return [...problems];
@@ -60,9 +75,9 @@ export function buildDiagram(
       seek: (_seconds: number, _reduced?: boolean) => {},
     };
   }
-  const placements = layoutWhiteboard(spec, viewport);
+  const placements = spec.kind === 'whiteboard' ? layoutWhiteboard(spec, viewport) : undefined;
   const frames = spec.beats.map((_, index) => {
-    const frame = renderWhiteboardFrame(spec, viewport, index, 0, icons, placements);
+    const frame = renderDiagramFrame(spec, viewport, index, 0, icons, placements);
     for (const check of frame.problems) checks.add(check);
     return frame;
   });
@@ -85,6 +100,10 @@ export function buildDiagram(
     const motion = whiteboardMotionDuration(start, cues[index + 1] ?? durationMs);
     const progress = motion > 0 ? Math.min(Math.max((seconds * 1_000 - start) / motion, 0), 1) : 1;
     frame.pose(reduced ? 1 : 1 - (1 - progress) ** 3);
+    if (spec.kind === 'drawing') {
+      surface.children.splice(0, surface.children.length, ...frame.surface.children);
+      for (const child of surface.children) child.parent = surface;
+    }
   }
   seek(0);
   return { surface, checks: [...checks], cuts, seek };

@@ -64,21 +64,36 @@ const loadTablerIcons = (): Promise<TablerIcon[]> => {
   return tablerIconsPromise;
 };
 
-const outlineKeyword = (keyword: string) => keyword.trim().toLowerCase().replaceAll(/\s+/gu, '-');
+const outlineConcept = (concept: string) => concept.trim().toLowerCase().replaceAll(/\s+/gu, '-');
 
-/** Resolve an unambiguous keyword across the installed outline catalog without a model request. */
-export async function resolveTablerOutlineKeywords(keywords: readonly string[]) {
+function matchingOutline(concept: string, catalog: readonly TablerIcon[]) {
+  const query = outlineConcept(concept);
+  const exact = catalog.find(icon => icon.name === query);
+  if (exact) return exact.name;
+
+  const fullTag = catalog.filter(icon => icon.tags.some(tag => outlineConcept(tag) === query));
+  if (fullTag.length === 1) return fullTag[0].name;
+  if (fullTag.length > 1 || !query.includes('-')) return undefined;
+
+  const words = query.split('-');
+  const matches = catalog.filter(icon => {
+    const terms = new Set(
+      [icon.name, icon.category, ...icon.tags].flatMap(term => outlineConcept(term).split('-'))
+    );
+    return words.every(word => terms.has(word));
+  });
+  const bareName = matches.filter(icon => words.includes(icon.name));
+  if (bareName.length === 1) return bareName[0].name;
+  if (matches.length === 1) return matches[0].name;
+}
+
+/** Match every term in a pictured concept; ties and partial metadata matches use neutral geometry. */
+export async function resolveTablerOutlineConcepts(concepts: readonly string[]) {
   const catalog = await loadTablerIcons().catch(() => []);
-  const names = new Set(catalog.map(icon => icon.name));
   const matches = new Map<string, string>();
-  for (const keyword of new Set(keywords)) {
-    const query = outlineKeyword(keyword);
-    if (names.has(query)) {
-      matches.set(keyword, query);
-      continue;
-    }
-    const tagged = catalog.filter(icon => icon.tags.some(tag => outlineKeyword(tag) === query));
-    if (tagged.length === 1) matches.set(keyword, tagged[0].name);
+  for (const concept of new Set(concepts)) {
+    const match = matchingOutline(concept, catalog);
+    if (match) matches.set(concept, match);
   }
   return matches;
 }

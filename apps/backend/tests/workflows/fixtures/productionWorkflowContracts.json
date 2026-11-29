@@ -1155,12 +1155,12 @@
         "workflowId": "course-interview"
       },
       {
-        "definitionHash": "6769ec124427045ea92ed707e540ab9792ce8a41d3044345f4997b2c2c0d260f",
+        "definitionHash": "c84984600ca210dc04d6e55152a5c706970836a410a15686f2977411c8cf1826",
         "definitionHashVersion": 1,
         "workflowId": "lesson-artifact-draft"
       },
       {
-        "definitionHash": "9b16d556e7c14c0b01093f8d8346d324f72191e318538664e73048a527f70d9a",
+        "definitionHash": "103453d5be864fac8050972c307cda4ecce40fd95c8e0d564aaa63519468ed01",
         "definitionHashVersion": 1,
         "workflowId": "lesson-generation"
       },
@@ -1170,12 +1170,12 @@
         "workflowId": "pdf-mapping-repair"
       },
       {
-        "definitionHash": "532ba4bfc1f1a8b2e2c0306065593dc11a2baf5470c1647e106bef30092d678d",
+        "definitionHash": "0b7c6a384e91766d44fe74436585687bd29c8432491697b19a9503cd96cf248a",
         "definitionHashVersion": 1,
         "workflowId": "prepare-lesson-playback-block"
       },
       {
-        "definitionHash": "7fdaa5d752c4eac909cbb05b64957cbdab57fed963ce0121e06c57d847335ed6",
+        "definitionHash": "fbd94e4c7814b9fa710982911de60297bb3fab00b7a54f5764e97e8b5281b08b",
         "definitionHashVersion": 1,
         "workflowId": "retry-lesson-visual"
       }
