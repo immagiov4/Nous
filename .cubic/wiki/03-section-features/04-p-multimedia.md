@@ -85,7 +85,7 @@ Playback supports multiple visual kinds, including standard markdown, Mermaid di
 - **Generated Visuals**: Pre-computed images or HTML artifacts.
 - **Lesson Scenes**: Abstract structures like comparisons, checklists, and hierarchies defined in the `LESSON_SCENE_CATALOG`.
 
-The lesson player warms Mermaid's drawing engines before narration starts. If the optional warmup exceeds its deadline, narration can proceed and the diagrams render when the engine becomes available.
+The lesson player warms Mermaid's drawing engines before narration starts. If the optional warmup exceeds its deadline, narration can proceed and an unavailable diagram uses its existing fallback.
 
 New list scenes use `concepts` for a plain list, a grid, roles with duties, or a main item with its details. A new `boundary` draft names what is inside and outside the same scope and quotes the words that show the difference. If the quote is missing or does not appear in the passage, the next attempt can use a plain list. The check confirms that the quote appears in the text. As with the old form, the model decides what the words mean. The reader outlines the inside group. Earlier workflows still ask for a named scope with a list of items and check which layout they can save. [Scene registry](../../../packages/shared-types/lessonSceneRegistry.ts) · [Scene generation](../../../apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts) · [Scene renderer](../../../apps/web/components/shared/lessonScene/sceneRenderers.tsx) · [Workflow compatibility](../../../apps/backend/src/workflows/runtime/workflowRuntimeComposition.ts)
 

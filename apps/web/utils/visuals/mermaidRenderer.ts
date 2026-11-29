@@ -104,17 +104,26 @@ export async function renderConfiguredMermaid({
   const key = JSON.stringify([code, configuration]);
   let pending = cache?.get(key);
   if (!pending) {
-    pending = runMermaidTask(async mermaid => {
-      // A shared preparation belongs to the cache owner, rather than one retiring view.
-      if (!cache) signal?.throwIfAborted();
-      mermaid.initialize(configuration);
-      const id = nextMermaidRenderId();
-      const { svg } = cache
-        ? await renderPlaybackSvg(mermaid, id, code)
-        : await mermaid.render(id, code);
-      if (!cache) signal?.throwIfAborted();
-      return svg;
-    });
+    const draw = () =>
+      runMermaidTask(async mermaid => {
+        // A shared preparation belongs to the cache owner, rather than one retiring view.
+        if (!cache) signal?.throwIfAborted();
+        mermaid.initialize(configuration);
+        const id = nextMermaidRenderId();
+        const { svg } = cache
+          ? await renderPlaybackSvg(mermaid, id, code)
+          : await mermaid.render(id, code);
+        if (!cache) signal?.throwIfAborted();
+        return svg;
+      });
+    const warmup = playbackWarmup;
+    pending = warmup
+      ? warmup.wait.then(() => {
+          // Keep the renderer serialized and let the view show its existing fallback.
+          if (!warmup.canPrepare()) throw new Error('Mermaid warmup still occupies the renderer.');
+          return draw();
+        })
+      : draw();
     cache?.set(key, pending);
     const request = pending;
     void pending.catch(() => {
