@@ -572,8 +572,9 @@ export default function FeedbackDialog({ onClose }: FeedbackDialogProps) {
       });
       setSubmittedFeedback(feedback);
     } catch (error) {
+      // Keep submission warnings out of the feedback snapshot's diagnostic buffer.
       console.warn(
-        '[Nous][Feedback] Submission failed.',
+        '[Nous Feedback] Submission failed.',
         error instanceof FeedbackSubmissionError
           ? { category: error.category, httpStatus: error.httpStatus, errorType: error.name }
           : { category: 'unexpected', errorType: 'UnknownError' }

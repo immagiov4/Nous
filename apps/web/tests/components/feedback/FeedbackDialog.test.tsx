@@ -219,6 +219,9 @@ describe('FeedbackDialog', () => {
     const { submitFeedback } = await vi.importActual<
       typeof import('../../../services/feedback/feedbackApi.ts')
     >('../../../services/feedback/feedbackApi.ts');
+    const { getFeedbackDiagnosticsSnapshot, initializeFeedbackDiagnostics } = await vi.importActual<
+      typeof import('../../../services/feedback/browserDiagnostics.ts')
+    >('../../../services/feedback/browserDiagnostics.ts');
     submitFeedbackMock.mockImplementationOnce(submitFeedback);
     fetchWithSupabaseAuthMock.mockResolvedValueOnce(
       new Response(privateValues.join(' '), { status: 503 })
@@ -229,16 +232,24 @@ describe('FeedbackDialog', () => {
     await user.type(screen.getByRole('textbox', { name: 'Descrizione' }), description);
     await user.click(screen.getByRole('button', { name: 'Aggiungi uno screenshot' }));
     await screen.findByRole('img', { name: 'Anteprima screenshot allegato' });
-    await user.click(screen.getByRole('button', { name: 'Invia segnalazione' }));
+    const stopDiagnostics = initializeFeedbackDiagnostics();
+    try {
+      const entriesBeforeSubmit = getFeedbackDiagnosticsSnapshot().consoleEntries;
+      await user.click(screen.getByRole('button', { name: 'Invia segnalazione' }));
+      await screen.findByRole('alert');
+      expect(getFeedbackDiagnosticsSnapshot().consoleEntries).toEqual(entriesBeforeSubmit);
+    } finally {
+      stopDiagnostics();
+    }
 
-    const alert = await screen.findByRole('alert');
+    const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('Invio non riuscito. Controlla la connessione e riprova.');
     expect(submitFeedbackMock).toHaveBeenCalledWith(
       expect.objectContaining({ description, screenshot })
     );
     expect(warning.mock.calls).toEqual([
       [
-        '[Nous][Feedback] Submission failed.',
+        '[Nous Feedback] Submission failed.',
         {
           category: 'http',
           httpStatus: 503,
@@ -265,10 +276,7 @@ describe('FeedbackDialog', () => {
       'Invio non riuscito. Controlla la connessione e riprova.'
     );
     expect(warning.mock.calls).toEqual([
-      [
-        '[Nous][Feedback] Submission failed.',
-        { category: 'unexpected', errorType: 'UnknownError' },
-      ],
+      ['[Nous Feedback] Submission failed.', { category: 'unexpected', errorType: 'UnknownError' }],
     ]);
   });
 
