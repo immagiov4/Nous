@@ -26,6 +26,43 @@ import { createLessonPlaybackPersistence } from './lessonPlaybackPersistence.js'
 import type { LessonPlaybackServices } from './lessonPlaybackWorkflow.js';
 import { resolveLiveWorkflowModels } from './profiledWorkflowModels.js';
 import { failPermanently } from './retryPolicy.js';
+import type {
+  WorkflowSubstageDiagnostics,
+  WorkflowSubstageName,
+} from './workflowSubstageDiagnostics.js';
+
+type PlaybackStepContext = Parameters<LessonPlaybackServices['preparePlayback']>[0];
+
+/** Record completed stages alongside durable workflow claim and retry records. */
+function playbackStageDiagnostics({
+  attemptNumber,
+  diagnostics,
+  execution,
+  signal,
+}: PlaybackStepContext): WorkflowSubstageDiagnostics {
+  return {
+    async run<T>(stage: WorkflowSubstageName, operation: () => Promise<T>): Promise<T> {
+      const startedAt = Date.now();
+      const start = performance.now();
+      let outcome = 'succeeded';
+      try {
+        return await (diagnostics?.run(stage, operation) ?? operation());
+      } catch (error) {
+        outcome = 'failed';
+        throw error;
+      } finally {
+        console.info('[lesson-playback] Preparation stage', {
+          ...execution,
+          attemptNumber,
+          stage,
+          startedAt,
+          durationMs: performance.now() - start,
+          outcome: signal.aborted ? 'interrupted' : outcome,
+        });
+      }
+    },
+  };
+}
 
 export const createProductionLessonPlaybackServices = (
   assets: ProjectAssetWriter,
@@ -33,7 +70,7 @@ export const createProductionLessonPlaybackServices = (
 ): LessonPlaybackServices => ({
   persistPlayback: createLessonPlaybackPersistence({ assets }),
   preparePlayback: async (
-    { config, input, signal, execution, idempotencyKey, providerEffect },
+    context,
     allowedSceneTypes,
     supportsSpokenMath = true,
     supportsFencedCode = true,
@@ -48,6 +85,7 @@ export const createProductionLessonPlaybackServices = (
     allowedGeometryStudios,
     supportsBankGraphForms
   ) => {
+    const { config, input, signal, execution, idempotencyKey, providerEffect } = context;
     const project = await projectStore.loadProjectWithRevision(input.userId, input.projectId);
     const section = project && findProjectLessonSection(project.snapshot, input.sectionId);
     const playback = section && readLessonPlayback(section);
@@ -94,7 +132,9 @@ export const createProductionLessonPlaybackServices = (
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     }
     if (!providerEffect) throw new Error('Playback preparation requires durable provider results.');
+    const diagnostics = playbackStageDiagnostics(context);
     const preparationInput = {
+      diagnostics,
       userId: input.userId,
       synchronizeAnimations,
       supportsVisualSections,
@@ -122,16 +162,18 @@ export const createProductionLessonPlaybackServices = (
     };
     if (input.visualOnly) {
       const resolved = resolvePlaybackNarration(block);
-      const prepared = await prepareLessonPlaybackVisuals(
-        {
-          ...preparationInput,
-          block: {
-            ...resolved,
-            visuals: [],
-            prepared: { ...block.prepared, scene: undefined, motion: [] },
+      const prepared = await diagnostics.run('playback-visuals', () =>
+        prepareLessonPlaybackVisuals(
+          {
+            ...preparationInput,
+            block: {
+              ...resolved,
+              visuals: [],
+              prepared: { ...block.prepared, scene: undefined, motion: [] },
+            },
           },
-        },
-        true
+          true
+        )
       );
       if (!visualReady({ ...block, prepared }))
         throw failPermanently({
@@ -142,15 +184,17 @@ export const createProductionLessonPlaybackServices = (
     }
     const prepared = await prepareLessonPlaybackBlock(preparationInput);
     const { bytes, mediaType, ...audio } = prepared.audio;
-    const asset = await assets.stage({
-      bytes,
-      mediaType,
-      idempotencyKey,
-      ...execution,
-      projectId: input.projectId,
-      userId: input.userId,
-      signal,
-    });
+    const asset = await diagnostics.run('stage-assets', () =>
+      assets.stage({
+        bytes,
+        mediaType,
+        idempotencyKey,
+        ...execution,
+        projectId: input.projectId,
+        userId: input.userId,
+        signal,
+      })
+    );
     return {
       target: input,
       assetOwner: execution.nodeInstanceId,

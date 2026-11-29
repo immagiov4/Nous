@@ -39,6 +39,7 @@ import {
   toWorkflowErrorDiagnostic,
   type WorkflowErrorDiagnostic,
 } from '../../workflows/workflowErrorDiagnostics.js';
+import type { WorkflowSubstageDiagnostics } from '../../workflows/workflowSubstageDiagnostics.js';
 import type { LessonSourceProvenance } from '../lessonPrimarySourceContext.js';
 import {
   type GenerateLessonSceneInput,
@@ -55,6 +56,7 @@ import {
 import { MAX_PLAYBACK_PREPARATION_ATTEMPTS, planPlaybackMotion } from './playbackMotion.js';
 
 interface PrepareLessonPlaybackBlockInput {
+  readonly diagnostics?: WorkflowSubstageDiagnostics;
   readonly userId: string;
   readonly synchronizeAnimations?: boolean;
   readonly supportsVisualSections?: boolean;
@@ -285,7 +287,10 @@ export const prepareLessonPlaybackBlock = async (
   signal.throwIfAborted();
   validatePlaybackText(input.block.speech);
   validatePlaybackSceneTypes(input);
-  const speech = await prepareSpeech({ ...input, sourceProvenance: input.lesson.sourceProvenance });
+  const speechRequest = { ...input, sourceProvenance: input.lesson.sourceProvenance };
+  const speech = await (input.diagnostics?.run('playback-speech', () =>
+    prepareSpeech(speechRequest)
+  ) ?? prepareSpeech(speechRequest));
   const { narration } = speech;
   signal.throwIfAborted();
   const request = {
@@ -296,8 +301,9 @@ export const prepareLessonPlaybackBlock = async (
   // Audio does not depend on the scene, so both are prepared at the same time. Both settle
   // before a failure propagates, so a retry never overlaps paid work still in flight.
   const [visuals, audio] = await Promise.allSettled([
-    prepareLessonPlaybackVisuals(request),
-    prepareAudio(request),
+    input.diagnostics?.run('playback-visuals', () => prepareLessonPlaybackVisuals(request)) ??
+      prepareLessonPlaybackVisuals(request),
+    input.diagnostics?.run('playback-audio', () => prepareAudio(request)) ?? prepareAudio(request),
   ]);
   if (visuals.status === 'rejected') throw visuals.reason;
   if (audio.status === 'rejected') throw audio.reason;
