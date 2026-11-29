@@ -1402,6 +1402,7 @@ describe('useProjectLibrary', () => {
   test.each([
     'deletion fails',
     'refresh fails',
+    'superseded refresh fails',
     'cleanup succeeds',
   ] as const)('restores the workspace after a failed course archive import when %s', async cleanupOutcome => {
     const previous = buildSnapshot('previous-course');
@@ -1415,6 +1416,8 @@ describe('useProjectLibrary', () => {
     });
     const refreshError = new TypeError('Private refresh detail');
     refreshError.name = 'Private error name';
+    const rollbackRefreshStarted = createDeferred();
+    const failSupersededRefresh = createDeferred();
     const stored = new Map([[previous.id, buildMeta(previous.id, previous.updatedAt)]]);
     repositoryMocks.loadProject.mockResolvedValue(previous);
     repositoryMocks.listProjects.mockImplementation(async () => [...stored.values()]);
@@ -1429,6 +1432,12 @@ describe('useProjectLibrary', () => {
       stored.delete(id);
       if (cleanupOutcome === 'refresh fails') {
         repositoryMocks.listFolders.mockRejectedValueOnce(refreshError);
+      } else if (cleanupOutcome === 'superseded refresh fails') {
+        repositoryMocks.listFolders.mockImplementationOnce(async () => {
+          rollbackRefreshStarted.resolve();
+          await failSupersededRefresh.promise;
+          throw refreshError;
+        });
       }
     });
 
@@ -1454,9 +1463,15 @@ describe('useProjectLibrary', () => {
     try {
       let failure: unknown;
       await act(async () => {
-        await importProjectBackupFile(result.current, file).catch(error => {
+        const operation = importProjectBackupFile(result.current, file).catch(error => {
           failure = error;
         });
+        if (cleanupOutcome === 'superseded refresh fails') {
+          await rollbackRefreshStarted.promise;
+          await result.current.projectLibrary.refreshLibraryState();
+          failSupersededRefresh.resolve();
+        }
+        await operation;
       });
       const targetId = repositoryMocks.importProjectArchive.mock.calls[0]?.[1];
       expect(targetId).toEqual(expect.any(String));
@@ -1479,7 +1494,7 @@ describe('useProjectLibrary', () => {
       } else {
         expect(failure).toBe(importError);
         expect(errorLog).not.toHaveBeenCalled();
-        if (cleanupOutcome === 'refresh fails') {
+        if (cleanupOutcome !== 'cleanup succeeds') {
           expect(warnLog.mock.calls).toEqual([
             [
               expect.any(String),

@@ -349,6 +349,9 @@ export const useProjectLibrary = ({
         setImportRefreshWarning(null);
         setProjectSyncState(current => (current.kind === 'load' ? { kind: 'idle' } : current));
       } catch (error) {
+        // Rollback diagnostics belong to this read even when a newer refresh owns the state.
+        const reportRefreshError = options?.onRefreshError;
+        reportRefreshError?.(error);
         if (refreshVersion !== libraryRefreshVersionRef.current) return;
         if (options?.afterImport) {
           const message = t(IMPORT_REFRESH_WARNING);
@@ -356,7 +359,7 @@ export const useProjectLibrary = ({
           setProjectSyncState({ kind: 'load', message, phase: 'failed' });
         } else {
           const message = getStorageErrorMessage(error, {
-            logUnexpectedError: !options?.onRefreshError,
+            logUnexpectedError: !reportRefreshError,
           });
           setProjectSyncState(current =>
             current.kind === 'load' && current.phase === 'pending'
@@ -364,8 +367,7 @@ export const useProjectLibrary = ({
               : current
           );
         }
-        if (!options?.onRefreshError) throw error;
-        options.onRefreshError(error);
+        if (!reportRefreshError) throw error;
       }
     },
     [refreshLibraryOrganization, refreshSavedProjects]

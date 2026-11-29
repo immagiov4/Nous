@@ -3120,7 +3120,14 @@ test('importProjectFile preserves a committed course when library refresh fails'
   expect(domain.learningPlan).toEqual(archived.learningPlan);
 });
 
-test('handleSourceUpload removes a restored project when post-import hydration fails', async () => {
+test.each([
+  ['opening the imported course fails', new Error('touch failed'), 'touch'],
+  [
+    'the archive upload is interrupted',
+    new ProjectStorageError('Import interrupted', 'source-preparation-interrupted'),
+    'upload',
+  ],
+] as const)('handleSourceUpload preserves the open course when %s', async (_scenario, failure, failureStage) => {
   const previousSnapshot = createProjectSnapshot({
     id: 'previous-project',
     learningPlan: buildPlan({ title: 'Corso precedente' }),
@@ -3143,29 +3150,31 @@ test('handleSourceUpload removes a restored project when post-import hydration f
     projectLibrary: {
       importProjectArchive: async (_archive, targetProjectId) => {
         importedProjectId = targetProjectId;
+        if (failureStage === 'upload') throw failure;
         return {
           meta: buildMeta(targetProjectId),
           snapshot: { ...archivedSnapshot, id: targetProjectId },
         };
       },
       touchStoredProject: async () => {
-        throw new Error('touch failed');
+        throw failure;
       },
     },
   });
   projectLibrary.adapter.setCurrentProjectId(previousSnapshot.id);
   domain.hydrateSnapshot(previousSnapshot);
+  state.adapter.setScreenState(AppState.READING);
 
   const result = await controller.handleSourceUpload(archiveFile, { mode: 'new-project' });
 
   assert.equal(result.outcome, 'started-assessment');
-  assert.equal(result.errorMessage, 'touch failed');
+  assert.equal(result.errorMessage, failure.message);
   assert.notEqual(importedProjectId, '');
   assert.deepEqual(projectLibrary.deletedProjectIds, [importedProjectId]);
   assert.equal(projectLibrary.adapter.currentProjectId, previousSnapshot.id);
   assert.equal(domain.learningPlan?.title, 'Corso precedente');
   assert.equal(domain.source?.kind, 'document');
-  assert.equal(state.internalState.screenState, AppState.LIBRARY);
+  assert.equal(state.internalState.screenState, AppState.READING);
 });
 
 test('handleSourceUpload rejects unsupported binary sources with a clear error', async () => {

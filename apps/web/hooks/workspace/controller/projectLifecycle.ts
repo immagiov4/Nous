@@ -207,6 +207,7 @@ export const createProjectLifecycleCommands = (
       type: selectedFile.type || null,
     });
     let sourceWarnings: ProjectSourceWarning[] = [];
+    let isBackupArchive = false;
 
     const isUploadCurrent = () =>
       !preparationController.signal.aborted && state.isWorkflowCurrent('attachSource', requestId);
@@ -247,7 +248,7 @@ export const createProjectLifecycleCommands = (
         isZipFileData({ name: file.name, mimeType: file.type })
       );
       if (zipFiles.length === 1 && selectedFiles.length === 1) {
-        const isBackupArchive = await isNousBackupArchive(selectedFile);
+        isBackupArchive = await isNousBackupArchive(selectedFile);
 
         if (isBackupArchive) {
           if (options?.mode === 'reattach-source') {
@@ -444,6 +445,7 @@ export const createProjectLifecycleCommands = (
         sourceWarnings = error.sourceWarnings;
       }
       if (
+        !isBackupArchive &&
         options?.mode !== 'reattach-source' &&
         error instanceof ProjectStorageError &&
         (error.code === 'source-preparation-failed' ||
