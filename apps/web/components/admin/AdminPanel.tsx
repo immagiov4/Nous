@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   UsersRound,
 } from 'lucide-react';
-import { type SyntheticEvent, useCallback, useEffect, useState } from 'react';
+import { type SyntheticEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {
   type AdminAccessEmailDelivery,
@@ -33,6 +33,15 @@ import { ModelProfileEditor } from './ModelProfileEditor.tsx';
 import { ModelProfileAssignmentSelect } from './UserModelProfileSelect.tsx';
 
 type AdminSection = 'configuration' | 'feedback' | 'users';
+
+const refreshErrorMessages = {
+  users: 'Caricamento utenti non riuscito.',
+  profiles: 'Caricamento profili modelli non riuscito.',
+  session: 'Aggiornamento sessione non riuscito.',
+} as const;
+
+type AdminRefreshTarget = keyof typeof refreshErrorMessages;
+const refreshTargets = Object.keys(refreshErrorMessages) as AdminRefreshTarget[];
 
 const USERS_PER_PAGE = 8;
 const adminFieldClassName =
@@ -88,39 +97,59 @@ export default function AdminPanel() {
   );
   const [newUserProfileId, setNewUserProfileId] = useState<string | null>(null);
   const [role, setRole] = useState<'admin' | 'user'>('user');
-  const [statusMessage, setStatusMessage] = useState('');
+  const [invitationStatus, setInvitationStatus] = useState('');
+  const [userActionStatus, setUserActionStatus] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
-  const [refreshErrors, setRefreshErrors] = useState<string[]>([]);
+  const [refreshErrors, setRefreshErrors] = useState<Partial<Record<AdminRefreshTarget, number>>>(
+    {}
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [magicLinkUserId, setMagicLinkUserId] = useState<string | null>(null);
   const [isSendingAccessEmail, setIsSendingAccessEmail] = useState(false);
   const [userSearch, setUserSearch] = useState('');
   const [userPage, setUserPage] = useState(1);
   const [userHasMore, setUserHasMore] = useState(false);
+  const refreshRequestVersion = useRef(0);
+  const lastSuccessfulRefresh = useRef<Partial<Record<AdminRefreshTarget, number>>>({});
 
   const userQuery = userSearch.trim().toLowerCase();
   const visibleUsers = userQuery
     ? users.filter(user => `${user.email || ''} ${user.id}`.toLowerCase().includes(userQuery))
     : users;
 
-  const loadUsers = useCallback(async (page: number) => {
-    const result = await listAdminUsers(page, USERS_PER_PAGE);
-    setUsers(result.users);
-    setUserHasMore(result.hasMore);
+  const recordRefreshSuccess = useCallback((target: AdminRefreshTarget, version: number) => {
+    if (version < (lastSuccessfulRefresh.current[target] ?? 0)) return;
+    lastSuccessfulRefresh.current[target] = version;
+    setRefreshErrors(current => {
+      const failure = current[target];
+      if (failure === undefined || failure > version) return current;
+      const remaining = { ...current };
+      delete remaining[target];
+      return remaining;
+    });
   }, []);
 
-  const loadModelProfiles = useCallback(async () => {
-    setModelProfiles(await getAdminModelProfiles());
-  }, []);
+  const loadUsers = useCallback(
+    async (page: number, version = ++refreshRequestVersion.current) => {
+      const result = await listAdminUsers(page, USERS_PER_PAGE);
+      setUsers(result.users);
+      setUserHasMore(result.hasMore);
+      recordRefreshSuccess('users', version);
+    },
+    [recordRefreshSuccess]
+  );
 
-  const clearErrors = useCallback(() => {
-    setErrorMessage('');
-    setRefreshErrors([]);
-  }, []);
+  const loadModelProfiles = useCallback(
+    async (version = ++refreshRequestVersion.current) => {
+      setModelProfiles(await getAdminModelProfiles());
+      recordRefreshSuccess('profiles', version);
+    },
+    [recordRefreshSuccess]
+  );
 
   const loadAdminData = useCallback(async () => {
     setIsLoading(true);
-    clearErrors();
+    setErrorMessage('');
     setUserPage(1);
     try {
       await Promise.all([loadUsers(1), loadModelProfiles()]);
@@ -131,7 +160,7 @@ export default function AdminPanel() {
     } finally {
       setIsLoading(false);
     }
-  }, [clearErrors, loadModelProfiles, loadUsers]);
+  }, [loadModelProfiles, loadUsers]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -139,35 +168,46 @@ export default function AdminPanel() {
     });
   }, [loadAdminData]);
 
-  const reportRefreshFailure = (message: string, diagnostic: string) => {
+  const reportRefreshFailure = (
+    target: AdminRefreshTarget,
+    diagnostic: string,
+    version: number
+  ) => {
     console.warn(diagnostic);
-    setRefreshErrors(current => (current.includes(message) ? current : [...current, message]));
+    if (version < (lastSuccessfulRefresh.current[target] ?? 0)) return;
+    setRefreshErrors(current =>
+      (current[target] ?? 0) >= version ? current : { ...current, [target]: version }
+    );
   };
 
   const refreshUserManagementData = async (includeModelProfiles = false) => {
-    const refreshUsers = loadUsers(userPage).catch(() =>
+    const usersVersion = ++refreshRequestVersion.current;
+    const refreshUsers = loadUsers(userPage, usersVersion).catch(() =>
       reportRefreshFailure(
-        t('Caricamento utenti non riuscito.'),
-        '[Nous][Admin] User list could not be refreshed after a user change.'
+        'users',
+        '[Nous][Admin] User list could not be refreshed after a user change.',
+        usersVersion
       )
     );
     if (!includeModelProfiles) {
       await refreshUsers;
       return;
     }
+    const profilesVersion = ++refreshRequestVersion.current;
     await Promise.all([
       refreshUsers,
-      loadModelProfiles().catch(() =>
+      loadModelProfiles(profilesVersion).catch(() =>
         reportRefreshFailure(
-          t('Caricamento profili modelli non riuscito.'),
-          '[Nous][Admin] Model profiles could not be refreshed after a user change.'
+          'profiles',
+          '[Nous][Admin] Model profiles could not be refreshed after a user change.',
+          profilesVersion
         )
       ),
     ]);
   };
 
   const createUser = async () => {
-    clearErrors();
+    setErrorMessage('');
     try {
       await createAdminUser({
         email,
@@ -185,7 +225,7 @@ export default function AdminPanel() {
     setPassword('');
     setNewUserProfileId(null);
     setRole('user');
-    setStatusMessage(t('Account creato.'));
+    setUserActionStatus(t('Account creato.'));
     await refreshUserManagementData(Boolean(newUserProfileId));
   };
 
@@ -200,8 +240,9 @@ export default function AdminPanel() {
       return;
     }
 
-    clearErrors();
-    setStatusMessage('');
+    setErrorMessage('');
+    setInvitationStatus('');
+    setUserActionStatus('');
     setIsSendingAccessEmail(true);
     try {
       const delivery = await sendAdminAccessEmail(destination).catch(() => null);
@@ -210,10 +251,13 @@ export default function AdminPanel() {
         return;
       }
       setAccessEmail('');
-      setStatusMessage(getAccessEmailStatusMessage(delivery, destination));
-      if (delivery === 'invitation') {
-        await refreshUserManagementData();
+      const confirmation = getAccessEmailStatusMessage(delivery, destination);
+      if (delivery !== 'invitation') {
+        setUserActionStatus(confirmation);
+        return;
       }
+      setInvitationStatus(confirmation);
+      await refreshUserManagementData();
     } finally {
       setIsSendingAccessEmail(false);
     }
@@ -225,7 +269,7 @@ export default function AdminPanel() {
   };
 
   const updateUser = async (user: AdminUser, patch: AdminUserPatch): Promise<boolean> => {
-    clearErrors();
+    setErrorMessage('');
     try {
       await updateAdminUser(user.id, patch);
     } catch (error) {
@@ -241,13 +285,18 @@ export default function AdminPanel() {
     if (!(await updateUser(user, patch))) return;
 
     const profileChanged = 'modelProfileId' in patch;
-    if (profileChanged && readSupabaseSession()?.user?.id === user.id) {
+    if (profileChanged) {
+      const sessionVersion = ++refreshRequestVersion.current;
       try {
-        await refreshSupabaseSession();
+        if (readSupabaseSession()?.user?.id === user.id) {
+          await refreshSupabaseSession();
+          recordRefreshSuccess('session', sessionVersion);
+        }
       } catch {
         reportRefreshFailure(
-          t('Aggiornamento sessione non riuscito.'),
-          '[Nous][Admin] Session could not be refreshed after a profile change.'
+          'session',
+          '[Nous][Admin] Session could not be refreshed after a profile change.',
+          sessionVersion
         );
         return;
       }
@@ -256,12 +305,12 @@ export default function AdminPanel() {
   };
 
   const handleMagicLinkSend = async (user: AdminUser) => {
-    clearErrors();
-    setStatusMessage('');
+    setErrorMessage('');
+    setUserActionStatus('');
     setMagicLinkUserId(user.id);
     try {
       const delivery = await sendAdminMagicLink(user.id);
-      setStatusMessage(getAccessEmailStatusMessage(delivery, user.email || user.id));
+      setUserActionStatus(getAccessEmailStatusMessage(delivery, user.email || user.id));
     } catch {
       setErrorMessage(t('Invio magic link non riuscito.'));
     } finally {
@@ -282,13 +331,13 @@ export default function AdminPanel() {
       return;
     }
     setPasswordEditor(current => (current === passwordEditor ? null : current));
-    setStatusMessage(t('Password aggiornata.'));
+    setUserActionStatus(t('Password aggiornata.'));
     await refreshUserManagementData();
   };
 
   const handleUserPageChange = async (nextPage: number) => {
     setIsLoading(true);
-    clearErrors();
+    setErrorMessage('');
     try {
       await loadUsers(nextPage);
       setUserPage(nextPage);
@@ -301,7 +350,15 @@ export default function AdminPanel() {
     }
   };
 
-  const alertMessage = [errorMessage, ...refreshErrors].filter(Boolean).join(' ');
+  const alertMessage = [
+    errorMessage,
+    ...refreshTargets.flatMap(target =>
+      refreshErrors[target] ? [t(refreshErrorMessages[target])] : []
+    ),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const statusMessage = [invitationStatus, userActionStatus].filter(Boolean).join(' ');
 
   return (
     <main className="min-h-screen bg-[#f8f7f4] px-3 py-4 text-stone-950 sm:px-5 sm:py-6 dark:bg-zinc-950 dark:text-zinc-100">
