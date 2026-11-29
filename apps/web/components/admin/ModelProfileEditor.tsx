@@ -4,7 +4,7 @@ import {
   ModelProfilesSchema,
 } from '@shared/modelProfiles';
 import { Check } from 'lucide-react';
-import { type SubmitEvent, useEffect, useState } from 'react';
+import { type SubmitEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {
   type AdminModelProfiles,
@@ -33,12 +33,13 @@ type NameAction = 'new' | 'duplicate' | 'rename';
 export function ModelProfileEditor({
   settings,
   onSaved,
-}: {
+}: Readonly<{
   settings: AdminModelProfiles;
   onSaved: (settings: AdminModelProfiles) => void;
-}) {
+}>) {
   const [selected, setSelected] = useState(settings.defaultProfileId);
   const [catalog, setCatalog] = useState<ModelProfileCatalog>(emptyCatalog);
+  const catalogRequestId = useRef(0);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [nameAction, setNameAction] = useState<NameAction | null>(null);
@@ -49,19 +50,28 @@ export function ModelProfileEditor({
   );
   const profile = settings.profiles.find(candidate => candidate.id === selected) ?? defaultProfile;
 
-  useEffect(() => {
-    let active = true;
+  const refreshCatalog = useCallback(() => {
+    const requestId = ++catalogRequestId.current;
     void getAdminModelProfileCatalog()
       .then(result => {
-        if (active) setCatalog(result);
+        if (requestId === catalogRequestId.current) {
+          setCatalog(result);
+          setError('');
+        }
       })
       .catch(() => {
-        if (active) setError(t('Il catalogo dei modelli non è disponibile.'));
+        if (requestId === catalogRequestId.current) {
+          setError(t('Il catalogo dei modelli non è disponibile.'));
+        }
       });
-    return () => {
-      active = false;
-    };
   }, []);
+
+  useEffect(() => {
+    refreshCatalog();
+    return () => {
+      catalogRequestId.current += 1;
+    };
+  }, [refreshCatalog]);
 
   if (!profile || !defaultProfile) return null;
   const isDefault = profile.id === defaultProfile.id;
@@ -82,8 +92,8 @@ export function ModelProfileEditor({
       onSaved(await saveAdminModelProfiles({ ...next, ...parsed.data }));
       setSelected(selectedId);
       return true;
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t('Salvataggio profilo non riuscito.'));
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : t('Salvataggio profilo non riuscito.'));
       return false;
     } finally {
       setIsSaving(false);
@@ -258,7 +268,7 @@ export function ModelProfileEditor({
       <ModelWorkflowTabs>
         {tab =>
           tab === 'codex' ? (
-            <CodexConnectionSettings />
+            <CodexConnectionSettings onConnectionChange={refreshCatalog} />
           ) : (
             <>
               <fieldset disabled={isSaving}>

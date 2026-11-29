@@ -134,10 +134,10 @@ describe('AdminPanel', () => {
           supportsFast: true,
         },
       ],
-      image: [],
-      embedding: [],
-      tts: [],
-      voices: ['Zephyr'],
+      image: [{ id: 'google/model-image' }],
+      embedding: [{ id: 'google/model-embedding' }],
+      tts: [{ id: 'google/model-tts' }],
+      voices: ['Zephyr', 'Kore'],
     });
     vi.mocked(listAdminFeedback).mockResolvedValue({
       page: 1,
@@ -507,5 +507,41 @@ describe('AdminPanel', () => {
 
     expect(await screen.findByText('Screenshot non disponibile.')).toBeInTheDocument();
     expect(screen.queryByText('private storage detail')).toBeNull();
+  });
+
+  test('keeps the selected profile visible in the new-account picker and edits course, media, chat, and visual review nodes', async () => {
+    const user = userEvent.setup();
+    render(<AdminPanel />);
+
+    const newAccountProfile = await screen.findByLabelText('Profilo modelli nuovo account');
+    await user.selectOptions(newAccountProfile, codexProfileId);
+    expect(newAccountProfile).toHaveValue(codexProfileId);
+
+    await user.click(screen.getByRole('button', { name: 'Configurazione' }));
+    const reviewCheckbox = await screen.findByRole('checkbox', {
+      name: 'Revisione visiva artefatti',
+    });
+    await user.click(reviewCheckbox);
+    expect(saveAdminModelProfiles).toHaveBeenCalled();
+
+    await user.click(screen.getByRole('tab', { name: 'Corso' }));
+    expect(
+      await screen.findByRole('article', { name: 'Pianificazione corso' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Progressi' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Chat & Valutazione' }));
+    expect(await screen.findByRole('article', { name: 'Chat contestuale' })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: 'Valutazione' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Playback & Media' }));
+    expect(await screen.findByRole('article', { name: 'Scelta studio' })).toBeInTheDocument();
+    const voiceSelect = screen.getByLabelText('Modello Voce');
+    await user.selectOptions(voiceSelect, 'Kore');
+    expect(saveAdminModelProfiles).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        profiles: expect.arrayContaining([expect.objectContaining({ voice: 'Kore' })]),
+      })
+    );
   });
 });

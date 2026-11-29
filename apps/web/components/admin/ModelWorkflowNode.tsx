@@ -31,7 +31,7 @@ export interface ModelNodeLabel {
   highlighted?: boolean;
 }
 
-function NodeInfoTooltip({ label, description }: { label: string; description: string }) {
+function NodeInfoTooltip({ label, description }: Readonly<{ label: string; description: string }>) {
   return (
     <div className="group relative shrink-0">
       <button
@@ -55,11 +55,11 @@ function ModelNodeCard({
   node,
   action,
   children,
-}: {
+}: Readonly<{
   node: ModelNodeLabel;
   action?: ReactNode;
   children: ReactNode;
-}) {
+}>) {
   const label = node.name();
   return (
     <article
@@ -94,7 +94,7 @@ function ModelNodeCard({
   );
 }
 
-function ProviderOptions({ allowCodex = true }: { allowCodex?: boolean }) {
+function ProviderOptions({ allowCodex = true }: Readonly<{ allowCodex?: boolean }>) {
   return (
     <>
       <option value="openrouter">OpenRouter</option>
@@ -103,7 +103,7 @@ function ProviderOptions({ allowCodex = true }: { allowCodex?: boolean }) {
   );
 }
 
-function ModelOptions({ ids, selected }: { ids: string[]; selected: string }) {
+function ModelOptions({ ids, selected }: Readonly<{ ids: string[]; selected: string }>) {
   return (
     <>
       {!selected && (
@@ -141,13 +141,13 @@ export function TextWorkflowNode({
   catalog,
   onChange,
   children,
-}: {
+}: Readonly<{
   node: ModelNodeLabel;
   target: TextModelTarget;
   catalog: ModelProfileCatalog;
   onChange: (target: TextModelTarget) => void;
   children?: ReactNode;
-}) {
+}>) {
   const [pendingProvider, setPendingProvider] = useState<ModelProvider | null>(null);
   const provider = pendingProvider ?? target.provider;
   const name = node.name();
@@ -254,13 +254,13 @@ export function MediaWorkflowNode({
   ids,
   codexIds,
   onChange,
-}: {
+}: Readonly<{
   node: ModelNodeLabel;
   target: ModelProfile['image'];
   ids: string[];
   codexIds?: string[];
   onChange: (target: ModelProfile['image']) => void;
-}) {
+}>) {
   const [pendingProvider, setPendingProvider] = useState<ModelProvider | null>(null);
   const name = node.name();
   const provider = pendingProvider ?? target.provider;

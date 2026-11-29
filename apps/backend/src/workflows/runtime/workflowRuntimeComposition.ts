@@ -35,6 +35,7 @@ import {
 import {
   createArtifactDraftWorkflow,
   createPreviousArtifactDraftWorkflow,
+  ProfiledArtifactDraftWorkflowConfigSchema,
 } from '../artifactDraftWorkflow.js';
 import { WorkflowExecutionDefaultsSchema } from '../config.js';
 import {
@@ -325,6 +326,11 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   const [profiledScenes, ...historicalProfiledScenes] = profiledSceneSchemas.map(schema => {
     const contract = createSceneLessonVisualContractSchemas(schema, true, true);
     return {
+      artifact: createArtifactDraftWorkflow(
+        visualExecutionDefaults,
+        contract,
+        ProfiledArtifactDraftWorkflowConfigSchema
+      ),
       retry: createLessonVisualWorkflows(
         visualExecutionDefaults,
         ProfiledLessonVisualWorkflowConfigSchema,
@@ -612,8 +618,10 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     }
   );
   registry.register({
-    current: cycleScenes.artifact,
+    current: profiledScenes.artifact,
     previous: [
+      ...historicalProfiledScenes.map(definition => definition.artifact),
+      cycleScenes.artifact,
       ...historicalCycleScenes.map(definition => definition.artifact),
       orderedScenes.artifact,
       currentScenes.artifact,

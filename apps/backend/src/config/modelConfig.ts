@@ -441,6 +441,19 @@ export const withTextModelTarget = (
     [PROVIDER_MODEL_FIELDS[target.provider][slot]]: target.model,
     [REASONING_EFFORT_FIELDS[slot]]: target.reasoningEffort,
     codexFastModelSlots: fastSlots,
+    ...(config.modelProfile
+      ? {
+          modelProfile: {
+            ...config.modelProfile,
+            text: { ...config.modelProfile.text, [slot]: target },
+          },
+        }
+      : {}),
+    ...(isLiveModelSlot(slot) && config.liveModelTargets
+      ? {
+          liveModelTargets: { ...config.liveModelTargets, [slot]: target },
+        }
+      : {}),
   };
 };
 

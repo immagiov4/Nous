@@ -507,6 +507,14 @@ describe('Codex app-server protocol client', () => {
               model: 'gpt-test-b',
               defaultReasoningEffort: 'high',
               supportedReasoningEfforts: [{ reasoningEffort: 'high' }],
+              serviceTiers: [],
+              additionalSpeedTiers: ['fast'],
+            },
+            {
+              model: 'gpt-test-c',
+              defaultReasoningEffort: 'medium',
+              supportedReasoningEfforts: [{ reasoningEffort: 'medium' }],
+              serviceTiers: [{ id: 'priority' }],
             },
           ],
           nextCursor: null,
@@ -533,6 +541,13 @@ describe('Codex app-server protocol client', () => {
         defaultReasoningEffort: 'high',
         model: 'gpt-test-b',
         supportedReasoningEfforts: ['high'],
+        supportsFast: true,
+      },
+      {
+        defaultReasoningEffort: 'medium',
+        model: 'gpt-test-c',
+        supportedReasoningEfforts: ['medium'],
+        supportsFast: true,
       },
     ]);
     expect(fakeProcess.received.map(message => message.method)).toEqual([

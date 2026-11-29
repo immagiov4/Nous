@@ -205,9 +205,11 @@ describe('Codex login recovery', () => {
   });
 
   test('resumes polling after cancellation fails and ignores an old poll after disconnect', async () => {
-    const view = render(<CodexConnectionSettings />);
+    const onConnectionChange = vi.fn();
+    const view = render(<CodexConnectionSettings onConnectionChange={onConnectionChange} />);
     const connect = await screen.findByRole('button', { name: 'Collega Codex' });
     await waitFor(() => expect(connect).toBeEnabled());
+    expect(onConnectionChange).not.toHaveBeenCalled();
     fireEvent.click(connect);
     await screen.findByText('RETRY');
     codexApiMocks.cancelCodexDeviceLogin.mockRejectedValueOnce(new Error('cancel failed'));
@@ -229,9 +231,11 @@ describe('Codex login recovery', () => {
     });
     await waitFor(() => expect(resolveLate).toBeDefined(), { timeout: 4000 });
     expect(await screen.findByText('current@example.test', {}, { timeout: 4000 })).toBeVisible();
+    expect(onConnectionChange).toHaveBeenCalledTimes(1);
     codexApiMocks.logoutCodexProvider.mockResolvedValue(undefined);
     fireEvent.click(screen.getByRole('button', { name: 'Disconnetti Codex' }));
     await screen.findByRole('button', { name: 'Collega Codex' });
+    expect(onConnectionChange).toHaveBeenCalledTimes(2);
     await act(async () =>
       resolveLate({
         account: { type: 'chatgpt', email: 'old@example.test' },

@@ -16,6 +16,7 @@ import {
 } from './artifactDraftWorkflow.js';
 import type { WorkflowRegistry } from './definition.js';
 import { ProjectLessonVisualSchema } from './lessonGenerationWorkflowSchemas.js';
+import type { ProfiledLiveModels } from './profiledWorkflowModels.js';
 import { WorkflowRuntimeUnavailableError } from './runtime/workflowRuntimeApi.js';
 import type { WorkflowRun } from './types.js';
 import { WorkflowRunNotFoundError } from './workflowErrors.js';
@@ -49,7 +50,7 @@ interface ArtifactDraftApiDependencies {
     aiProvider?: unknown;
     aiProviderOverrides?: unknown;
     modelProfileId?: string;
-  }) => Promise<LessonVisualModelConfig>;
+  }) => Promise<LessonVisualModelConfig & { liveModels?: ProfiledLiveModels }>;
   readonly runReader: ArtifactDraftRunReader;
   readonly runStore: WorkflowRunCreator;
 }
@@ -231,9 +232,9 @@ export const createArtifactDraftApi = (
       requestedVisualKind: input.requestedVisualKind ?? sourceVisual?.render.kind,
       sourceVisual,
     });
-    const visual = await dependencies.resolveVisualConfig(input);
+    const { liveModels, ...visual } = await dependencies.resolveVisualConfig(input);
     const started = await startWorkflowRun({
-      configOverride: { visual },
+      configOverride: { visual, ...(liveModels ? { liveModels } : {}) },
       dedupeKey: artifactDraftDedupeKey(input),
       input: workflowInput,
       projectId: input.projectId,

@@ -28,6 +28,7 @@ import {
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
   saveModelProfiles,
+  withTextModelTarget,
 } from '../../src/config/modelConfig.js';
 
 test.each([
@@ -296,5 +297,39 @@ describe('global AI provider model mapping', () => {
     expect(resolveAiProviderForSlot(userConfig, 'lesson')).toBe('codex');
     expect(resolveAiProviderForSlot(userConfig, 'context')).toBe('openrouter');
     expect(resolveAiProviderForSlot(userConfig, 'research')).toBe('codex');
+  });
+
+  test('withTextModelTarget overrides profiled lesson targets instead of keeping modelProfile.text.lesson', () => {
+    const base = getGlobalModelConfig();
+    const migrated = migrateFlatModelConfig(base);
+    const profile = migrated.profiles[0];
+    expect(profile).toBeDefined();
+    if (!profile) return;
+    const profiledConfig = { ...base, modelProfile: profile };
+
+    const draftConfig = withTextModelTarget(profiledConfig, 'lesson', {
+      provider: 'openrouter',
+      model: 'openai/gpt-6.1-terra',
+      reasoningEffort: 'medium',
+    });
+    expect(resolveAiProviderForSlot(draftConfig, 'lesson')).toBe('openrouter');
+    expect(resolveTextModelConfig(draftConfig, 'lesson')).toEqual({
+      model: 'openai/gpt-6.1-terra',
+      reasoningEffort: 'medium',
+    });
+    expect(resolveCodexServiceTierForSlot(draftConfig, 'lesson')).toBeUndefined();
+
+    const reviewConfig = withTextModelTarget(profiledConfig, 'lesson', {
+      provider: 'codex',
+      model: 'gpt-6.2-sol',
+      reasoningEffort: 'high',
+      serviceTier: 'fast',
+    });
+    expect(resolveAiProviderForSlot(reviewConfig, 'lesson')).toBe('codex');
+    expect(resolveTextModelConfig(reviewConfig, 'lesson')).toEqual({
+      model: 'gpt-6.2-sol',
+      reasoningEffort: 'high',
+    });
+    expect(resolveCodexServiceTierForSlot(reviewConfig, 'lesson')).toBe('fast');
   });
 });

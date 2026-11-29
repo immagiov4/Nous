@@ -16,16 +16,31 @@ const CODEX_STATUS_POLL_MS = 2_000;
 const isCodexAccessDenied = (error: unknown): boolean =>
   error instanceof Error && 'status' in error && error.status === 403;
 
-export default function CodexConnectionSettings() {
+export default function CodexConnectionSettings({
+  onConnectionChange,
+}: Readonly<{
+  onConnectionChange?: () => void;
+}> = {}) {
   const [codexStatus, setCodexStatus] = useState<CodexProviderStatus | null>(null);
   const [login, setLogin] = useState<CodexDeviceLogin | null>(null);
   const [isPending, setIsPending] = useState(false);
   const statusGeneration = useRef(0);
+  const previousConnected = useRef<boolean | null>(null);
+  const onConnectionChangeRef = useRef(onConnectionChange);
   const [errorMessage, setErrorMessage] = useState('');
+
+  useEffect(() => {
+    onConnectionChangeRef.current = onConnectionChange;
+  }, [onConnectionChange]);
 
   const applyCodexStatus = useCallback((status: CodexProviderStatus) => {
     setCodexStatus(status);
-    if (status.account?.type) {
+    const connected = Boolean(status.account?.type);
+    if (previousConnected.current !== null && previousConnected.current !== connected) {
+      onConnectionChangeRef.current?.();
+    }
+    previousConnected.current = connected;
+    if (connected) {
       statusGeneration.current += 1;
       setLogin(null);
     }
@@ -118,6 +133,10 @@ export default function CodexConnectionSettings() {
     try {
       await logoutCodexProvider();
       setCodexStatus(current => (current ? { ...current, account: null } : current));
+      if (previousConnected.current === true) {
+        previousConnected.current = false;
+        onConnectionChangeRef.current?.();
+      }
     } catch (error) {
       console.error('[Nous][Codex] Logout failed.', error);
       setErrorMessage(t('Disconnessione da Codex non riuscita. Riprova.'));

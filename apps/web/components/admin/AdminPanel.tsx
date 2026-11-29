@@ -552,6 +552,7 @@ export default function AdminPanel() {
                   <div className="mt-2">
                     <ModelProfileAssignmentSelect
                       label={t('Profilo modelli nuovo account')}
+                      selectedProfileId={newUserProfileId}
                       settings={modelProfiles}
                       onChange={setNewUserProfileId}
                     />

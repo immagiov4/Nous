@@ -167,10 +167,10 @@ const Arrow = () => (
 function ReviewControls({
   review,
   onChange,
-}: {
+}: Readonly<{
   review: ModelProfile['visualReview'];
   onChange: (next: ModelProfile['visualReview']) => void;
-}) {
+}>) {
   return (
     <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-stone-100 pt-3 text-xs text-stone-700 dark:border-zinc-800 dark:text-zinc-300">
       <label className="inline-flex items-center gap-2">
@@ -201,7 +201,7 @@ function ReviewControls({
   );
 }
 
-function LessonGraph({ render }: { render: (node: TextNode) => ReactNode }) {
+function LessonGraph({ render }: Readonly<{ render: (node: TextNode) => ReactNode }>) {
   return (
     <div className="grid gap-2.5 lg:gap-2">
       <div className="grid items-stretch gap-2.5 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -281,12 +281,12 @@ export function ModelWorkflowGraph({
   profile,
   catalog,
   onChange,
-}: {
+}: Readonly<{
   tab: Exclude<ModelWorkflowTab, 'codex'>;
   profile: ModelProfile;
   catalog: ModelProfileCatalog;
   onChange: (profile: ModelProfile) => void;
-}) {
+}>) {
   const lessonModel = (id: TextNode): id is keyof ModelProfile['lesson'] =>
     id === 'draftLesson' || id === 'reviewLesson' || id === 'learningAids';
   const changeText = (id: TextNode, target: TextModelTarget) =>

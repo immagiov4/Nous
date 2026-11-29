@@ -17,9 +17,9 @@ const arrow =
 
 export function ModelWorkflowTabs({
   children,
-}: {
+}: Readonly<{
   children: (tab: ModelWorkflowTab) => ReactNode;
-}) {
+}>) {
   const [active, setActive] = useState<ModelWorkflowTab>('lesson');
   const id = useId();
   const {

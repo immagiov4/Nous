@@ -653,10 +653,13 @@ export const readCodexAccount = async (
   parseAccountSummary(await client.request('account/read', { refreshToken: false }, { signal }));
 
 const supportsCodexFastTier = (model: JsonObject): boolean => {
-  if (Array.isArray(model.serviceTiers)) {
-    return model.serviceTiers.some(
+  if (
+    Array.isArray(model.serviceTiers) &&
+    model.serviceTiers.some(
       tier => isRecord(tier) && (tier.id === 'fast' || tier.id === 'priority')
-    );
+    )
+  ) {
+    return true;
   }
   return Array.isArray(model.additionalSpeedTiers) && model.additionalSpeedTiers.includes('fast');
 };

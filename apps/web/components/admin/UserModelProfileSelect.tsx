@@ -13,25 +13,29 @@ const badges = {
 export function ModelProfileAssignmentSelect({
   settings,
   user,
+  selectedProfileId,
   label,
   onChange,
-}: {
+}: Readonly<{
   settings: AdminModelProfiles | null;
   user?: AdminUser;
+  selectedProfileId?: string | null;
   label: string;
   onChange: (id: string | null) => void;
-}) {
+}>) {
   const metadata = user?.app_metadata;
   const userOverrides = metadata?.ai_provider_overrides ?? {};
+  const profileId = user ? metadata?.modelProfileId : (selectedProfileId ?? undefined);
   const legacy =
-    !metadata?.modelProfileId &&
+    Boolean(user) &&
+    !profileId &&
     Boolean(metadata?.ai_provider || Object.keys(userOverrides).length);
-  const value = metadata?.modelProfileId ?? (legacy ? legacyId : '');
+  const value = profileId ?? (legacy ? legacyId : '');
   const defaultProfile = settings?.profiles.find(
     profile => profile.id === settings.defaultProfileId
   );
-  const assigned = settings?.profiles.find(profile => profile.id === metadata?.modelProfileId);
-  const effective = metadata?.modelProfileId ? assigned : defaultProfile;
+  const assigned = settings?.profiles.find(profile => profile.id === profileId);
+  const effective = profileId ? assigned : defaultProfile;
   const overrides = metadata?.ai_provider
     ? userOverrides
     : { ...settings?.legacyRouting?.overrides, ...userOverrides };
