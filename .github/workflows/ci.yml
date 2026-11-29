@@ -330,6 +330,11 @@ jobs:
       - name: Verify playback keyboard focus in Chromium and Firefox
         run: node apps/web/tests/components/workspace/PlaybackFocus.browser.ts
 
+      - name: Verify project image lifecycle in Firefox
+        env:
+          NOUS_IMAGE_LIFECYCLE_BROWSER: firefox
+        run: bun run test ProjectImageLifecycle
+
       - name: Verify interview draft recovery through the library
         env:
           NOUS_E2E_DATA: ${{ runner.temp }}/nous-recovery

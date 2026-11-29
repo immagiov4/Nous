@@ -1,14 +1,14 @@
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import { type ProjectAssetRef, projectAssetRefsMatch } from '@shared/projectAsset';
 import { useEffect, useState } from 'react';
 import { useProjectImageSession } from '../../../../hooks/useProjectImageSession.ts';
 import { resolveProjectImageAsset } from '../../../../services/projects/projectVisualResolver.ts';
 
 type ImageResolution = { asset: ProjectAssetRef; projectId: string; session: number; url?: string };
 
-/** Resolve through project storage and release the object URL on navigation or replacement. */
+/** Retain the decoded raster while a replacement view requests the same verified asset. */
 export function useStudioImageAsset(asset?: ProjectAssetRef, projectId?: string | null) {
   const [image, setImage] = useState<ImageResolution>();
-  const session = useProjectImageSession();
+  const session = useProjectImageSession(Boolean(asset));
   useEffect(() => {
     if (!asset || !projectId) return;
     const controller = new AbortController();
@@ -37,7 +37,10 @@ export function useStudioImageAsset(asset?: ProjectAssetRef, projectId?: string 
     };
   }, [asset, projectId, session]);
   const currentImage =
-    image?.asset === asset && image?.projectId === projectId && image?.session === session
+    asset &&
+    image?.projectId === projectId &&
+    image?.session === session &&
+    projectAssetRefsMatch(image.asset, asset)
       ? image
       : undefined;
   return {

@@ -7,8 +7,6 @@ export interface ProjectAssetRef {
   readonly mediaType: string;
 }
 
-export const MAX_GENERATED_IMAGE_BYTES = 12 * 1024 * 1024;
-
 const PROJECT_ASSET_ID_PATTERN = /^[a-f0-9]{64}$/u;
 const PROJECT_ASSET_PLACEHOLDER_PATTERN = /\{\{PROJECT_ASSET:([a-f0-9]{64})\}\}/gu;
 const PROJECT_ASSET_PLACEHOLDER_PREFIX = '{{PROJECT_ASSET:';

@@ -3,15 +3,15 @@ import { describe, expect, test, vi } from 'vitest';
 
 import { createApp } from '../../src/index.js';
 import type { ProjectAssetReader } from '../../src/projects/projectAssetReader.js';
+import { recordRequestTiming } from '../../src/workflows/requestObservability.js';
 
 const PROJECT_ID = 'project-1';
 const ASSET_ID = 'a'.repeat(64);
 
 const createReader = (): ProjectAssetReader => ({
-  readActive: vi.fn().mockResolvedValue({
-    bytes: new Uint8Array([137, 80, 78, 71]),
-    mediaType: 'image/png',
-    storageReadMs: 12.34,
+  readActive: vi.fn(async () => {
+    recordRequestTiming('assetStorage', 12.34);
+    return { bytes: new Uint8Array([137, 80, 78, 71]), mediaType: 'image/png' };
   }),
 });
 

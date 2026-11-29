@@ -1,7 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 
-type RequestPhase = 'auth' | 'poolWait' | 'query' | 'normalization' | 'serialization';
+type RequestPhase =
+  | 'auth'
+  | 'poolWait'
+  | 'query'
+  | 'normalization'
+  | 'serialization'
+  | 'assetStorage';
 
 interface RequestObservabilityContext {
   readonly correlationId: string;

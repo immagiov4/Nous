@@ -146,20 +146,11 @@ const StudioAnimatedScene = lazy(async () => {
 });
 
 export function AnimatedScene(props: AnimatedSceneProps) {
-  // Reader updates can reconstruct an equivalent stored scene while it is playing.
-  const annotationSource =
-    props.scene.type === 'geometry' && props.scene.geometryStudio.id === 'image-annotate'
-      ? JSON.stringify(props.scene)
-      : undefined;
-  const annotationScene = useMemo<AnimatedLessonScene | undefined>(
-    () => (annotationSource ? JSON.parse(annotationSource) : undefined),
-    [annotationSource]
-  );
   if (!isStudioLessonScene(props.scene)) return <AnimatedSceneContent {...props} />;
   return (
     <SurfaceErrorBoundary surface="visual" resetKey={props.scene.title}>
       <Suspense fallback={null}>
-        <StudioAnimatedScene {...props} scene={annotationScene ?? props.scene} />
+        <StudioAnimatedScene {...props} />
       </Suspense>
     </SurfaceErrorBoundary>
   );
@@ -181,20 +172,31 @@ function studioCatalogFallback(
   );
 }
 
+function useAnnotationScene(sourceScene: AnimatedLessonScene) {
+  const annotation =
+    sourceScene.type === 'geometry' && sourceScene.geometryStudio.id === 'image-annotate'
+      ? sourceScene.geometryStudio
+      : undefined;
+  // An equivalent reader update can retry the asset without recreating a painted studio.
+  const annotationSource = annotation ? JSON.stringify(sourceScene) : undefined;
+  const annotationScene = useMemo<AnimatedLessonScene | undefined>(
+    () => (annotationSource ? JSON.parse(annotationSource) : undefined),
+    [annotationSource]
+  );
+  return { annotation, scene: annotationScene ?? sourceScene };
+}
+
 function AnimatedSceneContent({
   imageLayoutFallback,
   projectId,
-  scene,
+  scene: sourceScene,
   readFrame,
   createStudio,
 }: AnimatedSceneProps & {
   readonly createStudio?: typeof algorithmRenderer;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const annotation =
-    scene.type === 'geometry' && scene.geometryStudio.id === 'image-annotate'
-      ? scene.geometryStudio
-      : undefined;
+  const { annotation, scene } = useAnnotationScene(sourceScene);
   const { url: imageUrl, unavailable: annotationUnavailable } = useStudioImageAsset(
     annotation?.asset,
     projectId

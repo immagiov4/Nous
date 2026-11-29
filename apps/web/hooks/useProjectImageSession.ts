@@ -1,9 +1,17 @@
 import { useSyncExternalStore } from 'react';
 import {
-  readSupabaseSessionGeneration,
+  getSupabaseSessionGeneration,
   subscribeToSupabaseSession,
 } from '../services/auth/supabaseAuth.ts';
 
-export function useProjectImageSession() {
-  return useSyncExternalStore(subscribeToSupabaseSession, readSupabaseSessionGeneration, () => 0);
+const noSession = () => 0;
+const unsubscribe = () => {};
+const noSubscription = () => unsubscribe;
+
+export function useProjectImageSession(usesStoredImage: boolean) {
+  return useSyncExternalStore(
+    usesStoredImage ? subscribeToSupabaseSession : noSubscription,
+    usesStoredImage ? getSupabaseSessionGeneration : noSession,
+    noSession
+  );
 }

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { projectAssetRefsMatch } from '@shared/projectAsset';
+import { useEffect, useState } from 'react';
 
 import {
   asLegacyProjectDocumentImage,
@@ -17,23 +18,12 @@ interface ResolutionState {
 }
 
 export const useResolvedProjectDocumentImage = (
-  source: PdfDocumentImageAsset,
+  image: PdfDocumentImageAsset,
   projectId?: string | null
 ): Pick<ResolutionState, 'result' | 'status'> => {
-  const session = useProjectImageSession();
-  const durableSource = 'asset' in source ? JSON.stringify(source) : undefined;
-  const durableImage = useMemo<PdfDocumentImageAsset | undefined>(
-    () => (durableSource ? JSON.parse(durableSource) : undefined),
-    [durableSource]
-  );
-  const image = durableImage ?? source;
+  const session = useProjectImageSession('asset' in image);
   const legacy = asLegacyProjectDocumentImage(image);
-  const [state, setState] = useState<ResolutionState>(() => ({
-    image,
-    projectId,
-    session,
-    ...(legacy ? { result: legacy, status: 'ready' as const } : { status: 'loading' as const }),
-  }));
+  const [state, setState] = useState<ResolutionState>();
 
   useEffect(() => {
     if (legacy) return;
@@ -66,7 +56,14 @@ export const useResolvedProjectDocumentImage = (
 
   if (legacy) return { result: legacy, status: 'ready' };
 
-  if (state.image !== image || state.projectId !== projectId || state.session !== session)
+  if (
+    state?.projectId !== projectId ||
+    state?.session !== session ||
+    !('asset' in image) ||
+    !('asset' in state.image) ||
+    !projectAssetRefsMatch(state.image.asset, image.asset)
+  ) {
     return { status: 'loading' };
+  }
   return { result: state.result, status: state.status };
 };

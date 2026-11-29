@@ -33,7 +33,7 @@ beforeEach(() => {
       revokeObjectURL: revoke,
     })
   );
-  download.mockResolvedValue(imageBytes);
+  download.mockReset().mockResolvedValue(imageBytes);
   saveSupabaseSession({ accessToken: 'synthetic-first-session', user: { id: 'first' } });
 });
 
@@ -48,15 +48,59 @@ test('one abandoned view does not cancel the authenticated read used by another 
   const abandoned = new AbortController();
   const first = lease('project', abandoned.signal);
   const second = lease();
+  const abandonedResult = first.catch((error: unknown) => error);
   abandoned.abort();
+  const result = await Promise.race([
+    abandonedResult,
+    new Promise(resolve => setTimeout(() => resolve('still waiting for the other view'), 0)),
+  ]);
   response.resolve(imageBytes);
 
-  await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+  expect(result).toMatchObject({ name: 'AbortError' });
   const image = await second;
   expect(download).toHaveBeenCalledOnce();
   expect(download.mock.calls[0]?.[2]?.aborted).toBe(false);
   expect(image.url).toBe('blob:image-1');
   image.release();
+});
+
+test('does not reuse an image after a session without a refresh token expires', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const issuedAt = Date.now();
+    saveSupabaseSession({
+      accessToken: 'synthetic-short-session',
+      expiresAt: Math.floor(issuedAt / 1000) + 60,
+      user: { id: 'first' },
+    });
+    const image = await lease();
+    image.release();
+
+    vi.setSystemTime(issuedAt + 60_000);
+    const denied = new Error('Asset request denied without a session');
+    download.mockRejectedValueOnce(denied);
+    await expect(lease()).rejects.toBe(denied);
+    expect(revoke).toHaveBeenCalledWith(image.url);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('reuses two different images after leaving both in the same session', async () => {
+  const size = 7 * 1024 * 1024;
+  const large = { ...asset, byteSize: size };
+  const second = { ...large, id: 'c'.repeat(64) };
+  download.mockResolvedValue(new Uint8Array(size));
+  const signal = new AbortController().signal;
+  const first = await acquireProjectImageUrl('project', large, signal);
+  const other = await acquireProjectImageUrl('project', second, signal);
+  first.release();
+  other.release();
+
+  const revisit = await acquireProjectImageUrl('project', { ...large }, signal);
+  expect(revisit.url).toBe(first.url);
+  expect(download).toHaveBeenCalledTimes(2);
+  revisit.release();
 });
 
 test('revokes visible and idle URLs on replacement and requires a fresh read', async () => {

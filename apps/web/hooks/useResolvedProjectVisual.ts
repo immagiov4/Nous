@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   type ResolvedProjectVisual,
@@ -17,35 +17,21 @@ interface ResolutionState {
   readonly result?: ResolvedProjectVisual;
   readonly status: 'failed' | 'loading' | 'ready';
   readonly source: StoredLessonVisual;
+  readonly imageSource?: string;
 }
 
 export const useResolvedProjectVisual = (
-  source: StoredLessonVisual,
+  visual: StoredLessonVisual,
   projectId?: string | null
-): Omit<ResolutionState, 'projectId' | 'session' | 'source'> => {
-  const session = useProjectImageSession();
+): Pick<ResolutionState, 'result' | 'status'> => {
+  const durable = isProjectLessonVisual(visual);
+  const session = useProjectImageSession(durable);
   const imageSource =
-    isProjectLessonVisual(source) &&
-    (source.render.kind === 'scene' || source.render.kind === 'image')
-      ? JSON.stringify(source)
+    durable && (visual.render.kind === 'scene' || visual.render.kind === 'image')
+      ? JSON.stringify(visual)
       : undefined;
-  const storedImage = useMemo<StoredLessonVisual | undefined>(
-    () => (imageSource ? JSON.parse(imageSource) : undefined),
-    [imageSource]
-  );
-  const visual = storedImage ?? source;
   const legacyVisual = asLegacyLessonVisual(visual);
-  const [state, setState] = useState<ResolutionState>(() => ({
-    projectId,
-    session,
-    ...(legacyVisual
-      ? {
-          result: { release: () => {}, trustedImageUrl: false, visual: legacyVisual },
-          status: 'ready' as const,
-        }
-      : { status: 'loading' as const }),
-    source: visual,
-  }));
+  const [state, setState] = useState<ResolutionState>();
 
   useEffect(() => {
     if (legacyVisual) return;
@@ -59,7 +45,7 @@ export const useResolvedProjectVisual = (
           return;
         }
         release = result.release;
-        setState({ projectId, result, session, source: visual, status: 'ready' });
+        setState({ imageSource, projectId, result, session, source: visual, status: 'ready' });
       })
       .catch(error => {
         if (controller.signal.aborted) return;
@@ -67,14 +53,14 @@ export const useResolvedProjectVisual = (
           errorType: error instanceof Error ? error.name : 'UnknownError',
           visualId: visual.id,
         });
-        setState({ projectId, session, source: visual, status: 'failed' });
+        setState({ imageSource, projectId, session, source: visual, status: 'failed' });
       });
 
     return () => {
       controller.abort();
       release();
     };
-  }, [legacyVisual, projectId, session, visual]);
+  }, [imageSource, legacyVisual, projectId, session, visual]);
 
   if (legacyVisual) {
     return {
@@ -82,7 +68,8 @@ export const useResolvedProjectVisual = (
       status: 'ready',
     };
   }
-  if (state.source !== visual || state.projectId !== projectId || state.session !== session) {
+  const sameVisual = imageSource ? state?.imageSource === imageSource : state?.source === visual;
+  if (!sameVisual || state?.projectId !== projectId || state?.session !== session) {
     return { status: 'loading' };
   }
   return { result: state.result, status: state.status };
