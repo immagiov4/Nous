@@ -2812,6 +2812,49 @@ const prepareQuantitativePlayback = (
     ...contract,
   });
 
+test.each([
+  false,
+  true,
+])('offers the default studios when preparing playback (sections: %s)', async supportsVisualSections => {
+  vi.stubEnv('LESSON_STUDIO_SELECTION_ENABLED', undefined);
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', undefined);
+  const speech = 'Un router collega le due sottoreti e inoltra i pacchetti.';
+  const passage = supportsVisualSections
+    ? `${speech}\n\n- Prima verifica.\n- Seconda verifica.`
+    : speech;
+  const requests: ReturnType<typeof currentWorkflowAiCallAttribution>[] = [];
+  generateStructuredOutputMock.mockImplementation(async ({ output, prompt }) => {
+    requests.push(currentWorkflowAiCallAttribution());
+    if (output.name === 'lesson_image_subject') return { type: 'catalog' };
+    if (output.name === 'playback_motion')
+      return { plans: [{ chunk: 0, events: [], reason: 'Static' }] };
+    if (prompt.includes('Prima verifica.'))
+      return { ...sceneDraft('Prima verifica.'), conceptLayout: 'grid' };
+    return sceneDraft(speech);
+  });
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    const prepared = await prepareQuantitativePlayback(passage, {
+      supportsVisualSections,
+      supportsConceptLayout: true,
+      studioLanguage: 'Italiano',
+      stageStudioImage: vi.fn(),
+    });
+    expect(prepared?.scene?.type).toBe('concepts');
+    expect(prepared?.sections?.length).toBe(supportsVisualSections ? 2 : undefined);
+    expect(log).toHaveBeenCalledWith('[lesson-studio] offered', {
+      decisionId: expect.any(String),
+      offered: ['graph', 'image-annotate'],
+    });
+    expect(requests[0]).toEqual({
+      decisionId: expect.any(String),
+      role: 'studio-selection',
+    });
+  } finally {
+    log.mockRestore();
+  }
+});
+
 type HeatmapReviewFixture = {
   quote: string;
   role: 'applies' | 'observation' | 'other-scope' | 'not-a-range' | 'unclear';
@@ -5800,6 +5843,25 @@ test('explicit text fallback needs exact evidence and stays available to the mod
   expect(
     await generateLessonScene({ ...unplannedInput('Altra frase.'), allowTextFallback: true })
   ).toMatchObject({ kind: 'invalid' });
+});
+
+test('keeps a valid text-only recovery after an invalid playback studio response', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'graph');
+  const speech = 'Questa spiegazione appartiene alle didascalie.';
+  generateStructuredOutputMock
+    .mockResolvedValue({ plans: [{ chunk: 0, events: [], reason: 'Static' }] })
+    .mockResolvedValueOnce({ invalid: true })
+    .mockResolvedValueOnce({
+      ...sceneDraft(''),
+      type: 'text',
+      evidence: speech,
+    });
+  const result = await prepareQuantitativePlayback(speech, {
+    studioLanguage: 'Italiano',
+    allowedSceneTypes: ['geometry', 'concepts'],
+  });
+  expect(result?.scene).toBeUndefined();
+  expect(result?.textOnlyRanges).toEqual([{ start: 0, end: speech.length }]);
 });
 
 test.each([

@@ -113,8 +113,11 @@ type VisualWindow = ReturnType<typeof visualWindows>[number];
 type StudioPresentation = {
   window?: VisualWindow;
   cueRanges?: readonly PlaybackRange[];
+  sectionRange?: PlaybackRange;
 };
-type VisualReferences = Pick<StudioPresentation, 'cueRanges'> & { anchors?: string[] };
+type VisualReferences = Pick<StudioPresentation, 'cueRanges' | 'sectionRange'> & {
+  anchors?: string[];
+};
 
 function PlaybackScene({
   scene: sourceScene,
@@ -143,9 +146,10 @@ function PlaybackScene({
   const scene = useMemo<LessonScene>(() => JSON.parse(sceneKey), [sceneKey]);
   const host = useRef<HTMLDivElement>(null);
   const followedCue = useRef<{ key: string; seekRevision: number; viewportHeight: number }>(null);
+  const { sectionRange, cueRanges } = studio ?? {};
   const anchorRanges = useMemo(
-    () => studio?.cueRanges ?? studioCaptionRanges(scene, block),
-    [studio?.cueRanges, scene, block]
+    () => (sectionRange ? cueRanges : (cueRanges ?? studioCaptionRanges(scene, block))),
+    [sectionRange, cueRanges, scene, block]
   );
   const readAnimationFrame = useMemo<ReadSceneAnimationFrame | undefined>(() => {
     if (!isAnimatedLessonScene(scene) && scene.type !== 'formula-spotlight') return undefined;
@@ -740,28 +744,41 @@ function PlaybackPassage({
       narrationCounts.set(narration, occurrence + 1);
     }
     return JSON.stringify(
-      visuals.map(visual => {
+      visuals.map((visual, index) => {
         const stored =
           visual?.kind === 'generated-visual'
             ? availableGeneratedVisuals[visual.visualId]
             : undefined;
         const scene =
           visual?.kind === 'scene' ? visual.scene : stored && getStoredLessonVisualScene(stored);
+        const sectionRange = visualBlock.prepared?.sections?.length
+          ? visualTimeline?.[index]?.range
+          : undefined;
         return {
           anchors:
             visuals.length > 1 && (!scene || !isStudioLessonScene(scene))
               ? sceneCaptionAnchors(scene, block.speech)
               : undefined,
-          cueRanges: studioCaptionRanges(
-            scene,
-            block,
-            stored ? sourceBlock : block,
-            visual?.kind === 'generated-visual' ? studioOccurrences.get(visual.visualId) : undefined
-          ),
+          cueRanges: studioCaptionRanges(scene, block, {
+            original: stored ? sourceBlock : block,
+            narrationOccurrence:
+              visual?.kind === 'generated-visual'
+                ? studioOccurrences.get(visual.visualId)
+                : undefined,
+            sectionRange,
+          }),
+          sectionRange,
         };
       })
     );
-  }, [visuals, availableGeneratedVisuals, block, sourceBlock]);
+  }, [
+    visuals,
+    availableGeneratedVisuals,
+    block,
+    sourceBlock,
+    visualBlock.prepared?.sections?.length,
+    visualTimeline,
+  ]);
   const visualReferences = useMemo(
     () => JSON.parse(visualReferenceKey) as VisualReferences[],
     [visualReferenceKey]
@@ -862,7 +879,11 @@ function PlaybackPassage({
   ]);
   const visualIndex = activeWindow?.index ?? 0;
   const cueRanges = visualReferences[visualIndex]?.cueRanges;
-  const studio = useMemo(() => ({ window: activeWindow, cueRanges }), [activeWindow, cueRanges]);
+  const sectionRange = visualReferences[visualIndex]?.sectionRange;
+  const studio = useMemo(
+    () => ({ window: activeWindow, cueRanges, sectionRange }),
+    [activeWindow, cueRanges, sectionRange]
+  );
   const visual = visuals[visualIndex];
   const selectedStored =
     visual?.kind === 'generated-visual' ? availableGeneratedVisuals[visual.visualId] : undefined;

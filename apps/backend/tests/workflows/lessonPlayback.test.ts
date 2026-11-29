@@ -1,8 +1,10 @@
 import type { LessonScene } from '@shared/lessonScene';
 import { playbackVisualSections } from '@shared/playbackVisualSections';
+import { collectProjectAssetReferences } from '@shared/projectBackupAssets';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
+import { buildProjectMeta } from '../../src/projects/projectMeta.js';
 import { applyProjectPatch } from '../../src/projects/projectPatch.js';
 import {
   buildLessonPlaybackCommitPatch,
@@ -14,6 +16,7 @@ import {
   playbackSection,
   preparedPlayback,
 } from '../helpers/lessonPlayback.js';
+import { imageAnnotateGold } from '../services/lessonScenes/imageAnnotateGold';
 
 test.each([
   false,
@@ -296,4 +299,100 @@ test.each([
   ).toThrow(
     expect.objectContaining({ failure: expect.objectContaining({ code: 'lesson_playback_stale' }) })
   );
+});
+
+test.each([
+  'audio',
+  'visual-only',
+  'already-prepared',
+] as const)('adopts only the annotated image that the playback revision retains (%s)', async mode => {
+  const section = playbackSection();
+  const visualOnly = mode !== 'audio';
+  const image = { id: 'c'.repeat(64), hash: 'd'.repeat(64), byteSize: 7, mediaType: 'image/png' };
+  const spec = imageAnnotateGold[0];
+  const scene: LessonScene = {
+    type: 'geometry',
+    title: spec.title,
+    body: '',
+    quote: '',
+    note: '',
+    items: [],
+    groups: [],
+    narration: 'Il viale prosegue. Le rette convergono. Le file si stringono.',
+    autoplay: true,
+    studioCues: [{ anchor: 'Il viale' }, { anchor: 'Le rette' }, { anchor: 'Le file' }],
+    geometryStudio: { id: 'image-annotate', asset: image, spec },
+  };
+  const previous = preparedPlayback(section);
+  section.playback =
+    mode === 'already-prepared'
+      ? {
+          ...previous,
+          blocks: previous.blocks.map(block => ({
+            ...block,
+            prepared: {
+              motion: [],
+              scene: {
+                type: 'concepts',
+                title: 'Riscontri',
+                body: '',
+                quote: '',
+                note: '',
+                groups: [],
+                items: [
+                  { label: 'Prima frase', detail: '', icon: '' },
+                  { label: 'Seconda frase', detail: '', icon: '' },
+                ],
+              },
+            },
+          })),
+        }
+      : previous;
+  const base = playbackResult(section);
+  const input = {
+    ...base,
+    target: { ...base.target, visualOnly },
+    imageAssetIds: [image.id],
+    block: { ...base.block, prepared: { motion: [], scene } },
+  };
+  const transaction = {} as TransactionSql;
+  const adoptNodeAssets = vi.fn(async () => []);
+  const patchProject: NonNullable<
+    Parameters<typeof createLessonPlaybackPersistence>[0]['patchProject']
+  > = async (tx, request) => {
+    const snapshot = playbackProject(section);
+    const patch = request.buildPatch({ snapshot, revision: 5, incarnationId: 'incarnation-1' });
+    const saved = applyProjectPatch(snapshot, patch, snapshot.updatedAt);
+    await request.beforeRevisionWrite?.(saved);
+    const keepsImage = mode !== 'already-prepared';
+    expect(collectProjectAssetReferences(saved).some(asset => asset.id === image.id)).toBe(
+      keepsImage
+    );
+    expect(adoptNodeAssets).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        assetIds: [
+          ...(visualOnly ? [] : [base.block.audio[0]?.asset.id]),
+          ...(keepsImage ? [image.id] : []),
+        ],
+      })
+    );
+    return {
+      snapshot: saved,
+      meta: { ...buildProjectMeta(saved), revision: 6 },
+      projectChanged: true,
+    };
+  };
+  await createLessonPlaybackPersistence({
+    assets: { adoptNodeAssets },
+    patchProject,
+    appendRevision: async () => undefined,
+  })({
+    transaction,
+    input,
+    output: input,
+    execution: { runId: 'run-1', nodeInstanceId: 'root/persist-block' },
+    config: { maxAttempts: 3, timeoutMs: 60_000 },
+    services: {} as never,
+  });
 });

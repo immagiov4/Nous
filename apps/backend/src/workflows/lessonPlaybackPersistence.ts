@@ -1,3 +1,4 @@
+import { playbackSceneImageAssets } from '@shared/lessonPlayback';
 import { isRetiredLessonScene } from '@shared/lessonScene';
 import { hasPreparedVisualSections } from '@shared/playbackVisualSections';
 import { lessonPlaybackContent, readLessonPlayback } from '../projects/lessonPlayback.js';
@@ -97,17 +98,35 @@ export const createLessonPlaybackPersistence =
   }): LessonPlaybackServices['persistPlayback'] =>
   async ({ execution, input, transaction }) => {
     const { target } = input;
-    if (input.assetOwner && !target.visualOnly) {
+    const adoptAssets = async (nodeInstanceId: string, assetIds: readonly string[]) => {
       await dependencies.assets.adoptNodeAssets(transaction, {
-        assetIds: input.block.audio.map(audio => audio.asset.id),
-        nodeInstanceId: input.assetOwner,
+        assetIds,
+        nodeInstanceId,
         projectId: target.projectId,
         runId: execution.runId,
         userId: target.userId,
       });
-    }
+    };
+    const { assetOwner, imageAssetIds } = input;
+    const audioAssetIds = target.visualOnly ? [] : input.block.audio.map(audio => audio.asset.id);
+    if (assetOwner && !target.visualOnly && !imageAssetIds?.length)
+      await adoptAssets(assetOwner, audioAssetIds);
     const saved = await (dependencies.patchProject ?? patchProjectInTransaction)(transaction, {
       buildPatch: project => buildLessonPlaybackCommitPatch(project, input),
+      ...(assetOwner &&
+        imageAssetIds?.length && {
+          beforeRevisionWrite: async snapshot => {
+            const section = findProjectLessonSection(snapshot, target.sectionId);
+            const block = section?.playback?.blocks.find(saved => saved.id === input.block.id);
+            const retained = new Set(
+              playbackSceneImageAssets(block?.prepared).map(asset => asset.id)
+            );
+            await adoptAssets(assetOwner, [
+              ...audioAssetIds,
+              ...imageAssetIds.filter(id => retained.has(id)),
+            ]);
+          },
+        }),
       playbackWrite: true,
       projectId: target.projectId,
       updatedAt: timestampIso(),

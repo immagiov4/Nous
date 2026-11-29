@@ -42,6 +42,7 @@ import {
   playbackSection,
   preparedPlayback,
 } from '../helpers/lessonPlayback.js';
+import { imageAnnotateGold } from '../services/lessonScenes/imageAnnotateGold';
 
 beforeEach(() => vi.clearAllMocks());
 const setup = (section = playbackSection()) => {
@@ -84,6 +85,49 @@ test('reuses a block completed between the API cache read and the run starting',
   expect(result.assetOwner).toBeUndefined();
   expect(prepare).not.toHaveBeenCalled();
   expect(assets.stage).not.toHaveBeenCalled();
+});
+
+test('prepares audio for a composer image without taking ownership of that raster', async () => {
+  const { section, assets, services, context } = setup();
+  section.playback = undefined;
+  const spec = imageAnnotateGold[0];
+  const image = { id: 'c'.repeat(64), hash: 'd'.repeat(64), byteSize: 7, mediaType: 'image/png' };
+  const scene: LessonScene = {
+    type: 'geometry',
+    title: spec.title,
+    body: '',
+    quote: '',
+    note: '',
+    items: [],
+    groups: [],
+    narration: 'Il viale prosegue. Le rette convergono. Le file si stringono.',
+    autoplay: true,
+    studioCues: [{ anchor: 'Il viale' }, { anchor: 'Le rette' }, { anchor: 'Le file' }],
+    geometryStudio: { id: 'image-annotate', asset: image, spec },
+  };
+  const visualId = 'composer-image';
+  section.contentBlocks = [
+    { type: 'markdown', markdown: 'Prima frase. Seconda frase.' },
+    { type: 'generated-visual', visualId },
+  ];
+  section.generatedVisuals = [
+    {
+      id: visualId,
+      slotId: 'visual-1',
+      createdAt: section.lastGenerationRunId,
+      render: { kind: 'scene', scene },
+    },
+  ];
+  const { asset: _asset, ...audio } = playbackResult(section).block.audio[0];
+  prepare.mockResolvedValueOnce({
+    prepared: { scene, motion: [] },
+    audio: { ...audio, mediaType: 'audio/mpeg', bytes: new Uint8Array([1]) },
+  });
+  const input = playbackResult(section).target;
+  const result = await services.preparePlayback({ ...context, input });
+  expect(result.block.prepared?.scene).toEqual(scene);
+  expect(result.imageAssetIds).toBeUndefined();
+  expect(assets.stage).toHaveBeenCalledTimes(1);
 });
 
 test('keeps a cached section layout under the current contract and rejects it under a frozen one', async () => {

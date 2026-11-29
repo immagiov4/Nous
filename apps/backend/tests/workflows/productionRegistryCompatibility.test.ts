@@ -32,12 +32,32 @@ const candidateDeployments = registry.listDefinitionDeployments();
 const sha256 = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 test('preserves the exact current and historical registry from ed0512d', () => {
-  const definitions = registry.listRegisteredBoundaries().map(boundary => {
-    const definition = registry.resolve(boundary.workflowId, boundary.definitionHash);
-    if (!definition) throw new Error(`Unresolvable definition: ${boundary.workflowId}`);
-    return definition;
-  });
-  expect(sha256(candidateDeployments)).toBe(
+  const playbackId = 'prepare-lesson-playback-block';
+  const studioPlaybackHash = registry.current(playbackId)?.definitionHash;
+  const precedingPlayback = workflowSets
+    .find(({ version }) => version === 26)
+    ?.current.find(boundary => boundary.workflowId === playbackId);
+  if (!precedingPlayback || !studioPlaybackHash) throw new Error('Missing playback boundary');
+  expect(studioPlaybackHash).not.toBe(precedingPlayback.definitionHash);
+  const definitions = registry
+    .listRegisteredBoundaries()
+    .filter(boundary => boundary.definitionHash !== studioPlaybackHash)
+    .map(boundary => {
+      const definition = registry.resolve(boundary.workflowId, boundary.definitionHash);
+      if (!definition) throw new Error(`Unresolvable definition: ${boundary.workflowId}`);
+      return definition;
+    });
+  const precedingDeployments = candidateDeployments.map(deployment =>
+    deployment.current.workflowId === playbackId
+      ? {
+          current: precedingPlayback,
+          supportedDefinitions: deployment.supportedDefinitions.filter(
+            boundary => boundary.definitionHash !== studioPlaybackHash
+          ),
+        }
+      : deployment
+  );
+  expect(sha256(precedingDeployments)).toBe(
     '23001a7ed7b95eaea987bdea233f9a2c4b83da6a95f8f5253cf12f57c24bbb5c'
   );
   expect(sha256(definitions.map(({ manifest }) => manifest))).toBe(

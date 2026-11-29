@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto';
 import {
   getPlaybackFormulaMarkdown,
   type LessonPlaybackBlock,
+  playbackSceneImageAssets,
   resolvePlaybackNarration,
 } from '@shared/lessonPlayback';
 import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
 import { hasPreparedVisualSections } from '@shared/playbackVisualSections';
+import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/projectAsset';
 import {
   lessonPlaybackContent,
   lessonPlaybackVisuals,
@@ -14,6 +17,7 @@ import type { ProjectAssetWriter } from '../projects/projectAsset.js';
 import { findProjectLessonSection } from '../projects/projectLesson.js';
 import { getProjectStore } from '../projects/projectStore.js';
 import type { ProjectStore } from '../projects/types.js';
+import { readProjectLanguage } from '../services/lessonGenerationSources.js';
 import {
   prepareLessonPlaybackBlock,
   prepareLessonPlaybackVisuals,
@@ -32,6 +36,27 @@ import type {
 } from './workflowSubstageDiagnostics.js';
 
 type PlaybackStepContext = Parameters<LessonPlaybackServices['preparePlayback']>[0];
+
+function newPlaybackImageAssetIds(
+  block: LessonPlaybackBlock,
+  prepared: LessonPlaybackBlock['prepared'],
+  generatedVisuals: readonly ProjectLessonVisual[]
+): string[] {
+  const sourceScenes = [
+    ...block.visuals.flatMap(visual => (visual.kind === 'scene' ? [visual.scene] : [])),
+    ...generatedVisuals.flatMap(visual =>
+      visual.render.kind === 'scene' ? [visual.render.scene] : []
+    ),
+  ];
+  const saved = new Set(playbackSceneImageAssets(block.prepared).map(asset => asset.id));
+  for (const scene of sourceScenes) {
+    const asset = lessonSceneImageAsset(scene);
+    if (asset) saved.add(asset.id);
+  }
+  return [...new Set(playbackSceneImageAssets(prepared).map(asset => asset.id))].filter(
+    id => !saved.has(id)
+  );
+}
 
 /** Record completed stages alongside durable workflow claim and retry records. */
 function playbackStageDiagnostics({
@@ -83,7 +108,8 @@ export const createProductionLessonPlaybackServices = (
     useOrderedSceneSelection = true,
     useClosedLoopSelection = true,
     allowedGeometryStudios,
-    supportsBankGraphForms
+    supportsBankGraphForms,
+    prepareStudios = false
   ) => {
     const { config, input, signal, execution, idempotencyKey, providerEffect } = context;
     const project = await projectStore.loadProjectWithRevision(input.userId, input.projectId);
@@ -133,7 +159,7 @@ export const createProductionLessonPlaybackServices = (
     }
     if (!providerEffect) throw new Error('Playback preparation requires durable provider results.');
     const diagnostics = playbackStageDiagnostics(context);
-    const preparationInput = {
+    const preparationInput: Parameters<typeof prepareLessonPlaybackVisuals>[0] = {
       diagnostics,
       userId: input.userId,
       synchronizeAnimations,
@@ -146,6 +172,27 @@ export const createProductionLessonPlaybackServices = (
       useOrderedSceneSelection,
       useClosedLoopSelection,
       allowedSceneTypes,
+      ...(prepareStudios && {
+        studioLanguage: readProjectLanguage(project.snapshot),
+        ...(allowedGeometryStudios?.includes('image-annotate') && {
+          stageStudioImage: raster =>
+            diagnostics.run('stage-assets', () =>
+              assets.stage({
+                ...raster,
+                idempotencyKey: JSON.stringify([
+                  'playback-studio-image',
+                  idempotencyKey,
+                  raster.mediaType,
+                  createHash('sha256').update(raster.bytes).digest('hex'),
+                ]),
+                ...execution,
+                projectId: input.projectId,
+                userId: input.userId,
+                signal,
+              })
+            ),
+        }),
+      }),
       supportsSpokenMath,
       supportsFencedCode,
       supportsUnlinkedFormulaSymbols,
@@ -179,11 +226,21 @@ export const createProductionLessonPlaybackServices = (
             code: 'lesson_playback_scene_invalid',
             message: 'No usable passage visual was prepared.',
           });
-        return { target: input, block: LessonPlaybackBlockSchema.parse({ ...block, prepared }) };
+        const imageAssetIds = newPlaybackImageAssetIds(block, prepared, lesson.generatedVisuals);
+        return {
+          target: input,
+          ...(imageAssetIds.length && { assetOwner: execution.nodeInstanceId, imageAssetIds }),
+          block: LessonPlaybackBlockSchema.parse({ ...block, prepared }),
+        };
       });
     }
     const prepared = await prepareLessonPlaybackBlock(preparationInput);
     const { bytes, mediaType, ...audio } = prepared.audio;
+    const imageAssetIds = newPlaybackImageAssetIds(
+      block,
+      prepared.prepared,
+      lesson.generatedVisuals
+    );
     const asset = await diagnostics.run('stage-assets', () =>
       assets.stage({
         bytes,
@@ -198,6 +255,7 @@ export const createProductionLessonPlaybackServices = (
     return {
       target: input,
       assetOwner: execution.nodeInstanceId,
+      ...(imageAssetIds.length && { imageAssetIds }),
       block: LessonPlaybackBlockSchema.parse({
         ...block,
         prepared: prepared.prepared,

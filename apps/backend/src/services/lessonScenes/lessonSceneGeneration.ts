@@ -1543,7 +1543,7 @@ async function tryImageStudio(
   types: readonly LessonSceneType[],
   input: GenerateLessonSceneInput,
   model: ReturnType<typeof resolveStudioSelectionModel>
-): Promise<LessonSceneOutcome | undefined> {
+): Promise<StudioSelectionOutcome> {
   if (!studio.imageAnnotate) return undefined;
   const subject = await selectImageSubject({ ...studio, model, signal: input.signal });
   if (subject?.type === 'image-annotate') {
@@ -1808,11 +1808,11 @@ async function finishStudioSelection(
 }
 
 async function recoverStudioCatalog(
-  input: GenerateLessonSceneInput,
+  input: GenerateLessonSceneInput & { readonly allowTextFallback?: boolean },
   { decisionId, phrases }: NonNullable<ReturnType<typeof studioSelection>>,
   types: readonly LessonSceneType[],
   fallback: LessonSceneType | undefined
-): Promise<LessonSceneOutcome> {
+): ReturnType<ResolveCatalog> {
   const allowedFallback = fallback && types.includes(fallback) ? fallback : undefined;
   const catalogs = allowedFallback && types.length > 1 ? [[allowedFallback], types] : [types];
   const onValidatedScene = input.onValidatedScene;
@@ -1823,6 +1823,7 @@ async function recoverStudioCatalog(
       generateLessonScene({
         ...input,
         allowedSceneTypes,
+        allowTextFallback: input.allowTextFallback === true,
         studioNarration: undefined,
         onValidatedScene: undefined,
       })
@@ -1835,6 +1836,7 @@ async function recoverStudioCatalog(
       onValidatedScene?.(outcome.scene);
       return outcome;
     }
+    if (outcome?.kind === 'text') return outcome;
   }
 
   const scene = authoredCatalogScene(input, phrases);
