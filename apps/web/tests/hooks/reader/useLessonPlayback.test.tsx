@@ -8,9 +8,7 @@ import { useEffect } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { createCaptionTiming } from '../../../components/workspace/playback/captionTiming.ts';
 import { useLessonPlayback } from '../../../hooks/reader/useLessonPlayback.ts';
-import * as playbackAuth from '../../../services/auth/supabaseAuth.ts';
 import {
-  cancelLessonPlaybackPreparation,
   getLessonPlayback,
   LessonPlaybackRequestError,
   prepareLessonPlayback,
@@ -21,6 +19,8 @@ import { downloadProjectAssetBytes } from '../../../services/projects/projectAss
 import type { LessonPlaybackAudio } from '../../../utils/reader/lessonPlaybackAudio.ts';
 import { loadSceneIconNodes } from '../../../utils/visuals/sceneIconNodes.ts';
 
+const cancelLessonPlaybackPreparation = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+
 vi.mock('../../../utils/visuals/sceneIconNodes.ts', () => ({
   loadSceneIconNodes: vi.fn(async () => ({})),
 }));
@@ -29,7 +29,7 @@ vi.mock('../../../services/openrouter/lessonPlaybackClient.ts', async importOrig
   ...(await importOriginal<
     typeof import('../../../services/openrouter/lessonPlaybackClient.ts')
   >()),
-  cancelLessonPlaybackPreparation: vi.fn().mockResolvedValue(undefined),
+  cancelLessonPlaybackPreparation,
   getLessonPlayback: vi.fn(),
   prepareLessonPlayback: vi.fn(),
   waitForLessonPlayback: vi.fn(),
@@ -175,55 +175,6 @@ test('continues audio preparation after a joined optional visual releases its ru
   expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
 });
 
-test('attributes a late cancellation to the follow-up run instead of the released visual run', async () => {
-  const followUp = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
-  vi.mocked(getLessonPlayback).mockResolvedValueOnce({
-    lessonKey: 'a'.repeat(64),
-    blocks: blocks.slice(0, 1),
-  });
-  vi.mocked(prepareLessonPlayback)
-    .mockResolvedValueOnce({
-      runId: 'released-visual',
-      blockId: '0',
-      voice: 'Kore',
-      created: false,
-      visualOnly: true,
-    })
-    .mockReturnValueOnce(followUp.promise);
-  const preparationDetail = () =>
-    (performance.getEntriesByName('nous.playback.preparation')[0] as PerformanceMeasure).detail;
-  const { result } = renderHook(() => useLessonPlayback(target));
-  act(() => {
-    void result.current.play();
-  });
-  await waitFor(() => expect(prepareLessonPlayback).toHaveBeenCalledTimes(2));
-  expect(preparationDetail()).toMatchObject({
-    runId: 'released-visual',
-    ownership: 'joined',
-    outcome: 'server-released',
-  });
-  await act(async () => result.current.pause());
-  expect(preparationDetail()).toMatchObject({
-    runId: undefined,
-    outcome: 'cancelled',
-    cancellationCause: 'pause',
-  });
-  await act(async () =>
-    followUp.resolve({ runId: 'late-audio', blockId: '0', voice: 'Kore', created: true })
-  );
-  expect(cancelLessonPlaybackPreparation).toHaveBeenCalledExactlyOnceWith(
-    'late-audio',
-    target.projectId,
-    expect.any(AbortSignal)
-  );
-  expect(preparationDetail()).toMatchObject({
-    runId: 'late-audio',
-    ownership: 'created',
-    outcome: 'cancellation-requested',
-    cancellationCause: 'pause',
-  });
-});
-
 function pendingUntilAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal?.reason);
@@ -337,11 +288,12 @@ test('uses the lead time before Play to cross a slow first boundary without wait
     expect(performance.getEntriesByName('nous.playback.stall')).toHaveLength(0);
   } finally {
     unmount();
+    await act(async () => vi.runAllTimersAsync());
     vi.useRealTimers();
   }
 });
 
-test('bounds unattended preparation and cancels only owned runs on close', async () => {
+test('bounds unattended preparation and lets sent runs finish on close', async () => {
   const lesson = Array.from({ length: 8 }, (_, index) => ({ ...blocks[0], id: String(index) }));
   vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey: 'a'.repeat(64), blocks: lesson });
   const late = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
@@ -349,25 +301,28 @@ test('bounds unattended preparation and cancels only owned runs on close', async
     .mockResolvedValueOnce({ block: lesson[0], voice: 'Kore', model: 'tts' })
     .mockResolvedValueOnce({ runId: 'joined', blockId: '1', voice: 'Kore', created: false })
     .mockReturnValueOnce(late.promise);
-  vi.mocked(waitForLessonPlayback).mockImplementation((_runId, _project, signal) =>
-    pendingUntilAbort(new Promise(() => {}), signal)
-  );
+  const completed = deferred<void>();
+  vi.mocked(waitForLessonPlayback).mockReturnValue(completed.promise);
   const { unmount } = renderHook(() =>
     useLessonPlayback({ ...prewarmTarget(), initialBlocks: lesson })
   );
   await waitFor(() => expect(audio.decode).toHaveBeenCalledOnce());
   expect(prepareLessonPlayback).toHaveBeenCalledTimes(3);
-  expect(audio.start).not.toHaveBeenCalled();
   unmount();
   await act(async () =>
     late.resolve({ runId: 'owned', blockId: '2', voice: 'Kore', created: true })
   );
+  try {
+    expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
+    expect(vi.mocked(waitForLessonPlayback).mock.calls.map(([runId]) => runId)).toEqual([
+      'joined',
+      'owned',
+    ]);
+  } finally {
+    await act(async () => completed.resolve());
+  }
   expect(prepareLessonPlayback).toHaveBeenCalledTimes(3);
-  expect(cancelLessonPlaybackPreparation).toHaveBeenCalledExactlyOnceWith(
-    'owned',
-    target.projectId,
-    expect.any(AbortSignal)
-  );
+  expect(audio.start).not.toHaveBeenCalled();
 });
 
 test('leaves the rest of the lesson untouched after all unattended preparations complete', async () => {
@@ -388,7 +343,7 @@ test('leaves the rest of the lesson untouched after all unattended preparations 
   expect(audio.unlock).not.toHaveBeenCalled();
 });
 
-test('switches prewarm voice before Play without letting old owned work leak', async () => {
+test('switches prewarm voice while the submitted preparation finishes', async () => {
   const oldVoice = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
   vi.mocked(prepareLessonPlayback).mockImplementation(async request => {
     const block = blocks[Number(request.blockId)];
@@ -409,11 +364,7 @@ test('switches prewarm voice before Play without letting old owned work leak', a
     oldVoice.resolve({ runId: 'old-voice', blockId: '0', voice: 'Kore', created: true })
   );
   await waitFor(() => expect(result.current.recording?.voice).toBe('Puck'));
-  expect(cancelLessonPlaybackPreparation).toHaveBeenCalledExactlyOnceWith(
-    'old-voice',
-    target.projectId,
-    expect.any(AbortSignal)
-  );
+  expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
   await act(async () => result.current.play());
   expect(result.current.playing).toBe(true);
   expect(
@@ -534,6 +485,7 @@ test('keeps slow future preparations ready across a sequence of short passages',
     expect(result.current.failed).toBe(false);
   } finally {
     unmount();
+    await act(async () => vi.runAllTimersAsync());
     vi.useRealTimers();
   }
 });
@@ -646,28 +598,46 @@ test('seek cancels an obsolete asset download without waiting for its bytes', as
   expect(result.current.index).toBe(2);
 });
 
-test('a pause cancels polling and a late completion cannot restart preparation', async () => {
-  const pending = deferred<void>();
-  vi.mocked(prepareLessonPlayback).mockResolvedValueOnce({
+test('pause preserves the active run and resume plays its saved recording', async () => {
+  const completed = deferred<void>();
+  vi.mocked(getLessonPlayback).mockResolvedValue({
+    lessonKey: 'a'.repeat(64),
+    blocks: blocks.slice(0, 1),
+  });
+  const startRun = vi.fn(async () => ({
     runId: 'run',
     blockId: '0',
     voice: 'Kore',
-  });
-  vi.mocked(waitForLessonPlayback).mockImplementationOnce((_, __, signal) =>
-    pendingUntilAbort(pending.promise, signal)
+    created: true,
+  }));
+  let saved = false;
+  vi.mocked(prepareLessonPlayback).mockImplementation(async () =>
+    saved ? { block: blocks[0], voice: 'Kore', model: 'tts' } : startRun()
   );
+  vi.mocked(waitForLessonPlayback).mockReturnValue(completed.promise);
   const { result } = renderHook(() => useLessonPlayback(target));
   act(() => {
     void result.current.play();
   });
-  await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalled());
-  const signal = vi.mocked(waitForLessonPlayback).mock.calls[0][2];
+  await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalledOnce());
   act(() => result.current.pause());
-  const count = vi.mocked(prepareLessonPlayback).mock.calls.length;
-  await act(async () => pending.resolve(undefined));
-  expect(signal.aborted).toBe(true);
-  expect(prepareLessonPlayback).toHaveBeenCalledTimes(count);
-  expect(result.current.failed).toBe(false);
+  try {
+    expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
+    expect(result.current.loading).toBe(false);
+    act(() => {
+      void result.current.play();
+    });
+    await act(async () => {});
+    expect(startRun).toHaveBeenCalledOnce();
+    expect(audio.start).not.toHaveBeenCalled();
+  } finally {
+    saved = true;
+    await act(async () => completed.resolve());
+  }
+  expect(startRun).toHaveBeenCalledOnce();
+  expect(waitForLessonPlayback).toHaveBeenCalledOnce();
+  expect(audio.start).toHaveBeenCalledOnce();
+  expect(result.current.playing).toBe(true);
 });
 
 test('waits for a durable commit before requesting the same block again', async () => {
@@ -936,7 +906,7 @@ test('exposes the audio clock to a stage on its first effect', () => {
 test.each([
   true,
   false,
-])('pause cancels owned preparation but leaves joined work with its owner (created: %s)', async created => {
+])('pause traces the stopped local wait for both run ownership modes (created: %s)', async created => {
   const pending = deferred<void>();
   vi.mocked(getLessonPlayback).mockResolvedValueOnce({
     lessonKey: 'a'.repeat(64),
@@ -957,13 +927,7 @@ test.each([
   });
   await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalled());
   act(() => result.current.pause());
-  if (created)
-    expect(cancelLessonPlaybackPreparation).toHaveBeenCalledWith(
-      'run',
-      target.projectId,
-      expect.any(AbortSignal)
-    );
-  else expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
+  expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
   await act(async () => pending.resolve(undefined));
   const preparation = performance.getEntriesByName(
     'nous.playback.preparation'
@@ -1032,78 +996,89 @@ test('a lesson replaced during the opening buffer plays only the new lesson reco
   expect(buffer.bytes[0]).toBe('b'.charCodeAt(0));
 });
 
-test.each([
-  'resume',
-  'voice',
-  'regenerated lesson',
-])('%s waits for cancellation of the block shared by all its voices', async action => {
-  const preparation = deferred<void>(),
-    cancellation = deferred<void>();
-  if (action === 'regenerated lesson') {
-    vi.mocked(getLessonPlayback)
-      .mockResolvedValueOnce({ lessonKey: 'old', blocks })
-      .mockResolvedValue({ lessonKey: 'new', blocks });
-    vi.mocked(prepareLessonPlayback).mockRejectedValueOnce(new LessonPlaybackRequestError(409));
-  }
-  vi.mocked(prepareLessonPlayback).mockResolvedValueOnce({
-    runId: 'owned',
-    blockId: '0',
-    voice: 'Kore',
-    created: true,
+test('a voice change can join the prior run before preparing its own recording', async () => {
+  const preparation = deferred<void>();
+  let released = false;
+  vi.mocked(getLessonPlayback).mockResolvedValue({
+    lessonKey: 'a'.repeat(64),
+    blocks: blocks.slice(0, 1),
   });
-  vi.mocked(waitForLessonPlayback).mockImplementationOnce((_, __, signal) =>
-    pendingUntilAbort(preparation.promise, signal)
-  );
-  vi.mocked(cancelLessonPlaybackPreparation).mockReturnValueOnce(cancellation.promise);
+  vi.mocked(prepareLessonPlayback).mockImplementation(async request => {
+    if (!released)
+      return {
+        runId: 'shared-run',
+        blockId: '0',
+        voice: 'Kore',
+        created: request.voice === 'Kore',
+      };
+    return {
+      block: { ...blocks[0], audio: [{ ...blocks[0].audio[0], voice: request.voice }] },
+      voice: request.voice,
+      model: 'tts',
+    };
+  });
+  vi.mocked(waitForLessonPlayback).mockReturnValue(preparation.promise);
   const { result, rerender } = renderHook(({ voice }) => useLessonPlayback({ ...target, voice }), {
     initialProps: { voice: 'Kore' },
   });
   act(() => {
     void result.current.play();
   });
-  await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalled());
-  if (action !== 'voice') {
-    act(() => result.current.pause());
-    act(() => {
-      void result.current.play();
-    });
-  } else rerender({ voice: 'Zephyr' });
-  await act(async () => {});
-  expect(
-    vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.blockId === '0')
-  ).toHaveLength(action === 'regenerated lesson' ? 2 : 1);
-  await act(async () => cancellation.resolve(undefined));
-  await waitFor(() => expect(result.current.playing).toBe(true));
-  expect(result.current.failed).toBe(false);
-  preparation.resolve(undefined);
+  await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalledOnce());
+  rerender({ voice: 'Zephyr' });
+  try {
+    await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(waitForLessonPlayback).mock.calls.map(([runId]) => runId)).toEqual([
+      'shared-run',
+      'shared-run',
+    ]);
+    expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
+  } finally {
+    released = true;
+    await act(async () => preparation.resolve());
+  }
+  expect(result.current.recording?.voice).toBe('Zephyr');
+  expect(audio.start).toHaveBeenCalledOnce();
 });
 
-test('a seek releases queue slots waiting on cancellation of unrelated blocks', async () => {
-  const cancelled = deferred<void>();
-  vi.mocked(cancelLessonPlaybackPreparation).mockReturnValue(cancelled.promise);
-  vi.mocked(prepareLessonPlayback).mockImplementation(async request =>
-    request.blockId === '2'
-      ? { block: blocks[2], voice: 'Kore', model: 'tts' }
-      : { runId: request.blockId, blockId: request.blockId, voice: 'Kore', created: true }
-  );
-  vi.mocked(waitForLessonPlayback).mockImplementation((_, __, signal) =>
-    pendingUntilAbort(new Promise<void>(() => {}), signal)
-  );
-  const { result } = renderHook(() => useLessonPlayback(target));
+test('seek drops unsent work and fills the new window within the three-run limit', async () => {
+  const lesson = Array.from({ length: 8 }, (_, index) => ({ ...blocks[0], id: String(index) }));
+  vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey: 'a'.repeat(64), blocks: lesson });
+  const runs = [deferred<void>(), deferred<void>(), deferred<void>()];
+  const released = new Set<number>();
+  vi.mocked(prepareLessonPlayback).mockImplementation(async ({ blockId }) => {
+    const index = Number(blockId);
+    if (index >= 3 || released.has(index))
+      return { block: lesson[index], voice: 'Kore', model: 'tts' };
+    return { runId: blockId, blockId, voice: 'Kore', created: true };
+  });
+  vi.mocked(waitForLessonPlayback).mockImplementation(async runId => {
+    const index = Number(runId);
+    await runs[index].promise;
+    released.add(index);
+  });
+  const requested = () =>
+    vi.mocked(prepareLessonPlayback).mock.calls.map(([request]) => request.blockId);
+  const { result } = renderHook(() => useLessonPlayback({ ...target, initialBlocks: lesson }));
   act(() => {
     void result.current.play();
   });
-  await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalledTimes(2));
-  act(() => result.current.pause());
-  act(() => {
-    void result.current.play();
-  });
-  await act(async () => {});
-  act(() => result.current.seek(25));
-  await waitFor(() => expect(result.current.playing).toBe(true));
-  expect(result.current.index).toBe(2);
-  expect(activeAudio().position.time).toBe(5);
-  await act(async () => cancelled.resolve(undefined));
+  await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalledTimes(3));
+  try {
+    await act(async () => result.current.seek(65));
+    expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
+    expect(requested()).toEqual(['0', '1', '2']);
+    await act(async () => runs[1].resolve());
+    expect(result.current.playing).toBe(true);
+    expect(activeAudio().position).toMatchObject({ index: 6, time: 5 });
+    expect(requested()).toEqual(['0', '1', '2', '6', '7']);
+  } finally {
+    await act(async () => {
+      for (const run of runs) run.resolve();
+    });
+  }
+  expect(activeAudio().position.index).toBe(6);
+  expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -1111,11 +1086,7 @@ test.each([
   false,
 ])('pause tracks creation responses still in transit (owned: %s)', async created => {
   const response = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
-  const cancellation = deferred<void>();
-  vi.mocked(prepareLessonPlayback).mockImplementationOnce((_, signal) =>
-    pendingUntilAbort(response.promise, signal)
-  );
-  vi.mocked(cancelLessonPlaybackPreparation).mockReturnValueOnce(cancellation.promise);
+  vi.mocked(prepareLessonPlayback).mockReturnValueOnce(response.promise);
   const { result } = renderHook(() => useLessonPlayback(target));
   act(() => {
     void result.current.play();
@@ -1132,19 +1103,7 @@ test.each([
   await act(async () =>
     response.resolve({ runId: 'in-transit', blockId: '0', voice: 'Kore', created })
   );
-  if (created) {
-    await waitFor(() =>
-      expect(cancelLessonPlaybackPreparation).toHaveBeenCalledWith(
-        'in-transit',
-        target.projectId,
-        expect.any(AbortSignal)
-      )
-    );
-    expect(
-      vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.blockId === '0')
-    ).toHaveLength(1);
-  } else expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
-  await act(async () => cancellation.resolve(undefined));
+  expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
   await waitFor(() => expect(result.current.playing).toBe(true));
   expect(result.current.failed).toBe(false);
 });
@@ -1333,50 +1292,6 @@ test('a decoded result cannot restore a lesson already replaced during decoding'
   const buffer = audio.recordings[0].buffer as AudioBuffer & { tag: string };
   expect(buffer.tag).toBe('new');
   expect(result.current.blocks[0].speech).toBe('Replacement passage');
-});
-
-test('reopening a player waits for the previous instance to finish owned cancellation', async () => {
-  const creation = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
-  const cancellation = deferred<void>();
-  vi.mocked(prepareLessonPlayback).mockReturnValueOnce(creation.promise);
-  vi.mocked(cancelLessonPlaybackPreparation).mockReturnValueOnce(cancellation.promise);
-  const first = renderHook(() => useLessonPlayback(target));
-  act(() => {
-    void first.result.current.play();
-  });
-  await waitFor(() =>
-    expect(
-      vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.blockId === '0')
-    ).toHaveLength(1)
-  );
-  first.unmount();
-  const second = renderHook(() => useLessonPlayback(target));
-  act(() => {
-    void second.result.current.play();
-  });
-  try {
-    await act(async () => {});
-    expect(
-      vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.blockId === '0')
-    ).toHaveLength(1);
-    await act(async () =>
-      creation.resolve({ runId: 'closing', blockId: '0', voice: 'Kore', created: true })
-    );
-    expect(cancelLessonPlaybackPreparation).toHaveBeenCalledWith(
-      'closing',
-      target.projectId,
-      expect.any(AbortSignal)
-    );
-    expect(
-      vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.blockId === '0')
-    ).toHaveLength(1);
-  } finally {
-    await act(async () => {
-      creation.resolve({ runId: 'closing', blockId: '0', voice: 'Kore', created: true });
-      cancellation.resolve(undefined);
-    });
-  }
-  await waitFor(() => expect(second.result.current.playing).toBe(true));
 });
 
 test('an underrun waits for the existing preparation and resumes at the next clip', async () => {
@@ -1672,6 +1587,26 @@ test('a pause during visual preparation prevents a late audio start and permits 
   expect(result.current.playing).toBe(true);
 });
 
+test('loads saved visuals after an upgrade of an existing recording completes', async () => {
+  vi.mocked(getLessonPlayback).mockResolvedValue({
+    lessonKey: 'a'.repeat(64),
+    blocks: blocks.slice(0, 1),
+  });
+  vi.mocked(prepareLessonPlayback)
+    .mockResolvedValueOnce({
+      runId: 'visual-upgrade',
+      blockId: '0',
+      voice: 'Kore',
+      created: true,
+      recorded: { block: blocks[0], voice: 'Kore', model: 'tts' },
+    })
+    .mockResolvedValueOnce({ block: sceneBlocks[0], voice: 'Kore', model: 'tts' });
+  const { result } = renderHook(() => useLessonPlayback(target));
+  await act(async () => result.current.play());
+  expect(result.current.playing).toBe(true);
+  expect(result.current.blocks[0].prepared?.scene).toEqual(sceneBlocks[0].prepared.scene);
+});
+
 test('plays the authoritative saved recording when a visual-only upgrade fails', async () => {
   const saved = { block: blocks[0], voice: 'Kore', model: 'tts' };
   vi.mocked(prepareLessonPlayback).mockResolvedValueOnce({
@@ -1699,10 +1634,10 @@ test('plays the authoritative saved recording when a visual-only upgrade fails',
   ).toHaveLength(1);
 });
 
-test('cancels a visual-only upgrade without starting its saved recording', async () => {
+test('finishes a visual-only upgrade without starting audio after pause', async () => {
   const pending = deferred<void>();
   vi.mocked(prepareLessonPlayback).mockResolvedValueOnce({
-    runId: 'cancelled-visual-upgrade',
+    runId: 'paused-visual-upgrade',
     blockId: '0',
     voice: 'Kore',
     created: true,
@@ -1717,7 +1652,7 @@ test('cancels a visual-only upgrade without starting its saved recording', async
   });
   await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalled());
   act(() => result.current.pause());
-  await act(async () => pending.reject(new Error('Cancelled visual preparation')));
+  await act(async () => pending.resolve());
   expect(audio.start).not.toHaveBeenCalled();
   expect(result.current.playing).toBe(false);
   expect(result.current.failed).toBe(false);
@@ -1747,227 +1682,6 @@ test('keeps a preparation failure visible without an authoritative recording, th
   expect(
     vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.blockId === '0')
   ).toHaveLength(2);
-});
-
-test('bounds cancellation waiting, reuses ownership across retries and recovers after an outage', async () => {
-  const client = await vi.importActual<
-    typeof import('../../../services/openrouter/lessonPlaybackClient.ts')
-  >('../../../services/openrouter/lessonPlaybackClient.ts');
-  const fetch = vi
-    .spyOn(playbackAuth, 'fetchWithSupabaseAuth')
-    .mockRejectedValue(new TypeError('Offline'));
-  const running = deferred<void>();
-  vi.mocked(prepareLessonPlayback).mockResolvedValueOnce({
-    runId: 'outage',
-    blockId: '0',
-    voice: 'Kore',
-    created: true,
-  });
-  vi.mocked(waitForLessonPlayback).mockImplementationOnce((_, __, signal) =>
-    pendingUntilAbort(running.promise, signal)
-  );
-  vi.mocked(cancelLessonPlaybackPreparation).mockImplementationOnce(
-    client.cancelLessonPlaybackPreparation
-  );
-  const { result } = renderHook(() => useLessonPlayback(target));
-  act(() => {
-    void result.current.play();
-  });
-  await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalled());
-  vi.useFakeTimers();
-  act(() => result.current.pause());
-  await act(async () => {});
-  try {
-    act(() => {
-      void result.current.play();
-    });
-    await act(async () => vi.advanceTimersByTimeAsync(9_999));
-    expect(result.current.loading).toBe(true);
-    await act(async () => vi.advanceTimersByTimeAsync(1));
-    expect(result.current.loading).toBe(false);
-    expect(result.current.failed).toBe(true);
-    expect(
-      vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.blockId === '0')
-    ).toHaveLength(1);
-    act(() => {
-      void result.current.play();
-    });
-    await act(async () => vi.advanceTimersByTimeAsync(1_000));
-    act(() => result.current.pause());
-    await act(async () => vi.advanceTimersByTimeAsync(10_000));
-    expect(result.current.loading).toBe(false);
-    expect(result.current.failed).toBe(false);
-    expect(cancelLessonPlaybackPreparation).toHaveBeenCalledTimes(1);
-    const cancellationSignal = vi.mocked(cancelLessonPlaybackPreparation).mock.calls[0][2];
-    expect(cancellationSignal?.aborted).toBe(false);
-    expect(fetch.mock.calls.length).toBeGreaterThan(2);
-    expect(
-      vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.blockId === '0')
-    ).toHaveLength(1);
-    act(() => {
-      void result.current.play();
-    });
-    fetch.mockImplementation(
-      async url =>
-        new Response(
-          JSON.stringify(
-            String(url).endsWith('/cancellation')
-              ? {}
-              : {
-                  success: true,
-                  state: {
-                    run: {
-                      id: 'outage',
-                      projectId: target.projectId,
-                      workflowId: 'prepare-lesson-playback-block',
-                      status: 'cancelled',
-                      cleanupStatus: 'completed',
-                    },
-                  },
-                }
-          )
-        )
-    );
-    await act(async () => vi.advanceTimersByTimeAsync(1_000));
-    expect(result.current.playing).toBe(true);
-    expect(cancellationSignal?.aborted).toBe(true);
-    expect(result.current.failed).toBe(false);
-  } finally {
-    fetch.mockRestore();
-    vi.useRealTimers();
-  }
-});
-
-test('a cancelled joined creation cannot release another player owned cancellation', async () => {
-  vi.mocked(getLessonPlayback).mockResolvedValue({
-    lessonKey: 'a'.repeat(64),
-    blocks: [blocks[0]],
-  });
-  const owned = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
-  const joined = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
-  const cancelled = deferred<void>();
-  vi.mocked(prepareLessonPlayback)
-    .mockReturnValueOnce(owned.promise)
-    .mockReturnValueOnce(joined.promise);
-  vi.mocked(cancelLessonPlaybackPreparation).mockReturnValueOnce(cancelled.promise);
-  const first = renderHook(() => useLessonPlayback(target));
-  const second = renderHook(() => useLessonPlayback(target));
-  act(() => {
-    void first.result.current.play();
-    void second.result.current.play();
-  });
-  await waitFor(() => expect(prepareLessonPlayback).toHaveBeenCalledTimes(2));
-  act(() => first.result.current.pause());
-  act(() => second.result.current.pause());
-  await act(async () => {
-    owned.resolve({ runId: 'shared', blockId: '0', voice: 'Kore', created: true });
-    joined.resolve({ runId: 'shared', blockId: '0', voice: 'Kore', created: false });
-  });
-  act(() => {
-    void second.result.current.play();
-  });
-  await act(async () => {});
-  expect(
-    vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.blockId === '0')
-  ).toHaveLength(2);
-  expect(second.result.current.playing).toBe(false);
-  await act(async () => cancelled.resolve());
-  await waitFor(() => expect(second.result.current.playing).toBe(true));
-});
-
-test.each([
-  'joined',
-  'rejected',
-] as const)('a stalled %s creation does not delay another player cancellation POST or release shared ownership', async outcome => {
-  const client = await vi.importActual<
-    typeof import('../../../services/openrouter/lessonPlaybackClient.ts')
-  >('../../../services/openrouter/lessonPlaybackClient.ts');
-  vi.mocked(getLessonPlayback).mockResolvedValue({
-    lessonKey: 'a'.repeat(64),
-    blocks: [blocks[0]],
-  });
-  const creation = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
-  const status = deferred<Response>();
-  const cancelledState = () =>
-    new Response(
-      JSON.stringify({
-        success: true,
-        state: {
-          run: {
-            id: 'known',
-            projectId: target.projectId,
-            workflowId: 'prepare-lesson-playback-block',
-            status: 'cancelled',
-            cleanupStatus: 'completed',
-          },
-        },
-      })
-    );
-  const fetch = vi
-    .spyOn(playbackAuth, 'fetchWithSupabaseAuth')
-    .mockResolvedValueOnce(new Response('{}'))
-    .mockReturnValueOnce(status.promise);
-  vi.mocked(prepareLessonPlayback)
-    .mockReturnValueOnce(creation.promise)
-    .mockResolvedValueOnce({ runId: 'known', blockId: '0', voice: 'Kore', created: true });
-  vi.mocked(waitForLessonPlayback).mockImplementationOnce((_, __, signal) =>
-    pendingUntilAbort(new Promise<void>(() => {}), signal)
-  );
-  vi.mocked(cancelLessonPlaybackPreparation).mockImplementationOnce(
-    client.cancelLessonPlaybackPreparation
-  );
-  const first = renderHook(() => useLessonPlayback(target));
-  const second = renderHook(() => useLessonPlayback(target));
-  act(() => {
-    void first.result.current.play();
-  });
-  await waitFor(() => expect(prepareLessonPlayback).toHaveBeenCalledTimes(1));
-  act(() => {
-    void second.result.current.play();
-  });
-  await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalled());
-  try {
-    act(() => first.result.current.pause());
-    act(() => second.result.current.pause());
-    await waitFor(() =>
-      expect(fetch).toHaveBeenCalledWith(
-        expect.stringContaining('/runs/known/cancellation'),
-        expect.objectContaining({ method: 'POST' })
-      )
-    );
-    const signal = vi.mocked(cancelLessonPlaybackPreparation).mock.calls[0][2];
-    await act(async () => {
-      if (outcome === 'joined') status.resolve(cancelledState());
-      else creation.reject(new Error('Preparation response unavailable'));
-    });
-    expect(signal?.aborted).toBe(false);
-    act(() => {
-      void second.result.current.play();
-    });
-    await act(async () => {});
-    expect(prepareLessonPlayback).toHaveBeenCalledTimes(2);
-    expect(second.result.current.loading).toBe(true);
-    await act(async () => {
-      if (outcome === 'joined')
-        creation.resolve({ runId: 'known', blockId: '0', voice: 'Kore', created: false });
-      else status.resolve(cancelledState());
-    });
-    expect(signal?.aborted).toBe(true);
-    if (outcome === 'rejected') {
-      await waitFor(() => expect(second.result.current.failed).toBe(true));
-      expect(prepareLessonPlayback).toHaveBeenCalledTimes(2);
-      act(() => {
-        void second.result.current.play();
-      });
-    }
-    await waitFor(() => expect(second.result.current.playing).toBe(true));
-  } finally {
-    await act(async () => {
-      creation.resolve({ runId: 'known', blockId: '0', voice: 'Kore', created: false });
-      status.resolve(cancelledState());
-    });
-    fetch.mockRestore();
-  }
 });
 
 test.each([

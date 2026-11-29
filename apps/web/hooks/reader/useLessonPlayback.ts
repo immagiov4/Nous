@@ -9,7 +9,6 @@ import {
   useState,
 } from 'react';
 import {
-  cancelLessonPlaybackPreparation,
   getLessonPlayback,
   LessonPlaybackRequestError,
   prepareLessonPlayback,
@@ -31,17 +30,10 @@ import {
 import { tracePlayback } from '../../utils/reader/playbackTrace.ts';
 import { loadSceneIconNodes } from '../../utils/visuals/sceneIconNodes.ts';
 
-// Approved product limit: a retry waits this long for an owned cancellation, then offers Riprova.
-const PLAYBACK_CANCELLATION_WAIT_MS = 10_000;
-type OwnedCancellation = { pending: Promise<void>; controller: AbortController };
-// A player can close before its owned server cancellation settles.
-const playbackCancellations = new Map<string, OwnedCancellation>();
+// A submitted run keeps its slot even after the player closes.
+const serverPreparations = new PlaybackPreparationQueue();
 
 type Playback = { lessonKey: string; blocks: readonly LessonPlaybackBlock[] };
-type RecordedPlaybackResult = Extract<
-  Awaited<ReturnType<typeof prepareLessonPlayback>>,
-  { block: unknown }
->;
 type PreparedPlayback = {
   block: LessonPlaybackBlock;
   voice: string;
@@ -51,17 +43,20 @@ type PreparedPlayback = {
   runId?: string;
 };
 
+type PreparationRun = { runId?: string; ownership?: 'created' | 'joined' };
 type PreparationProgress = {
-  stage:
-    | 'queue'
-    | 'previous-cancellation'
-    | 'server'
-    | 'download-decode'
-    | 'visual-queue'
-    | 'visuals';
-  runId?: string;
-  ownership?: 'created' | 'joined';
+  stage: 'queue' | 'server' | 'download-decode' | 'visual-queue' | 'visuals';
+  run?: PreparationRun;
 };
+type PreparationResponse = Awaited<ReturnType<typeof prepareLessonPlayback>>;
+type SubmittedPreparation = {
+  run: PreparationRun;
+  result: Promise<Exclude<PreparationResponse, { runId: string }> | undefined>;
+};
+
+function preparationDetail(progress: PreparationProgress | undefined) {
+  return { stage: progress?.stage, ...progress?.run };
+}
 
 type PlaybackCancellationCause =
   | 'audio-error'
@@ -100,110 +95,83 @@ export function unlockLessonPlaybackAudio(audio: LessonPlaybackAudio) {
   void audio.unlock().catch(error => console.error('Lesson audio unlock failed', error));
 }
 
-/** A creation response must remain observable so a late owned run can still be cancelled. */
-async function requestPreparation({
-  target,
-  signal,
-  cancellations,
-  key,
-  projectId,
-  onLateCancellation,
-}: {
-  target: Parameters<typeof prepareLessonPlayback>[0];
-  signal: AbortSignal;
-  cancellations: Map<string, OwnedCancellation>;
-  key: string;
-  projectId: string;
-  onLateCancellation: (runId: string) => void;
-}) {
-  const pending = prepareLessonPlayback(target);
-  const cancel = () => {
-    trackCancellation(cancellations, key, cancellationSignal =>
-      pending.then(async result => {
-        if ('runId' in result && result.created) {
-          onLateCancellation(result.runId);
-          await cancelLessonPlaybackPreparation(result.runId, projectId, cancellationSignal);
-        }
-      })
-    );
-  };
-  signal.addEventListener('abort', cancel, { once: true });
-  try {
-    await waitForPlaybackCancellation(
-      pending.then(() => {}),
-      signal
-    );
-    return await pending;
-  } finally {
-    signal.removeEventListener('abort', cancel);
-  }
-}
-
-function trackCancellation(
-  cancellations: Map<string, OwnedCancellation>,
-  key: string,
-  cancel: (signal: AbortSignal) => Promise<void>
+async function waitForPreparation(
+  response: Extract<PreparationResponse, { runId: string }>,
+  projectId: string,
+  signal: AbortSignal
 ) {
-  const previous = cancellations.get(key);
-  const controller = previous?.controller ?? new AbortController();
-  // Start independently, but retain ownership even if an earlier cancellation fails.
-  const cancellation = {
-    pending: Promise.allSettled([previous?.pending, cancel(controller.signal)]).then(results => {
-      const failure = results.find(result => result.status === 'rejected');
-      if (failure) throw failure.reason;
-    }),
-    controller,
-  };
-  cancellations.set(key, cancellation);
-  void cancellation.pending
-    .finally(() => {
-      if (cancellations.get(key) === cancellation) {
-        controller.abort();
-        cancellations.delete(key);
-      }
-    })
-    .catch(error => console.error('Lesson playback cancellation failed', error));
-}
-
-/** Owns run cancellation and retains a saved recording when visual preparation fails. */
-async function waitForPreparation({
-  runId,
-  projectId,
-  signal,
-  created,
-  visualOnly,
-  cancellations,
-  key,
-  recorded,
-}: {
-  recorded?: RecordedPlaybackResult;
-  runId: string;
-  projectId: string;
-  signal: AbortSignal;
-  created?: boolean;
-  visualOnly?: boolean;
-  cancellations: Map<string, OwnedCancellation>;
-  key: string;
-}) {
-  const cancel = () => {
-    trackCancellation(cancellations, key, cancellationSignal =>
-      cancelLessonPlaybackPreparation(runId, projectId, cancellationSignal)
-    );
-  };
-  if (created) signal.addEventListener('abort', cancel, { once: true });
+  const { runId, recorded, visualOnly } = response;
   try {
     await waitForLessonPlayback(runId, projectId, signal, visualOnly);
   } catch (error) {
-    signal.throwIfAborted();
     if (!recorded) throw error;
     console.warn('Lesson visual preparation failed; retaining the saved recording.', error);
     return recorded;
-  } finally {
-    signal.removeEventListener('abort', cancel);
   }
 }
 
-/** Owns cancellable preparation and schedules decoded passages on one audio clock. */
+async function requestPreparation({
+  requests,
+  target,
+  progress,
+  signal,
+  blockIndex,
+}: {
+  requests: Map<string, SubmittedPreparation>;
+  target: Parameters<typeof prepareLessonPlayback>[0];
+  progress: PreparationProgress;
+  signal: AbortSignal;
+  blockIndex: number;
+}) {
+  const key = JSON.stringify([
+    target.projectId,
+    target.sectionId,
+    target.lessonKey,
+    target.blockId,
+    target.voice,
+  ]);
+  const submitted = requests.get(key);
+  const run = submitted?.run ?? {};
+  progress.run = run;
+  const result =
+    submitted?.result ??
+    serverPreparations.run(() => {
+      const result = submitPreparation(target, run, blockIndex).finally(() => requests.delete(key));
+      requests.set(key, { run, result });
+      return result;
+    }, signal);
+  await waitForPlaybackCancellation(
+    result.then(() => {}),
+    signal
+  );
+  return result;
+}
+
+async function submitPreparation(
+  target: Parameters<typeof prepareLessonPlayback>[0],
+  run: PreparationRun,
+  blockIndex: number
+) {
+  const response = await prepareLessonPlayback(target);
+  if (!('runId' in response)) return response;
+
+  run.runId = response.runId;
+  run.ownership = response.created ? 'created' : 'joined';
+  const attachedAt = performance.now();
+  const recording = await waitForPreparation(
+    response,
+    target.projectId,
+    new AbortController().signal
+  );
+  tracePlayback('preparation', blockIndex, attachedAt, {
+    stage: 'server',
+    ...run,
+    outcome: 'server-released',
+  });
+  return recording;
+}
+
+/** Schedules decoded passages on one audio clock. Server work outlives its local listeners. */
 export function useLessonPlayback({
   projectId,
   sectionId,
@@ -242,6 +210,7 @@ export function useLessonPlayback({
   const playbackRequest = useRef<{ signal: AbortSignal; pending: Promise<Playback> } | null>(null);
   const latestRecordingTimings = useRef<Playback | null>(null);
   const queue = useRef(new PlaybackPreparationQueue());
+  const submitted = useRef(new Map<string, SubmittedPreparation>());
   const pending = useRef(
     new Map<string, { task: Promise<PreparedPlayback | null>; progress: PreparationProgress }>()
   );
@@ -253,7 +222,9 @@ export function useLessonPlayback({
   const intent = useRef({ playing: false, index: 0, epoch: 0 });
   const ready = useRef(new Map<string, PreparedPlayback>());
   const lastPassage = useRef(-1);
-  const stalled = useRef<{ at: number; progress?: PreparationProgress } | null>(null);
+  const stalled = useRef<{ at: number; progress?: ReturnType<typeof preparationDetail> } | null>(
+    null
+  );
   useEffect(() => {
     let controller: AbortController | undefined;
     const refresh = () => {
@@ -353,8 +324,8 @@ export function useLessonPlayback({
           `${sessionIntent.epoch}:${next}:${latest.current.voice}`
         )?.progress;
         const at = performance.now();
-        stalled.current = { at, progress: progress ? { ...progress } : undefined };
-        tracePlayback('stall', next, at, { ...progress, outcome: 'waiting' });
+        stalled.current = { at, progress: progress ? preparationDetail(progress) : undefined };
+        tracePlayback('stall', next, at, { ...preparationDetail(progress), outcome: 'waiting' });
       }
       advance.current();
     };
@@ -440,50 +411,30 @@ export function useLessonPlayback({
       const timing: Record<string, number> = {};
       const isCurrentLesson = (playback: Playback) =>
         playbackRef.current?.lessonKey === playback.lessonKey;
-      const reportLateCancellation = (runId: string) => {
-        const abort = signal.reason;
-        tracePlayback('preparation', blockIndex, queuedAt, {
-          stage: 'server',
-          runId,
-          ownership: 'created',
-          outcome: 'cancellation-requested',
-          cancellationCause: abort instanceof PlaybackPreparationAbort ? abort.cause : undefined,
-        });
-      };
       const media = queue.current.run(async () => {
         timing.queueMs = performance.now() - queuedAt;
         signal.throwIfAborted();
         if (epoch !== intent.current.epoch) return null;
         const target = { projectId, sectionId };
+        const requests = submitted.current;
         let playback = playbackRef.current ?? (await loadPlayback(signal));
-        const preparationKey = () =>
-          `${projectId}:${sectionId}:${playback.lessonKey}:${blockIndex}`;
-        progress.stage = 'previous-cancellation';
-        const cancellationAt = performance.now();
-        await waitForPlaybackCancellation(
-          playbackCancellations.get(preparationKey())?.pending,
-          signal,
-          PLAYBACK_CANCELLATION_WAIT_MS
-        );
-        signal.throwIfAborted();
         const requestedAt = performance.now();
-        timing.previousCancellationMs = requestedAt - cancellationAt;
         progress.stage = 'server';
-        const request = () => {
+        const request = async () => {
           const block = playback.blocks[blockIndex];
           if (!block) throw new Error('Playback block missing');
+          const requestTarget = {
+            ...target,
+            blockId: block.id,
+            lessonKey: playback.lessonKey,
+            voice: requestedVoice,
+          };
           return requestPreparation({
-            target: {
-              ...target,
-              blockId: block.id,
-              lessonKey: playback.lessonKey,
-              voice: requestedVoice,
-            },
+            requests,
+            target: requestTarget,
+            progress,
             signal,
-            cancellations: playbackCancellations,
-            key: preparationKey(),
-            projectId,
-            onLateCancellation: reportLateCancellation,
+            blockIndex,
           });
         };
         const requestCurrent = async () => {
@@ -522,40 +473,14 @@ export function useLessonPlayback({
         };
         let result = await requestCurrent();
         signal.throwIfAborted();
-        if (!result) return null;
-        let lastWaitedRun: Pick<PreparationProgress, 'runId' | 'ownership'> = {};
-        while ('runId' in result) {
-          progress.runId = result.runId;
-          progress.ownership = result.created ? 'created' : 'joined';
-          const runAttachedAt = performance.now();
-          const recorded = await waitForPreparation({
-            runId: result.runId,
-            created: result.created,
-            recorded: result.recorded,
-            visualOnly: result.visualOnly,
-            projectId,
-            signal,
-            cancellations: playbackCancellations,
-            key: preparationKey(),
-          });
-          signal.throwIfAborted();
-          tracePlayback('preparation', blockIndex, runAttachedAt, {
-            ...progress,
-            outcome: 'server-released',
-          });
-          lastWaitedRun = { runId: progress.runId, ownership: progress.ownership };
-          if (recorded) {
-            result = recorded;
-            break;
-          }
-          progress.runId = undefined;
-          progress.ownership = undefined;
+        let lastWaitedRun = progress.run;
+        while (result === undefined) {
           result = await requestCurrent();
           signal.throwIfAborted();
-          if (!result) return null;
+          if (progress.run?.runId) lastWaitedRun = progress.run;
         }
-        if (!isCurrentLesson(playback)) return null;
-        Object.assign(progress, lastWaitedRun);
+        if (!result || !isCurrentLesson(playback)) return null;
+        progress.run = lastWaitedRun;
         const deliveredAt = performance.now();
         timing.serverMs = deliveredAt - requestedAt;
         progress.stage = 'download-decode';
@@ -603,7 +528,7 @@ export function useLessonPlayback({
           block: preparedBlock,
           buffer,
           readyAt,
-          runId: progress.runId,
+          runId: progress.run?.runId,
         };
         ready.current.set(`${playback.lessonKey}:${blockIndex}:${requestedVoice}`, prepared);
         const profile = { voice: result.voice, model: result.model };
@@ -633,7 +558,7 @@ export function useLessonPlayback({
         prepared => {
           tracePlayback('preparation', blockIndex, queuedAt, {
             ...timing,
-            ...progress,
+            ...preparationDetail(progress),
             outcome: prepared ? 'ready' : 'superseded',
           });
           pending.current.delete(pendingKey);
@@ -642,7 +567,7 @@ export function useLessonPlayback({
           const abort = signal.reason;
           tracePlayback('preparation', blockIndex, queuedAt, {
             ...timing,
-            ...progress,
+            ...preparationDetail(progress),
             outcome: signal.aborted ? 'cancelled' : 'failed',
             cancellationCause: abort instanceof PlaybackPreparationAbort ? abort.cause : undefined,
           });

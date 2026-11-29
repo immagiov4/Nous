@@ -15,7 +15,6 @@ vi.mock('../../../services/openrouter/config.ts', () => ({
 }));
 
 import {
-  cancelLessonPlaybackPreparation,
   prepareLessonPlayback,
   waitForLessonPlayback,
 } from '../../../services/openrouter/lessonPlaybackClient.ts';
@@ -166,69 +165,6 @@ test('a committed revision wakes playback immediately, before the one-second rec
   expect(vi.getTimerCount()).toBe(0);
 });
 
-test('cancellation waits until its run releases the active key', async () => {
-  const running = await completed().json();
-  running.state.run.status = 'running';
-  const cancelled = await completed().json();
-  cancelled.state.run.status = 'cancelled';
-  fetchMock
-    .mockResolvedValueOnce(new Response('{}'))
-    .mockResolvedValueOnce(new Response(JSON.stringify(running)))
-    .mockResolvedValueOnce(new Response(JSON.stringify(cancelled)));
-  let settled = false;
-  const pending = cancelLessonPlaybackPreparation('run', 'project').then(() => {
-    settled = true;
-  });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(settled).toBe(false);
-  await vi.runAllTimersAsync();
-  await pending;
-  expect(settled).toBe(true);
-  expect(fetchMock).toHaveBeenCalledTimes(3);
-});
-
-test.each([
-  'network',
-  'server',
-  'json',
-])('cancellation recovers its first transient %s state read', async failure => {
-  fetchMock.mockResolvedValueOnce(new Response('{}'));
-  if (failure === 'network') fetchMock.mockRejectedValueOnce(new TypeError('Network failure'));
-  else
-    fetchMock.mockResolvedValueOnce(
-      failure === 'server' ? new Response(null, { status: 503 }) : new Response('{')
-    );
-  const cancelled = await completed().json();
-  cancelled.state.run.status = 'cancelled';
-  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(cancelled)));
-  const pending = cancelLessonPlaybackPreparation('run', 'project');
-  await vi.runAllTimersAsync();
-  await expect(pending).resolves.toBeUndefined();
-  expect(fetchMock).toHaveBeenCalledTimes(3);
-});
-
-test('cancellation waits for terminal cleanup before releasing its block', async () => {
-  const cleaning = await completed().json();
-  cleaning.state.run.status = 'cancelled';
-  cleaning.state.run.cleanupStatus = 'running';
-  const cleaned = structuredClone(cleaning);
-  cleaned.state.run.cleanupStatus = 'completed';
-  fetchMock
-    .mockResolvedValueOnce(new Response('{}'))
-    .mockResolvedValueOnce(new Response(JSON.stringify(cleaning)))
-    .mockResolvedValueOnce(new Response(JSON.stringify(cleaned)));
-  let settled = false;
-  const pending = cancelLessonPlaybackPreparation('run', 'project').then(() => {
-    settled = true;
-  });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(settled).toBe(false);
-  await vi.runAllTimersAsync();
-  await pending;
-  expect(settled).toBe(true);
-  expect(fetchMock).toHaveBeenCalledTimes(3);
-});
-
 test('aborts the reader wait immediately while a durable preparation is retrying', async () => {
   const running = await completed().json();
   running.state.run.status = 'running';
@@ -245,29 +181,4 @@ test('aborts the reader wait immediately while a durable preparation is retrying
   expect(vi.getTimerCount()).toBe(0);
   await vi.advanceTimersByTimeAsync(30_000);
   expect(fetchMock).toHaveBeenCalledOnce();
-});
-
-test.each([
-  'post',
-  'read',
-  'poll',
-])('aborts cancellation during persistent transient %s failures', async phase => {
-  const running = await completed().json();
-  running.state.run.status = 'running';
-  fetchMock.mockRejectedValue(new TypeError('Offline'));
-  if (phase !== 'post') fetchMock.mockResolvedValueOnce(new Response('{}'));
-  if (phase === 'poll') fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(running)));
-  const controller = new AbortController();
-  const pending = cancelLessonPlaybackPreparation('run', 'project', controller.signal);
-  const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
-  await vi.advanceTimersByTimeAsync(2_000);
-  const attempts = fetchMock.mock.calls.length;
-  controller.abort();
-  await rejected;
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(fetchMock).toHaveBeenCalledTimes(attempts);
-  expect(fetchMock.mock.calls.every(([, options]) => options.signal === controller.signal)).toBe(
-    true
-  );
-  expect(vi.getTimerCount()).toBe(0);
 });
