@@ -7,6 +7,7 @@ import {
   type DiagramBitStrip,
   type DiagramBoard,
   type DiagramSpec,
+  hasDistinctDiagramNodes,
   octetBits,
 } from './diagramSpec';
 import {
@@ -361,6 +362,7 @@ function outsideMembership(node: PlacedNode) {
 }
 
 function distinguishableDevices(spec: DiagramBoard) {
+  if (!hasDistinctDiagramNodes(spec.nodes)) return false;
   const names = new Map<string, string>();
   for (const node of spec.nodes) {
     const label = spec.packetDestination ? node.label.split('\n', 1)[0] : node.label;

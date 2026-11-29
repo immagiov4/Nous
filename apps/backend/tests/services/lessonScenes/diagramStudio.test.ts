@@ -608,3 +608,34 @@ test('rejects memberships the layout cannot represent and ambiguous packet recip
     })
   ).toBe(false);
 });
+
+test('rejects identical devices until their displayed addresses distinguish them', () => {
+  const lane = orderedLane('Two servers', ['Server', 'Server']);
+  const spec = {
+    ...lane,
+    nodes: lane.nodes.map(node => ({ ...node, glyph: 'server' as const })),
+  } satisfies DiagramSpec;
+  const scene = {
+    geometryStudio: { id: 'diagram', spec },
+    narration: 'Un server contatta il secondo.',
+    studioCues: [{ anchor: 'Un server contatta' }],
+    autoplay: true,
+  };
+  expect(findGeometryProblems(scene)).toEqual(['Invalid diagram references or beats.']);
+  expect(renderDiagramFrame(spec, phone, 0, 1).problems).toContain('label-association');
+  expect(
+    findGeometryProblems({
+      ...scene,
+      geometryStudio: {
+        id: 'diagram',
+        spec: {
+          ...spec,
+          nodes: spec.nodes.map((node, index) => ({
+            ...node,
+            label: `Server\n192.168.10.${index + 1}`,
+          })),
+        },
+      },
+    })
+  ).toEqual([]);
+});

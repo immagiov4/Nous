@@ -104,6 +104,11 @@ function hasUniqueIds(entries: readonly { id: string }[]) {
   return new Set(entries.map(entry => entry.id)).size === entries.length;
 }
 
+export function hasDistinctDiagramNodes(nodes: DiagramBoard['nodes']) {
+  const renderedIdentities = nodes.map(({ label, glyph }) => JSON.stringify([label, glyph]));
+  return new Set(renderedIdentities).size === renderedIdentities.length;
+}
+
 function hasValidMembership(spec: DiagramBoard) {
   const regionPosition = new Map(spec.regions.map((region, index) => [region.id, index]));
   return spec.nodes.every(({ regions, ports }) => {
@@ -125,6 +130,7 @@ function hasValidMembership(spec: DiagramBoard) {
 
 function hasValidBoardReferences(spec: DiagramBoard) {
   if (![spec.regions, spec.nodes, spec.links].every(hasUniqueIds)) return false;
+  if (!hasDistinctDiagramNodes(spec.nodes)) return false;
   if (!hasValidMembership(spec)) return false;
   const nodes = new Map(spec.nodes.map(node => [node.id, node]));
   const links = new Map(spec.links.map(link => [link.id, link]));
