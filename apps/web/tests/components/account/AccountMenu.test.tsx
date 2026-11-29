@@ -83,6 +83,30 @@ describe('AccountMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Logout' })).toBeEnabled();
   });
 
+  test('keeps the account menu clear of errors from a replaced session', async () => {
+    const user = userEvent.setup();
+    const oldAccount = createDeferred<Response>();
+    saveAccountSession(['email']);
+    fetchMock.mockReturnValueOnce(oldAccount.promise);
+    render(<AccountMenu />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole('button', { name: /Apri menu account/ }));
+
+    await act(async () => {
+      saveSupabaseSession({
+        accessToken: 'new-token',
+        user: { id: 'user-123', email: 'new@example.com' },
+      });
+      oldAccount.resolve(Response.json({ id: 'user-123', email: 'student@example.com' }));
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'Apri menu account per new@example.com' })
+    ).toBeVisible();
+    expect(screen.getByRole('menu')).toBeVisible();
+    expect(screen.queryByText(/Dati account temporaneamente non disponibili/)).toBeNull();
+  });
+
   test.each([
     false,
     true,

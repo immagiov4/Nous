@@ -6,6 +6,7 @@ import {
   isPasswordAccount,
   requestSupabaseEmailChange,
   type SupabaseAccount,
+  SupabaseAccountSessionChangedError,
   sendPasswordRecovery,
   updateSupabasePassword,
 } from '../../services/auth/supabaseAuth.ts';
@@ -139,6 +140,7 @@ export default function AccountSettingsDialog({
       setNewEmail('');
       setSuccessMessage(t('Controlla la posta per confermare il nuovo indirizzo email.'));
     } catch (error) {
+      if (error instanceof SupabaseAccountSessionChangedError) return;
       console.error('[Nous][Account] Email update failed.', error);
       setErrorMessage(t('Cambio email non riuscito. Riprova.'));
     } finally {
@@ -158,6 +160,7 @@ export default function AccountSettingsDialog({
       setNewPassword('');
       setSuccessMessage(t('Password aggiornata.'));
     } catch (error) {
+      if (error instanceof SupabaseAccountSessionChangedError) return;
       console.error('[Nous][Account] Password update failed.', error);
       setErrorMessage(t('Cambio password non riuscito. Riprova.'));
     } finally {

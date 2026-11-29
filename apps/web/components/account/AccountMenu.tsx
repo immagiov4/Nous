@@ -6,6 +6,7 @@ import {
   loadSupabaseAccount,
   readSupabaseSession,
   type SupabaseAccount,
+  SupabaseAccountSessionChangedError,
   signOutSupabase,
   subscribeToSupabaseSession,
 } from '../../services/auth/supabaseAuth.ts';
@@ -87,6 +88,7 @@ export default function AccountMenu({
           }
         })
         .catch(error => {
+          if (error instanceof SupabaseAccountSessionChangedError) return;
           console.error('[Nous][Account] Account load failed.', error);
           if (isActive) {
             setMenuError(t('Dati account temporaneamente non disponibili. Riprova.'));

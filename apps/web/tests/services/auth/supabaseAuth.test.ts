@@ -28,15 +28,21 @@ import { createDeferred } from '../../helpers/deferred.ts';
 
 const createAccessToken = ({
   passwordSetupRequired = false,
+  sessionId,
+  issuedAt,
   userId = 'user-123',
 }: {
   passwordSetupRequired?: boolean;
+  sessionId?: string;
+  issuedAt?: number;
   userId?: string;
 } = {}): string => {
   const encode = (value: unknown) =>
     btoa(JSON.stringify(value)).replaceAll(/\+/g, '-').replaceAll(/\//g, '_').replaceAll(/=/g, '');
   return `${encode({ alg: 'none' })}.${encode({
     sub: userId,
+    session_id: sessionId,
+    iat: issuedAt,
     email: `${userId}@example.com`,
     app_metadata: {
       provider: 'email',
@@ -237,6 +243,59 @@ describe('Supabase auth session storage', () => {
 
     await logout;
     expect(readSupabaseSession()).toBeNull();
+  });
+
+  const originalSessionId = '7e041a53-6cc9-4553-9c1e-95c4108b2ab7';
+  test.each([
+    { sameSession: true, sessionId: originalSessionId },
+    { sameSession: false, sessionId: '7bfda27a-9658-450c-8e10-8fca3e82a69d' },
+  ])('signs out only its Supabase session after a storage update (same session: $sameSession)', async ({
+    sameSession,
+    sessionId,
+  }) => {
+    saveSupabaseSession({
+      accessToken: createAccessToken({ sessionId: originalSessionId, issuedAt: 1 }),
+    });
+    const response = createDeferred<Response>();
+    fetchMock.mockReturnValueOnce(response.promise);
+
+    const logout = signOutSupabase();
+    const accessToken = createAccessToken({ sessionId, issuedAt: 2 });
+    globalThis.localStorage.setItem('nousSupabaseSession', JSON.stringify({ accessToken }));
+    response.resolve(new Response(null, { status: 204 }));
+
+    await logout;
+    expect(readSupabaseSession()?.accessToken ?? null).toBe(sameSession ? null : accessToken);
+  });
+
+  test('sends an account update with current credentials when refresh finishes before dispatch', async () => {
+    saveSupabaseSession({ accessToken: 'old-token', refreshToken: 'old-refresh-token' });
+    const body = createDeferred<{ access_token: string }>();
+    const parsing = createDeferred();
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: () => {
+          parsing.resolve();
+          return body.promise;
+        },
+      })
+      .mockResolvedValueOnce(Response.json({ id: 'user-123' }));
+
+    const refresh = refreshSupabaseSession();
+    await parsing.promise;
+    body.resolve({ access_token: 'rotated-token' });
+    const update = requestSupabaseEmailChange('updated@example.com');
+
+    await expect(update).resolves.toMatchObject({ id: 'user-123' });
+    await refresh;
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      'https://supabase.test/auth/v1/user',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer rotated-token' }),
+        method: 'PUT',
+      })
+    );
   });
 
   test('does not send a pending account update with a replacement session after refresh', async () => {
@@ -531,6 +590,41 @@ describe('Supabase auth session storage', () => {
     await expect(request).resolves.toMatchObject({ status: 401 });
     expect(fetchMock).toHaveBeenCalledTimes(stage === 'retry' ? 3 : 1);
     expect(readSupabaseSession()).toEqual(newerSession);
+  });
+
+  test('refreshes rotated but expired credentials before retrying a delayed 401', async () => {
+    saveSupabaseSession({ accessToken: 'old-token', refreshToken: 'old-refresh-token' });
+    const response = createDeferred<Response>();
+    const sent = createDeferred();
+    fetchMock
+      .mockImplementationOnce(() => {
+        sent.resolve();
+        return response.promise;
+      })
+      .mockResolvedValueOnce(
+        Response.json({
+          access_token: 'expired-rotated-token',
+          expires_at: Math.floor(Date.now() / 1000) - 60,
+        })
+      )
+      .mockImplementationOnce((_input, init) => {
+        if (init?.headers?.Authorization === 'Bearer expired-rotated-token') {
+          return new Response(null, { status: 401 });
+        }
+        return Response.json({
+          access_token: 'valid-rotated-token',
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+        });
+      })
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    const request = fetchWithSupabaseAuth('https://backend.test/api/projects');
+    await sent.promise;
+    await refreshSupabaseSession();
+    response.resolve(new Response(null, { status: 401 }));
+
+    await expect(request).resolves.toMatchObject({ status: 204 });
+    expect(readSupabaseSession()?.accessToken).toBe('valid-rotated-token');
   });
 
   test('clears an invalid refresh session instead of retrying indefinitely', async () => {

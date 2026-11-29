@@ -44,6 +44,12 @@ export class SupabasePasswordSetupError extends Error {
   }
 }
 
+export class SupabaseAccountSessionChangedError extends Error {
+  constructor() {
+    super('Account update failed.');
+  }
+}
+
 interface SupabaseAuthResponse {
   access_token?: string;
   expires_at?: number;
@@ -312,11 +318,30 @@ const notifySupabaseSessionChange = (): void => {
 const hasSameSessionTokens = (left: SessionTokens | null, right: SessionTokens): boolean =>
   left?.accessToken === right.accessToken && left.refreshToken === right.refreshToken;
 
+const hasSameSupabaseSessionId = (previousToken: string, currentToken: string): boolean => {
+  const previous = decodeJwtPayload(previousToken);
+  const current = decodeJwtPayload(currentToken);
+  return (
+    typeof previous?.session_id === 'string' &&
+    previous.session_id.length > 0 &&
+    previous.session_id === current?.session_id &&
+    typeof previous.sub === 'string' &&
+    previous.sub === current.sub
+  );
+};
+
 const observeSessionTokens = (session: SupabaseUserSession | null): void => {
   if (session ? hasSameSessionTokens(observedSessionTokens, session) : !observedSessionTokens) {
     return;
   }
-  sessionGeneration += 1;
+  // A refresh in another tab changes credentials but retains Supabase's session ID.
+  if (
+    !session ||
+    !observedSessionTokens ||
+    !hasSameSupabaseSessionId(observedSessionTokens.accessToken, session.accessToken)
+  ) {
+    sessionGeneration += 1;
+  }
   observedSessionTokens = session && {
     accessToken: session.accessToken,
     refreshToken: session.refreshToken,
@@ -518,7 +543,7 @@ const fetchWithSupabaseSession = async (
   input: RequestInfo | URL,
   init: RequestInit,
   options: { readonly expectedStatuses?: readonly number[]; readonly accountId?: string },
-  { generation, session }: Awaited<ReturnType<typeof readSupabaseRequestSession>>
+  { generation, session: capturedSession }: Awaited<ReturnType<typeof readSupabaseRequestSession>>
 ): Promise<Response> => {
   const expectedStatuses = options.expectedStatuses ?? [];
   const assertRequestAccount = (requestSession: SupabaseUserSession | null) => {
@@ -538,7 +563,8 @@ const fetchWithSupabaseSession = async (
     });
   };
 
-  if (session && !ownsSupabaseSession(session, generation)) {
+  const session = capturedSession && getSessionInGeneration(generation);
+  if (capturedSession && !session) {
     throw new Error('The account changed during the request.');
   }
   const response = await sendRequest(session);
@@ -548,11 +574,8 @@ const fetchWithSupabaseSession = async (
   }
 
   assertRequestAccount(session);
-  const currentSession = session && getSessionInGeneration(generation);
   const refreshedSession =
-    session && currentSession && hasSameSessionTokens(currentSession, session)
-      ? await refreshSupabaseSession()
-      : currentSession;
+    session && getSessionInGeneration(generation) ? await refreshSupabaseSession() : null;
   if (!refreshedSession || !ownsSupabaseSession(refreshedSession, generation)) {
     logBackendFailureCorrelation(response, expectedStatuses);
     return response;
@@ -617,10 +640,12 @@ const requestCurrentSupabaseAccount = async (
   method: 'GET' | 'PUT',
   body?: Record<string, unknown>
 ): Promise<SupabaseAccount> => {
-  const { generation, session } = await readSupabaseRequestSession();
-  if (!session || !ownsSupabaseSession(session, generation)) {
+  const { generation, session: capturedSession } = await readSupabaseRequestSession();
+  if (!capturedSession) {
     throw new Error('An authenticated session is required.');
   }
+  const session = getSessionInGeneration(generation);
+  if (!session) throw new SupabaseAccountSessionChangedError();
 
   const { anonKey, supabaseUrl } = getSupabaseAuthConfig();
   const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
@@ -634,7 +659,9 @@ const requestCurrentSupabaseAccount = async (
   });
 
   if (!response.ok) {
-    if (response.status === 401 && ownsSupabaseSession(session, generation)) {
+    const currentSession = getSessionInGeneration(generation);
+    if (!currentSession) throw new SupabaseAccountSessionChangedError();
+    if (response.status === 401 && hasSameSessionTokens(currentSession, session)) {
       clearSupabaseSession();
     }
     throw new Error('Account update failed.');
@@ -643,7 +670,7 @@ const requestCurrentSupabaseAccount = async (
   const payload = (await response.json()) as SupabaseAuthUserResponse;
   const currentSession = getSessionInGeneration(generation);
   if (!currentSession) {
-    throw new Error('Account update failed.');
+    throw new SupabaseAccountSessionChangedError();
   }
   const account = normalizeSupabaseAccount(payload, currentSession.user);
   writeSupabaseSession({
@@ -731,11 +758,12 @@ const completeSupabaseRecoveryPassword = async (
 
 export const completeSupabasePasswordSetup = async (password: string): Promise<void> => {
   const requestSession = await readSupabaseRequestSession();
-  const { generation, session } = requestSession;
-  if (!session) {
+  const { generation, session: capturedSession } = requestSession;
+  if (!capturedSession) {
     throw new SupabasePasswordSetupError('expired');
   }
-  if (!ownsSupabaseSession(session, generation)) {
+  const session = getSessionInGeneration(generation);
+  if (!session) {
     throw new SupabasePasswordSetupError('retryable');
   }
   if (!session.user?.passwordSetupRequired) {
