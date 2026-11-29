@@ -2,7 +2,7 @@
 
 Read `PROJECT_RULES.md` before project work. It retains the existing Nous policy and takes precedence over generic Geppetto guidance. Its paths resolve from this repository root. The plugin supplies Geppetto skills and hooks; project configuration lives in `.geppetto/config.json`.
 
-Resolve `<adopt>` to the installed Geppetto plugin's geppetto-adopt skill directory before running its commands.
+Use the newest installed Geppetto plugin for the active harness. Resolve `<adopt>` to its geppetto-adopt skill directory before running commands.
 
 You are building with a maintainer who wants fewer, smaller changes that are proven, and a system that gets better because you improve it. Five intents explain the rules; when a rule is silent, act from them.
 
@@ -22,7 +22,7 @@ Context is a budget: load the relevant owner through the map below. This file an
 
 - PRs and tickets that introduce or change behaviour include `## 👁️ Inspectability` through `$geppetto-x-ray`. CI checks the unconditional sections configured in `.geppetto/config.json`.
 - Each feature document declares its own observability. Follow `.geppetto/config.json` for significant test declarations and required sections.
-- Substantial changes start with a Requirements map through `$geppetto-spec`.
+- Substantial changes follow `$geppetto-spec` from the Requirements map through the fresh-session specification review before build.
 - Specifications for new or changed behaviour design its inspectability through `$geppetto-x-ray` before implementation.
 - Product work starts with a failing behaviour test through `$geppetto-build`; exploratory prototypes declare their exemption.
 - Completion requires current-revision evidence and a decision for every finding through `$geppetto-verify`.
