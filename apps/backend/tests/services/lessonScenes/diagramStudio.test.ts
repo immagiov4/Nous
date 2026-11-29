@@ -55,7 +55,7 @@ const strip = {
 
 const labelText = (root: ReturnType<typeof renderDiagramFrame>['surface']) =>
   [...descendants(root)].filter(node => node.label).map(node => node.textContent);
-const evidenceFrom = (quote: string) => [{ source: 'section', quote }];
+const cite = <T>(value: T, quote: string) => ({ source: 'section', value, quote });
 
 const topology = {
   ...routedPacket,
@@ -112,7 +112,14 @@ test('matches the narrated IPv4 mask and paints the actual two octets', () => {
     'Con /25 cambia un bit.',
     'In .25 vale zero, in .150 vale uno.',
   ];
-  const draft = { spec: strip, anchors, evidence: evidenceFrom(narration) };
+  const draft = {
+    spec: {
+      ...strip,
+      octets: strip.octets.map(value => cite(value, anchors[2])),
+      beats: strip.beats.map(beat => ({ ...beat, prefix: cite(beat.prefix, narration) })),
+    },
+    anchors,
+  };
   const candidate = planDiagram(draft, { section: narration, narration });
   expect(candidate?.studioCues.map(cue => cue.anchor)).toEqual(anchors);
   expect(
@@ -133,30 +140,66 @@ test('matches the narrated IPv4 mask and paints the actual two octets', () => {
 test('rejects packets referring to a missing edge and values absent from the lesson', () => {
   const narration = 'Il client cerca il MAC locale. Il gateway inoltra. Il server riceve.';
   const anchors = ['Il client cerca il MAC locale.', 'Il gateway inoltra.', 'Il server riceve.'];
-  const draft = { spec: routedPacket, anchors };
-  expect(
-    planDiagram({ ...draft, evidence: evidenceFrom(narration) }, { section: narration, narration })
-  ).toBeUndefined();
-  const section = `${narration} 192.168.10.0/24, 192.168.20.0/24, Stampante, 192.168.10.1, 192.168.20.1, 192.168.20.80.`;
-  expect(
-    planDiagram({ ...draft, evidence: evidenceFrom(section) }, { section, narration })
-  ).toBeDefined();
-  expect(
-    planDiagram({ ...draft, evidence: evidenceFrom(narration) }, { section, narration })
-  ).toBeUndefined();
-  expect(
-    planDiagram(
-      { ...draft, evidence: evidenceFrom(`${section} nuova citazione`) },
-      { section, narration }
-    )
-  ).toBeUndefined();
-  const broken = {
+  const section = `${narration} 192.168.10.0/24, 192.168.20.0/24, Stampante, Gateway lato locale 192.168.10.1, Gateway lato remoto 192.168.20.1. IP di destinazione 192.168.20.80.`;
+  const spec = {
     ...routedPacket,
+    nodes: routedPacket.nodes.map(({ label, ports, ...node }) => ({
+      ...node,
+      name: cite(label, section),
+      ports: ports?.map(({ region, label }) => ({
+        region,
+        address: cite(label === '.10.1' ? '192.168.10.1' : '192.168.20.1', section),
+      })),
+    })),
+    regions: routedPacket.regions.map(({ id, label }) => ({ id, name: cite(label, section) })),
+    packetDestination: cite(routedPacket.packetDestination, section),
+    links: routedPacket.links.map(link => ({
+      ...link,
+      evidence: { source: 'section', quote: section },
+    })),
+  };
+  const draft = { spec, anchors };
+  expect(planDiagram(draft, { section: narration, narration })).toBeUndefined();
+  expect(planDiagram(draft, { section, narration })).toBeDefined();
+  const broken = {
+    ...spec,
     beats: [{ kind: 'packet', link: 'unknown' }, ...routedPacket.beats.slice(1)],
   };
-  expect(
-    planDiagram({ ...draft, spec: broken, evidence: evidenceFrom(section) }, { section, narration })
-  ).toBeUndefined();
+  expect(planDiagram({ ...draft, spec: broken }, { section, narration })).toBeUndefined();
+});
+
+test('composes the device name and address from separate cited fields', () => {
+  const narration = 'La stampante è sulla rete locale.';
+  const section = `${narration}\n| Stampante | 192.168.10.50 |`;
+  const example = {
+    spec: {
+      kind: 'board',
+      title: 'Consegna locale',
+      regions: [],
+      nodes: [
+        {
+          id: 'printer',
+          name: cite('Stampante', 'La stampante è sulla rete locale.'),
+          address: cite('192.168.10.50', '| Stampante | 192.168.10.50 |'),
+          glyph: 'printer',
+          regions: [],
+        },
+      ],
+      links: [],
+      beats: [{ kind: 'focus', node: 'printer' }],
+    },
+    anchors: [narration],
+  };
+  const planned = planDiagram(example, { section, narration });
+  expect(planned?.geometryStudio.spec).toMatchObject({
+    nodes: [{ label: 'Stampante\n192.168.10.50' }],
+  });
+  expect(planDiagram(example, { section: narration, narration })).toBeUndefined();
+  const withoutName = { section: section.replaceAll('stampante', 'periferica'), narration };
+  expect(planDiagram(example, withoutName)).toBeUndefined();
+  const unsupportedAddress = structuredClone(example);
+  unsupportedAddress.spec.nodes[0].address.value = '192.168.10.51';
+  expect(planDiagram(unsupportedAddress, { section, narration })).toBeUndefined();
 });
 
 function orderedLane(title: string, labels: string[]) {

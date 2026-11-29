@@ -240,7 +240,13 @@ function drawBoard(
     paint.label(copy.packetIp(spec.packetDestination), [width / 2, y + MIN_TEXT_PX], {
       data: true,
     });
-    paint.label(copy.packetMac(to.label), [width / 2, y + 2 * MIN_TEXT_PX + PAD], { data: true });
+    paint.label(
+      copy.packetMac(to.label.split('\n', 1)[0]),
+      [width / 2, y + 2 * MIN_TEXT_PX + PAD],
+      {
+        data: true,
+      }
+    );
   }
 }
 

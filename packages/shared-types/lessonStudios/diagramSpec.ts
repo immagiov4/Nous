@@ -45,18 +45,50 @@ export const DiagramSpecSchema = z.discriminatedUnion('kind', [
   DiagramBoardSchema,
   DiagramBitStripSchema,
 ]);
-export const DiagramDraftSchema = z.strictObject({
-  spec: DiagramSpecSchema,
-  anchors: z.array(label),
-  evidence: z
+const citation = {
+  source: z.enum(['section', 'narration']),
+  quote: label,
+};
+const citedText = z.strictObject({ ...citation, value: label });
+const citedAddress = z.strictObject({ ...citation, value: ipv4 });
+const DiagramBoardDraftSchema = z.strictObject({
+  kind: z.literal('board'),
+  title: label,
+  regions: z.array(z.strictObject({ id, name: citedText })),
+  nodes: z
     .array(
       z.strictObject({
-        source: z.enum(['section', 'narration']),
-        quote: label,
+        id,
+        name: citedText.extend({ value: label.regex(/^(?!.*(?:\d{1,3}\.){3}\d{1,3})[^\r\n]+$/u) }),
+        address: citedAddress.optional(),
+        glyph,
+        regions: z.array(id),
+        ports: z.array(z.strictObject({ region: id, address: citedAddress })).optional(),
+      })
+    )
+    .min(1),
+  links: z.array(z.strictObject({ ...link.shape, evidence: z.strictObject(citation) })),
+  packetDestination: citedAddress.optional(),
+  beats: z.array(boardBeat).min(1),
+});
+const DiagramBitStripDraftSchema = z.strictObject({
+  kind: z.literal('bit-strip'),
+  title: label,
+  octets: z.array(z.strictObject({ ...citation, value: octet })).length(2),
+  beats: z
+    .array(
+      z.strictObject({
+        prefix: z.strictObject({ ...citation, value: prefix }),
+        highlight: z.int().min(24).max(31).optional(),
       })
     )
     .min(1),
 });
+export const DiagramDraftSchema = z.strictObject({
+  spec: z.discriminatedUnion('kind', [DiagramBoardDraftSchema, DiagramBitStripDraftSchema]),
+  anchors: z.array(label),
+});
+export type DiagramDraft = z.infer<typeof DiagramDraftSchema>;
 export const DIAGRAM_STUDIO_ID = 'diagram';
 
 export type DiagramSpec = z.infer<typeof DiagramSpecSchema>;
