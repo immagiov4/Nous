@@ -79,9 +79,9 @@ describe('feedback API', () => {
     fetchWithSupabaseAuthMock.mockRejectedValue(rejection);
 
     await expectSafeFailure({
-      category: 'network',
+      category: 'request-rejected',
       httpStatus: undefined,
-      cause: 'request-rejected',
+      cause: 'authenticated-fetch-rejected',
     });
   });
 
@@ -101,7 +101,22 @@ describe('feedback API', () => {
     await expectSafeFailure({
       category: 'invalid-response',
       httpStatus: 200,
-      cause: 'json-read-failed',
+      cause: 'invalid-json',
+    });
+  });
+
+  test('distinguishes an interrupted response body from invalid JSON', async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.error(new TypeError(privateValues.join(' ')));
+      },
+    });
+    fetchWithSupabaseAuthMock.mockResolvedValue(new Response(stream, { status: 200 }));
+
+    await expectSafeFailure({
+      category: 'request-rejected',
+      httpStatus: 200,
+      cause: 'response-read-failed',
     });
   });
 

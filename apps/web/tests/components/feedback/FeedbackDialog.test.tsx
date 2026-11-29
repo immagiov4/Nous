@@ -228,7 +228,8 @@ describe('FeedbackDialog', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'Descrizione' }), description);
     await user.click(screen.getByRole('button', { name: 'Aggiungi uno screenshot' }));
-    await user.click(await screen.findByRole('button', { name: 'Invia segnalazione' }));
+    await screen.findByRole('img', { name: 'Anteprima screenshot allegato' });
+    await user.click(screen.getByRole('button', { name: 'Invia segnalazione' }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Invio non riuscito. Controlla la connessione e riprova.');

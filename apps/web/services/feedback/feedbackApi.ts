@@ -28,12 +28,13 @@ const feedbackResponseSchema = z.object({
 export type SubmittedFeedback = z.infer<typeof feedbackResponseSchema>['feedback'];
 
 type FeedbackFailure =
-  | { category: 'network'; cause: 'request-rejected'; httpStatus?: never }
+  | { category: 'request-rejected'; cause: 'authenticated-fetch-rejected'; httpStatus?: never }
+  | { category: 'request-rejected'; cause: 'response-read-failed'; httpStatus: number }
   | { category: 'http'; httpStatus: number; cause?: never }
   | {
       category: 'invalid-response';
       httpStatus: number;
-      cause: 'json-read-failed' | 'unexpected-payload';
+      cause: 'invalid-json' | 'unexpected-payload';
     };
 
 export class FeedbackSubmissionError extends Error {
@@ -60,17 +61,21 @@ export const submitFeedback = async (input: SubmitFeedbackInput): Promise<Submit
       body: JSON.stringify(input),
     });
   } catch {
-    throw new FeedbackSubmissionError({ category: 'network', cause: 'request-rejected' });
+    // The authenticated helper can also reject while refreshing the session.
+    throw new FeedbackSubmissionError({
+      category: 'request-rejected',
+      cause: 'authenticated-fetch-rejected',
+    });
   }
 
   const httpStatus = response.status;
   if (!response.ok) throw new FeedbackSubmissionError({ category: 'http', httpStatus });
-  const body: unknown = await response.json().catch(() => {
-    throw new FeedbackSubmissionError({
-      category: 'invalid-response',
-      httpStatus,
-      cause: 'json-read-failed',
-    });
+  const body: unknown = await response.json().catch((error: unknown) => {
+    throw new FeedbackSubmissionError(
+      error instanceof SyntaxError
+        ? { category: 'invalid-response', httpStatus, cause: 'invalid-json' }
+        : { category: 'request-rejected', httpStatus, cause: 'response-read-failed' }
+    );
   });
   const parsed = feedbackResponseSchema.safeParse(body);
   if (!parsed.success) {
