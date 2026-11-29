@@ -232,6 +232,12 @@ describe('FeedbackDialog', () => {
     await user.type(screen.getByRole('textbox', { name: 'Descrizione' }), description);
     await user.click(screen.getByRole('button', { name: 'Aggiungi uno screenshot' }));
     await screen.findByRole('img', { name: 'Anteprima screenshot allegato' });
+    const consoleBeforeCapture = {
+      debug: console.debug,
+      info: console.info,
+      warn: console.warn,
+      error: console.error,
+    };
     const stopDiagnostics = initializeFeedbackDiagnostics();
     try {
       const entriesBeforeSubmit = getFeedbackDiagnosticsSnapshot().consoleEntries;
@@ -240,6 +246,7 @@ describe('FeedbackDialog', () => {
       expect(getFeedbackDiagnosticsSnapshot().consoleEntries).toEqual(entriesBeforeSubmit);
     } finally {
       stopDiagnostics();
+      Object.assign(console, consoleBeforeCapture);
     }
 
     const alert = screen.getByRole('alert');
