@@ -21,7 +21,7 @@ function gitPaths(directory, args) {
     .filter(Boolean);
 }
 
-export function trackedPaths(revision, directory = process.cwd()) {
+function trackedPaths(revision, directory = process.cwd()) {
   if (revision?.startsWith('-')) throw new Error('Expected a Git revision.');
   return gitPaths(
     directory,
@@ -71,7 +71,7 @@ function redistributesParentFiles(path, entries, before, after) {
   );
 }
 
-export function directoryGrowth(beforePaths, afterPaths) {
+function directoryGrowth(beforePaths, afterPaths) {
   const before = inventory(beforePaths);
   const after = inventory(afterPaths);
   const warnings = [];
@@ -97,7 +97,7 @@ export function warnOnDirectoryGrowth(base, directory, { added, removed }) {
   }
 }
 
-export function prefixClusters(paths) {
+function prefixClusters(paths) {
   const clusters = [];
   for (const [path, { files }] of inventory(paths)) {
     if (isExcludedDirectory(path)) continue;
