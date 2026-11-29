@@ -361,7 +361,10 @@ export const resolveCodexServiceTierForSlot = (
     : undefined;
 };
 
-const PROVIDER_MODEL_FIELDS: Record<AiProvider, Record<TextModelSlot, keyof GlobalModelConfig>> = {
+const PROVIDER_MODEL_FIELDS: Record<
+  AiProvider,
+  Record<TextModelSlot, keyof GlobalModelConfigPatch>
+> = {
   codex: {
     artifact: 'codexArtifactModel',
     artifactInteractive: 'codexArtifactInteractiveModel',
@@ -390,7 +393,7 @@ const PROVIDER_MODEL_FIELDS: Record<AiProvider, Record<TextModelSlot, keyof Glob
   },
 };
 
-const REASONING_EFFORT_FIELDS: Record<TextModelSlot, keyof GlobalModelConfig> = {
+const REASONING_EFFORT_FIELDS: Record<TextModelSlot, keyof GlobalModelConfigPatch> = {
   artifact: 'artifactReasoningEffort',
   artifactInteractive: 'artifactInteractiveReasoningEffort',
   assessment: 'assessmentReasoningEffort',
@@ -1105,29 +1108,6 @@ export const saveModelProfiles = async (profiles: ModelProfiles, expectedUpdated
   return { ...profiles, updatedAt };
 };
 
-const FLAT_PATCH_TEXT_SLOT_KEYS: Record<TextModelSlot, readonly (keyof GlobalModelConfigPatch)[]> =
-  {
-    artifact: ['artifactModel', 'codexArtifactModel', 'artifactReasoningEffort'],
-    artifactInteractive: [
-      'artifactInteractiveModel',
-      'codexArtifactInteractiveModel',
-      'artifactInteractiveReasoningEffort',
-    ],
-    assessment: ['assessmentModel', 'codexAssessmentModel', 'assessmentReasoningEffort'],
-    context: ['contextModel', 'codexContextModel', 'contextReasoningEffort'],
-    course: ['courseModel', 'codexCourseModel', 'courseReasoningEffort'],
-    lesson: ['lessonModel', 'codexLessonModel', 'lessonReasoningEffort'],
-    progress: ['progressModel', 'codexProgressModel', 'progressReasoningEffort'],
-    playbackPreparation: [
-      'playbackPreparationModel',
-      'codexPlaybackPreparationModel',
-      'playbackPreparationReasoningEffort',
-    ],
-    scene: ['sceneModel', 'codexSceneModel', 'sceneReasoningEffort'],
-    sceneIcon: ['sceneIconModel', 'codexSceneIconModel', 'sceneIconReasoningEffort'],
-    research: ['researchModel', 'codexResearchModel', 'researchReasoningEffort'],
-  };
-
 const syncDefaultProfileFromFlatPatch = (
   profiles: ModelProfiles | undefined,
   config: GlobalModelConfig,
@@ -1141,10 +1121,12 @@ const syncDefaultProfileFromFlatPatch = (
     patch.aiProviderOverrides !== undefined ||
     patch.codexFastModelSlots !== undefined;
   const slotChanged = (slot: TextModelSlot) =>
-    globalProviderChanged || FLAT_PATCH_TEXT_SLOT_KEYS[slot].some(key => patch[key] !== undefined);
+    globalProviderChanged ||
+    patch[PROVIDER_MODEL_FIELDS[migrated.text[slot].provider][slot]] !== undefined ||
+    patch[REASONING_EFFORT_FIELDS[slot]] !== undefined;
+  const imageModelField = migrated.image.provider === 'codex' ? 'codexArtifactModel' : 'imageModel';
   const imageChanged =
-    patch.imageModel !== undefined ||
-    patch.codexArtifactModel !== undefined ||
+    patch[imageModelField] !== undefined ||
     patch.aiProvider !== undefined ||
     patch.aiProviderOverrides !== undefined;
   return {

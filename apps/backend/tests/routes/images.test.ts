@@ -20,11 +20,13 @@ vi.mock('../../src/services/imageClient.js', () => ({
 }));
 
 const { createApp } = await import('../../src/index.js');
-const { patchGlobalModelConfig } = await import('../../src/config/modelConfig.js');
+const modelConfig = await import('../../src/config/modelConfig.js');
+const { patchGlobalModelConfig, resetModelConfigForTesting } = modelConfig;
 
 describe('POST /api/images/generate', () => {
   beforeEach(() => {
     process.env = { ...ORIGINAL_ENV };
+    resetModelConfigForTesting();
     patchGlobalModelConfig({ aiProvider: 'openrouter' });
     imageClientMocks.generateImage.mockReset();
     imageClientMocks.listModels.mockReset();
@@ -41,6 +43,7 @@ describe('POST /api/images/generate', () => {
 
   afterEach(() => {
     process.env = { ...ORIGINAL_ENV };
+    vi.restoreAllMocks();
   });
 
   test('lists image-capable models together with the effective backend selection', async () => {
@@ -54,6 +57,32 @@ describe('POST /api/images/generate', () => {
       selectedModel: expect.any(String),
       models: [{ id: 'google/gemini-3.1-flash-lite-image', name: 'Nano Banana 2 Lite' }],
     });
+  });
+
+  test('reports the resolved OpenRouter image target when the flat field differs', async () => {
+    const flat = patchGlobalModelConfig({ imageModel: 'example/flat-image' });
+    const profiles = modelConfig.migrateFlatModelConfig(flat);
+    const [profile] = profiles.profiles;
+    const image = { provider: 'openrouter', model: 'example/profile-image' } as const;
+    await modelConfig.saveModelProfiles(
+      { ...profiles, profiles: [{ ...profile, image }] },
+      flat.updatedAt
+    );
+    const resolved = await modelConfig.getResolvedModelConfigForUser({});
+    // Exercise the route boundary with a retained legacy value alongside the profile.
+    vi.spyOn(modelConfig, 'getResolvedModelConfigForUser').mockResolvedValue({
+      ...resolved,
+      imageModel: flat.imageModel,
+    });
+    const app = createApp();
+
+    const models = await request(app).get('/api/images/models');
+    const generation = await request(app).post('/api/images/generate').send({ prompt: 'Leaf' });
+
+    expect(models.status).toBe(200);
+    expect(models.body.selectedModel).toBe(image.model);
+    expect(generation.status).toBe(200);
+    expect(imageClientMocks.generateImage).toHaveBeenCalledWith({ ...image, prompt: 'Leaf' });
   });
 
   test('routes Codex image generation through the authenticated app-server capability', async () => {

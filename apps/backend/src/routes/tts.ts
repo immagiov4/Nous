@@ -6,12 +6,7 @@ import * as z from 'zod';
 import { getCurrentUser } from '../auth/currentUser.js';
 import { getResolvedModelConfigForUser } from '../config/modelConfig.js';
 import { prepareSpeech, synthesizeSpeech } from '../services/speechPreparation.js';
-import {
-  DEFAULT_TTS_MODEL,
-  MAX_TTS_TEXT_CHARS,
-  OpenRouterTtsError,
-  ttsClient,
-} from '../services/ttsClient.js';
+import { MAX_TTS_TEXT_CHARS, OpenRouterTtsError, ttsClient } from '../services/ttsClient.js';
 import {
   LessonPlaybackStaleError,
   LessonPlaybackTargetError,
@@ -31,15 +26,16 @@ const TTS_AUDIO_CACHE_MAX_AGE_SECONDS = 3_600;
 
 /**
  * GET /api/tts/models
- * Get OpenRouter TTS-capable models
+ * Describe the reader's profile-selected speech model.
  */
-router.get('/models', async (_req: Request, res: Response) => {
+router.get('/models', async (req: Request, res: Response) => {
   try {
+    const { ttsModel } = await getResolvedModelConfigForUser(getCurrentUser(req));
     const models = await ttsClient.listModels();
     res.json({
       success: true,
-      defaultModel: DEFAULT_TTS_MODEL,
-      models,
+      defaultModel: ttsModel,
+      models: models.filter(model => model.id === ttsModel),
     });
   } catch (error) {
     console.error('[TTS Models Route] Error:', error);
@@ -74,7 +70,7 @@ const sendSpeechError = (res: Response, error: unknown) => {
  * POST /api/tts
  * Generate speech from text
  *
- * Body: { text: string, model?: string, voice?: string, speed?: number }
+ * Body: { text: string, voice?: string, speed?: number }
  * Returns: audio binary data
  */
 router.post('/', async (req: Request, res: Response) => {

@@ -378,4 +378,58 @@ describe('global AI provider model mapping', () => {
       reasoningEffort: 'low',
     });
   });
+
+  test.each([
+    {
+      flatProvider: 'openrouter',
+      profileProvider: 'codex',
+      inactivePatch: {
+        codexArtifactModel: 'gpt-inactive',
+        codexContextModel: 'gpt-inactive',
+        codexLessonModel: 'gpt-inactive',
+      },
+    },
+    {
+      flatProvider: 'codex',
+      profileProvider: 'openrouter',
+      inactivePatch: {
+        artifactModel: 'example/inactive',
+        contextModel: 'example/inactive',
+        imageModel: 'example/inactive',
+        lessonModel: 'example/inactive',
+      },
+    },
+  ] as const)('retains named targets when patching inactive model fields on flat $flatProvider slots', async ({
+    flatProvider,
+    profileProvider,
+    inactivePatch,
+  }) => {
+    const flat = patchGlobalModelConfig({ aiProvider: flatProvider });
+    const customized = migrateFlatModelConfig({ ...flat, aiProvider: profileProvider });
+    await saveModelProfiles(customized, flat.updatedAt);
+
+    const updated = await patchAndPersistGlobalModelConfig(inactivePatch);
+    expect(updated).toMatchObject(inactivePatch);
+    expect((await loadModelProfiles()).profiles).toEqual(customized.profiles);
+  });
+
+  test('uses the newly active provider when a patch switches providers and changes models', async () => {
+    const flat = patchGlobalModelConfig({ aiProvider: 'openrouter' });
+    await saveModelProfiles(migrateFlatModelConfig(flat), flat.updatedAt);
+
+    await patchAndPersistGlobalModelConfig({
+      aiProvider: 'codex',
+      codexContextModel: 'gpt-new-context',
+      codexArtifactModel: 'gpt-new-image',
+      contextModel: 'example/inactive-context',
+      imageModel: 'example/inactive-image',
+    });
+
+    const resolved = await getResolvedModelConfigForUser({});
+    expect(resolved.modelProfile?.text.context).toMatchObject({
+      provider: 'codex',
+      model: 'gpt-new-context',
+    });
+    expect(resolved.modelProfile?.image).toEqual({ provider: 'codex', model: 'gpt-new-image' });
+  });
 });
