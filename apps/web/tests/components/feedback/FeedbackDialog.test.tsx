@@ -4,12 +4,19 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const submitFeedbackMock = vi.hoisted(() => vi.fn());
+const fetchWithSupabaseAuthMock = vi.hoisted(() => vi.fn());
 const captureFeedbackScreenshotMock = vi.hoisted(() => vi.fn());
 const getFeedbackDiagnosticsSnapshotMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../services/feedback/feedbackApi.ts', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../services/feedback/feedbackApi.ts')>()),
   submitFeedback: submitFeedbackMock,
+}));
+vi.mock('../../../services/auth/supabaseAuth.ts', () => ({
+  fetchWithSupabaseAuth: fetchWithSupabaseAuthMock,
+}));
+vi.mock('../../../services/openrouter/config.ts', () => ({
+  getBackendUrl: () => 'https://api.nous.test',
 }));
 vi.mock('../../../services/feedback/captureScreenshot.ts', () => ({
   captureFeedbackScreenshot: captureFeedbackScreenshotMock,
@@ -29,7 +36,10 @@ vi.mock('../../../components/shared/SpeechInputButton.tsx', () => ({
 
 const { default: FeedbackDialog } = await import('../../../components/feedback/FeedbackDialog.tsx');
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('FeedbackDialog', () => {
   beforeEach(() => {
@@ -192,6 +202,73 @@ describe('FeedbackDialog', () => {
       )
     );
     expect(getFeedbackDiagnosticsSnapshotMock).toHaveBeenCalledTimes(2);
+  });
+
+  test('logs only bounded diagnostics when feedback submission fails', async () => {
+    const user = userEvent.setup();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const description = 'Synthetic private feedback text.';
+    const screenshot = { dataUrl: 'data:image/png;base64,c2NyZWVuc2hvdA==' };
+    const privateValues = [
+      description,
+      screenshot.dataUrl,
+      'synthetic-raw-response-body',
+      'synthetic-access-token',
+      'https://private.nous.test/current-page',
+    ];
+    const { submitFeedback } = await vi.importActual<
+      typeof import('../../../services/feedback/feedbackApi.ts')
+    >('../../../services/feedback/feedbackApi.ts');
+    submitFeedbackMock.mockImplementationOnce(submitFeedback);
+    fetchWithSupabaseAuthMock.mockResolvedValueOnce(
+      new Response(privateValues.join(' '), { status: 503 })
+    );
+    captureFeedbackScreenshotMock.mockResolvedValue(screenshot);
+    render(<FeedbackDialog onClose={vi.fn()} />);
+
+    await user.type(screen.getByRole('textbox', { name: 'Descrizione' }), description);
+    await user.click(screen.getByRole('button', { name: 'Aggiungi uno screenshot' }));
+    await user.click(await screen.findByRole('button', { name: 'Invia segnalazione' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Invio non riuscito. Controlla la connessione e riprova.');
+    expect(submitFeedbackMock).toHaveBeenCalledWith(
+      expect.objectContaining({ description, screenshot })
+    );
+    expect(warning.mock.calls).toEqual([
+      [
+        '[Nous][Feedback] Submission failed.',
+        {
+          category: 'http',
+          httpStatus: 503,
+          errorType: 'FeedbackSubmissionError',
+        },
+      ],
+    ]);
+    for (const privateValue of privateValues) {
+      expect(alert).not.toHaveTextContent(privateValue);
+      expect(JSON.stringify(warning.mock.calls)).not.toContain(privateValue);
+    }
+  });
+
+  test('logs a fixed diagnostic for an unexpected submission error', async () => {
+    const user = userEvent.setup();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    submitFeedbackMock.mockRejectedValue(new Error('synthetic-access-token'));
+    render(<FeedbackDialog onClose={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Voce' }));
+    await user.click(screen.getByRole('button', { name: 'Invia segnalazione' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Invio non riuscito. Controlla la connessione e riprova.'
+    );
+    expect(warning.mock.calls).toEqual([
+      [
+        '[Nous][Feedback] Submission failed.',
+        { category: 'unexpected', errorType: 'UnknownError' },
+      ],
+    ]);
   });
 
   test('does not block submission when optional screenshot capture fails', async () => {

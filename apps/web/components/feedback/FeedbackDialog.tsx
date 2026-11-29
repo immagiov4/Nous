@@ -10,6 +10,7 @@ import { captureFeedbackScreenshot } from '../../services/feedback/captureScreen
 import {
   type FeedbackCategory,
   type FeedbackScreenshot,
+  FeedbackSubmissionError,
   type SubmittedFeedback,
   submitFeedback,
 } from '../../services/feedback/feedbackApi.ts';
@@ -570,7 +571,13 @@ export default function FeedbackDialog({ onClose }: FeedbackDialogProps) {
         screenshot: category === 'bug' ? screenshot || undefined : undefined,
       });
       setSubmittedFeedback(feedback);
-    } catch {
+    } catch (error) {
+      console.warn(
+        '[Nous][Feedback] Submission failed.',
+        error instanceof FeedbackSubmissionError
+          ? { category: error.category, httpStatus: error.httpStatus, errorType: error.name }
+          : { category: 'unexpected', errorType: 'UnknownError' }
+      );
       setErrorMessage(t('Invio non riuscito. Controlla la connessione e riprova.'));
     } finally {
       setIsSubmitting(false);

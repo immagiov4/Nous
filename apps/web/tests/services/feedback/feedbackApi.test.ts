@@ -1,4 +1,6 @@
+import { inspect } from 'node:util';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { SubmitFeedbackInput } from '../../../services/feedback/feedbackApi.ts';
 
 const fetchWithSupabaseAuthMock = vi.hoisted(() => vi.fn());
 
@@ -13,8 +15,36 @@ const { FeedbackSubmissionError, submitFeedback } = await import(
   '../../../services/feedback/feedbackApi.ts'
 );
 
+const privateInput = {
+  category: 'bug',
+  description: 'Synthetic private feedback text.',
+  screenshot: { dataUrl: 'data:image/png;base64,c2NyZWVuc2hvdA==' },
+} satisfies SubmitFeedbackInput;
+const privateValues = [
+  privateInput.description,
+  privateInput.screenshot.dataUrl,
+  'synthetic-raw-response-body',
+  'synthetic-access-token',
+  'https://private.nous.test/current-page',
+];
+
+async function expectSafeFailure(expected: Record<string, unknown>) {
+  const submission = submitFeedback(privateInput);
+  await expect(submission).rejects.toBeInstanceOf(FeedbackSubmissionError);
+  await expect(submission).rejects.toMatchObject({
+    message: 'Invio della segnalazione non riuscito.',
+    ...expected,
+  });
+  const failure = inspect(await submission.catch((error: unknown) => error), { showHidden: true });
+  for (const privateValue of privateValues) {
+    expect(failure).not.toContain(privateValue);
+  }
+}
+
 describe('feedback API', () => {
-  beforeEach(() => fetchWithSupabaseAuthMock.mockReset());
+  beforeEach(() => {
+    fetchWithSupabaseAuthMock.mockReset();
+  });
 
   test('sends the authenticated feedback contract and returns its persisted state', async () => {
     fetchWithSupabaseAuthMock.mockResolvedValue(
@@ -43,13 +73,47 @@ describe('feedback API', () => {
     });
   });
 
-  test('returns a stable error instead of exposing backend details', async () => {
+  test('distinguishes a rejected request without retaining its original error', async () => {
+    const rejection = new TypeError(privateValues.join(' '));
+    rejection.name = 'synthetic-access-token';
+    fetchWithSupabaseAuthMock.mockRejectedValue(rejection);
+
+    await expectSafeFailure({
+      category: 'network',
+      httpStatus: undefined,
+      cause: 'request-rejected',
+    });
+  });
+
+  test.each([429, 503])('retains HTTP %i without reading the response body', async status => {
+    const response = new Response(privateValues.join(' '), { status });
+    fetchWithSupabaseAuthMock.mockResolvedValue(response);
+
+    await expectSafeFailure({ category: 'http', httpStatus: status });
+    expect(response.bodyUsed).toBe(false);
+  });
+
+  test('distinguishes invalid JSON from a failed HTTP response', async () => {
     fetchWithSupabaseAuthMock.mockResolvedValue(
-      new Response(JSON.stringify({ error: 'secret stack trace' }), { status: 500 })
+      new Response(privateValues.join(' '), { status: 200 })
     );
 
-    await expect(
-      submitFeedback({ category: 'enhancement', description: 'Vorrei un nuovo filtro.' })
-    ).rejects.toBeInstanceOf(FeedbackSubmissionError);
+    await expectSafeFailure({
+      category: 'invalid-response',
+      httpStatus: 200,
+      cause: 'json-read-failed',
+    });
+  });
+
+  test('rejects valid JSON with a malformed feedback result', async () => {
+    fetchWithSupabaseAuthMock.mockResolvedValue(
+      Response.json({ success: true, feedback: { id: privateValues[2] } })
+    );
+
+    await expectSafeFailure({
+      category: 'invalid-response',
+      httpStatus: 200,
+      cause: 'unexpected-payload',
+    });
   });
 });
