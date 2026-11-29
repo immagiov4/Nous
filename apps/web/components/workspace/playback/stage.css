@@ -2222,6 +2222,7 @@
 
 .lesson-player-stage .scene-fit {
   position: relative;
+  contain: layout;
   width: 100%;
   min-width: 0;
   min-height: 0;

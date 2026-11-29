@@ -253,6 +253,86 @@ beforeEach(() => {
   save.mockResolvedValue({ saved: true, merged: false, annotationId: 'annotation' });
 });
 
+test('gets the playback diagram engines ready before starting a text-only first passage', async () => {
+  vi.resetModules();
+  const { default: ColdLessonPlayer } = await import(
+    '../../../components/workspace/playback/LessonPlayer.tsx'
+  );
+  vi.useFakeTimers();
+  const report = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  let finishDrawing = () => {};
+  vi.mocked(mermaid.render)
+    .mockImplementationOnce(() =>
+      new Promise<void>(resolve => {
+        finishDrawing = resolve;
+      }).then(() => ({ diagramType: 'flowchart', svg: '<svg />' }))
+    )
+    .mockRejectedValueOnce(new Error('Sequence sample failed'));
+  render(<ColdLessonPlayer {...props} autoPlay={false} />);
+  const prepare = vi.mocked(useLessonPlayback).mock.calls.at(-1)?.[0].prepareVisuals;
+  if (!prepare) throw new Error('Playback must prepare its visual inputs');
+  const ready = vi.fn();
+  const startup = prepare(blocks, new AbortController().signal).then(ready);
+
+  try {
+    await vi.waitFor(() => expect(mermaid.render).toHaveBeenCalled());
+    expect(ready).not.toHaveBeenCalled();
+    finishDrawing();
+    await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce());
+  } finally {
+    finishDrawing();
+    await vi.runOnlyPendingTimersAsync();
+    await startup;
+    vi.useRealTimers();
+    report.mockRestore();
+  }
+  expect(vi.mocked(mermaid.render).mock.calls.map(([, code]) => code)).toEqual([
+    expect.stringMatching(/^flowchart\b/),
+    expect.stringMatching(/^sequenceDiagram\b/),
+    expect.stringMatching(/^journey\b/),
+  ]);
+  expect(ready).toHaveBeenCalledOnce();
+});
+
+test.each([
+  'text only',
+  'with a diagram',
+] as const)('releases playback %s if the optional diagram warmup misses its deadline', async kind => {
+  vi.resetModules();
+  const { default: ColdLessonPlayer } = await import(
+    '../../../components/workspace/playback/LessonPlayer.tsx'
+  );
+  vi.useFakeTimers();
+  const report = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  let finishDrawing = () => {};
+  vi.mocked(mermaid.render).mockImplementationOnce(() =>
+    new Promise<void>(resolve => {
+      finishDrawing = resolve;
+    }).then(() => ({ diagramType: 'flowchart', svg: '<svg />' }))
+  );
+  render(<ColdLessonPlayer {...props} autoPlay={false} />);
+  const prepare = vi.mocked(useLessonPlayback).mock.calls.at(-1)?.[0].prepareVisuals;
+  if (!prepare) throw new Error('Playback must prepare its visual inputs');
+  const ready = vi.fn();
+  const prepared: readonly LessonPlaybackBlock[] =
+    kind === 'text only'
+      ? blocks
+      : [{ ...blocks[0], visuals: [{ kind: 'mermaid', code: 'sequenceDiagram\nA->>B: Pass' }] }];
+  const startup = prepare(prepared, new AbortController().signal).then(ready);
+
+  try {
+    await vi.waitFor(() => expect(mermaid.render).toHaveBeenCalledOnce());
+    await vi.runOnlyPendingTimersAsync();
+    await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce());
+  } finally {
+    finishDrawing();
+    await vi.runOnlyPendingTimersAsync();
+    await startup;
+    vi.useRealTimers();
+    report.mockRestore();
+  }
+});
+
 test('reusing a contextual-note draft appends to the player composer and submits that visible text', async () => {
   const user = userEvent.setup();
   render(<LessonPlayer {...props} autoPlay={false} />);
@@ -1305,6 +1385,8 @@ test('prepares authored and stored playback diagrams once before narration, incl
   const prepare = vi.mocked(useLessonPlayback).mock.calls.at(-1)?.[0].prepareVisuals;
   if (!prepare) throw new Error('Playback must prepare its visual inputs');
   const signal = new AbortController().signal;
+  await prepare([], signal);
+  vi.mocked(mermaid.render).mockClear();
   await prepare(richBlocks, signal);
   const drawings = vi.mocked(mermaid.render).mock.calls.map(call => call[1]);
   expect(drawings).toHaveLength(11);

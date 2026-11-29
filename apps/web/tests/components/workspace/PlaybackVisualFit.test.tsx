@@ -168,6 +168,19 @@ test('formula-only content still fits when the text alone exceeds the viewport',
   expect(Number(card.style.getPropertyValue('--scene-scale'))).toBeCloseTo(2 / 3);
 });
 
+test('a formula that fits the slot keeps its responsive width without a layout override', () => {
+  const { card } = mount([], 120);
+  expect(card.style.width).toBe('');
+  expect(card.style.getPropertyValue('--scene-scale')).toBe('1');
+});
+
+test('a formula wider than its slot still fits at its intrinsic width', () => {
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(1200);
+  const { card } = mount([], 120);
+  expect(card.style.width).toBe('1200px');
+  expect(card.style.getPropertyValue('--scene-scale')).toBe('0.8');
+});
+
 test('an image without a formula retains whole-visual fitting', () => {
   const { card, images } = mount([1200], 0, false);
   expect(images[0].style.maxHeight).toBe('');
