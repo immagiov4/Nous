@@ -91,6 +91,7 @@ test.each([
   'display',
   'overlap',
   'tall',
+  'centered',
 ])('scrolls only the %s formula on a narrow phone', async mode => {
   const page = await browser.newPage({
     viewport: { width: 320, height: 800 },
@@ -128,6 +129,11 @@ test.each([
       expect(Math.round(numerator.y + numerator.height)).toBeLessThanOrEqual(
         Math.round(viewport.y + viewport.height)
       );
+    }
+    if (mode === 'centered') {
+      const overlap = await math.locator('.clap .rule').boundingBox();
+      if (!overlap) throw new Error('Expected the centered overlap');
+      expect(Math.round(overlap.x)).toBeGreaterThanOrEqual(Math.round(viewport.x));
     }
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => focused.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);

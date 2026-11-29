@@ -19,6 +19,29 @@ function scenePlainText(text: string) {
   );
 }
 
+function clipMathBox(element: Element, content: HTMLElement, box: DOMRect) {
+  let { left, right, top, bottom } = box;
+  for (
+    let parent = element.parentElement;
+    parent && parent !== content;
+    parent = parent.parentElement
+  ) {
+    const { overflowX, overflowY } = getComputedStyle(parent);
+    if (overflowX === 'visible' && overflowY === 'visible') continue;
+    const clip = parent.getBoundingClientRect();
+    if (overflowX !== 'visible') {
+      left = Math.max(left, clip.left);
+      right = Math.min(right, clip.right);
+    }
+    if (overflowY !== 'visible') {
+      top = Math.max(top, clip.top);
+      bottom = Math.min(bottom, clip.bottom);
+    }
+    if (left >= right || top >= bottom) return null;
+  }
+  return { left, top, bottom };
+}
+
 function mathPaintBounds(content: HTMLElement, range: Range) {
   const { left, top, bottom } = range.getBoundingClientRect();
   const bounds = { left, top, bottom };
@@ -26,12 +49,13 @@ function mathPaintBounds(content: HTMLElement, range: Range) {
   for (const element of content.querySelectorAll('*')) {
     const box = element.getBoundingClientRect();
     if (!box.width || !box.height) continue;
-    bounds.top = Math.min(bounds.top, box.top);
-    bounds.bottom = Math.max(bounds.bottom, box.bottom);
-  }
-  // KaTeX gives left overlaps zero layout width but keeps their painted inner box.
-  for (const overlap of content.querySelectorAll('.llap > .inner')) {
-    bounds.left = Math.min(bounds.left, overlap.getBoundingClientRect().left);
+    if (box.left >= bounds.left && box.top >= bounds.top && box.bottom <= bounds.bottom) continue;
+    // KaTeX draws some SVG shapes wide and clips them inside the expression.
+    const painted = clipMathBox(element, content, box);
+    if (!painted) continue;
+    bounds.left = Math.min(bounds.left, painted.left);
+    bounds.top = Math.min(bounds.top, painted.top);
+    bounds.bottom = Math.max(bounds.bottom, painted.bottom);
   }
   return bounds;
 }
@@ -60,6 +84,10 @@ function fitScrollableMath(viewport: HTMLSpanElement, content: HTMLElement, rang
     'paddingInlineStart',
     (box.left - math.left) / scaleX - viewport.scrollLeft
   );
+  if (viewport.scrollWidth <= viewport.clientWidth) {
+    viewport.style.paddingBlock = '';
+    return;
+  }
   reserveMathSpace(viewport, 'paddingBlockStart', -mathTop);
   reserveMathSpace(viewport, 'paddingBlockEnd', mathBottom - viewport.clientHeight);
 }

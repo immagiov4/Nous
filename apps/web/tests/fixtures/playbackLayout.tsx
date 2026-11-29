@@ -170,6 +170,9 @@ if (new URLSearchParams(location.search).has('case')) {
         if (new URLSearchParams(location.search).has('tall')) {
           detail = String.raw`Nessun esito in comune: \(\smash[t]{\frac{\rule{0.15em}{2em}}{2}}\rule{30em}{0.1em}\)`;
         }
+        if (new URLSearchParams(location.search).has('centered')) {
+          detail = String.raw`Nessun esito in comune: \(\mathclap{\rule{8em}{0.2em}}\rule{30em}{0.1em}\)`;
+        }
         if (new URLSearchParams(location.search).has('tagged')) {
           detail = String.raw`Prima: \[x=\frac{1}{2}\tag{1}\] Dopo.`;
         }
