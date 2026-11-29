@@ -365,9 +365,10 @@ function outsideMembership(node: PlacedNode) {
   );
 }
 
-function distinguishableDevices(nodes: DiagramBoard['nodes']) {
+function distinguishableDevices(spec: DiagramBoard) {
   const names = new Map<string, string>();
-  for (const { label } of nodes) {
+  for (const node of spec.nodes) {
+    const label = spec.packetDestination ? node.label.split('\n', 1)[0] : node.label;
     const shape = studioTextShape(label, 'diagram-label', 'middle');
     const key = JSON.stringify(shape.glyphs);
     const earlier = names.get(key);
@@ -419,7 +420,7 @@ function drawBoard(
     : placeLane(spec, width, top, bottom - NODE_LABEL_GAP, glyphSize);
   drawDevices(paint, spec, nodes);
   if ([...nodes.values()].some(outsideMembership)) return 'label-placement';
-  if (!distinguishableDevices(spec.nodes)) return 'label-association';
+  if (!distinguishableDevices(spec)) return 'label-association';
   if (!beat) return;
   if (beat.kind === 'focus') {
     const target = nodes.get(beat.node);
