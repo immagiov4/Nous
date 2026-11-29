@@ -45,6 +45,45 @@ export const MODEL_PROFILE_MESSAGES = {
   'Solo Codex': 'Codex only',
   'Solo OpenRouter': 'OpenRouter only',
   'Stesura lezione': 'Lesson draft',
+  'Informazioni su {nodeName}': 'About {nodeName}',
+  'Controlla cosa manca nei tuoi materiali e cerca integrazioni o fonti esterne prima di scrivere la lezione.':
+    'Checks what is missing from your materials and looks for outside sources before writing the lesson.',
+  'Sceglie gli estratti più rilevanti dalle fonti raccolte per basare la lezione solo su informazioni verificate.':
+    'Picks the most relevant excerpts from gathered sources so the lesson stays grounded in verified facts.',
+  'Scrive la prima versione completa della lezione seguendo il piano del corso e le tue preferenze di studio.':
+    'Writes the first complete lesson draft following the course plan and your study preferences.',
+  "Rilegge la bozza, controlla l'accuratezza rispetto alle fonti e migliora chiarezza e struttura prima di salvare.":
+    'Reviews the draft, checks factual accuracy against sources, and improves clarity before saving.',
+  'Genera riepiloghi, domande di verifica e supporti per ripassare i concetti chiave della lezione.':
+    'Creates summaries, check-in questions, and study aids to review key concepts.',
+  'Crea diagrammi e schemi statici per visualizzare i passaggi o le relazioni più importanti della lezione.':
+    'Creates static diagrams and visual layouts for key steps and relationships in the lesson.',
+  'Costruisce esempi e simulazioni interattive da esplorare direttamente dentro la lezione.':
+    'Builds interactive examples and simulations you can explore directly inside the lesson.',
+  "Organizza l'indice del corso, suddivide gli argomenti in lezioni e abbina le fonti a ogni sezione.":
+    'Builds the course outline, splits topics into lessons, and maps sources to each section.',
+  'Analizza il tuo avanzamento nel corso e sintetizza cosa hai consolidato o conviene ripassare.':
+    'Reviews your course progress and summarizes what you mastered or should revisit.',
+  'Risponde alle domande che fai durante la lettura o nella chat della libreria usando il contesto del corso.':
+    'Answers questions asked while reading or in library chat using your course context.',
+  'Valuta le tue risposte agli esercizi e prepara un feedback mirato su errori e punti da chiarire.':
+    'Evaluates your exercise answers and gives focused feedback on mistakes and gaps.',
+  "Trasforma formule e codice in testo naturale da leggere ad alta voce durante l'ascolto della lezione.":
+    'Turns formulas and code into natural spoken text for lesson audio playback.',
+  'Disegna le schede visive animate che accompagnano la voce sulla destra durante il playback.':
+    'Builds the visual cards shown alongside narration during lesson playback.',
+  'Sceglie le icone più adatte ai concetti mostrati nelle schede visive del playback.':
+    'Picks fitting icons for the concepts shown on playback visual cards.',
+  'Decide quale tipo di visualizzazione guidata usare quando una scena può essere animata passo dopo passo.':
+    'Chooses which guided visualization style to use when a scene can animate step by step.',
+  'Genera le immagini e le copertine illustrate per corsi e lezioni.':
+    'Generates illustrated images and covers for courses and lessons.',
+  "Modello di sintesi vocale che trasforma il testo preparato nell'audio della lezione.":
+    'Text-to-speech model that turns prepared lesson text into spoken audio.',
+  'Timbro della voce usato per leggere ad alta voce le lezioni.':
+    'Voice timbre used to narrate lessons aloud.',
+  'Calcola i vettori per cercare rapidamente icone e contenuti simili.':
+    'Computes embeddings for fast icon and similarity lookup.',
   Duplica: 'Duplicate',
   Alto: 'High',
   Basso: 'Low',

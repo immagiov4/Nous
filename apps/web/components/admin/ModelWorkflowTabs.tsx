@@ -2,15 +2,15 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useId, useState } from 'react';
 import { useHorizontalScroll } from '../../hooks/useHorizontalScroll.ts';
-import { translateUiMessage as t, type UiMessage } from '../../i18n/uiMessages.ts';
+import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 
 export type ModelWorkflowTab = 'lesson' | 'course' | 'media' | 'chat' | 'codex';
-const tabs: ReadonlyArray<{ id: ModelWorkflowTab; title: UiMessage }> = [
-  { id: 'lesson', title: 'Generazione lezione' },
-  { id: 'course', title: 'Corso' },
-  { id: 'media', title: 'Playback & Media' },
-  { id: 'chat', title: 'Chat & Valutazione' },
-  { id: 'codex', title: 'Connessione Codex' },
+const tabs: ReadonlyArray<{ id: ModelWorkflowTab; title: () => string }> = [
+  { id: 'lesson', title: () => t('Generazione lezione') },
+  { id: 'course', title: () => t('Corso') },
+  { id: 'media', title: () => t('Playback & Media') },
+  { id: 'chat', title: () => t('Chat & Valutazione') },
+  { id: 'codex', title: () => t('Connessione Codex') },
 ];
 const arrow =
   'absolute top-1/2 z-10 grid size-8 -translate-y-1/2 place-items-center rounded-full border border-stone-200 bg-white dark:border-zinc-700 dark:bg-zinc-900';
@@ -95,7 +95,7 @@ export function ModelWorkflowTabs({
               onClick={event => select(tab, event.currentTarget)}
               onKeyDown={event => moveFocus(event, index)}
             >
-              {t(title)}
+              {title()}
             </button>
           ))}
         </div>

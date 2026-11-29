@@ -75,7 +75,10 @@ const cachedNarration = (
           ),
           model: resolveTextModelConfig(config, 'playbackPreparation'),
           provider: resolveAiProviderForSlot(config, 'playbackPreparation'),
-          tier: resolveCodexServiceTierForSlot(config, 'playbackPreparation') ?? null,
+          tier:
+            resolveAiProviderForSlot(config, 'playbackPreparation') === 'codex'
+              ? (resolveCodexServiceTierForSlot(config, 'playbackPreparation') ?? null)
+              : null,
           spokenMath: input.supportsSpokenMath !== false,
           classifyFencedCode: input.supportsFencedCode !== false,
         })

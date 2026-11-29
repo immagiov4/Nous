@@ -131,8 +131,8 @@ export function ModelProfileEditor({
     <section aria-labelledby="admin-configuration-title">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-wide text-orange-700 dark:text-orange-400">
-            {t('Amministrazione')}
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-orange-700 dark:text-orange-400">
+            {t('Motore di Nous')}
           </p>
           <h2 id="admin-configuration-title" className="font-serif text-3xl font-semibold">
             {t('Configurazione')}

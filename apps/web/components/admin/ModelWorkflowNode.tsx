@@ -5,28 +5,50 @@ import {
   type TextModelTarget,
   TextModelTargetSchema,
 } from '@shared/modelProfiles';
-import { type LucideIcon, Zap } from 'lucide-react';
+import { Info, type LucideIcon, Zap } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { translateUiMessage as t, type UiMessage } from '../../i18n/uiMessages.ts';
+import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 
 export const modelSelectClass =
-  'min-w-0 rounded-lg border border-stone-300 bg-white px-2 py-2 text-sm text-stone-900 focus-visible:outline-orange-600 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
-const FAST_LABEL = 'Modalità Fast (Codex)';
-const NEW_PROVIDER_MESSAGE = 'Seleziona un modello per questo provider.';
+  'min-w-0 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs text-stone-900 focus-visible:outline-orange-600 sm:text-[13px] dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100';
+const FAST_LABEL = () => t('Modalità Fast (Codex)');
+const NEW_PROVIDER_MESSAGE = () => t('Seleziona un modello per questo provider.');
 const reasons = ['none', 'minimal', 'low', 'medium', 'high'] as const;
 const reasonLabels = {
-  none: 'Nessuno',
-  minimal: 'Minimo',
-  low: 'Basso',
-  medium: 'Medio',
-  high: 'Alto',
+  none: () => t('Nessuno'),
+  minimal: () => t('Minimo'),
+  low: () => t('Basso'),
+  medium: () => t('Medio'),
+  high: () => t('Alto'),
 } as const;
 type ModelProvider = TextModelTarget['provider'];
 
 export interface ModelNodeLabel {
   id: string;
-  name: UiMessage;
+  name: () => string;
+  description: () => string;
   icon: LucideIcon;
+  highlighted?: boolean;
+}
+
+function NodeInfoTooltip({ label, description }: { label: string; description: string }) {
+  return (
+    <div className="group relative shrink-0">
+      <button
+        type="button"
+        aria-label={t('Informazioni su {nodeName}', { nodeName: label })}
+        className="grid size-8 place-items-center rounded-lg text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700 focus-visible:outline-orange-600 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+      >
+        <Info size={16} />
+      </button>
+      <div
+        role="tooltip"
+        className="pointer-events-none absolute right-0 top-full z-20 mt-1.5 w-64 rounded-xl border border-stone-200 bg-stone-950 px-3 py-2 text-xs leading-5 text-stone-50 opacity-0 shadow-lg transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800"
+      >
+        {description}
+      </div>
+    </div>
+  );
 }
 
 function ModelNodeCard({
@@ -38,20 +60,34 @@ function ModelNodeCard({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const label = node.name();
   return (
     <article
-      aria-label={t(node.name)}
-      className="h-full min-w-0 rounded-2xl border border-stone-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900"
+      aria-label={label}
+      className={`h-full min-w-0 rounded-2xl border bg-white p-4 dark:bg-zinc-900 ${
+        node.highlighted
+          ? 'border-orange-400/90 ring-1 ring-orange-200/70 dark:border-orange-500/70 dark:ring-orange-500/20'
+          : 'border-stone-200 dark:border-zinc-700'
+      }`}
     >
       <header className="mb-3 flex items-start gap-3">
-        <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-stone-100 text-stone-700 dark:bg-zinc-800 dark:text-stone-200">
+        <div
+          className={`grid size-10 shrink-0 place-items-center rounded-xl ${
+            node.highlighted
+              ? 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300'
+              : 'bg-stone-100 text-stone-700 dark:bg-zinc-800 dark:text-stone-200'
+          }`}
+        >
           <node.icon size={20} />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="font-serif text-lg font-semibold leading-6 sm:text-xl">{t(node.name)}</h3>
+          <h3 className="font-serif text-lg font-semibold leading-6 sm:text-xl">{label}</h3>
           <p className="truncate text-xs text-stone-500 dark:text-zinc-400">{node.id}</p>
         </div>
-        {action}
+        <div className="flex shrink-0 items-center gap-1">
+          {action}
+          <NodeInfoTooltip label={label} description={node.description()} />
+        </div>
       </header>
       {children}
     </article>
@@ -114,7 +150,7 @@ export function TextWorkflowNode({
 }) {
   const [pendingProvider, setPendingProvider] = useState<ModelProvider | null>(null);
   const provider = pendingProvider ?? target.provider;
-  const name = t(node.name);
+  const name = node.name();
   const model = pendingProvider ? '' : target.model;
   const options = (provider === 'codex' ? catalog.codex : catalog.openrouter).map(entry =>
     'id' in entry ? entry.id : entry.model
@@ -150,8 +186,8 @@ export function TextWorkflowNode({
     canToggleFast && target.provider === 'codex' ? (
       <button
         type="button"
-        title={t(FAST_LABEL)}
-        aria-label={`${t(FAST_LABEL)} ${name}`}
+        title={FAST_LABEL()}
+        aria-label={`${FAST_LABEL()} ${name}`}
         aria-pressed={fast}
         className="grid size-8 shrink-0 place-items-center rounded-lg text-stone-500 hover:bg-stone-100 aria-pressed:bg-amber-100 aria-pressed:text-amber-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:aria-pressed:bg-amber-950 dark:aria-pressed:text-amber-300"
         onClick={() => onChange({ ...target, serviceTier: fast ? undefined : 'fast' })}
@@ -161,7 +197,7 @@ export function TextWorkflowNode({
     ) : undefined;
   return (
     <ModelNodeCard node={node} action={action}>
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         <select
           className={modelSelectClass}
           aria-label={`Provider ${name}`}
@@ -174,7 +210,7 @@ export function TextWorkflowNode({
           <ProviderOptions />
         </select>
         <select
-          className={modelSelectClass}
+          className={`${modelSelectClass} col-span-2 order-3 sm:col-span-1 sm:order-none`}
           aria-label={`${t('Modello')} ${name}`}
           title={model}
           aria-invalid={Boolean(pendingProvider)}
@@ -197,14 +233,14 @@ export function TextWorkflowNode({
             )
             .map(reason => (
               <option key={reason} value={reason}>
-                {t(reasonLabels[reason])}
+                {reasonLabels[reason]()}
               </option>
             ))}
         </select>
       </div>
       {pendingProvider && (
         <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">
-          {t(NEW_PROVIDER_MESSAGE)}
+          {NEW_PROVIDER_MESSAGE()}
         </p>
       )}
       {children}
@@ -226,7 +262,7 @@ export function MediaWorkflowNode({
   onChange: (target: ModelProfile['image']) => void;
 }) {
   const [pendingProvider, setPendingProvider] = useState<ModelProvider | null>(null);
-  const name = t(node.name);
+  const name = node.name();
   const provider = pendingProvider ?? target.provider;
   const model = pendingProvider ? '' : target.model;
   return (
@@ -259,7 +295,7 @@ export function MediaWorkflowNode({
       </div>
       {pendingProvider && (
         <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">
-          {t(NEW_PROVIDER_MESSAGE)}
+          {NEW_PROVIDER_MESSAGE()}
         </p>
       )}
     </ModelNodeCard>

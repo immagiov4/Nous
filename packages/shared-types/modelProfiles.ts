@@ -1,7 +1,7 @@
 import * as z from 'zod';
 
 export const ModelProviderSchema = z.enum(['openrouter', 'codex']);
-export const ModelReasoningSchema = z.enum(['none', 'minimal', 'low', 'medium', 'high']);
+const ModelReasoningSchema = z.enum(['none', 'minimal', 'low', 'medium', 'high']);
 const openRouterModel = z
   .string()
   .trim()
@@ -25,7 +25,7 @@ export const TextModelTargetSchema = z.discriminatedUnion('provider', [
   }),
 ]);
 
-export const LessonNodeModelsSchema = z.strictObject({
+const LessonNodeModelsSchema = z.strictObject({
   draftLesson: TextModelTargetSchema,
   reviewLesson: TextModelTargetSchema,
   learningAids: TextModelTargetSchema,
@@ -58,7 +58,7 @@ const OpenRouterMediaTargetSchema = z.strictObject({
 export const MAX_ARTIFACT_REVIEW_ROUNDS = 4;
 export const DEFAULT_MODEL_PROFILE_ID = 'default';
 export const ModelProfileIdSchema = z.union([z.literal(DEFAULT_MODEL_PROFILE_ID), z.uuid()]);
-export const ModelProfileSchema = z.strictObject({
+const ModelProfileSchema = z.strictObject({
   id: ModelProfileIdSchema,
   name: z.string().trim().min(1),
   text: z.record(z.enum(PROFILE_TEXT_SLOTS), TextModelTargetSchema),
