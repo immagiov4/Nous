@@ -3,13 +3,21 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+const feedbackId = 'cc49c9bd-c90e-449a-b12d-7117d7f16d49';
 const submitFeedbackMock = vi.hoisted(() => vi.fn());
+const fetchWithSupabaseAuthMock = vi.hoisted(() => vi.fn());
 const captureFeedbackScreenshotMock = vi.hoisted(() => vi.fn());
 const getFeedbackDiagnosticsSnapshotMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../services/feedback/feedbackApi.ts', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../services/feedback/feedbackApi.ts')>()),
   submitFeedback: submitFeedbackMock,
+}));
+vi.mock('../../../services/auth/supabaseAuth.ts', () => ({
+  fetchWithSupabaseAuth: fetchWithSupabaseAuthMock,
+}));
+vi.mock('../../../services/openrouter/config.ts', () => ({
+  getBackendUrl: () => 'https://api.nous.test',
 }));
 vi.mock('../../../services/feedback/captureScreenshot.ts', () => ({
   captureFeedbackScreenshot: captureFeedbackScreenshotMock,
@@ -29,7 +37,10 @@ vi.mock('../../../components/shared/SpeechInputButton.tsx', () => ({
 
 const { default: FeedbackDialog } = await import('../../../components/feedback/FeedbackDialog.tsx');
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('FeedbackDialog', () => {
   beforeEach(() => {
@@ -67,7 +78,7 @@ describe('FeedbackDialog', () => {
 
   test('reuses voice input and sends diagnostics only after explicit consent', async () => {
     const user = userEvent.setup();
-    submitFeedbackMock.mockResolvedValue({ id: '42', status: 'submitted' });
+    submitFeedbackMock.mockResolvedValue({ id: feedbackId, status: 'submitted' });
     render(<FeedbackDialog onClose={vi.fn()} />);
 
     await user.click(screen.getByRole('button', { name: 'Voce' }));
@@ -112,11 +123,12 @@ describe('FeedbackDialog', () => {
       })
     );
     expect(await screen.findByText('Segnalazione inviata')).toBeInTheDocument();
+    expect(screen.getByText(`Riferimento: ${feedbackId}`)).toBeInTheDocument();
   });
 
   test('sends a consented product-context snapshot with a suggestion', async () => {
     const user = userEvent.setup();
-    submitFeedbackMock.mockResolvedValue({ id: '44', status: 'pending' });
+    submitFeedbackMock.mockResolvedValue({ id: feedbackId, status: 'pending' });
     render(<FeedbackDialog onClose={vi.fn()} />);
 
     await user.click(screen.getByRole('button', { name: 'Suggerimento' }));
@@ -175,7 +187,7 @@ describe('FeedbackDialog', () => {
         consoleEntries: [{ level: 'error', message: 'later', timestamp: 'later' }],
         pageUrl: 'https://nous.test/later',
       });
-    submitFeedbackMock.mockResolvedValue({ id: '45', status: 'pending' });
+    submitFeedbackMock.mockResolvedValue({ id: feedbackId, status: 'pending' });
     render(<FeedbackDialog onClose={vi.fn()} />);
 
     await user.click(screen.getByRole('checkbox', { name: /Allega diagnostica tecnica/ }));
@@ -194,10 +206,93 @@ describe('FeedbackDialog', () => {
     expect(getFeedbackDiagnosticsSnapshotMock).toHaveBeenCalledTimes(2);
   });
 
+  test('logs only bounded diagnostics when feedback submission fails', async () => {
+    const user = userEvent.setup();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const description = 'Synthetic private feedback text.';
+    const screenshot = { dataUrl: 'data:image/png;base64,c2NyZWVuc2hvdA==' };
+    const privateValues = [
+      description,
+      screenshot.dataUrl,
+      'synthetic-raw-response-body',
+      'synthetic-access-token',
+      'https://private.nous.test/current-page',
+    ];
+    const { submitFeedback } = await vi.importActual<
+      typeof import('../../../services/feedback/feedbackApi.ts')
+    >('../../../services/feedback/feedbackApi.ts');
+    const { getFeedbackDiagnosticsSnapshot, initializeFeedbackDiagnostics } = await vi.importActual<
+      typeof import('../../../services/feedback/browserDiagnostics.ts')
+    >('../../../services/feedback/browserDiagnostics.ts');
+    submitFeedbackMock.mockImplementationOnce(submitFeedback);
+    fetchWithSupabaseAuthMock.mockResolvedValueOnce(
+      new Response(privateValues.join(' '), { status: 503 })
+    );
+    captureFeedbackScreenshotMock.mockResolvedValue(screenshot);
+    render(<FeedbackDialog onClose={vi.fn()} />);
+
+    await user.type(screen.getByRole('textbox', { name: 'Descrizione' }), description);
+    await user.click(screen.getByRole('button', { name: 'Aggiungi uno screenshot' }));
+    await screen.findByRole('img', { name: 'Anteprima screenshot allegato' });
+    const consoleBeforeCapture = {
+      debug: console.debug,
+      info: console.info,
+      warn: console.warn,
+      error: console.error,
+    };
+    const stopDiagnostics = initializeFeedbackDiagnostics();
+    try {
+      const entriesBeforeSubmit = getFeedbackDiagnosticsSnapshot().consoleEntries;
+      await user.click(screen.getByRole('button', { name: 'Invia segnalazione' }));
+      await screen.findByRole('alert');
+      expect(getFeedbackDiagnosticsSnapshot().consoleEntries).toEqual(entriesBeforeSubmit);
+    } finally {
+      stopDiagnostics();
+      Object.assign(console, consoleBeforeCapture);
+    }
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Invio non riuscito. Controlla la connessione e riprova.');
+    expect(submitFeedbackMock).toHaveBeenCalledWith(
+      expect.objectContaining({ description, screenshot })
+    );
+    expect(warning.mock.calls).toEqual([
+      [
+        '[Nous Feedback] Submission failed.',
+        {
+          category: 'http',
+          httpStatus: 503,
+          errorType: 'FeedbackSubmissionError',
+        },
+      ],
+    ]);
+    for (const privateValue of privateValues) {
+      expect(alert).not.toHaveTextContent(privateValue);
+      expect(JSON.stringify(warning.mock.calls)).not.toContain(privateValue);
+    }
+  });
+
+  test('logs a fixed diagnostic for an unexpected submission error', async () => {
+    const user = userEvent.setup();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    submitFeedbackMock.mockRejectedValue(new Error('synthetic-access-token'));
+    render(<FeedbackDialog onClose={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Voce' }));
+    await user.click(screen.getByRole('button', { name: 'Invia segnalazione' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Invio non riuscito. Controlla la connessione e riprova.'
+    );
+    expect(warning.mock.calls).toEqual([
+      ['[Nous Feedback] Submission failed.', { category: 'unexpected', errorType: 'UnknownError' }],
+    ]);
+  });
+
   test('does not block submission when optional screenshot capture fails', async () => {
     const user = userEvent.setup();
     captureFeedbackScreenshotMock.mockRejectedValue(new Error('permission denied'));
-    submitFeedbackMock.mockResolvedValue({ id: '43', status: 'pending' });
+    submitFeedbackMock.mockResolvedValue({ id: feedbackId, status: 'pending' });
     render(<FeedbackDialog onClose={vi.fn()} />);
 
     await user.type(
