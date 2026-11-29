@@ -7,7 +7,11 @@ import { VectorNode } from './vectorScene';
 import { renderWhiteboardFrame } from './whiteboard';
 import { renderWhiteboardDrawing } from './whiteboardDrawing';
 import { layoutWhiteboard } from './whiteboardLayout';
-import { whiteboardMotionDuration } from './whiteboardTiming';
+import {
+  type WhiteboardTimeline,
+  whiteboardFocusOpacity,
+  whiteboardMotionDuration,
+} from './whiteboardTiming';
 
 export function renderDiagramFrame(
   spec: DiagramSpec,
@@ -53,6 +57,16 @@ export function checkDiagram(
   return [...problems];
 }
 
+function focusMarks(surface: VectorNode, spec: DiagramSpec, index: number) {
+  if (spec.kind === 'drawing') {
+    const active = new Set(spec.beats[index].show);
+    return surface.children.filter(child => active.has(child.data.diagramFocus));
+  }
+  return surface.children.filter(child =>
+    ['focus', 'cross-out', 'highlight'].includes(child.data.diagramPart)
+  );
+}
+
 /** One renderer for validation, quiet reader poses and cue-driven playback. */
 export function buildDiagram(
   spec: DiagramSpec,
@@ -82,9 +96,24 @@ export function buildDiagram(
     return frame;
   });
   let previous: number | undefined;
-  function seek(seconds: number, reduced = false) {
-    const next = cuts.findIndex(cut => cut > seconds);
-    const index = (next < 0 ? cuts.length : next) - 1;
+  let pulsed: VectorNode[] = [];
+  const readerTimeline = { starts: cues, durationMs };
+  function pulseFocus(index: number, opacity = 1) {
+    for (const node of pulsed) node.opacity = undefined;
+    pulsed = opacity === 1 ? [] : focusMarks(frames[index].surface, spec, index);
+    for (const node of pulsed) node.opacity = Number(node.attrs.opacity ?? 1) * opacity;
+  }
+  function seek(
+    seconds: number,
+    reduced = false,
+    {
+      timeline = readerTimeline,
+      remind = true,
+    }: { timeline?: WhiteboardTimeline; remind?: boolean } = {}
+  ) {
+    const { starts, durationMs: end } = timeline;
+    const next = starts.findIndex(start => start / 1000 > seconds);
+    const index = (next < 0 ? starts.length : next) - 1;
     const frame = frames[index];
     if (previous !== index) {
       previous = index;
@@ -95,11 +124,20 @@ export function buildDiagram(
         child.parent = surface;
       });
     }
-    if (!frame) return;
-    const start = cues[index];
-    const motion = whiteboardMotionDuration(start, cues[index + 1] ?? durationMs);
-    const progress = motion > 0 ? Math.min(Math.max((seconds * 1_000 - start) / motion, 0), 1) : 1;
+    if (!frame) {
+      pulseFocus(index);
+      return;
+    }
+    const start = starts[index];
+    const nextStart = starts[index + 1] ?? end;
+    const motion = whiteboardMotionDuration(start, nextStart);
+    const elapsedMs = seconds * 1000;
+    const progress = motion > 0 ? Math.min(Math.max((elapsedMs - start) / motion, 0), 1) : 1;
     frame.pose(reduced ? 1 : 1 - (1 - progress) ** 3);
+    pulseFocus(
+      index,
+      remind && !reduced ? whiteboardFocusOpacity(elapsedMs, start + motion, nextStart) : 1
+    );
     if (spec.kind === 'drawing') {
       surface.children.splice(0, surface.children.length, ...frame.surface.children);
       for (const child of surface.children) child.parent = surface;

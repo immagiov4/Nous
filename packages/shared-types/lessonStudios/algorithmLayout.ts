@@ -39,7 +39,7 @@ import {
 import { buildTrajectories } from './trajectories';
 import { enclosingBoxes, isLayoutBackdrop, vectorOpacity } from './vectorBounds';
 import { VectorNode } from './vectorScene';
-import { whiteboardHasDeadStage } from './whiteboardTiming';
+import { whiteboardHasDeadStage, whiteboardTimeline } from './whiteboardTiming';
 
 const FRAMES_PER_SECOND = 20;
 
@@ -108,7 +108,17 @@ export function buildAlgorithmLayout(
       cues,
       cuts: drawing.cuts,
       holds: [],
-      seek: (elapsedMs: number, reduced = false) => drawing.seek(elapsedMs / 1000, reduced),
+      seek: (
+        elapsedMs: number,
+        reduced = false,
+        { frame }: { frame?: SceneAnimationFrame } = {}
+      ) => {
+        const timeline = frame && whiteboardTimeline(frame, cues);
+        drawing.seek(elapsedMs / 1000, reduced, {
+          timeline,
+          remind: !frame?.cueTimes || !!timeline,
+        });
+      },
     };
   }
   if (scene.type === 'geometry' && scene.geometryStudio.id === 'image-annotate') {

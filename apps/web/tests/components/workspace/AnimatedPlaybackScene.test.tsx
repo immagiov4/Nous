@@ -89,6 +89,118 @@ function mount(scene: LessonScene | LessonScene[], speech: string, duration = 9.
   };
 }
 
+function mountDrawing(narration: string, anchors: string[]) {
+  const parts = anchors.map((_, index) => ({
+    id: `line-${index}`,
+    kind: 'segment',
+    color: 'focus',
+    from: [2, 2 + index],
+    to: [9, 2 + index],
+  }));
+  const scene = LessonSceneSchema.parse({
+    type: 'geometry',
+    title: 'Construction',
+    body: '',
+    groups: [],
+    items: [],
+    note: '',
+    quote: '',
+    autoplay: true,
+    narration,
+    studioCues: anchors.map(anchor => ({ anchor })),
+    geometryStudio: {
+      id: 'diagram',
+      spec: {
+        kind: 'drawing',
+        title: 'Construction',
+        world: [12, 6],
+        parts,
+        beats: parts.map(({ id }) => ({ show: [id] })),
+      },
+    },
+  });
+  if (!isStudioLessonScene(scene)) throw new Error('Expected a diagram studio');
+  const host = document.createElement('div');
+  vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 403, 204.72));
+  const renderer = algorithmRenderer(host, scene, true);
+  return { renderer, drawing: host.querySelector<HTMLElement>('[data-studio=diagram]') };
+}
+
+test('draws a diagram beat within its motion window on the recording clock', () => {
+  const { renderer, drawing } = mountDrawing('Intro. Ada. Bruno.', ['Ada.', 'Bruno.']);
+  const seek = (elapsedMs: number) =>
+    renderer.render({ elapsedMs, durationMs: 5000, cueTimes: [500, 4500] });
+  try {
+    seek(499);
+    expect(drawing?.querySelector('path')).toBeNull();
+    seek(750);
+    expect(drawing?.querySelector('path[stroke-dashoffset]')).not.toBeNull();
+    seek(1000);
+    expect(drawing?.querySelector('path')).not.toBeNull();
+    expect(drawing?.querySelector('path[stroke-dashoffset]')).toBeNull();
+  } finally {
+    renderer.dispose();
+  }
+});
+
+test('restores a mounted diagram after its recording cues become playable', () => {
+  const { renderer, drawing } = mountDrawing('Ada.', ['Ada.']);
+  try {
+    renderer.render({ elapsedMs: 2000, durationMs: 2500, cueTimes: [2100] });
+    expect(drawing?.hidden).toBe(true);
+    renderer.render({ elapsedMs: 2000, durationMs: 2500, cueTimes: [1900] });
+    expect(drawing?.hidden).toBe(false);
+    expect(drawing?.querySelector('path')).not.toBeNull();
+  } finally {
+    renderer.dispose();
+  }
+});
+
+test('rejects a standalone diagram with too much narration before its first beat', () => {
+  const { renderer, drawing } = mountDrawing(
+    'Uno due tre quattro cinque sei sette otto nove Ada.',
+    ['Ada.']
+  );
+  try {
+    renderer.render({ elapsedMs: 0, durationMs: 2500 });
+    expect(drawing?.hidden).toBe(true);
+  } finally {
+    renderer.dispose();
+  }
+});
+
+test('holds the drawing and re-emphasises its focus during a long explanation', () => {
+  const { renderer, drawing } = mountDrawing('Ada. Bruno.', ['Ada.', 'Bruno.']);
+  const seek = (elapsedMs: number) =>
+    renderer.render({ elapsedMs, durationMs: 17_000, cueTimes: [0, 10_000] });
+  try {
+    seek(3000);
+    expect(drawing?.hidden).toBe(false);
+    const settled = drawing?.querySelector('path')?.getAttribute('opacity');
+    seek(4700);
+    const pulse = drawing?.querySelector('path')?.getAttribute('opacity');
+    expect(pulse).not.toBe(settled);
+    expect(Number(pulse)).toBeGreaterThan(0);
+    seek(8500);
+    expect(drawing?.querySelector('path')?.getAttribute('opacity')).toBe(settled);
+    seek(16_000);
+    expect(drawing?.hidden).toBe(false);
+    expect(drawing?.querySelectorAll('path')).toHaveLength(2);
+  } finally {
+    renderer.dispose();
+  }
+});
+
+test('rejects a diagram when its cues do not advance', () => {
+  const { renderer, drawing } = mountDrawing('Ada. Bruno.', ['Ada.', 'Bruno.']);
+  try {
+    renderer.render({ elapsedMs: 1000, durationMs: 17_000, cueTimes: [0, 0] });
+    expect(drawing?.hidden).toBe(true);
+  } finally {
+    renderer.dispose();
+  }
+});
+
 test('lesson clock owns automatic play, pause, speed and backward seek', () => {
   const { container, advance } = mount(proportionalScene, 'Uno due tre quattro.');
   advance(0);

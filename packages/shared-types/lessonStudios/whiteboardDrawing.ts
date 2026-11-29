@@ -72,7 +72,8 @@ function drawSketch(
   drawing: ReturnType<typeof sketch.line>,
   part: DrawingPart,
   progress: number,
-  obstruction: Box[]
+  obstruction: Box[],
+  focus = part.color === 'focus'
 ) {
   for (const path of sketch.toPaths(drawing)) {
     const outline = path.stroke !== 'none';
@@ -89,7 +90,10 @@ function drawSketch(
       ...(!outline && progress < 1 ? { opacity: progress } : {}),
       ...(part.color === 'quiet' ? { opacity: 0.5 } : {}),
     });
-    if (outline) obstruction.push(...vectorBounds(node, false, 2));
+    if (outline) {
+      if (focus) node.data.diagramFocus = part.id;
+      obstruction.push(...vectorBounds(node, false, 2));
+    }
   }
 }
 
@@ -423,7 +427,8 @@ function drawLabel(
       }),
       part,
       progress,
-      []
+      [],
+      true
     );
   }
 }

@@ -335,16 +335,18 @@ function timingScene(paused: string, anchors: string[], durationMs: number) {
   } as const;
 }
 
-test.each([
-  ['before the first cue', 30, 0, ['Prima.', 'Seconda.', 'Terza.']],
-  ['between cues', 0, 25, ['Prima.', 'Seconda.', 'Terza.']],
-  ['after the last cue', 0, 0, ['Prima.', 'Seconda.', 'Terza.']],
-] as const)('rejects a dead stage %s', (_when, before, between, anchors) => {
-  const words = ' una parola che continua'.repeat(8);
-  const text = `${' pausa'.repeat(before)} Prima.${' pausa'.repeat(between)} Seconda. Terza.${words}`;
-  expect(checkAlgorithmGeometry(timingScene(text, [...anchors], 20_000), phone)).toContain(
-    'dead-stage'
-  );
+test('rejects a blank stage before a late first cue', () => {
+  const text = `${'pausa '.repeat(30)}Prima. Seconda. Terza.`;
+  expect(
+    checkAlgorithmGeometry(timingScene(text, ['Prima.', 'Seconda.', 'Terza.'], 20_000), phone)
+  ).toContain('dead-stage');
+});
+
+test('keeps a complete diagram during long explanations between and after cues', () => {
+  const text = `Prima.${' pausa'.repeat(25)} Seconda. Terza.${' una parola che continua'.repeat(8)}`;
+  expect(
+    checkAlgorithmGeometry(timingScene(text, ['Prima.', 'Seconda.', 'Terza.'], 20_000), phone)
+  ).toEqual([]);
 });
 
 test('accepts timely cues and a short settling interval', () => {

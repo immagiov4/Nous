@@ -50,7 +50,7 @@ export const MIN_TEXT_PX = 14;
 export const MIN_TEXT_GAP_PX = 8;
 export const DISTINCT_LABEL_GAP_PX = 40;
 const FIRST_MEANINGFUL_ELEMENT_MS = 2000;
-const MAX_UNCOVERED_STAGE_MS = 4000;
+export const MAX_UNCOVERED_STAGE_MS = 4000;
 
 function distance(a: LayoutBounds, b: LayoutBounds) {
   return Math.hypot(
