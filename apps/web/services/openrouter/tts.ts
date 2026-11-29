@@ -1,7 +1,6 @@
 import type { LessonPlaybackBlock } from '@shared/lessonPlayback';
 import {
   DEFAULT_TTS_MODEL,
-  DEFAULT_VOICE_OPTIONS,
   normalizeVoiceProfileId,
   type VoiceOption,
 } from '../audio/voiceProfile.ts';
@@ -78,7 +77,7 @@ export const checkTTSStatus = async (): Promise<{
   }
 };
 
-export const getTTSVoices = async (): Promise<VoiceOption[]> => {
+export const getTTSVoices = async (): Promise<VoiceOption[] | null> => {
   try {
     const voices = await requestTtsVoices();
     return voices.map(voice => ({
@@ -87,7 +86,6 @@ export const getTTSVoices = async (): Promise<VoiceOption[]> => {
       language: voice.language,
     }));
   } catch {
-    // intentional: fallback to default
-    return DEFAULT_VOICE_OPTIONS;
+    return null;
   }
 };

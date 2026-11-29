@@ -1,15 +1,22 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { getTTSModels } from '../../../services/openrouter/tts.ts';
+import { DEFAULT_VOICE_OPTIONS } from '../../../services/audio/voiceProfile.ts';
+import { getTTSModels, getTTSVoices } from '../../../services/openrouter/tts.ts';
 import { TtsRequestError } from '../../../services/openrouter/ttsClient.ts';
+import { createDeferred } from '../../helpers/deferred.ts';
 
 const openRouterMocks = vi.hoisted(() => ({
   checkTTSStatus: vi.fn(),
   generateSpeech: vi.fn(),
   getTTSModels: vi.fn(),
   getTTSVoices: vi.fn(),
+  fetchWithSupabaseAuth: vi.fn(),
   requestTtsModels: vi.fn(),
+}));
+
+vi.mock('../../../services/auth/supabaseAuth.ts', () => ({
+  fetchWithSupabaseAuth: openRouterMocks.fetchWithSupabaseAuth,
 }));
 
 vi.mock('../../../services/openrouter/ttsClient.ts', async original => ({
@@ -57,6 +64,7 @@ beforeEach(() => {
   openRouterMocks.generateSpeech.mockReset();
   openRouterMocks.getTTSModels.mockReset();
   openRouterMocks.getTTSVoices.mockReset();
+  openRouterMocks.fetchWithSupabaseAuth.mockReset();
 
   openRouterMocks.checkTTSStatus.mockResolvedValue({
     isReady: true,
@@ -197,6 +205,172 @@ describe('useTtsPlayer', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test.each([
+    ['HTTP 500', () => Promise.resolve(new Response(null, { status: 500 }))],
+    ['HTTP 503', () => Promise.resolve(new Response(null, { status: 503 }))],
+    ['transport rejection', () => Promise.reject(new TypeError('Network failure'))],
+    ['invalid JSON', () => Promise.resolve(new Response('invalid JSON'))],
+    ['missing voices', () => Promise.resolve(Response.json({}))],
+    ['malformed voice', () => Promise.resolve(Response.json({ voices: [{ id: 'Puck' }] }))],
+  ])('recovers voice discovery on the next status refresh after %s', async (_failure, respond) => {
+    vi.useFakeTimers();
+    try {
+      openRouterMocks.getTTSVoices.mockImplementation(getTTSVoices);
+      openRouterMocks.fetchWithSupabaseAuth
+        .mockImplementationOnce(respond)
+        .mockResolvedValueOnce(
+          Response.json({ voices: [{ id: 'Puck', name: 'Catalog voice', language: 'en-US' }] })
+        );
+      const { result } = renderHook(() =>
+        useTtsPlayer({
+          projectId: 'project-1',
+          activeSectionId: 'lesson-1',
+          sectionContent: 'Lesson text',
+        })
+      );
+
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(result.current.ttsConnected).toBe(true);
+      expect(result.current.availableModels).toHaveLength(1);
+      expect(openRouterMocks.fetchWithSupabaseAuth).toHaveBeenCalledTimes(1);
+      expect(openRouterMocks.fetchWithSupabaseAuth).toHaveBeenCalledWith(
+        expect.stringMatching(/\/api\/voices$/),
+        expect.objectContaining({ method: 'GET' })
+      );
+      const voicesAfterFailure = result.current.availableVoices;
+
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(openRouterMocks.fetchWithSupabaseAuth).toHaveBeenCalledTimes(2);
+      expect(voicesAfterFailure).toEqual(DEFAULT_VOICE_OPTIONS);
+      expect(result.current.availableVoices).toEqual([
+        { id: 'Puck', label: 'Catalog voice', language: 'en-US' },
+      ]);
+      expect(result.current.audioState.currentVoice).toBe('Puck');
+
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(openRouterMocks.checkTTSStatus).toHaveBeenCalledTimes(3);
+      expect(openRouterMocks.fetchWithSupabaseAuth).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('treats an empty HTTP voice catalog as loaded and keeps the default voice', async () => {
+    vi.useFakeTimers();
+    try {
+      openRouterMocks.getTTSVoices.mockImplementation(getTTSVoices);
+      openRouterMocks.fetchWithSupabaseAuth.mockResolvedValueOnce(Response.json({ voices: [] }));
+      const { result } = renderHook(() =>
+        useTtsPlayer({
+          projectId: 'project-1',
+          activeSectionId: 'lesson-1',
+          sectionContent: 'Lesson text',
+        })
+      );
+
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(openRouterMocks.checkTTSStatus).toHaveBeenCalledTimes(2);
+      expect(openRouterMocks.fetchWithSupabaseAuth).toHaveBeenCalledTimes(1);
+      expect(result.current.availableVoices).toEqual([DEFAULT_VOICE_OPTIONS[0]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('generates fresh audio when recovery replaces the voice used during the outage', async () => {
+    vi.useFakeTimers();
+    try {
+      openRouterMocks.getTTSVoices.mockImplementation(getTTSVoices);
+      openRouterMocks.fetchWithSupabaseAuth
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockResolvedValueOnce(
+          Response.json({ voices: [{ id: 'Puck', name: 'Puck', language: 'it-IT' }] })
+        );
+      const { result } = renderHook(() =>
+        useTtsPlayer({
+          projectId: 'project-1',
+          activeSectionId: 'lesson-1',
+          sectionContent: 'Lesson text',
+        })
+      );
+
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      act(() => result.current.togglePlayPause());
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(result.current.audioState.isPlaying).toBe(true);
+      expect(openRouterMocks.generateSpeech).toHaveBeenCalledWith(
+        expect.objectContaining({ voice: 'Zephyr' })
+      );
+      act(() => result.current.togglePlayPause());
+
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(result.current.audioState.currentVoice).toBe('Puck');
+      act(() => result.current.togglePlayPause());
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(result.current.audioState.isPlaying).toBe(true);
+      expect(openRouterMocks.generateSpeech).toHaveBeenLastCalledWith(
+        expect.objectContaining({ voice: 'Puck' })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('loads recovered models while the retried voice request is still pending', async () => {
+    vi.useFakeTimers();
+    const voices = createDeferred<Response>();
+    try {
+      openRouterMocks.getTTSModels.mockResolvedValueOnce(null);
+      openRouterMocks.getTTSVoices.mockImplementation(getTTSVoices);
+      openRouterMocks.fetchWithSupabaseAuth
+        .mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockReturnValueOnce(voices.promise);
+      const { result } = renderHook(() =>
+        useTtsPlayer({
+          projectId: 'project-1',
+          activeSectionId: 'lesson-1',
+          sectionContent: 'Lesson text',
+        })
+      );
+
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(result.current.availableModels).toEqual([]);
+
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(openRouterMocks.fetchWithSupabaseAuth).toHaveBeenCalledTimes(2);
+      expect(result.current.availableModels).toHaveLength(1);
+
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(openRouterMocks.checkTTSStatus).toHaveBeenCalledTimes(3);
+      expect(openRouterMocks.fetchWithSupabaseAuth).toHaveBeenCalledTimes(2);
+    } finally {
+      await act(async () => voices.resolve(Response.json({ voices: [] })));
+      vi.useRealTimers();
+    }
+  });
+
+  test('discovers voices only for the active reader effect under Strict Mode', async () => {
+    openRouterMocks.getTTSVoices.mockImplementation(getTTSVoices);
+    openRouterMocks.fetchWithSupabaseAuth.mockResolvedValueOnce(
+      Response.json({ voices: [{ id: 'Puck', name: 'Puck', language: 'it-IT' }] })
+    );
+    const { result } = renderHook(
+      () =>
+        useTtsPlayer({
+          projectId: 'project-1',
+          activeSectionId: 'lesson-1',
+          sectionContent: 'Lesson text',
+        }),
+      { reactStrictMode: true }
+    );
+
+    await waitFor(() => expect(result.current.audioState.currentVoice).toBe('Puck'));
+    expect(openRouterMocks.fetchWithSupabaseAuth).toHaveBeenCalledTimes(1);
+    expect(result.current.availableVoices).toEqual([
+      { id: 'Puck', label: 'Puck', language: 'it-IT' },
+    ]);
   });
 
   test('creates audio chunks, starts playback and updates playback rate', async () => {

@@ -186,12 +186,6 @@ export interface TtsStatusResponse {
   };
 }
 
-export interface TtsVoiceDescriptor {
-  id: string;
-  name: string;
-  language: string;
-}
-
 export interface TtsModelsResponse {
   defaultModel: string;
   models: TtsModelSummary[];

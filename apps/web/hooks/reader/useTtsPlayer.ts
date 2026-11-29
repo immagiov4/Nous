@@ -6,7 +6,11 @@ import {
 } from '@shared/lessonPlayback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
-import { DEFAULT_TTS_MODEL, DEFAULT_TTS_VOICE } from '../../services/audio/voiceProfile';
+import {
+  DEFAULT_TTS_MODEL,
+  DEFAULT_TTS_VOICE,
+  DEFAULT_VOICE_OPTIONS,
+} from '../../services/audio/voiceProfile';
 import * as OpenRouterService from '../../services/openrouter';
 import { TtsRequestError } from '../../services/openrouter/ttsClient';
 import type { AudioChunk, AudioState, TtsModelSummary, VoiceProfileId } from '../../types';
@@ -1028,26 +1032,54 @@ export const useTtsPlayer = ({
   }, [audioState]);
 
   useEffect(() => {
+    let isActive = true;
     let hasLoadedTtsModels = false;
     let hasLoadedTtsVoices = false;
+    let isLoadingTtsVoices = false;
 
     const refreshTtsVoices = async () => {
-      if (hasLoadedTtsVoices) {
+      if (hasLoadedTtsVoices || isLoadingTtsVoices) {
         return;
       }
 
-      const voices = await OpenRouterService.getTTSVoices();
-      hasLoadedTtsVoices = true;
-      if (voices.length === 0) {
+      isLoadingTtsVoices = true;
+      try {
+        const voices = await OpenRouterService.getTTSVoices();
+        if (!isActive) {
+          return;
+        }
+
+        hasLoadedTtsVoices = voices !== null;
+        const voiceOptions = voices ?? DEFAULT_VOICE_OPTIONS;
+        if (voiceOptions.length === 0) {
+          return;
+        }
+
+        setAvailableVoices(voiceOptions);
+        if (!voiceOptions.some(voice => voice.id === audioStateRef.current.currentVoice)) {
+          handleVoiceChange(voiceOptions[0].id);
+        }
+      } finally {
+        isLoadingTtsVoices = false;
+      }
+    };
+
+    const refreshTtsModels = async () => {
+      if (hasLoadedTtsModels) {
         return;
       }
 
-      setAvailableVoices(voices);
-      const defaultVoice = voices[0].id;
-      if (!voices.some(voice => voice.id === audioStateRef.current.currentVoice)) {
+      const modelCatalog = await OpenRouterService.getTTSModels();
+      if (!isActive || !modelCatalog) {
+        return;
+      }
+
+      hasLoadedTtsModels = true;
+      setAvailableModels(modelCatalog.models);
+      if (!audioStateRef.current.currentModel) {
         setTrackedAudioState(previousState => ({
           ...previousState,
-          currentVoice: defaultVoice,
+          currentModel: modelCatalog.defaultModel || DEFAULT_TTS_MODEL,
         }));
       }
     };
@@ -1055,22 +1087,15 @@ export const useTtsPlayer = ({
     const refreshTtsState = async () => {
       try {
         const status = await OpenRouterService.checkTTSStatus();
-        setTtsConnected(status.isReady);
-        await refreshTtsVoices();
-
-        if (!hasLoadedTtsModels) {
-          const modelCatalog = await OpenRouterService.getTTSModels();
-          if (!modelCatalog) return;
-          hasLoadedTtsModels = true;
-          setAvailableModels(modelCatalog.models);
-          if (!audioStateRef.current.currentModel) {
-            setTrackedAudioState(previousState => ({
-              ...previousState,
-              currentModel: modelCatalog.defaultModel || DEFAULT_TTS_MODEL,
-            }));
-          }
+        if (!isActive) {
+          return;
         }
+        setTtsConnected(status.isReady);
+        await Promise.all([refreshTtsVoices(), refreshTtsModels()]);
       } catch (error) {
+        if (!isActive) {
+          return;
+        }
         console.warn('[Nous] TTS status/voices refresh failed', error);
         setTtsConnected(false);
       }
@@ -1080,11 +1105,12 @@ export const useTtsPlayer = ({
     ttsCheckIntervalRef.current = setInterval(refreshTtsState, 10000);
 
     return () => {
+      isActive = false;
       if (ttsCheckIntervalRef.current) {
         clearInterval(ttsCheckIntervalRef.current);
       }
     };
-  }, [setTrackedAudioState]);
+  }, [handleVoiceChange, setTrackedAudioState]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: this polling loop intentionally uses refs to read fresh playback state without recreating the interval on every render.
   useEffect(() => {
