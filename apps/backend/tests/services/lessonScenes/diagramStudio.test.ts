@@ -158,10 +158,19 @@ test('keeps subtraction and identifier punctuation literal', () => {
   ).toBe(false);
 });
 
-test('cites the unsigned operand of subtraction after a variable', () => {
-  const context = { section: 'x −1', narration };
-  expect(citeDiagramText('-1', cite('-1', '−1'), context)).toBe(false);
-  expect(citeDiagramText('1', cite('1'), context)).toBe(true);
+test.each([
+  ['x −1', false],
+  ['count −1', false],
+  ['x₁ −1', false],
+  ['f(x) −1', false],
+  ['n2 −1', false],
+  ['μέτρηση −1', false],
+  ['item_count −1', false],
+  ['−1', true],
+])('keeps the correct sign when citing %s', (section, signed) => {
+  const context = { section, narration };
+  expect(citeDiagramText('-1', cite('-1', '−1'), context)).toBe(signed);
+  expect(citeDiagramText('1', cite('1'), context)).toBe(!signed);
 });
 
 test('keeps exact endpoint spellings when citing a relation', () => {

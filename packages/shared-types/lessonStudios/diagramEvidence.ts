@@ -9,7 +9,7 @@ const listJoin = /(?:^|\s)(?:e|o|ed|oppure|and|or)(?=\s|$)/iu;
 const unsignedNumberStart = /^[.,]?\d/u;
 const signedNumberStart = /^(?:[-+−]|meno\s+)[.,]?\d/iu;
 const signAtEnd = /(?:[-+−]|meno\s+)$/iu;
-const binaryLeftOperand = /(?:[\p{N})\]}]|(?:^|[=([{+−*/-])\s*[A-Za-z])\s*$/u;
+const binaryLeftOperand = /(?:[\p{N})\]}]|(?:^|[=([{+−*/-])\s*[\p{L}\p{M}\p{N}_]+)\s*$/u;
 
 const normalizeMinusGlyph = (text: string) =>
   text.replaceAll(/(^|[^\p{L}\p{N}_])−(?=[.,]?\d)/gu, '$1-');
