@@ -138,6 +138,51 @@ describe('projectAssetClient', () => {
     ).rejects.toBe(cancellation);
   });
 
+  test('reports a bounded transport failure when the response body breaks after headers', async () => {
+    const ref = await createAssetRef();
+    const rejection = Object.assign(new TypeError(`${PRIVATE_URL}: ${PRIVATE_CONTENT}`), { bytes });
+    const body = new ReadableStream(
+      { pull: stream => stream.error(rejection) },
+      { highWaterMark: 0 }
+    );
+    vi.mocked(fetchWithSupabaseAuth).mockResolvedValue(new Response(body));
+
+    const error: unknown = await downloadProjectAssetBytes(PROJECT_ID, ref).catch(
+      (failure: unknown) => failure
+    );
+
+    expect(error).toBeInstanceOf(ProjectAssetDownloadError);
+    expect(error).toMatchObject({
+      ...REQUEST_FAILURE,
+      cause: 'response-body-read-failed',
+      failureKind: 'transport',
+      httpStatus: undefined,
+    });
+    const diagnostics = JSON.stringify(Object.getOwnPropertyDescriptors(error));
+    expect(diagnostics).not.toContain(PRIVATE_URL);
+    expect(diagnostics).not.toContain(PRIVATE_CONTENT);
+    expect(diagnostics).not.toContain(JSON.stringify(bytes));
+  });
+
+  test('propagates the original body rejection when the signal aborts during the read', async () => {
+    const controller = new AbortController();
+    const cancellation = new DOMException('Request aborted', 'AbortError');
+    const body = new ReadableStream(
+      {
+        pull: stream => {
+          controller.abort(cancellation);
+          stream.error(cancellation);
+        },
+      },
+      { highWaterMark: 0 }
+    );
+    vi.mocked(fetchWithSupabaseAuth).mockResolvedValue(new Response(body));
+
+    await expect(
+      downloadProjectAssetBytes(PROJECT_ID, await createAssetRef(), controller.signal)
+    ).rejects.toBe(cancellation);
+  });
+
   test('rejects bytes that do not match the durable reference', async () => {
     const ref = { ...(await createAssetRef()), hash: 'f'.repeat(64) };
     vi.mocked(fetchWithSupabaseAuth).mockResolvedValue(
