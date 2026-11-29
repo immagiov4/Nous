@@ -27,7 +27,11 @@ import {
   sendAdminMagicLink,
   updateAdminUser,
 } from '../../services/admin/adminApi.ts';
-import { readSupabaseSession, refreshSupabaseSession } from '../../services/auth/supabaseAuth.ts';
+import {
+  readSupabaseSession,
+  refreshSupabaseSession,
+  subscribeToSupabaseSession,
+} from '../../services/auth/supabaseAuth.ts';
 import AdminFeedbackPanel from './AdminFeedbackPanel.tsx';
 import { ModelProfileEditor } from './ModelProfileEditor.tsx';
 import { ModelProfileAssignmentSelect } from './UserModelProfileSelect.tsx';
@@ -97,7 +101,7 @@ export default function AdminPanel() {
   );
   const [newUserProfileId, setNewUserProfileId] = useState<string | null>(null);
   const [role, setRole] = useState<'admin' | 'user'>('user');
-  const [invitationStatus, setInvitationStatus] = useState('');
+  const [invitedEmail, setInvitedEmail] = useState('');
   const [userActionStatus, setUserActionStatus] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [refreshErrors, setRefreshErrors] = useState<Partial<Record<AdminRefreshTarget, number>>>(
@@ -132,16 +136,20 @@ export default function AdminPanel() {
   const loadUsers = useCallback(
     async (page: number, version = ++refreshRequestVersion.current) => {
       const result = await listAdminUsers(page, USERS_PER_PAGE);
+      if (version < (lastSuccessfulRefresh.current.users ?? 0)) return false;
       setUsers(result.users);
       setUserHasMore(result.hasMore);
       recordRefreshSuccess('users', version);
+      return true;
     },
     [recordRefreshSuccess]
   );
 
   const loadModelProfiles = useCallback(
     async (version = ++refreshRequestVersion.current) => {
-      setModelProfiles(await getAdminModelProfiles());
+      const profiles = await getAdminModelProfiles();
+      if (version < (lastSuccessfulRefresh.current.profiles ?? 0)) return;
+      setModelProfiles(profiles);
       recordRefreshSuccess('profiles', version);
     },
     [recordRefreshSuccess]
@@ -167,6 +175,14 @@ export default function AdminPanel() {
       void loadAdminData();
     });
   }, [loadAdminData]);
+
+  useEffect(
+    () =>
+      subscribeToSupabaseSession(session => {
+        if (session) recordRefreshSuccess('session', ++refreshRequestVersion.current);
+      }),
+    [recordRefreshSuccess]
+  );
 
   const reportRefreshFailure = (
     target: AdminRefreshTarget,
@@ -241,7 +257,7 @@ export default function AdminPanel() {
     }
 
     setErrorMessage('');
-    setInvitationStatus('');
+    setInvitedEmail('');
     setUserActionStatus('');
     setIsSendingAccessEmail(true);
     try {
@@ -251,12 +267,11 @@ export default function AdminPanel() {
         return;
       }
       setAccessEmail('');
-      const confirmation = getAccessEmailStatusMessage(delivery, destination);
       if (delivery !== 'invitation') {
-        setUserActionStatus(confirmation);
+        setUserActionStatus(getAccessEmailStatusMessage(delivery, destination));
         return;
       }
-      setInvitationStatus(confirmation);
+      setInvitedEmail(destination);
       await refreshUserManagementData();
     } finally {
       setIsSendingAccessEmail(false);
@@ -307,6 +322,9 @@ export default function AdminPanel() {
   const handleMagicLinkSend = async (user: AdminUser) => {
     setErrorMessage('');
     setUserActionStatus('');
+    setInvitedEmail(current =>
+      current.toLowerCase() === user.email?.toLowerCase() ? '' : current
+    );
     setMagicLinkUserId(user.id);
     try {
       const delivery = await sendAdminMagicLink(user.id);
@@ -339,8 +357,7 @@ export default function AdminPanel() {
     setIsLoading(true);
     setErrorMessage('');
     try {
-      await loadUsers(nextPage);
-      setUserPage(nextPage);
+      if (await loadUsers(nextPage)) setUserPage(nextPage);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : t('Caricamento utenti non riuscito.')
@@ -358,6 +375,9 @@ export default function AdminPanel() {
   ]
     .filter(Boolean)
     .join(' ');
+  const invitationStatus = invitedEmail
+    ? getAccessEmailStatusMessage('invitation', invitedEmail)
+    : '';
   const statusMessage = [invitationStatus, userActionStatus].filter(Boolean).join(' ');
 
   return (

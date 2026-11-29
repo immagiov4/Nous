@@ -23,6 +23,7 @@ import {
 import {
   readSupabaseSession,
   refreshSupabaseSession,
+  subscribeToSupabaseSession,
 } from '../../../services/auth/supabaseAuth.ts';
 
 const fetchWithSupabaseAuthMock = vi.hoisted(() => vi.fn());
@@ -32,6 +33,7 @@ vi.mock('../../../services/auth/supabaseAuth.ts', async importOriginal => ({
   fetchWithSupabaseAuth: fetchWithSupabaseAuthMock,
   readSupabaseSession: vi.fn(),
   refreshSupabaseSession: vi.fn(),
+  subscribeToSupabaseSession: vi.fn(() => () => undefined),
 }));
 
 const codexApiMocks = vi.hoisted(() => ({
@@ -250,6 +252,11 @@ describe('AdminPanel', () => {
       'Aggiornamento sessione non riuscito.'
     );
     expect(listAdminUsers).toHaveBeenCalledTimes(2);
+
+    const notifySessionChange = vi.mocked(subscribeToSupabaseSession).mock.lastCall?.[0];
+    expect(notifySessionChange).toBeDefined();
+    await act(async () => notifySessionChange?.({ accessToken: 'recovered-token' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   test('changes review reasoning and Fast independently of the draft', async () => {
@@ -504,6 +511,41 @@ describe('AdminPanel', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Caricamento utenti non riuscito.');
     expect(screen.getByRole('status')).toHaveTextContent('Invito inviato a new@example.com.');
+  });
+
+  test('keeps the newer user list when an older list response arrives after recovery', async () => {
+    const user = userEvent.setup();
+    const olderList = createDeferred<Awaited<ReturnType<typeof listAdminUsers>>>();
+    vi.mocked(sendAdminAccessEmail).mockResolvedValue('invitation');
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    vi.mocked(listAdminUsers)
+      .mockReturnValueOnce(olderList.promise)
+      .mockRejectedValueOnce(new Error('private list detail'))
+      .mockResolvedValueOnce({
+        hasMore: false,
+        page: 1,
+        pageSize: 8,
+        users: [{ id: 'user-2', email: 'new@example.com' }],
+      });
+
+    await user.click(screen.getByRole('button', { name: 'Aggiorna' }));
+    await user.type(screen.getByLabelText('Email per invito o accesso'), 'new@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invia email' }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Aggiorna' }));
+    expect(await screen.findByText('new@example.com')).toBeInTheDocument();
+    await act(async () =>
+      olderList.resolve({
+        hasMore: false,
+        page: 1,
+        pageSize: 8,
+        users: [{ id: 'user-1', email: 'student@example.com' }],
+      })
+    );
+
+    expect(screen.getByText('new@example.com')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   test.each([
@@ -770,6 +812,33 @@ describe('AdminPanel', () => {
 
     await user.click(
       screen.getByRole('button', { name: 'Invia link di accesso a student@example.com' })
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invio magic link non riuscito.');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  test('replaces an invitation confirmation when a setup-link resend to its recipient fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(sendAdminAccessEmail).mockResolvedValue('invitation');
+    vi.mocked(sendAdminMagicLink).mockRejectedValueOnce(new Error('provider detail'));
+    render(<AdminPanel />);
+    await screen.findByText('student@example.com');
+    vi.mocked(listAdminUsers).mockResolvedValueOnce({
+      hasMore: false,
+      page: 1,
+      pageSize: 8,
+      users: [
+        { id: 'user-2', email: 'new@example.com', app_metadata: { password_setup_required: true } },
+      ],
+    });
+
+    await user.type(screen.getByLabelText('Email per invito o accesso'), 'NEW@example.com');
+    await user.click(screen.getByRole('button', { name: 'Invia email' }));
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Invia link per completare l’account a new@example.com',
+      })
     );
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Invio magic link non riuscito.');
