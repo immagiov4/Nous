@@ -125,6 +125,12 @@ A worker claims these paths using advisory locks to perform the actual deletion 
 
 Sources: [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/tests/projects/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
 
+## Observability
+
+For an authorized asset download, the response's `Server-Timing` header reports `asset-read` for the complete reader call and `asset-storage` for the object read and integrity check. Compare these with the browser Network panel to distinguish an object-store delay from the rest of the request. Failed reads retain the elapsed time and error type in the backend log.
+
+The browser console reports a verified image URL cache miss, an in-flight join or a hit under `[ProjectImage] Asset URL`. The Network panel shows which lookups reached the backend. The browser fixture checks that the SVG raster retains its DOM identity and that sampled frames contain raster pixels during autoplay.
+
 ## Conclusion
 
 The Project & Asset Storage system provides a robust foundation for learning data by combining transactional metadata with immutable BLOB storage. By utilizing deterministic hashing and a two-stage asset lifecycle, the system ensures that project snapshots are always consistent and that storage resources are efficiently managed.

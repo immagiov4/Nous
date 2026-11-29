@@ -55,7 +55,7 @@ const ResolvedPdfImage = ({
         onLoad={event => {
           imageProps.onLoad?.(event);
           const node = event.currentTarget;
-          // Cached HTTP bytes can still produce a fresh, undecoded blob URL.
+          // The element must finish decoding before the frame is visible.
           void node.decode().then(
             () => {
               if (node.isConnected && node.getAttribute('src') === src) setDecodedSrc(src);

@@ -1,0 +1,142 @@
+import { createHash } from 'node:crypto';
+import { chromium, firefox, type Page } from 'playwright';
+import { expect, inject, test } from 'vitest';
+import { withMutedAudio } from '../../../../../scripts/browser-audio';
+
+const engine = process.env.NOUS_IMAGE_LIFECYCLE_BROWSER === 'firefox' ? firefox : chromium;
+const chart = '.image-annotation-chart';
+const raster = `${chart} image`;
+
+async function openLesson(page: Page, theme: string, requestTokens: string[]) {
+  await page.route('**/api/projects/image-lifecycle/assets/*', async route => {
+    requestTokens.push(route.request().headers().authorization);
+    const dataUrl = await page.locator('#root[data-image]').getAttribute('data-image');
+    const bytes = Buffer.from(dataUrl?.split(',')[1] ?? '', 'base64');
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    if (
+      requestTokens.at(-1) !== 'Bearer synthetic-project-image-session' ||
+      !route.request().url().endsWith(`/${hash}`)
+    ) {
+      await route.fulfill({ status: 403 });
+      return;
+    }
+    await route.fulfill({
+      headers: { 'Cache-Control': 'private, no-store' },
+      contentType: 'image/png',
+      body: bytes,
+    });
+  });
+  await page.goto(
+    new URL(
+      `/tests/fixtures/projectImageLifecycle.html?${theme}`,
+      inject('browserFixtureUrl')
+    ).toString()
+  );
+  await page.locator(raster).waitFor({ state: 'visible' });
+  await page.locator('img[alt="Persisted PDF figure"][aria-busy="false"]').waitFor({
+    state: 'attached',
+  });
+}
+
+async function expectPainted(page: Page) {
+  const bytes = await page.locator('.image-annotation-clip').screenshot();
+  const greenPixels = await page.evaluate(async encoded => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${encoded}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const draw = canvas.getContext('2d');
+    if (!draw) throw new Error('Expected a canvas context');
+    draw.drawImage(image, 0, 0);
+    const { data } = draw.getImageData(0, 0, canvas.width, canvas.height);
+    let green = 0;
+    for (let index = 0; index < data.length; index += 4) {
+      if (data[index + 1] > data[index] * 2 && data[index + 1] > data[index + 2]) green++;
+    }
+    return green;
+  }, bytes.toString('base64'));
+  expect(greenPixels).toBeGreaterThan(0);
+}
+
+test('autoplay keeps painting the same project image through beats and a reader update', async () => {
+  const browser = await engine.launch(withMutedAudio({ headless: true }));
+  const evidence = process.env.NOUS_IMAGE_LIFECYCLE_EVIDENCE;
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1000, height: 820 },
+      recordVideo: evidence ? { dir: evidence } : undefined,
+    });
+    if (evidence)
+      await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+    const page = await context.newPage();
+    const requestTokens: string[] = [];
+    try {
+      await openLesson(page, '', requestTokens);
+      const first = await page.locator(raster).elementHandle();
+      const href = await first.getAttribute('href');
+      const pdf = page.locator('img[alt="Persisted PDF figure"]');
+      const firstPdf = await pdf.elementHandle();
+      const pdfSrc = await firstPdf.getAttribute('src');
+      await expectPainted(page);
+      await page
+        .locator(chart)
+        .locator('title')
+        .getByText('First subnet', { exact: true })
+        .waitFor({
+          state: 'attached',
+        });
+      expect(await page.locator(raster).evaluate((node, initial) => node === initial, first)).toBe(
+        true
+      );
+      await expectPainted(page);
+      await page.getByRole('button', { name: 'Refresh reader' }).click();
+      await page.locator('output').getByText('1').waitFor();
+      await page
+        .locator(chart)
+        .locator('title')
+        .getByText('Second subnet', { exact: true })
+        .waitFor({
+          state: 'attached',
+        });
+      await expectPainted(page);
+      expect(await page.locator(raster).evaluate((node, initial) => node === initial, first)).toBe(
+        true
+      );
+      expect(await page.locator(raster).getAttribute('href')).toBe(href);
+      expect(await pdf.evaluate((node, initial) => node === initial, firstPdf)).toBe(true);
+      expect(await pdf.getAttribute('src')).toBe(pdfSrc);
+      expect(requestTokens).toHaveLength(1);
+    } finally {
+      if (evidence)
+        await context.tracing.stop({ path: `${evidence}/${engine.name()}-autoplay.zip` });
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}, 25_000);
+
+test('reopening the lesson reuses one authenticated response for the scene and PDF figure', async () => {
+  const browser = await engine.launch(withMutedAudio({ headless: true }));
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 820 } });
+    const requestTokens: string[] = [];
+    await openLesson(page, '', requestTokens);
+    const firstUrl = await page.locator('img[alt="Persisted PDF figure"]').getAttribute('src');
+    await page.getByRole('button', { name: 'Close lesson' }).click();
+    await page.locator(raster).waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Reopen lesson' }).click();
+    await page.locator('img[alt="Persisted PDF figure"][aria-busy="false"]').waitFor({
+      state: 'attached',
+    });
+    await expectPainted(page);
+    expect(requestTokens).toHaveLength(1);
+    expect(await page.locator('img[alt="Persisted PDF figure"]').getAttribute('src')).toBe(
+      firstUrl
+    );
+  } finally {
+    await browser.close();
+  }
+}, 25_000);

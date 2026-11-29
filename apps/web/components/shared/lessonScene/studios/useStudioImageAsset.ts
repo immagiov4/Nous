@@ -1,12 +1,14 @@
 import type { ProjectAssetRef } from '@shared/projectAsset';
 import { useEffect, useState } from 'react';
+import { useProjectImageSession } from '../../../../hooks/useProjectImageSession.ts';
 import { resolveProjectImageAsset } from '../../../../services/projects/projectVisualResolver.ts';
 
-type ImageResolution = { assetId: string; projectId: string; url?: string };
+type ImageResolution = { asset: ProjectAssetRef; projectId: string; session: number; url?: string };
 
 /** Resolve through project storage and release the object URL on navigation or replacement. */
 export function useStudioImageAsset(asset?: ProjectAssetRef, projectId?: string | null) {
   const [image, setImage] = useState<ImageResolution>();
+  const session = useProjectImageSession();
   useEffect(() => {
     if (!asset || !projectId) return;
     const controller = new AbortController();
@@ -21,22 +23,23 @@ export function useStudioImageAsset(asset?: ProjectAssetRef, projectId?: string 
         const raster = new Image();
         raster.src = resource.url;
         await raster.decode();
-        if (!controller.signal.aborted)
-          setImage({ assetId: asset.id, projectId, url: resource.url });
+        if (!controller.signal.aborted) setImage({ asset, projectId, session, url: resource.url });
       })
       .catch(() => {
         if (controller.signal.aborted) return;
         release?.();
         release = undefined;
-        setImage({ assetId: asset.id, projectId });
+        setImage({ asset, projectId, session });
       });
     return () => {
       controller.abort();
       release?.();
     };
-  }, [asset, projectId]);
+  }, [asset, projectId, session]);
   const currentImage =
-    image?.assetId === asset?.id && image?.projectId === projectId ? image : undefined;
+    image?.asset === asset && image?.projectId === projectId && image?.session === session
+      ? image
+      : undefined;
   return {
     url: currentImage?.url,
     unavailable: Boolean(asset && (!projectId || (currentImage && !currentImage.url))),

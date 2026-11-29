@@ -397,6 +397,12 @@ const readStoredSupabaseSession = ({
 
 export const readSupabaseSession = (): SupabaseUserSession | null => readStoredSupabaseSession();
 
+/** Changes on session replacement, including sign-out in another tab, but survives token refresh. */
+export const readSupabaseSessionGeneration = (): number => {
+  readStoredSupabaseSession({ allowExpired: true });
+  return sessionGeneration;
+};
+
 const getSessionInGeneration = (
   generation: number,
   options?: { readonly allowExpired?: boolean }

@@ -146,11 +146,20 @@ const StudioAnimatedScene = lazy(async () => {
 });
 
 export function AnimatedScene(props: AnimatedSceneProps) {
+  // Reader updates can reconstruct an equivalent stored scene while it is playing.
+  const annotationSource =
+    props.scene.type === 'geometry' && props.scene.geometryStudio.id === 'image-annotate'
+      ? JSON.stringify(props.scene)
+      : undefined;
+  const annotationScene = useMemo<AnimatedLessonScene | undefined>(
+    () => (annotationSource ? JSON.parse(annotationSource) : undefined),
+    [annotationSource]
+  );
   if (!isStudioLessonScene(props.scene)) return <AnimatedSceneContent {...props} />;
   return (
     <SurfaceErrorBoundary surface="visual" resetKey={props.scene.title}>
       <Suspense fallback={null}>
-        <StudioAnimatedScene {...props} />
+        <StudioAnimatedScene {...props} scene={annotationScene ?? props.scene} />
       </Suspense>
     </SurfaceErrorBoundary>
   );

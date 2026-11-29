@@ -1,6 +1,7 @@
 export interface ProjectAssetDownload {
   readonly bytes: Uint8Array;
   readonly mediaType: string;
+  readonly storageReadMs?: number;
 }
 
 export interface ProjectAssetReader {

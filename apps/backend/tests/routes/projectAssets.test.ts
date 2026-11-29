@@ -11,6 +11,7 @@ const createReader = (): ProjectAssetReader => ({
   readActive: vi.fn().mockResolvedValue({
     bytes: new Uint8Array([137, 80, 78, 71]),
     mediaType: 'image/png',
+    storageReadMs: 12.34,
   }),
 });
 
@@ -37,6 +38,9 @@ describe('GET /api/projects/:projectId/assets/:assetId', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(response.headers['server-timing']).toMatch(
+      /^asset-read;dur=\d+\.\d+, asset-storage;dur=12\.34$/u
+    );
     expect(response.headers['content-type']).toBe('image/png');
     expect(response.headers['x-content-type-options']).toBe('nosniff');
     expect(Buffer.from(response.body)).toEqual(Buffer.from([137, 80, 78, 71]));
