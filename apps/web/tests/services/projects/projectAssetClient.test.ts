@@ -109,6 +109,20 @@ describe('projectAssetClient', () => {
     expect(diagnostics).not.toContain(JSON.stringify(bytes));
   });
 
+  test('preserves the transport diagnostic when the rejection cannot be inspected', async () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    vi.mocked(fetchWithSupabaseAuth).mockRejectedValue(proxy);
+
+    await expect(
+      downloadProjectAssetBytes(PROJECT_ID, await createAssetRef())
+    ).rejects.toMatchObject({
+      ...REQUEST_FAILURE,
+      cause: 'unknown',
+      failureKind: 'transport',
+    });
+  });
+
   test('propagates the original rejection when the signal aborts', async () => {
     const controller = new AbortController();
     const cancellation = new DOMException('Request aborted', 'AbortError');

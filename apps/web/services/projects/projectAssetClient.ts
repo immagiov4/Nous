@@ -35,8 +35,12 @@ export class ProjectAssetDownloadError extends Error {
 
 // Rejection values and their messages can contain request URLs or private content.
 const classifyTransportCause = (error: unknown): TransportCause => {
-  if (error instanceof TypeError) return 'TypeError';
-  if (error instanceof Error) return 'Error';
+  try {
+    if (error instanceof TypeError) return 'TypeError';
+    if (error instanceof Error) return 'Error';
+  } catch {
+    // A rejection can be a proxy that throws during prototype inspection.
+  }
   return 'unknown';
 };
 
