@@ -368,7 +368,7 @@ export const useProjectLibrary = ({
       };
       pending.set(projectId, reconciliation);
       void projectRepositoryRef.current
-        .loadProjectWithRevision(projectId)
+        .loadProjectWithRevision(projectId, { waitForSourcePreparation: false })
         .then(project => {
           if (
             pending.get(projectId) === reconciliation &&

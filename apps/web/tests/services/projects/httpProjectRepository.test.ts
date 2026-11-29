@@ -1694,6 +1694,28 @@ test('reopening a preparing project follows its operation and reports progress w
   expect(statuses).toBe(2);
 });
 
+test('a saved-revision read can complete while another source is still preparing', async () => {
+  const snapshot = buildPdfSnapshot();
+  fetchMock.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        success: true,
+        project: snapshot,
+        revision: 2,
+        preparation: { uploadId: crypto.randomUUID(), status: 'finalizing' },
+      })
+    )
+  );
+
+  const loaded = await new HttpProjectRepository('http://localhost:3301').loadProjectWithRevision(
+    snapshot.id,
+    { waitForSourcePreparation: false }
+  );
+
+  expect(loaded).toMatchObject({ revision: 2, snapshot: { id: snapshot.id } });
+  expect(fetchMock).toHaveBeenCalledOnce();
+});
+
 test('a network blip during preparation keeps following the accepted operation without cancelling it', async () => {
   const uploadId = crypto.randomUUID();
   const snapshot = buildPdfSnapshot();

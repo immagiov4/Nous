@@ -567,7 +567,10 @@ export class HttpProjectRepository implements ProjectRepository {
 
   async loadProjectWithRevision(
     id: ProjectId,
-    options?: Pick<ProjectSaveOptions, 'onSourceProgress'> & { includeDocumentText?: boolean }
+    options?: Pick<ProjectSaveOptions, 'onSourceProgress'> & {
+      includeDocumentText?: boolean;
+      waitForSourcePreparation?: boolean;
+    }
   ): Promise<{
     revision: number;
     snapshot: ProjectSnapshot;
@@ -579,7 +582,11 @@ export class HttpProjectRepository implements ProjectRepository {
     }>(
       `/api/projects/projects/${encodeURIComponent(id)}${options?.includeDocumentText ? '?documentText=full' : ''}`
     );
-    if (response.preparation && (response.preparation.status !== 'failed' || !response.project)) {
+    if (
+      options?.waitForSourcePreparation !== false &&
+      response.preparation &&
+      (response.preparation.status !== 'failed' || !response.project)
+    ) {
       const saved = await this.completeSourceProjectUpload(
         response.preparation.uploadId,
         undefined,
