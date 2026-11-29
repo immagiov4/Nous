@@ -459,6 +459,54 @@ describe('useProjectLibrary', () => {
       expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
     });
 
+    test('replacing a raster saved with a library note releases its draft preview URL', async () => {
+      const visual = {
+        id: 'visual',
+        render: { kind: 'image' as const, asset },
+        title: 'Persisted figure',
+        slotId: 'visual-slot',
+        createdAt: stored.updatedAt,
+      };
+      const snapshot = (generatedVisuals: (typeof visual)[]) => ({
+        ...stored,
+        learningPlan: buildTestLearningPlan([buildTestLesson({ id: 'lesson', generatedVisuals })]),
+      });
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
+      const preview = await loadImage();
+      repositoryMocks.loadProjectWithRevision
+        .mockResolvedValueOnce({ revision: 1, snapshot: snapshot([]) })
+        .mockResolvedValue({ revision: 2, snapshot: snapshot([visual]) });
+      repositoryMocks.patchProject.mockResolvedValue(metadata(2));
+      await act(async () => {
+        expect(
+          await result.current.library.saveLessonArtifactNote({
+            note: 'Save this figure',
+            lessonId: 'lesson',
+            projectId,
+            generatedVisuals: [visual],
+          })
+        ).toMatchObject({ saved: true });
+      });
+      preview.release();
+      repositoryMocks.loadProjectWithRevision
+        .mockResolvedValueOnce({ revision: 2, snapshot: snapshot([visual]) })
+        .mockResolvedValue({ revision: 3, snapshot: snapshot([]) });
+      repositoryMocks.patchProject.mockResolvedValue(metadata(3));
+      await act(async () => {
+        expect(
+          await result.current.library.replaceLessonGeneratedVisual({
+            artifactId: `${projectId}:lesson:generated-visual:${visual.id}`,
+            lessonId: 'lesson',
+            projectId,
+            visual: { ...visual, render: { kind: 'svg', code: '<svg />' } },
+          })
+        ).toEqual({ replaced: true });
+      });
+
+      expect(revokeObjectURL).toHaveBeenCalledWith(preview.url);
+    });
+
     test.each([
       'removal',
       'legacy import',

@@ -22,7 +22,6 @@ interface ImageScope {
 type PendingImage = ImageScope & {
   kind: 'pending';
   controller: AbortController;
-  hasAbandonedWaiter: boolean;
   waiters: Set<ImageWaiter>;
 };
 
@@ -93,11 +92,10 @@ export function reconcileProjectImageUrls(projectId: string, revision: number, s
 }
 
 function startDownload(key: string, projectId: string, ref: ProjectAssetRef, entry: PendingImage) {
-  const controller = entry.controller;
-  void downloadProjectAssetBytes(projectId, ref, controller.signal)
+  void downloadProjectAssetBytes(projectId, ref, entry.controller.signal)
     .then(bytes => {
       synchronizeSession();
-      if (entries.get(key) !== entry || entry.controller !== controller) return;
+      if (entries.get(key) !== entry) return;
       if (entry.waiters.size === 0) {
         discard(key, entry);
         return;
@@ -110,7 +108,7 @@ function startDownload(key: string, projectId: string, ref: ProjectAssetRef, ent
       for (const settle of entry.waiters) settle(result);
     })
     .catch((reason: unknown) => {
-      if (entries.get(key) !== entry || entry.controller !== controller) return;
+      if (entries.get(key) !== entry) return;
       entries.delete(key);
       for (const settle of entry.waiters) settle({ kind: 'failed', reason });
     });
@@ -126,29 +124,12 @@ function beginImage(
     assetId: ref.id,
     kind: 'pending',
     controller: new AbortController(),
-    hasAbandonedWaiter: false,
     projectScope,
     waiters: new Set(),
   };
   entries.set(key, entry);
   startDownload(key, projectId, ref, entry);
   return entry;
-}
-
-function settleWithdrawal(key: string, entry: PendingImage) {
-  const controller = entry.controller;
-  const remaining = [...entry.waiters];
-  // React can replace an equivalent view in the same effect flush.
-  queueMicrotask(() => {
-    if (
-      entry.controller === controller &&
-      remaining.length === entry.waiters.size &&
-      remaining.every(waiter => entry.waiters.has(waiter))
-    ) {
-      if (remaining.length === 0) discard(key, entry);
-      else entry.hasAbandonedWaiter = true;
-    }
-  });
 }
 
 function waitForImage(key: string, entry: PendingImage, signal: AbortSignal): Promise<string> {
@@ -161,7 +142,11 @@ function waitForImage(key: string, entry: PendingImage, signal: AbortSignal): Pr
     };
     const abandon = () => {
       settle({ kind: 'failed', reason: signal.reason });
-      settleWithdrawal(key, entry);
+      if (entry.waiters.size !== 0) return;
+      // An equivalent view can rejoin the download in the same effect flush.
+      queueMicrotask(() => {
+        if (entry.waiters.size === 0) discard(key, entry);
+      });
     };
     entry.waiters.add(settle);
     signal.addEventListener('abort', abandon, { once: true });
@@ -183,17 +168,7 @@ export async function acquireProjectImageUrl(
   const scope = projectImageScope(normalizedProjectId);
   const key = JSON.stringify([scope, ref.id, ref.hash, ref.mediaType, ref.byteSize]);
   const cached = entries.get(key);
-  let cache = 'miss';
-  if (cached) cache = cached.kind === 'ready' ? 'hit' : 'pending';
-  if (cached?.kind === 'pending' && cached.hasAbandonedWaiter) {
-    // Reopening can replace a stalled transfer without dropping the other viewers.
-    const retired = cached.controller;
-    cached.controller = new AbortController();
-    cached.hasAbandonedWaiter = false;
-    retired.abort();
-    startDownload(key, normalizedProjectId, ref, cached);
-    cache = 'restart';
-  }
+  const cache = cached?.kind === 'ready' ? 'hit' : (cached?.kind ?? 'miss');
   console.debug('[ProjectImage] Asset URL', { cache });
   const url =
     cached?.kind === 'ready'

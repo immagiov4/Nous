@@ -193,23 +193,26 @@ test('a new viewer can load after the last viewer abandons a pending request', a
   stalled.resolve(imageBytes);
 });
 
-test('reopening an abandoned view restarts the transfer for all waiting viewers', async () => {
-  const stalled = createDeferred<Uint8Array>();
-  download.mockReturnValueOnce(stalled.promise);
+test('a reopened view and an equivalent update join the transfer still in progress', async () => {
+  const transfer = createDeferred<Uint8Array>();
+  download.mockReturnValueOnce(transfer.promise);
   const controller = new AbortController();
+  const waitingController = new AbortController();
   const abandoned = lease('project', controller.signal).catch((error: unknown) => error);
-  const waiting = lease();
+  const waiting = lease('project', waitingController.signal).catch((error: unknown) => error);
   controller.abort();
   await Promise.resolve();
+  waitingController.abort();
+  const updated = lease();
   const reopened = lease();
+  transfer.resolve(imageBytes);
 
-  const [existingImage, reopenedImage] = await Promise.all([waiting, reopened]);
+  const [existingImage, reopenedImage] = await Promise.all([updated, reopened]);
   expect(await abandoned).toMatchObject({ name: 'AbortError' });
-  expect(download).toHaveBeenCalledTimes(2);
-  expect(download.mock.calls[0]?.[2]?.aborted).toBe(true);
+  expect(await waiting).toMatchObject({ name: 'AbortError' });
+  expect(download).toHaveBeenCalledOnce();
+  expect(download.mock.calls[0]?.[2]?.aborted).toBe(false);
   expect(existingImage.url).toBe(reopenedImage.url);
-  stalled.resolve(imageBytes);
-  await Promise.resolve();
   expect(create).toHaveBeenCalledOnce();
 });
 

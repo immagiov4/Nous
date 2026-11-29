@@ -648,6 +648,12 @@ export const useProjectLibrary = ({
         }
 
         const persisted = await projectRepositoryRef.current.loadProjectWithRevision(projectId);
+        if (
+          generation !== getSupabaseSessionGeneration() ||
+          currentProjectIdRef.current !== projectId
+        ) {
+          return false;
+        }
         if (!persisted) {
           invalidateRemoteDeletedProject(projectId);
           return false;
@@ -662,7 +668,6 @@ export const useProjectLibrary = ({
             'persistence-failed'
           );
         }
-        if (currentProjectIdRef.current !== projectId) return false;
         if (buildAutosaveSignature(domainStateRef.current) !== localSignature) {
           // The learner edited while the snapshot loaded, so the write that moved the signature
           // belongs to this session. Drain it and adopt again instead of reporting a conflict.
@@ -1387,12 +1392,13 @@ export const useProjectLibrary = ({
           );
         });
         if (!meta) return { saved: false };
+        if (generatedVisuals?.length) reconcileImagesAfterProjectWrite(projectId, meta.revision);
         return { annotationId, saved: true };
       } catch (error) {
         return { saved: false, error: getErrorMessage(error) };
       }
     },
-    [invalidateRemoteDeletedProject, runTrackedProjectWrite]
+    [invalidateRemoteDeletedProject, reconcileImagesAfterProjectWrite, runTrackedProjectWrite]
   );
 
   const replaceLessonGeneratedVisual = useCallback(
@@ -1578,7 +1584,12 @@ export const useProjectLibrary = ({
       const persisted = await projectRepositoryRef.current.loadProjectWithRevision(
         pendingEvent.projectId
       );
-      if (importVersion !== committedImportVersionRef.current) return;
+      if (
+        importVersion !== committedImportVersionRef.current ||
+        generation !== getSupabaseSessionGeneration()
+      ) {
+        return;
+      }
       if (!persisted) {
         invalidateRemoteDeletedProject(pendingEvent.projectId);
         return;
@@ -1847,18 +1858,22 @@ export const useProjectLibrary = ({
       ) => void
     ) => {
       const writes = getProjectWriteState(projectId);
+      const generation = getSupabaseSessionGeneration();
+      const canOpenProject = () =>
+        generation === getSupabaseSessionGeneration() &&
+        !deletedProjectIdsRef.current.has(projectId);
       for (;;) {
         const queue = writes.queue;
         const queuedAt = performance.now();
         await queue;
         const queueWaitMs = performance.now() - queuedAt;
         if (queue !== writes.queue) continue;
-        if (deletedProjectIdsRef.current.has(projectId)) return null;
+        if (!canOpenProject()) return null;
         const metadata = savedProjectsRef.current.find(project => project.id === projectId);
-        const generation = getSupabaseSessionGeneration();
         const project = await projectRepositoryRef.current.loadProjectWithRevision(projectId, {
           onSourceProgress,
         });
+        if (!canOpenProject()) return null;
         pushNousDebugTrace('project:queue', {
           requestId: project && getProjectRequestId(project.snapshot),
           queueWaitMs,
@@ -1870,7 +1885,6 @@ export const useProjectLibrary = ({
             : metadata !== currentMetadata;
         // Writes, reimports and remote metadata changes invalidate the in-flight read.
         if (queue !== writes.queue || metadataChanged) continue;
-        if (deletedProjectIdsRef.current.has(projectId)) return null;
         if (!project) {
           invalidateRemoteDeletedProject(projectId);
           return null;
