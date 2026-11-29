@@ -315,6 +315,14 @@ function drawPacketFields(
   paint.label(copy.packetMac(receiver), [width / 2, y + 2 * MIN_TEXT_PX + PAD], { data: true });
 }
 
+function boardArea(spec: DiagramBoard, height: number) {
+  if (!spec.packetDestination) return { top: PAD, bottom: height - PAD, packetY: PAD };
+  if (!spec.regions.length)
+    return { top: PACKET_HEIGHT - PAD / 2, bottom: height - PAD, packetY: PAD };
+  const bottom = height - PACKET_HEIGHT;
+  return { top: PAD, bottom, packetY: bottom + PAD };
+}
+
 function drawBoard(
   paint: DiagramInk,
   spec: DiagramBoard,
@@ -323,9 +331,7 @@ function drawBoard(
 ): StudioCheck | undefined {
   const beat = spec.beats[index];
   const packet = beat?.kind === 'packet';
-  const hasPacket = spec.packetDestination !== undefined;
-  const top = hasPacket && spec.regions.length === 0 ? PACKET_HEIGHT - PAD / 2 : PAD;
-  const bottom = height - (hasPacket && spec.regions.length > 0 ? PACKET_HEIGHT : PAD);
+  const { top, bottom, packetY } = boardArea(spec, height);
   const glyphSize = Math.max(MIN_TEXT_PX, Math.min(34, (bottom - top) / 5));
   const nodes = spec.regions.length
     ? placeRegions(paint, spec, width, top, bottom, glyphSize)
@@ -349,7 +355,7 @@ function drawBoard(
     drawPacketFields(paint, {
       destination,
       receiver: to.label.split('\n', 1)[0],
-      y: height - bottom > PAD ? bottom + PAD : PAD,
+      y: packetY,
       width,
     });
 }
