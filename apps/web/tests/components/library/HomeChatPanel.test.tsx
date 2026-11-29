@@ -1105,35 +1105,40 @@ describe('HomeChatPanel', () => {
     render(<HomeChatPanel {...props} />);
 
     await user.click(screen.getByTitle(/Apri esploratore contesto libreria/i));
-    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /Nuovo corso/i }));
 
     expect(props.onHomeChatModeChange).toHaveBeenCalledWith('new-course');
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   test.each([
     /Apri esploratore contesto libreria/i,
     /Apri strumenti libreria/i,
-  ])('preserves an open surface when the active mode is selected with the keyboard: %s', async title => {
+  ])('closes an open surface when keyboard focus moves to the mode tabs: %s', async title => {
     const user = userEvent.setup();
     const props = { ...buildProps(), homeChatMode: 'library-query' as const };
     render(<HomeChatPanel {...props} />);
 
     await user.click(screen.getByTitle(title));
-    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
 
-    screen.getByRole('tab', { name: /Consulta libreria/i }).focus();
+    act(() => {
+      screen.getByRole('tab', { name: /Consulta libreria/i }).focus();
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await user.keyboard('{Enter}');
 
-    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(props.onHomeChatModeChange).not.toHaveBeenCalled();
 
-    screen.getByRole('tab', { name: /Nuovo corso/i }).focus();
+    act(() => {
+      screen.getByRole('tab', { name: /Nuovo corso/i }).focus();
+    });
     await user.keyboard('{Enter}');
 
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(props.onHomeChatModeChange).toHaveBeenCalledExactlyOnceWith('new-course');
   });
 
@@ -1146,12 +1151,12 @@ describe('HomeChatPanel', () => {
     const { rerender } = render(<HomeChatPanel {...props} />);
 
     await user.click(screen.getByTitle(/Apri esploratore contesto libreria/i));
-    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
 
     rerender(<HomeChatPanel {...props} homeChatMode="new-course" />);
     rerender(<HomeChatPanel {...props} />);
 
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   test('toggles web search from the library tools menu', async () => {
@@ -1171,7 +1176,7 @@ describe('HomeChatPanel', () => {
     render(<HomeChatPanel {...props} />);
 
     await user.click(screen.getByTitle(/Apri strumenti libreria/i));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /Cerca sul web/i }));
+    await user.click(screen.getByRole('button', { name: /Cerca sul web/i }));
 
     expect(props.onLibraryWebSearchChange).toHaveBeenCalledWith(true);
   });
@@ -1231,7 +1236,7 @@ describe('HomeChatPanel', () => {
     const rectSpy = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
-        if (this.getAttribute('role') === 'menu') {
+        if (this.getAttribute('role') === 'dialog') {
           return createDomRect(0, 260);
         }
         if (this.getAttribute('title')?.match(/Apri strumenti libreria/i)) {
@@ -1243,8 +1248,8 @@ describe('HomeChatPanel', () => {
     render(<HomeChatPanel {...buildProps()} homeChatMode="library-query" />);
     await user.click(screen.getByTitle(/Apri strumenti libreria/i));
 
-    expect(screen.getByRole('menu')).toHaveClass('top-[calc(100%+0.75rem)]');
-    expect(screen.getByRole('menu')).not.toHaveClass('bottom-[calc(100%+0.75rem)]');
+    expect(screen.getByRole('dialog')).toHaveClass('top-[calc(100%+0.75rem)]');
+    expect(screen.getByRole('dialog')).not.toHaveClass('bottom-[calc(100%+0.75rem)]');
     rectSpy.mockRestore();
   });
 
@@ -1630,13 +1635,13 @@ describe('HomeChatPanel', () => {
     // Open attachment menu
     await user.click(screen.getByTitle(/Apri esploratore contesto libreria/i));
 
-    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
 
     // Click outside the menu (on the main section)
     await user.click(document.body);
 
-    // Menu should be closed — no menu in document
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    // Menu should be closed — no dialog in document
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   test('click inside the attachment menu does not close it', async () => {
@@ -1651,12 +1656,12 @@ describe('HomeChatPanel', () => {
     // Open attachment menu
     await user.click(screen.getByTitle(/Apri esploratore contesto libreria/i));
 
-    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
 
     // Select context inside the menu
     await user.click(screen.getByRole('checkbox', { name: /Corso TypeScript/i }));
 
     // Menu should still be open
-    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
