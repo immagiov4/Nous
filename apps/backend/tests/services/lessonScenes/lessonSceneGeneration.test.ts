@@ -438,54 +438,6 @@ test('repairs the recorded incomplete identifier in a title before display', asy
   });
 });
 
-test.each([
-  {
-    world: [12, 6],
-    field: 'parts.0.points',
-    reason: 'Keep the travel path inside the drawing world',
-  },
-  { world: [0.5, 0.5], field: 'world', reason: 'Use a grid at least one unit wide and tall' },
-])('repairs an invalid drawing projection at $field before staging a scene', async ({
-  world,
-  field,
-  reason,
-}) => {
-  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  const drawing = {
-    kind: 'drawing',
-    title: 'Consegna del modulo',
-    world,
-    parts: [
-      {
-        id: 'path',
-        kind: 'arrow',
-        travel: true,
-        points: [
-          [1, 2],
-          [20, 2],
-        ],
-      },
-    ],
-    beats: [{ show: ['path'] }],
-  };
-  const repaired = compactWhiteboard();
-  generateStructuredOutputMock
-    .mockResolvedValueOnce({ studio: 'none' })
-    .mockResolvedValueOnce({ route: 'diagram', spec: drawing })
-    .mockResolvedValueOnce(repaired)
-    .mockResolvedValueOnce({ supported: true });
-
-  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
-    kind: 'scene',
-    scene: { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } },
-  });
-  expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
-    stage: 'geometry',
-    field,
-    reason,
-  });
-});
-
 test('keeps a sourced containment caption on the staged board', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage =

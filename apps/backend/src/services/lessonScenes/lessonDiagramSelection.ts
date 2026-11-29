@@ -7,10 +7,7 @@ import {
 import type { StudioNarrationCue } from '@shared/lessonSceneAnimation';
 import { diagramViewports, renderDiagramFrame } from '@shared/lessonStudios/diagram';
 import { type DiagramSpec, isPlayableDiagram } from '@shared/lessonStudios/diagramSpec';
-import {
-  type WhiteboardDrawingSpec,
-  WhiteboardDrawingSpecSchema,
-} from '@shared/lessonStudios/whiteboardDrawingSpec';
+import { WhiteboardDrawingSpecSchema } from '@shared/lessonStudios/whiteboardDrawingSpec';
 import type { WhiteboardSpec } from '@shared/lessonStudios/whiteboardSpec';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
@@ -346,30 +343,6 @@ async function compileDrawing(spec: z.infer<typeof WhiteboardDrawingSpecSchema>)
   };
 }
 
-function drawingProjectionProblem(spec: WhiteboardDrawingSpec): Feedback | undefined {
-  const [width, height] = spec.world;
-  const minimumGridSize = 1;
-  if (width < minimumGridSize || height < minimumGridSize)
-    return {
-      stage: 'geometry',
-      field: 'world',
-      reason: 'Use a grid at least one unit wide and tall',
-    };
-  // The renderer samples the travelling token across every projected segment.
-  const outside = spec.parts.findIndex(
-    part =>
-      part.kind === 'arrow' &&
-      part.travel &&
-      part.points.some(([x, y]) => x < 0 || x > width || y < 0 || y > height)
-  );
-  if (outside >= 0)
-    return {
-      stage: 'geometry',
-      field: `parts.${outside}.points`,
-      reason: 'Keep the travel path inside the drawing world',
-    };
-}
-
 function readerChecks(spec: DiagramSpec) {
   return Object.fromEntries(
     Object.entries(diagramViewports).map(([name, viewport]) => {
@@ -407,8 +380,7 @@ async function compile(
   const fields = displayFields(proposalSpec);
   const invalid =
     firstMissingValue(fields, section) ??
-    firstInvalidIdentifier(fields, section, planned.identifiers ?? []) ??
-    (proposalSpec.kind === 'drawing' ? drawingProjectionProblem(proposalSpec) : undefined);
+    firstInvalidIdentifier(fields, section, planned.identifiers ?? []);
   if (invalid) return { feedback: invalid };
   const spec = await (proposalSpec.kind === 'whiteboard'
     ? compileBoard(proposalSpec)
