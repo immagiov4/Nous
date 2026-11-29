@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getManagedCodexAccountClient: vi.fn(),
@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/services/codexAppServer.js', () => ({
+  CODEX_IMAGE_TURN_SETTINGS: { reasoningEffort: 'low', serviceTier: 'fast' },
   getManagedCodexAccountClient: mocks.getManagedCodexAccountClient,
   isCodexAppServerEnabled: mocks.isCodexAppServerEnabled,
   listCodexModels: mocks.listCodexModels,
@@ -37,7 +38,12 @@ import {
 } from '../../src/services/modelProfileCatalog.js';
 
 describe('modelProfileCatalog', () => {
+  beforeEach(() => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'test-key');
+  });
+
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
     vi.clearAllMocks();
     resetModelConfigForTesting();
@@ -167,5 +173,19 @@ describe('modelProfileCatalog', () => {
     await expect(validateNewModelTargets(current, invalidReasoning)).rejects.toThrow(
       /non è disponibile/
     );
+
+    const incompatibleCodexImage = structuredClone(current);
+    incompatibleCodexImage.profiles[0].image = { provider: 'codex', model: 'gpt-slow' };
+    await expect(validateNewModelTargets(current, incompatibleCodexImage)).rejects.toThrow(
+      /non è disponibile/
+    );
+
+    fetchSpy.mockClear();
+    mocks.listCodexModels.mockClear();
+    const voiceOnly = structuredClone(current);
+    voiceOnly.profiles[0].voice = 'Kore';
+    await expect(validateNewModelTargets(current, voiceOnly)).resolves.toBeUndefined();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mocks.listCodexModels).not.toHaveBeenCalled();
   });
 });

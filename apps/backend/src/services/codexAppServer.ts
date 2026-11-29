@@ -682,6 +682,7 @@ const readCodexModelSummary = (entry: unknown): CodexModelSummary | undefined =>
 
 export const listCodexModels = async (client: CodexJsonRpcClient): Promise<CodexModelSummary[]> => {
   const models: CodexModelSummary[] = [];
+  const seenCursors = new Set<string>();
   let cursor: string | undefined;
 
   do {
@@ -695,7 +696,13 @@ export const listCodexModels = async (client: CodexJsonRpcClient): Promise<Codex
       if (model) models.push(model);
     }
 
-    cursor = readString(response.nextCursor);
+    const nextCursor = readString(response.nextCursor);
+    if (!nextCursor || seenCursors.has(nextCursor)) {
+      cursor = undefined;
+    } else {
+      seenCursors.add(nextCursor);
+      cursor = nextCursor;
+    }
   } while (cursor);
 
   return models;

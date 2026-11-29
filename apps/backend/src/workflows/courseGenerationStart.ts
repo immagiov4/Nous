@@ -11,6 +11,7 @@ export interface CourseGenerationStartInput extends CourseGenerationWorkflowInpu
   readonly aiProvider?: unknown;
   readonly aiProviderOverrides?: unknown;
   readonly modelProfileId?: string;
+  readonly models?: DeepReadonly<GlobalModelConfig>;
   readonly requestKey: string;
 }
 
@@ -67,11 +68,13 @@ export const createCourseGenerationStarter = (
   dependencies: CourseGenerationStartDependencies
 ): CourseGenerationStarter => ({
   start: async input => {
-    const models = await dependencies.resolveModels(
-      input.aiProvider,
-      input.aiProviderOverrides,
-      ...(input.modelProfileId === undefined ? [] : ([input.modelProfileId] as const))
-    );
+    const models =
+      input.models ??
+      (await dependencies.resolveModels(
+        input.aiProvider,
+        input.aiProviderOverrides,
+        ...(input.modelProfileId === undefined ? [] : ([input.modelProfileId] as const))
+      ));
     return startCourseGenerationWithModels(dependencies, {
       ...(input.diagnosticRef ? { diagnosticRef: input.diagnosticRef } : {}),
       assessmentHistory: input.assessmentHistory,

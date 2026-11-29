@@ -21,6 +21,7 @@ import {
   loadModelProfiles,
   loadPersistedGlobalModelConfig,
   migrateFlatModelConfig,
+  patchAndPersistGlobalModelConfig,
   patchGlobalModelConfig,
   readModelProviderOverrides,
   resetModelConfigForTesting,
@@ -331,5 +332,28 @@ describe('global AI provider model mapping', () => {
       reasoningEffort: 'high',
     });
     expect(resolveCodexServiceTierForSlot(reviewConfig, 'lesson')).toBe('fast');
+  });
+
+  test('sanitizes bare legacy flat models, falls back on deleted profiles, preserves legacy artifact scene routing, and syncs flat patches', async () => {
+    const bare = patchGlobalModelConfig({ lessonModel: 'custom-lesson' });
+    const migrated = migrateFlatModelConfig(bare);
+    expect(migrated.profiles[0]?.text.lesson.model).toBe('openai/gpt-5.6-luna');
+
+    const fallback = await getResolvedModelConfigForUser({
+      modelProfileId: '11111111-1111-4111-8111-111111111111',
+    });
+    expect(fallback.modelProfile?.id).toBe('default');
+
+    const legacyArtifact = await getResolvedModelConfigForUser({
+      aiProvider: 'openrouter',
+      aiProviderOverrides: { artifact: 'codex' },
+    });
+    expect(resolveAiProviderForSlot(legacyArtifact, 'scene')).toBe('codex');
+    expect(resolveAiProviderForSlot(legacyArtifact, 'sceneIcon')).toBe('codex');
+
+    await saveModelProfiles(migrated, bare.updatedAt);
+    await patchAndPersistGlobalModelConfig({ contextModel: 'openai/gpt-6.1-terra' });
+    const afterFlatPatch = await getResolvedModelConfigForUser({});
+    expect(resolveTextModelConfig(afterFlatPatch, 'context').model).toBe('openai/gpt-6.1-terra');
   });
 });

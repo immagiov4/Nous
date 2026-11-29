@@ -16,6 +16,13 @@ export const MODEL_PROFILE_MESSAGES = {
   'Flussi e connessioni': 'Workflows and connections',
   'Generazione lezione': 'Lesson generation',
   'Il catalogo dei modelli non è disponibile.': 'The model catalog is unavailable.',
+  'I profili sono cambiati. Ricarica la pagina.': 'Model profiles have changed. Reload the page.',
+  'Un profilo predefinito o assegnato agli utenti non può essere eliminato.':
+    'A default or user-assigned profile cannot be deleted.',
+  'Il provider, il modello o il livello di ragionamento selezionato non è disponibile.':
+    'The selected provider, model, or reasoning effort is unavailable.',
+  'Controlla i nomi dei profili e le impostazioni dei modelli.':
+    'Check the profile names and model settings.',
   'Il riepilogo riguarda i nodi con più provider disponibili.':
     'This summary covers nodes with a choice of providers.',
   'Mix OpenRouter + Codex': 'OpenRouter + Codex mix',

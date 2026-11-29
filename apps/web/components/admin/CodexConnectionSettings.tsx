@@ -18,8 +18,10 @@ const isCodexAccessDenied = (error: unknown): boolean =>
 
 export default function CodexConnectionSettings({
   onConnectionChange,
+  onStatusChange,
 }: Readonly<{
   onConnectionChange?: () => void;
+  onStatusChange?: (connected: boolean) => void;
 }> = {}) {
   const [codexStatus, setCodexStatus] = useState<CodexProviderStatus | null>(null);
   const [login, setLogin] = useState<CodexDeviceLogin | null>(null);
@@ -27,15 +29,18 @@ export default function CodexConnectionSettings({
   const statusGeneration = useRef(0);
   const previousConnected = useRef<boolean | null>(null);
   const onConnectionChangeRef = useRef(onConnectionChange);
+  const onStatusChangeRef = useRef(onStatusChange);
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
     onConnectionChangeRef.current = onConnectionChange;
-  }, [onConnectionChange]);
+    onStatusChangeRef.current = onStatusChange;
+  }, [onConnectionChange, onStatusChange]);
 
   const applyCodexStatus = useCallback((status: CodexProviderStatus) => {
     setCodexStatus(status);
     const connected = Boolean(status.account?.type);
+    onStatusChangeRef.current?.(connected);
     if (previousConnected.current !== null && previousConnected.current !== connected) {
       onConnectionChangeRef.current?.();
     }
@@ -133,6 +138,7 @@ export default function CodexConnectionSettings({
     try {
       await logoutCodexProvider();
       setCodexStatus(current => (current ? { ...current, account: null } : current));
+      onStatusChangeRef.current?.(false);
       if (previousConnected.current === true) {
         previousConnected.current = false;
         onConnectionChangeRef.current?.();

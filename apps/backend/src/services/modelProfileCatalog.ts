@@ -6,6 +6,7 @@ import type {
 } from '@shared/modelProfiles';
 import { isRecord } from '../utils/validation.js';
 import {
+  CODEX_IMAGE_TURN_SETTINGS,
   getManagedCodexAccountClient,
   isCodexAppServerEnabled,
   listCodexModels,
@@ -120,12 +121,34 @@ export const validateNewModelTargets = async (current: ModelProfiles, next: Mode
   )
     return;
 
-  const catalog = await loadModelProfileCatalog();
+  const needsOpenRouterText = changedText.some(target => target.provider === 'openrouter');
+  const needsCodex =
+    changedText.some(target => target.provider === 'codex') ||
+    changedImage.some(target => target.provider === 'codex');
+  const needsOpenRouterImage = changedImage.some(target => target.provider === 'openrouter');
+  const needsEmbedding = changedEmbedding.length > 0;
+  const needsTts = changedTts.length > 0;
+
+  const [openrouter, codex, image, embedding, tts] = await Promise.all([
+    needsOpenRouterText ? loadAvailable(() => openRouterModels('text')) : Promise.resolve([]),
+    needsCodex ? loadAvailable(codexModels) : Promise.resolve([]),
+    needsOpenRouterImage ? loadAvailable(() => imageClient.listModels()) : Promise.resolve([]),
+    needsEmbedding ? loadAvailable(() => openRouterModels('embeddings')) : Promise.resolve([]),
+    needsTts ? loadAvailable(() => ttsClient.listModels()) : Promise.resolve([]),
+  ]);
+  const voices =
+    changedVoices.length > 0 ? ttsClient.getVoiceProfiles().map(voice => voice.id) : [];
+  const catalog: Catalog = { openrouter, codex, image, embedding, tts, voices };
   const valid =
     changedText.every(target => matchesTextCapability(target, catalog)) &&
     changedImage.every(target =>
       target.provider === 'codex'
-        ? catalog.codex.some(model => model.model === target.model)
+        ? catalog.codex.some(
+            model =>
+              model.model === target.model &&
+              model.supportedReasoningEfforts.includes(CODEX_IMAGE_TURN_SETTINGS.reasoningEffort) &&
+              Boolean(model.supportsFast)
+          )
         : catalog.image.some(model => model.id === target.model)
     ) &&
     changedEmbedding.every(id => catalog.embedding.some(model => model.id === id)) &&

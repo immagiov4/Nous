@@ -6,7 +6,7 @@ import {
   TextModelTargetSchema,
 } from '@shared/modelProfiles';
 import { Info, type LucideIcon, Zap } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 
 export const modelSelectClass =
@@ -32,16 +32,19 @@ export interface ModelNodeLabel {
 }
 
 function NodeInfoTooltip({ label, description }: Readonly<{ label: string; description: string }>) {
+  const tooltipId = useId();
   return (
     <div className="group relative shrink-0">
       <button
         type="button"
         aria-label={t('Informazioni su {nodeName}', { nodeName: label })}
+        aria-describedby={tooltipId}
         className="grid size-8 place-items-center rounded-lg text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700 focus-visible:outline-orange-600 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
       >
         <Info size={16} />
       </button>
       <div
+        id={tooltipId}
         role="tooltip"
         className="pointer-events-none absolute right-0 top-full z-20 mt-1.5 w-64 rounded-xl border border-stone-200 bg-stone-950 px-3 py-2 text-xs leading-5 text-stone-50 opacity-0 shadow-lg transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 dark:border-zinc-700 dark:bg-zinc-800"
       >
@@ -169,10 +172,14 @@ export function TextWorkflowNode({
       valid.find(reason => reason === target.reasoningEffort) ??
       valid.find(reason => reason === preferred) ??
       valid[0];
+    const nextCodexModel =
+      provider === 'codex' ? catalog.codex.find(option => option.model === next) : undefined;
+    const preserveFast = provider === 'codex' && fast && Boolean(nextCodexModel?.supportsFast);
     const parsed = TextModelTargetSchema.safeParse({
       provider,
       model: next,
       reasoningEffort: effort,
+      ...(preserveFast ? { serviceTier: 'fast' as const } : {}),
     });
     if (!parsed.success) return;
     setPendingProvider(null);

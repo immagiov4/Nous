@@ -5,6 +5,7 @@ import {
 } from '@shared/modelProfiles';
 import { Check } from 'lucide-react';
 import { type SubmitEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { MODEL_PROFILE_MESSAGES } from '../../i18n/modelProfileMessages.ts';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {
   type AdminModelProfiles,
@@ -40,6 +41,7 @@ export function ModelProfileEditor({
   const [selected, setSelected] = useState(settings.defaultProfileId);
   const [catalog, setCatalog] = useState<ModelProfileCatalog>(emptyCatalog);
   const catalogRequestId = useRef(0);
+  const lastCodexConnected = useRef<boolean | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [nameAction, setNameAction] = useState<NameAction | null>(null);
@@ -65,6 +67,20 @@ export function ModelProfileEditor({
         }
       });
   }, []);
+
+  const handleCodexStatusChange = useCallback(
+    (connected: boolean) => {
+      const previous = lastCodexConnected.current;
+      lastCodexConnected.current = connected;
+      if (
+        (previous !== null && previous !== connected) ||
+        (connected && catalog.codex.length === 0)
+      ) {
+        refreshCatalog();
+      }
+    },
+    [catalog.codex.length, refreshCatalog]
+  );
 
   useEffect(() => {
     refreshCatalog();
@@ -93,7 +109,16 @@ export function ModelProfileEditor({
       setSelected(selectedId);
       return true;
     } catch (error_) {
-      setError(error_ instanceof Error ? error_.message : t('Salvataggio profilo non riuscito.'));
+      if (error_ instanceof Error) {
+        const message = error_.message;
+        setError(
+          message in MODEL_PROFILE_MESSAGES
+            ? t(message as keyof typeof MODEL_PROFILE_MESSAGES)
+            : message
+        );
+      } else {
+        setError(t('Salvataggio profilo non riuscito.'));
+      }
       return false;
     } finally {
       setIsSaving(false);
@@ -268,7 +293,7 @@ export function ModelProfileEditor({
       <ModelWorkflowTabs>
         {tab =>
           tab === 'codex' ? (
-            <CodexConnectionSettings onConnectionChange={refreshCatalog} />
+            <CodexConnectionSettings onStatusChange={handleCodexStatusChange} />
           ) : (
             <>
               <fieldset disabled={isSaving}>

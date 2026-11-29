@@ -346,7 +346,17 @@ export function ModelWorkflowGraph({
             node={node}
             target={id === 'voice' ? { provider: 'openrouter', model: profile.voice } : profile[id]}
             ids={id === 'voice' ? catalog.voices : catalog[id].map(model => model.id)}
-            codexIds={id === 'image' ? catalog.codex.map(model => model.model) : undefined}
+            codexIds={
+              id === 'image'
+                ? catalog.codex
+                    .filter(
+                      model =>
+                        model.supportedReasoningEfforts.includes('low') &&
+                        Boolean(model.supportsFast)
+                    )
+                    .map(model => model.model)
+                : undefined
+            }
             onChange={next => {
               if (id === 'image') onChange({ ...profile, image: next });
               else if (id === 'voice') onChange({ ...profile, voice: next.model });

@@ -225,10 +225,16 @@ router.use(requireAdminUser);
 
 router.get('/model-profiles', async (_req, res) => {
   try {
-    const [settings, assignedProfileIds] = await Promise.all([
-      loadModelProfiles(),
-      listAssignedProfileIds(),
-    ]);
+    const settings = await loadModelProfiles();
+    let assignedProfileIds: string[];
+    try {
+      assignedProfileIds = await listAssignedProfileIds();
+    } catch (error) {
+      console.warn('[Model profiles] Assigned profile scan failed; protecting deletions.', {
+        error,
+      });
+      assignedProfileIds = settings.profiles.map(profile => profile.id);
+    }
     res.json({ success: true, ...settings, assignedProfileIds });
   } catch (error) {
     sendErrorResponse(res, 400, error, 'Failed to load model profiles');
@@ -253,10 +259,23 @@ router.patch('/model-profiles', async (req, res) => {
     const current = await loadModelProfiles();
     if (current.updatedAt !== updatedAt)
       throw new Error('I profili sono cambiati. Ricarica la pagina.');
-    const assignedProfileIds = await listAssignedProfileIds();
     const ids = new Set(proposed.data.profiles.map(profile => profile.id));
-    if ([current.defaultProfileId, ...assignedProfileIds].some(id => !ids.has(id))) {
-      throw new Error('Un profilo predefinito o assegnato agli utenti non può essere eliminato.');
+    const removedProfileIds = current.profiles
+      .map(profile => profile.id)
+      .filter(id => !ids.has(id));
+    let assignedProfileIds: string[];
+    if (removedProfileIds.length > 0) {
+      assignedProfileIds = await listAssignedProfileIds();
+      if ([current.defaultProfileId, ...assignedProfileIds].some(id => !ids.has(id))) {
+        throw new Error('Un profilo predefinito o assegnato agli utenti non può essere eliminato.');
+      }
+    } else {
+      assignedProfileIds = await listAssignedProfileIds().catch(error => {
+        console.warn('[Model profiles] Assigned profile scan failed after non-deleting edit.', {
+          error,
+        });
+        return proposed.data.profiles.map(profile => profile.id);
+      });
     }
     await validateNewModelTargets(current, proposed.data);
     res.json({

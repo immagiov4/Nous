@@ -8,6 +8,7 @@ import type { ProjectSnapshot } from '../projects/types.js';
 import type { CourseGenerationStarter } from './courseGenerationStart.js';
 import { COURSE_GENERATION_WORKFLOW_ID } from './courseGenerationWorkflow.js';
 import {
+  CourseGenerationWorkflowConfigSchema,
   CourseGenerationWorkflowInputSchema,
   CourseGenerationWorkflowResultSchema,
 } from './courseGenerationWorkflowContract.js';
@@ -237,11 +238,13 @@ export const createCourseGenerationApi = (
     if (run.cleanupStatus !== 'completed' && run.cleanupStatus !== 'not-required') {
       throw new CourseGenerationCleanupIncompleteError();
     }
+    const savedConfig = CourseGenerationWorkflowConfigSchema.safeParse(run.resolvedConfig);
     return this.start({
       ...parseRunInput(run),
       aiProvider: input.aiProvider,
       aiProviderOverrides: input.aiProviderOverrides,
       ...(input.modelProfileId === undefined ? {} : { modelProfileId: input.modelProfileId }),
+      ...(savedConfig.success ? { models: savedConfig.data.models } : {}),
       // Keep retries idempotent and traceable without persisting learner content in diagnostics.
       requestKey: retryRequestKey(run.id),
       userId: input.userId,

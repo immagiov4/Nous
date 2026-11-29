@@ -5,6 +5,7 @@ import {
   ModelProfilesSchema,
   PROFILE_TEXT_SLOTS,
   type TextModelTarget,
+  TextModelTargetSchema,
 } from '@shared/modelProfiles';
 
 export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high';
@@ -457,18 +458,69 @@ export const withTextModelTarget = (
   };
 };
 
+const OPENROUTER_MODEL_ID_PATTERN = /^[\w.-]+\/[\w.:-]+$/;
+const CODEX_MODEL_ID_PATTERN = /^[\w.-]+$/;
+
+const sanitizeLegacyTextTarget = (
+  target: TextModelTarget,
+  fallback: TextModelTarget,
+  slot: string
+): TextModelTarget => {
+  const parsed = TextModelTargetSchema.safeParse(target);
+  if (parsed.success) return parsed.data;
+  console.warn('[Model profiles] Falling back from invalid legacy text model.', { slot, target });
+  return fallback;
+};
+
+const sanitizeLegacyModelId = (
+  provider: AiProvider,
+  model: string,
+  fallback: string,
+  slot: string
+): string => {
+  const trimmed = model.trim();
+  const pattern = provider === 'codex' ? CODEX_MODEL_ID_PATTERN : OPENROUTER_MODEL_ID_PATTERN;
+  if (pattern.test(trimmed)) return trimmed;
+  console.warn('[Model profiles] Falling back from invalid legacy model id.', { slot, model });
+  return fallback;
+};
+
+const defaultConfigWithTimestamp = (): GlobalModelConfig => ({
+  ...DEFAULT_MODEL_CONFIG,
+  updatedAt: new Date(0).toISOString(),
+});
+
 const legacyTextModelTarget = (config: GlobalModelConfig, slot: TextModelSlot): TextModelTarget => {
   const provider = resolveAiProviderForSlot(config, slot);
   const { model, reasoningEffort } = resolveTextModelConfig(config, slot);
-  if (provider === 'openrouter') return { provider, model, reasoningEffort };
-  const serviceTier = resolveCodexServiceTierForSlot(config, slot);
-  return {
-    provider,
-    model,
-    reasoningEffort:
-      reasoningEffort === 'none' || reasoningEffort === 'minimal' ? 'low' : reasoningEffort,
-    ...(serviceTier ? { serviceTier } : {}),
-  };
+  const candidate: TextModelTarget =
+    provider === 'openrouter'
+      ? { provider, model, reasoningEffort }
+      : {
+          provider,
+          model,
+          reasoningEffort:
+            reasoningEffort === 'none' || reasoningEffort === 'minimal' ? 'low' : reasoningEffort,
+          ...(resolveCodexServiceTierForSlot(config, slot)
+            ? { serviceTier: resolveCodexServiceTierForSlot(config, slot) }
+            : {}),
+        };
+  if (TextModelTargetSchema.safeParse(candidate).success) return candidate;
+  const defaults = defaultConfigWithTimestamp();
+  const defaultModel =
+    provider === 'codex'
+      ? (defaults[PROVIDER_MODEL_FIELDS.codex[slot]] as string)
+      : (defaults[PROVIDER_MODEL_FIELDS.openrouter[slot]] as string);
+  const fallback: TextModelTarget =
+    provider === 'openrouter'
+      ? { provider, model: defaultModel, reasoningEffort }
+      : {
+          provider,
+          model: defaultModel,
+          reasoningEffort:
+            reasoningEffort === 'none' || reasoningEffort === 'minimal' ? 'low' : reasoningEffort,
+        };
+  return sanitizeLegacyTextTarget(candidate, fallback, slot);
 };
 
 export const migrateFlatModelConfig = (config: GlobalModelConfig): ModelProfiles => {
@@ -479,6 +531,21 @@ export const migrateFlatModelConfig = (config: GlobalModelConfig): ModelProfiles
     reviewLesson.reasoningEffort === 'high'
       ? { provider: 'openrouter', model: 'openai/gpt-6.1-terra', reasoningEffort: 'medium' }
       : reviewLesson;
+  const rawImage = resolveImageModelConfig(config);
+  const image = {
+    provider: rawImage.provider,
+    model: sanitizeLegacyModelId(
+      rawImage.provider,
+      rawImage.model,
+      rawImage.provider === 'codex' ? DEFAULT_MODEL_CONFIG.codexArtifactModel : DEFAULT_IMAGE_MODEL,
+      'image'
+    ),
+  };
+  const studioSelection = sanitizeLegacyTextTarget(
+    resolveStudioSelectionModel(config),
+    resolveStudioSelectionModel(defaultConfigWithTimestamp()),
+    'studioSelection'
+  );
   return ModelProfilesSchema.parse({
     defaultProfileId: DEFAULT_MODEL_PROFILE_ID,
     profiles: [
@@ -489,11 +556,22 @@ export const migrateFlatModelConfig = (config: GlobalModelConfig): ModelProfiles
           PROFILE_TEXT_SLOTS.map(slot => [slot, legacyTextModelTarget(config, slot)])
         ),
         lesson: { draftLesson, reviewLesson, learningAids: reviewLesson },
-        studioSelection: resolveStudioSelectionModel(config),
-        image: resolveImageModelConfig(config),
-        embedding: { provider: 'openrouter', model: config.embeddingModel },
-        tts: { provider: 'openrouter', model: config.ttsModel },
-        voice: config.ttsVoice,
+        studioSelection,
+        image,
+        embedding: {
+          provider: 'openrouter',
+          model: sanitizeLegacyModelId(
+            'openrouter',
+            config.embeddingModel,
+            DEFAULT_EMBEDDING_MODEL,
+            'embedding'
+          ),
+        },
+        tts: {
+          provider: 'openrouter',
+          model: sanitizeLegacyModelId('openrouter', config.ttsModel, DEFAULT_TTS_MODEL, 'tts'),
+        },
+        voice: config.ttsVoice.trim() || DEFAULT_TTS_VOICE,
         visualReview: {
           enabled: config.artifactVisualReviewEnabled,
           maxRounds: config.artifactVisualReviewMaxRounds,
@@ -579,14 +657,33 @@ export const getResolvedModelConfigForUser = async (
       Object.keys(readModelProviderOverrides(aiProviderOverrides)).length)
   ) {
     const legacy = await getResolvedModelConfigForProvider(aiProvider, aiProviderOverrides);
-    const [profile] = migrateFlatModelConfig(legacy).profiles;
+    const artifactOverride = legacy.aiProviderOverrides?.artifact;
+    const legacyWithLiveScene: GlobalModelConfig = artifactOverride
+      ? {
+          ...legacy,
+          aiProviderOverrides: {
+            ...legacy.aiProviderOverrides,
+            scene: legacy.aiProviderOverrides?.scene ?? artifactOverride,
+            sceneIcon: legacy.aiProviderOverrides?.sceneIcon ?? artifactOverride,
+          },
+        }
+      : legacy;
+    const [profile] = migrateFlatModelConfig(legacyWithLiveScene).profiles;
     if (!profile) throw new Error('Cannot resolve the legacy model profile.');
-    return applyModelProfile(legacy, profile);
+    return applyModelProfile(legacyWithLiveScene, profile);
   }
   const profiles = savedModelProfiles ?? migrateFlatModelConfig(config);
-  const profile = profiles.profiles.find(
-    candidate => candidate.id === (modelProfileId ?? profiles.defaultProfileId)
-  );
+  const assignedProfile = modelProfileId
+    ? profiles.profiles.find(candidate => candidate.id === modelProfileId)
+    : undefined;
+  if (modelProfileId && !assignedProfile) {
+    console.warn('[Model profiles] Assigned profile unavailable; falling back to default.', {
+      modelProfileId,
+    });
+  }
+  const profile =
+    assignedProfile ??
+    profiles.profiles.find(candidate => candidate.id === profiles.defaultProfileId);
   if (!profile) throw new Error('The assigned model profile is unavailable.');
   return applyModelProfile(config, profile);
 };
@@ -989,12 +1086,30 @@ export const saveModelProfiles = async (profiles: ModelProfiles, expectedUpdated
   return { ...profiles, updatedAt };
 };
 
+const syncDefaultProfileFromFlatConfig = (
+  profiles: ModelProfiles | undefined,
+  config: GlobalModelConfig
+): ModelProfiles | undefined => {
+  if (!profiles) return undefined;
+  const [migrated] = migrateFlatModelConfig(config).profiles;
+  if (!migrated) return profiles;
+  return {
+    ...profiles,
+    profiles: profiles.profiles.map(profile =>
+      profile.id === profiles.defaultProfileId
+        ? { ...migrated, id: profile.id, name: profile.name }
+        : profile
+    ),
+  };
+};
+
 export const patchAndPersistGlobalModelConfig = async (
   patch: GlobalModelConfigPatch
 ): Promise<GlobalModelConfig> => {
   if (!isPersistentModelConfigEnabled()) {
     const config = buildPatchedGlobalModelConfig(activeModelConfig, patch);
     activeModelConfig = config;
+    savedModelProfiles = syncDefaultProfileFromFlatConfig(savedModelProfiles, config);
     modelConfigWriteRevision += 1;
     persistedModelConfigPromise = null;
     return config;
@@ -1002,6 +1117,7 @@ export const patchAndPersistGlobalModelConfig = async (
 
   const persistedConfig = await loadPersistedGlobalModelConfig();
   const config = buildPatchedGlobalModelConfig(persistedConfig, patch);
+  const nextProfiles = syncDefaultProfileFromFlatConfig(savedModelProfiles, config);
   const { serviceRoleKey, supabaseUrl } = getSupabaseRestConfig();
   const response = await fetch(`${supabaseUrl}/rest/v1/model_config?on_conflict=id`, {
     method: 'POST',
@@ -1011,7 +1127,10 @@ export const patchAndPersistGlobalModelConfig = async (
       'Content-Type': 'application/json',
       Prefer: 'resolution=merge-duplicates,return=representation',
     },
-    body: JSON.stringify(buildPersistedModelConfig(config)),
+    body: JSON.stringify({
+      ...buildPersistedModelConfig(config),
+      ...(nextProfiles ? { model_profiles: nextProfiles } : {}),
+    }),
   });
 
   if (!response.ok) {
@@ -1019,6 +1138,7 @@ export const patchAndPersistGlobalModelConfig = async (
   }
 
   activeModelConfig = config;
+  if (nextProfiles) savedModelProfiles = nextProfiles;
   modelConfigWriteRevision += 1;
   persistedModelConfigPromise = Promise.resolve(config);
   return config;
