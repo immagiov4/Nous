@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+const feedbackId = 'cc49c9bd-c90e-449a-b12d-7117d7f16d49';
 const submitFeedbackMock = vi.hoisted(() => vi.fn());
 const fetchWithSupabaseAuthMock = vi.hoisted(() => vi.fn());
 const captureFeedbackScreenshotMock = vi.hoisted(() => vi.fn());
@@ -77,7 +78,7 @@ describe('FeedbackDialog', () => {
 
   test('reuses voice input and sends diagnostics only after explicit consent', async () => {
     const user = userEvent.setup();
-    submitFeedbackMock.mockResolvedValue({ id: '42', status: 'submitted' });
+    submitFeedbackMock.mockResolvedValue({ id: feedbackId, status: 'submitted' });
     render(<FeedbackDialog onClose={vi.fn()} />);
 
     await user.click(screen.getByRole('button', { name: 'Voce' }));
@@ -122,11 +123,12 @@ describe('FeedbackDialog', () => {
       })
     );
     expect(await screen.findByText('Segnalazione inviata')).toBeInTheDocument();
+    expect(screen.getByText(`Riferimento: ${feedbackId}`)).toBeInTheDocument();
   });
 
   test('sends a consented product-context snapshot with a suggestion', async () => {
     const user = userEvent.setup();
-    submitFeedbackMock.mockResolvedValue({ id: '44', status: 'pending' });
+    submitFeedbackMock.mockResolvedValue({ id: feedbackId, status: 'pending' });
     render(<FeedbackDialog onClose={vi.fn()} />);
 
     await user.click(screen.getByRole('button', { name: 'Suggerimento' }));
@@ -185,7 +187,7 @@ describe('FeedbackDialog', () => {
         consoleEntries: [{ level: 'error', message: 'later', timestamp: 'later' }],
         pageUrl: 'https://nous.test/later',
       });
-    submitFeedbackMock.mockResolvedValue({ id: '45', status: 'pending' });
+    submitFeedbackMock.mockResolvedValue({ id: feedbackId, status: 'pending' });
     render(<FeedbackDialog onClose={vi.fn()} />);
 
     await user.click(screen.getByRole('checkbox', { name: /Allega diagnostica tecnica/ }));
@@ -290,7 +292,7 @@ describe('FeedbackDialog', () => {
   test('does not block submission when optional screenshot capture fails', async () => {
     const user = userEvent.setup();
     captureFeedbackScreenshotMock.mockRejectedValue(new Error('permission denied'));
-    submitFeedbackMock.mockResolvedValue({ id: '43', status: 'pending' });
+    submitFeedbackMock.mockResolvedValue({ id: feedbackId, status: 'pending' });
     render(<FeedbackDialog onClose={vi.fn()} />);
 
     await user.type(

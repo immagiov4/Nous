@@ -15,6 +15,7 @@ const { FeedbackSubmissionError, submitFeedback } = await import(
   '../../../services/feedback/feedbackApi.ts'
 );
 
+const feedbackId = 'cc49c9bd-c90e-449a-b12d-7117d7f16d49';
 const privateInput = {
   category: 'bug',
   description: 'Synthetic private feedback text.',
@@ -49,7 +50,7 @@ describe('feedback API', () => {
   test('sends the authenticated feedback contract and returns its persisted state', async () => {
     fetchWithSupabaseAuthMock.mockResolvedValue(
       new Response(
-        JSON.stringify({ success: true, feedback: { id: 'feedback-123', status: 'submitted' } }),
+        JSON.stringify({ success: true, feedback: { id: feedbackId, status: 'submitted' } }),
         { status: 200 }
       )
     );
@@ -60,7 +61,7 @@ describe('feedback API', () => {
         description: 'Il pulsante non risponde.',
         diagnostics: { consoleEntries: [], pageUrl: 'https://nous.test/library' },
       })
-    ).resolves.toEqual({ id: 'feedback-123', status: 'submitted' });
+    ).resolves.toEqual({ id: feedbackId, status: 'submitted' });
 
     expect(fetchWithSupabaseAuthMock).toHaveBeenCalledWith('https://api.nous.test/api/feedback', {
       method: 'POST',
@@ -122,12 +123,27 @@ describe('feedback API', () => {
 
   test('rejects valid JSON with a malformed feedback result', async () => {
     fetchWithSupabaseAuthMock.mockResolvedValue(
-      Response.json({ success: true, feedback: { id: privateValues[2] } })
+      Response.json({ success: true, feedback: { id: feedbackId } })
     );
 
     await expectSafeFailure({
       category: 'invalid-response',
       httpStatus: 200,
+      cause: 'unexpected-payload',
+    });
+  });
+
+  test.each([
+    { id: '', status: 200 },
+    { id: 'synthetic-raw-response-body', status: 201 },
+  ])('rejects an invalid feedback ID in an HTTP $status response', async ({ id, status }) => {
+    fetchWithSupabaseAuthMock.mockResolvedValue(
+      Response.json({ success: true, feedback: { id, status: 'pending' } }, { status })
+    );
+
+    await expectSafeFailure({
+      category: 'invalid-response',
+      httpStatus: status,
       cause: 'unexpected-payload',
     });
   });

@@ -20,7 +20,7 @@ export interface SubmitFeedbackInput {
 const feedbackResponseSchema = z.object({
   success: z.literal(true),
   feedback: z.object({
-    id: z.string(),
+    id: z.uuid(),
     status: z.enum(['pending', 'submitted']),
   }),
 });
