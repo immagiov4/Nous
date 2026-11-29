@@ -153,19 +153,46 @@ function placeLane(spec: DiagramBoard, width: number, top: number, bottom: numbe
     1,
     Math.min(spec.nodes.length, Math.floor((width - 2 * PAD) / (widest + 2 * PAD)))
   );
-  const rows = Math.ceil(spec.nodes.length / columns);
-  const glyphSize = glyphSizeForRows(size, (bottom - top) / rows);
+  const packetRow = columns < spec.nodes.length ? packetLaneRow(spec, width) : [];
+  const reserved = new Set(packetRow.map(node => node.id));
+  const otherNodes = spec.nodes.filter(node => !reserved.has(node.id));
+  const rows = [
+    ...(packetRow.length ? [packetRow] : []),
+    ...Array.from({ length: Math.ceil(otherNodes.length / columns) }, (_, row) =>
+      otherNodes.slice(row * columns, (row + 1) * columns)
+    ),
+  ];
+  const glyphSize = glyphSizeForRows(size, (bottom - top) / rows.length);
   return new Map(
-    spec.nodes.map((node, index) => {
-      const row = Math.floor(index / columns);
-      const rowSize = Math.min(columns, spec.nodes.length - row * columns);
-      const at: Point = [
-        (((index % columns) + 0.5) * width) / rowSize,
-        top + ((row + 0.5) * (bottom - top)) / rows,
-      ];
-      return [node.id, { at, label: node.label, size: glyphSize }];
-    })
+    rows.flatMap((members, row) =>
+      members.map((node, column) => {
+        const at: Point = [
+          ((column + 0.5) * width) / members.length,
+          top + ((row + 0.5) * (bottom - top)) / rows.length,
+        ];
+        return [node.id, { at, label: node.label, size: glyphSize }];
+      })
+    )
   );
+}
+
+function packetLaneRow(spec: DiagramBoard, width: number) {
+  if (!spec.packetDestination) return [];
+  const ids = new Set<string>();
+  for (const beat of spec.beats) {
+    if (beat.kind !== 'packet') continue;
+    const link = spec.links.find(link => link.id === beat.link);
+    if (!link) continue;
+    ids.add(link.from);
+    ids.add(link.to);
+  }
+  const nodes = [...ids].flatMap(id => spec.nodes.filter(node => node.id === id));
+  const slotWidth = width / nodes.length - 2 * PAD;
+  return nodes.every(
+    node => studioTextShape(node.label, 'diagram-label', 'middle').advance <= slotWidth
+  )
+    ? nodes
+    : [];
 }
 
 function placeRegions(
@@ -244,14 +271,11 @@ function routeLink(
     node.at[1] + Math.sin(angle) * (node.size / 2 + PAD / 2) * direction,
   ];
   const obstacles = [
-    ...labels.map(label => {
-      const owner = label.containerId && nodes.get(label.containerId);
-      const endpoint = owner === from || owner === to;
-      return { bounds: label.bounds, clearance: endpoint ? PAD / 2 : clearance };
-    }),
-    ...[...nodes.values()]
-      .filter(node => node !== from && node !== to)
-      .map(node => ({ bounds: glyphBounds(node), clearance })),
+    ...labels.map(label => ({ bounds: label.bounds, clearance })),
+    ...[...nodes.values()].map(node => ({
+      bounds: glyphBounds(node),
+      clearance: node === from || node === to ? 0 : clearance,
+    })),
   ];
   const clear = (points: [Point, Point, ...Point[]]) =>
     points
@@ -277,23 +301,32 @@ function routeLink(
       .filter(value => value >= PAD && value <= limit - PAD)
       .sort((a, b) => Math.abs(a - average) - Math.abs(b - average));
     for (const coordinate of coordinates) {
-      const edge = (node: PlacedNode) => {
-        const point: Point = [...node.at];
-        point[axis] += Math.sign(coordinate - point[axis]) * (node.size / 2 + PAD / 2);
-        return point;
-      };
-      const start = edge(from);
-      const end = edge(to);
-      const first: Point = [...start];
-      const last: Point = [...end];
-      first[axis] = coordinate;
-      last[axis] = coordinate;
-      if (Math.abs(coordinate - from.at[axis]) < Math.abs(start[axis] - from.at[axis])) continue;
-      if (Math.abs(coordinate - to.at[axis]) < Math.abs(end[axis] - to.at[axis])) continue;
-      const detour: [Point, Point, Point, Point] = [start, first, last, end];
-      if (clear(detour)) return detour;
+      const route = railRoutes(from, to, axis, coordinate).find(clear);
+      if (route) return route;
     }
   }
+}
+
+function railRoutes(from: PlacedNode, to: PlacedNode, axis: 0 | 1, coordinate: number) {
+  const other = axis === 0 ? 1 : 0;
+  const docks = (node: PlacedNode) => {
+    const offset = node.size / 2 + PAD / 2;
+    const across: Point = [...node.at];
+    across[axis] += Math.sign(coordinate - across[axis]) * offset;
+    const above: Point = [...node.at];
+    above[other] -= offset;
+    const below: Point = [...node.at];
+    below[other] += offset;
+    const topCorner: Point = [across[0], across[1]];
+    topCorner[other] -= node.size / 2;
+    return [across, topCorner, above, below];
+  };
+  const align = (point: Point): Point =>
+    axis === 0 ? [coordinate, point[1]] : [point[0], coordinate];
+  const ends = docks(to);
+  return docks(from).flatMap(start =>
+    ends.map((end): [Point, Point, Point, Point] => [start, align(start), align(end), end])
+  );
 }
 
 function drawDevices(
@@ -311,7 +344,8 @@ function drawDevices(
     paint.glyph(node.glyph, placed.at, size);
     paint.marks.push({ id: node.id, bounds: glyphBounds(placed), mark: true });
     const labelTop = studioTextShape(node.label, 'diagram-label', 'middle').bounds.top;
-    const offset = Math.max(NODE_LABEL_GAP, -labelTop);
+    const labelClearance = node.label.includes('\n') ? PAD : 0;
+    const offset = Math.max(NODE_LABEL_GAP, labelClearance - labelTop);
     paint.label(node.label, [x, y + size / 2 + offset], { owner: node.id });
     const firstRegion = spec.regions.find(region => node.regions.includes(region.id));
     for (const port of node.ports ?? []) {
@@ -324,7 +358,23 @@ function drawDevices(
 function outsideMembership(node: PlacedNode) {
   if (!node.region) return false;
   const bounds = glyphBounds(node);
-  return bounds.left < node.region.left || bounds.right > node.region.right;
+  const label = studioTextShape(node.label, 'diagram-label', 'middle').bounds;
+  return (
+    Math.min(bounds.left, node.at[0] + label.left) < node.region.left ||
+    Math.max(bounds.right, node.at[0] + label.right) > node.region.right
+  );
+}
+
+function distinguishableDevices(nodes: DiagramBoard['nodes']) {
+  const names = new Map<string, string>();
+  for (const { label } of nodes) {
+    const shape = studioTextShape(label, 'diagram-label', 'middle');
+    const key = JSON.stringify(shape.glyphs);
+    const earlier = names.get(key);
+    if (earlier !== undefined && earlier !== label) return false;
+    names.set(key, label);
+  }
+  return true;
 }
 
 function drawPacketFields(
@@ -369,6 +419,7 @@ function drawBoard(
     : placeLane(spec, width, top, bottom - NODE_LABEL_GAP, glyphSize);
   drawDevices(paint, spec, nodes);
   if ([...nodes.values()].some(outsideMembership)) return 'label-placement';
+  if (!distinguishableDevices(spec.nodes)) return 'label-association';
   if (!beat) return;
   if (beat.kind === 'focus') {
     const target = nodes.get(beat.node);
@@ -383,7 +434,7 @@ function drawBoard(
     labels: paint.labels,
     nodes,
     viewport: { width, height },
-    clearance: PAD + (packet ? DIAGRAM_PACKET_FOOTPRINT : 0),
+    clearance: packet ? PAD + DIAGRAM_PACKET_FOOTPRINT : PAD / 2,
   });
   if (!route) return 'label-placement';
   paint.arrow(route, packet);

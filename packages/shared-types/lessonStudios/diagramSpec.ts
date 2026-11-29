@@ -147,7 +147,7 @@ function hasValidPacketHops(
   links: ReadonlyMap<string, DiagramBoard['links'][number]>
 ) {
   let previousHop: string | undefined;
-  const recipients = new Map<string, string>();
+  const names = spec.nodes.map(node => node.label.split('\n', 1)[0]);
   for (const beat of spec.beats) {
     if (beat.kind !== 'packet') continue;
     const link = links.get(beat.link);
@@ -158,9 +158,7 @@ function hasValidPacketHops(
     if (!target || !sender) return false;
     const name = target.label.split('\n', 1)[0];
     if (sender.label.split('\n', 1)[0] === name) return false;
-    const other = recipients.get(name);
-    if (other && other !== target.id) return false;
-    recipients.set(name, target.id);
+    if (names.indexOf(name) !== names.lastIndexOf(name)) return false;
     previousHop = link.to;
   }
   return Boolean(spec.packetDestination) === Boolean(previousHop);

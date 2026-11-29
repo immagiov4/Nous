@@ -143,6 +143,10 @@ export function studioNarrationDuration(
   );
 }
 
+export function studioCueStartsWord(narration: string, offset: number) {
+  return offset >= 0 && !/[\p{L}\p{N}_]/u.test(narration[offset - 1] ?? '');
+}
+
 export function automaticDuration(scene: AnimatedLessonScene): number {
   if (scene.type === 'algorithm' || scene.type === 'geometry')
     return studioNarrationDuration(scene);

@@ -1,4 +1,4 @@
-import { cueTimes, type StudioNarrationCue } from '../lessonSceneAnimation';
+import { cueTimes, type StudioNarrationCue, studioCueStartsWord } from '../lessonSceneAnimation';
 import { diagramCopy as copy } from './diagram.copy.it';
 import {
   DIAGRAM_STUDIO_ID,
@@ -23,12 +23,10 @@ function followsAddress(text: string, start: number, literal: string) {
   );
 }
 
-function containsValue(quote: string, value: string) {
-  const excerpt = normalize(quote);
-  const literal = normalize(value);
+function containsBoundedValue(excerpt: string, literal: string, lower = 0, upper = excerpt.length) {
   for (
-    let start = excerpt.indexOf(literal);
-    start >= 0;
+    let start = excerpt.indexOf(literal, lower);
+    start >= 0 && start + literal.length <= upper;
     start = excerpt.indexOf(literal, start + 1)
   ) {
     const left = excerpt[start - 1] ?? '';
@@ -37,6 +35,7 @@ function containsValue(quote: string, value: string) {
     if (
       (!token.test(left) || followsAddress(excerpt, start, literal)) &&
       !token.test(right) &&
+      !(/^\d/u.test(literal) && left === '.' && /\d/u.test(excerpt[start - 2] ?? '')) &&
       (!/\d$/u.test(literal) || !/^\.\d/u.test(excerpt.slice(start + literal.length)))
     )
       return true;
@@ -49,11 +48,27 @@ function isQuoted({ source: field, quote }: Citation, source: DiagramSource) {
 }
 
 function isCited(citation: Citation, source: DiagramSource, literal: string) {
-  return (
-    isQuoted(citation, source) &&
-    containsValue(citation.quote, literal) &&
-    containsValue(source[citation.source], literal)
-  );
+  const text = source[citation.source];
+  const quote = normalize(citation.quote);
+  const value = normalize(literal);
+  for (
+    let start = text.indexOf(citation.quote);
+    start >= 0;
+    start = text.indexOf(citation.quote, start + 1)
+  ) {
+    const before = normalize(text.slice(0, start));
+    const after = normalize(text.slice(start + citation.quote.length));
+    if (
+      containsBoundedValue(
+        before + quote + after,
+        value,
+        before.length,
+        before.length + quote.length
+      )
+    )
+      return true;
+  }
+  return false;
 }
 
 function boardNode(
@@ -65,10 +80,10 @@ function boardNode(
   if (/[\r\n]|(?:\d{1,3}\.){3}\d{1,3}/u.test(name.value)) return undefined;
   if (!isCited(name, source, name.value)) return undefined;
   if (address && !isCited(address, source, address.value)) return undefined;
-  if (address && !containsValue(address.quote, name.value)) return undefined;
+  if (address && !isCited(address, source, name.value)) return undefined;
   for (const port of ports ?? []) {
     if (!isCited(port.address, source, port.address.value)) return undefined;
-    if (!containsValue(port.address.quote, name.value)) return undefined;
+    if (!isCited(port.address, source, name.value)) return undefined;
   }
   return {
     ...data,
@@ -132,8 +147,7 @@ function anchorsInOrder(anchors: readonly string[], narration: string) {
   for (const anchor of anchors) {
     const offset = narration.indexOf(anchor, end);
     if (
-      offset < 0 ||
-      token.test(narration[offset - 1] ?? '') ||
+      !studioCueStartsWord(narration, offset) ||
       narration.indexOf(anchor) !== offset ||
       narration.indexOf(anchor, offset + 1) >= 0
     )

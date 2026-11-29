@@ -1,5 +1,10 @@
 import * as z from 'zod';
-import { cueTimes, studioNarrationDuration } from '../lessonSceneAnimation';
+import {
+  cueTimes,
+  studioCueOffset,
+  studioCueStartsWord,
+  studioNarrationDuration,
+} from '../lessonSceneAnimation';
 import { ProjectAssetRefSchema } from '../projectAssetRefSchema';
 import { AlgorithmDataSchema } from './algorithm';
 import { DIAGRAM_STUDIO_ID, DiagramSpecSchema, isPlayableDiagram } from './diagramSpec';
@@ -98,6 +103,10 @@ export function findGeometryProblems(scene: unknown, narration?: string): string
       if (geometryStudio.id === DIAGRAM_STUDIO_ID) {
         if (!isPlayableDiagram(geometryStudio.spec))
           throw new Error('Invalid diagram references or beats.');
+        const invalidCue = data.studioCues.some(
+          cue => !studioCueStartsWord(data.narration, studioCueOffset(data.narration, cue))
+        );
+        if (invalidCue) throw new Error('Each diagram cue must start on a spoken word.');
         const lastCue = cueTimes(data.narration, data.studioCues).at(-1);
         if (lastCue !== undefined && lastCue >= studioNarrationDuration(data))
           throw new Error('Every diagram cue needs time to play.');
