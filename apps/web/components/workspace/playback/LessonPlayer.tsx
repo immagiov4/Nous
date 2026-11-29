@@ -303,6 +303,8 @@ function LessonPlayerDialog({
   const [noteMode, setNoteMode] = useState(false);
   const [draft, setDraft] = useState('');
   const anchor = useRef<ReturnType<typeof currentAnchor>>(null);
+  const draftVersion = useRef(0);
+  const activeSaveId = useRef(0);
   const questionContextRef = useRef<(() => PlaybackQuestionContext) | null>(null);
   const [noteStatus, setNoteStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [answer, setAnswer] = useState<ContextAnswerState | null>(null);
@@ -430,6 +432,7 @@ function LessonPlayerDialog({
     };
   };
   const changeDraft = (value: string) => {
+    draftVersion.current += 1;
     if (!draft && value) anchor.current = currentAnchor();
     if (!value) anchor.current = null;
     setDraft(value);
@@ -441,7 +444,14 @@ function LessonPlayerDialog({
       setNoteStatus('error');
       return;
     }
-    const isCurrentDraft = () => mounted.current && anchor.current === selector;
+    const saveVersion = draftVersion.current;
+    const saveId = activeSaveId.current + 1;
+    activeSaveId.current = saveId;
+    const isCurrentDraft = () =>
+      mounted.current && anchor.current === selector && draftVersion.current === saveVersion;
+    const resetSupersededSave = () => {
+      if (mounted.current && activeSaveId.current === saveId) setNoteStatus('idle');
+    };
     setNoteStatus('saving');
     try {
       const result = await overlays.onSaveConversationNote(
@@ -455,11 +465,15 @@ function LessonPlayerDialog({
           contextAfter: selector.suffix,
         }
       );
-      if (!isCurrentDraft()) return;
+      if (!isCurrentDraft()) {
+        resetSupersededSave();
+        return;
+      }
       if (!result.saved) {
         setNoteStatus('error');
         return;
       }
+      draftVersion.current += 1;
       setDraft('');
       anchor.current = null;
       setNoteMode(false);
@@ -467,6 +481,7 @@ function LessonPlayerDialog({
     } catch (error) {
       console.error('Playback note save failed', error);
       if (isCurrentDraft()) setNoteStatus('error');
+      else resetSupersededSave();
     }
   };
   const createQuestion = (
@@ -508,6 +523,7 @@ function LessonPlayerDialog({
       return;
     }
     send(draft.trim());
+    draftVersion.current += 1;
     setDraft('');
     anchor.current = null;
   };

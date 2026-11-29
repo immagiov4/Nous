@@ -589,6 +589,34 @@ test('a note save that finishes after native cancel preserves the new draft', as
   expect(screen.getByRole('textbox')).toHaveValue('Una nuova domanda');
 });
 
+test('a note save that finishes after reusing draft text on the same anchor preserves the updated draft', async () => {
+  let finishSave!: (result: Awaited<ReturnType<typeof save>>) => void;
+  save.mockReturnValueOnce(
+    new Promise(resolve => {
+      finishSave = resolve;
+    })
+  );
+  render(<LessonPlayer {...props} autoPlay={false} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Domanda aperta?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Invia domanda' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Nota' }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Prima nota.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Salva nota' }));
+  expect(save).toHaveBeenCalledOnce();
+
+  const latestAnswerProps = answerPanelProps.mock.calls.at(-1)?.[0] as
+    | { onReuseDraft?: (text: string) => void }
+    | undefined;
+  expect(latestAnswerProps?.onReuseDraft).toBeTypeOf('function');
+  act(() => latestAnswerProps?.onReuseDraft?.('Testo recuperato.'));
+
+  await act(async () => finishSave({ saved: true, merged: false, annotationId: 'saved' }));
+
+  expect(screen.getByRole('textbox')).toHaveValue('Prima nota. Testo recuperato.');
+  expect(screen.getByRole('button', { name: 'Salva nota' })).toBeEnabled();
+});
+
 test('retains note text and the original sentence after a failed save and retries', async () => {
   save.mockResolvedValueOnce({ saved: false, merged: false, error: 'private backend detail' });
   const { rerender } = render(<LessonPlayer {...props} />);
