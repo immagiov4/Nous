@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   UsersRound,
 } from 'lucide-react';
-import { type SyntheticEvent, useCallback, useEffect, useState } from 'react';
+import { type SyntheticEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {
   type AdminAccessEmailDelivery,
@@ -89,23 +89,37 @@ export default function AdminPanel() {
   const [role, setRole] = useState<'admin' | 'user'>('user');
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [failedInvitationRefresh, setFailedInvitationRefresh] = useState<{
+    page: number;
+    version: number;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [magicLinkUserId, setMagicLinkUserId] = useState<string | null>(null);
   const [isSendingAccessEmail, setIsSendingAccessEmail] = useState(false);
   const [userSearch, setUserSearch] = useState('');
   const [userPage, setUserPage] = useState(1);
   const [userHasMore, setUserHasMore] = useState(false);
+  const userListRequestVersion = useRef(0);
+  const lastSuccessfulUserListRequest = useRef(new Map<number, number>());
 
   const userQuery = userSearch.trim().toLowerCase();
   const visibleUsers = userQuery
     ? users.filter(user => `${user.email || ''} ${user.id}`.toLowerCase().includes(userQuery))
     : users;
 
-  const loadUsers = useCallback(async (page: number) => {
-    const result = await listAdminUsers(page, USERS_PER_PAGE);
-    setUsers(result.users);
-    setUserHasMore(result.hasMore);
-  }, []);
+  const loadUsers = useCallback(
+    async (page: number, version = ++userListRequestVersion.current) => {
+      const result = await listAdminUsers(page, USERS_PER_PAGE);
+      setUsers(result.users);
+      setUserHasMore(result.hasMore);
+      const lastSuccessfulVersion = lastSuccessfulUserListRequest.current.get(page) ?? 0;
+      lastSuccessfulUserListRequest.current.set(page, Math.max(lastSuccessfulVersion, version));
+      setFailedInvitationRefresh(failed =>
+        failed?.page === page && version >= failed.version ? null : failed
+      );
+    },
+    []
+  );
 
   const loadModelProfiles = useCallback(async () => {
     setModelProfiles(await getAdminModelProfiles());
@@ -167,16 +181,26 @@ export default function AdminPanel() {
 
     setErrorMessage('');
     setStatusMessage('');
+    setFailedInvitationRefresh(null);
     setIsSendingAccessEmail(true);
     try {
-      const delivery = await sendAdminAccessEmail(destination);
+      const delivery = await sendAdminAccessEmail(destination).catch(() => null);
+      if (delivery === null) {
+        setErrorMessage(t("Invio dell'email di accesso non riuscito."));
+        return;
+      }
       setAccessEmail('');
       setStatusMessage(getAccessEmailStatusMessage(delivery, destination));
       if (delivery === 'invitation') {
-        await loadUsers(userPage);
+        const refreshVersion = ++userListRequestVersion.current;
+        await loadUsers(userPage, refreshVersion).catch(() => {
+          console.warn('[Nous][Admin] User list refresh failed after an invitation.');
+          const lastSuccessfulVersion = lastSuccessfulUserListRequest.current.get(userPage) ?? 0;
+          if (lastSuccessfulVersion < refreshVersion) {
+            setFailedInvitationRefresh({ page: userPage, version: refreshVersion });
+          }
+        });
       }
-    } catch {
-      setErrorMessage(t("Invio dell'email di accesso non riuscito."));
     } finally {
       setIsSendingAccessEmail(false);
     }
@@ -251,6 +275,13 @@ export default function AdminPanel() {
     }
   };
 
+  const alertMessage = [
+    errorMessage,
+    failedInvitationRefresh ? t('Caricamento utenti non riuscito dopo l’invito.') : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <main className="min-h-screen bg-[#f8f7f4] px-3 py-4 text-stone-950 sm:px-5 sm:py-6 dark:bg-zinc-950 dark:text-zinc-100">
       <div className="mx-auto max-w-7xl">
@@ -284,9 +315,9 @@ export default function AdminPanel() {
           </div>
         </header>
 
-        {errorMessage ? (
+        {alertMessage ? (
           <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-300">
-            {errorMessage}
+            {alertMessage}
           </p>
         ) : null}
         {statusMessage ? (
