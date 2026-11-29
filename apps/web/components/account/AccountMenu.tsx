@@ -6,6 +6,7 @@ import {
   loadSupabaseAccount,
   readSupabaseSession,
   type SupabaseAccount,
+  SupabaseAccountSessionChangedError,
   signOutSupabase,
   subscribeToSupabaseSession,
 } from '../../services/auth/supabaseAuth.ts';
@@ -73,6 +74,7 @@ export default function AccountMenu({
           setIsMenuOpen(false);
           setPanelSection(null);
           setIsFeedbackOpen(false);
+          setMenuError('');
           accountIdRef.current = session?.user?.id;
         }
         setAccount(session?.user || null);
@@ -87,6 +89,7 @@ export default function AccountMenu({
           }
         })
         .catch(error => {
+          if (error instanceof SupabaseAccountSessionChangedError) return;
           console.error('[Nous][Account] Account load failed.', error);
           if (isActive) {
             setMenuError(t('Dati account temporaneamente non disponibili. Riprova.'));
@@ -157,6 +160,7 @@ export default function AccountMenu({
     } catch (error) {
       console.error('[Nous][Account] Sign out failed.', error);
       setMenuError(t('Logout non riuscito. Riprova.'));
+    } finally {
       setIsLoggingOut(false);
     }
   };

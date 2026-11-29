@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AccountMenu from '../../../components/account/AccountMenu.tsx';
 import { clearSupabaseSession, saveSupabaseSession } from '../../../services/auth/supabaseAuth.ts';
 import { LibraryArchiveError } from '../../../services/projects/libraryArchive.ts';
 import type { LibraryExportProgressListener } from '../../../services/projects/projectRepository.ts';
+import { createDeferred } from '../../helpers/deferred.ts';
 
 vi.mock('../../../components/account/AccountUsage.tsx', () => ({ default: () => null }));
 vi.mock('../../../components/account/PreferencesPanel.tsx', () => ({ default: () => null }));
@@ -58,6 +59,92 @@ describe('AccountMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Impostazioni' })).toBeInTheDocument();
     expect(screen.getAllByText('student@example.com')).toHaveLength(2);
     expect(within(screen.getByRole('menu')).queryByText('student@example.com')).toBeNull();
+  });
+
+  test.each([
+    {
+      description: 'HTTP 204',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) =>
+        d.resolve(new Response(null, { status: 204 })),
+    },
+    {
+      description: 'HTTP 500',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) =>
+        d.resolve(new Response(null, { status: 500 })),
+    },
+    {
+      description: 'transport failure',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) =>
+        d.reject(new TypeError('offline')),
+    },
+  ])('offers logout without stale error after an older logout settles during an account switch ($description)', async ({
+    settle,
+  }) => {
+    const user = userEvent.setup();
+    const logout = createDeferred<Response>();
+    saveAccountSession(['email']);
+    fetchMock.mockResolvedValueOnce(accountResponse('email')).mockReturnValueOnce(logout.promise);
+    render(<AccountMenu />);
+    await user.click(screen.getByRole('button', { name: /Apri menu account/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'Logout' }));
+    expect(screen.getByRole('menuitem', { name: /Logout in corso/ })).toBeDisabled();
+
+    await act(async () => {
+      saveSupabaseSession({
+        accessToken: 'new-token',
+        user: { id: 'new-user', email: 'new@example.com' },
+      });
+      settle(logout);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Apri menu account per new@example.com' }));
+    expect(screen.getByRole('menuitem', { name: 'Logout' })).toBeEnabled();
+    expect(screen.queryByText(/Logout non riuscito/)).toBeNull();
+  });
+
+  test.each([
+    {
+      description: 'valid JSON',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) =>
+        d.resolve(new Response('{"id":"user-123"}')),
+    },
+    {
+      description: 'unexpected JSON',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) => d.resolve(new Response('null')),
+    },
+    {
+      description: 'invalid JSON',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) => d.resolve(new Response('{')),
+    },
+    {
+      description: 'transport failure',
+      settle: (d: ReturnType<typeof createDeferred<Response>>) =>
+        d.reject(new TypeError('network down')),
+    },
+  ])('keeps the account menu clear of errors from a replaced session ($description)', async ({
+    settle,
+  }) => {
+    const user = userEvent.setup();
+    const oldAccount = createDeferred<Response>();
+    saveAccountSession(['email']);
+    fetchMock.mockReturnValueOnce(oldAccount.promise);
+    render(<AccountMenu />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole('button', { name: /Apri menu account/ }));
+
+    await act(async () => {
+      saveSupabaseSession({
+        accessToken: 'new-token',
+        user: { id: 'user-123', email: 'new@example.com' },
+      });
+      settle(oldAccount);
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'Apri menu account per new@example.com' })
+    ).toBeVisible();
+    expect(screen.getByRole('menu')).toBeVisible();
+    expect(screen.queryByText(/Dati account temporaneamente non disponibili/)).toBeNull();
   });
 
   test.each([
@@ -181,6 +268,42 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('textbox', { name: 'Nuovo indirizzo email' })).toBeNull();
     expect(screen.queryByLabelText('Nuova password')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Invia email di recupero' })).toBeNull();
+  });
+
+  test.each([
+    200, 401,
+  ])('preserves a newer session after an email change returns %s', async status => {
+    const user = userEvent.setup();
+    const update = createDeferred<Response>();
+    saveAccountSession(['email']);
+    fetchMock.mockResolvedValueOnce(accountResponse('email')).mockReturnValueOnce(update.promise);
+    render(<AccountMenu />);
+    await user.click(screen.getByRole('button', { name: /Apri menu account/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'Impostazioni' }));
+    await user.click(screen.getByRole('button', { name: 'Account e sicurezza' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Nuovo indirizzo email' }),
+      'requested@example.com'
+    );
+    await user.click(screen.getByRole('button', { name: 'Avvia cambio email' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      saveSupabaseSession({
+        accessToken: 'new-token',
+        user: { id: 'user-123', email: 'new@example.com', providers: ['email'] },
+      });
+      update.resolve(Response.json({ id: 'user-123', email: 'student@example.com' }, { status }));
+    });
+
+    if (status === 200) expect(screen.getByRole('status')).toHaveTextContent('Controlla la posta');
+    else expect(screen.queryByRole('alert')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Apri menu account per new@example.com' })
+    ).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Nuovo indirizzo email' })).toHaveValue(
+      status === 200 ? '' : 'requested@example.com'
+    );
   });
 
   test('keeps AI provider controls out of the end-user account menu', async () => {
