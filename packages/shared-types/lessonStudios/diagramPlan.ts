@@ -23,7 +23,7 @@ function followsAddress(text: string, start: number, literal: string) {
   );
 }
 
-function containsBoundedValue(excerpt: string, literal: string, lower = 0, upper = excerpt.length) {
+function boundedValueOffset(excerpt: string, literal: string, lower: number, upper: number) {
   for (
     let start = excerpt.indexOf(literal, lower);
     start >= 0 && start + literal.length <= upper;
@@ -38,19 +38,16 @@ function containsBoundedValue(excerpt: string, literal: string, lower = 0, upper
       !(/^\d/u.test(literal) && left === '.' && /\d/u.test(excerpt[start - 2] ?? '')) &&
       (!/\d$/u.test(literal) || !/^\.\d/u.test(excerpt.slice(start + literal.length)))
     )
-      return true;
+      return start;
   }
-  return false;
+  return -1;
 }
 
-function isQuoted({ source: field, quote }: Citation, source: DiagramSource) {
-  return source[field].includes(quote);
-}
-
-function isCited(citation: Citation, source: DiagramSource, literal: string) {
+function areCited(citation: Citation, source: DiagramSource, literal: string, other?: string) {
   const text = source[citation.source];
   const quote = normalize(citation.quote);
   const value = normalize(literal);
+  const otherValue = other === undefined ? undefined : normalize(other);
   for (
     let start = text.indexOf(citation.quote);
     start >= 0;
@@ -58,15 +55,16 @@ function isCited(citation: Citation, source: DiagramSource, literal: string) {
   ) {
     const before = normalize(text.slice(0, start));
     const after = normalize(text.slice(start + citation.quote.length));
-    if (
-      containsBoundedValue(
-        before + quote + after,
-        value,
-        before.length,
-        before.length + quote.length
-      )
-    )
-      return true;
+    const excerpt = before + quote + after;
+    const lower = before.length;
+    const upper = lower + quote.length;
+    const first = boundedValueOffset(excerpt, value, lower, upper);
+    if (first < 0) continue;
+    if (otherValue === undefined) return true;
+    const second = boundedValueOffset(excerpt, otherValue, lower, upper);
+    if (second < 0) continue;
+    if (boundedValueOffset(excerpt, otherValue, first + value.length, upper) >= 0) return true;
+    if (boundedValueOffset(excerpt, value, second + otherValue.length, upper) >= 0) return true;
   }
   return false;
 }
@@ -74,20 +72,24 @@ function isCited(citation: Citation, source: DiagramSource, literal: string) {
 function boardNode(
   node: BoardDraft['nodes'][number],
   source: DiagramSource,
+  regionNames: ReadonlyMap<string, string>,
   portLabels: ReadonlyMap<string, string>
 ) {
-  const { name, address, ports, ...data } = node;
+  const { name, address, ports, regions, ...data } = node;
   if (/[\r\n]|(?:\d{1,3}\.){3}\d{1,3}/u.test(name.value)) return undefined;
-  if (!isCited(name, source, name.value)) return undefined;
-  if (address && !isCited(address, source, address.value)) return undefined;
-  if (address && !isCited(address, source, name.value)) return undefined;
+  if (!areCited(name, source, name.value)) return undefined;
+  if (address && !areCited(address, source, address.value, name.value)) return undefined;
+  for (const { region, evidence } of regions) {
+    const regionName = regionNames.get(region);
+    if (!regionName || !areCited(evidence, source, name.value, regionName)) return undefined;
+  }
   for (const port of ports ?? []) {
-    if (!isCited(port.address, source, port.address.value)) return undefined;
-    if (!isCited(port.address, source, name.value)) return undefined;
+    if (!areCited(port.address, source, port.address.value, name.value)) return undefined;
   }
   return {
     ...data,
     label: address ? copy.nodeAddress(name.value, address.value) : name.value,
+    regions: regions.map(({ region }) => region),
     ports: ports?.map(port => ({
       region: port.region,
       label: portLabels.get(port.address.value) ?? port.address.value,
@@ -113,12 +115,18 @@ function distinctPortLabels(nodes: BoardDraft['nodes']) {
 
 function compileBoard(spec: BoardDraft, source: DiagramSource): DiagramSpec | undefined {
   const { nodes, regions, links, packetDestination, ...data } = spec;
-  if (regions.some(({ name }) => !isCited(name, source, name.value))) return undefined;
-  if (links.some(({ evidence }) => !isQuoted(evidence, source))) return undefined;
-  if (packetDestination && !isCited(packetDestination, source, packetDestination.value))
+  if (regions.some(({ name }) => !areCited(name, source, name.value))) return undefined;
+  const nodeNames = new Map(nodes.map(({ id, name }) => [id, name.value]));
+  for (const link of links) {
+    const from = nodeNames.get(link.from);
+    const to = nodeNames.get(link.to);
+    if (!from || !to || !areCited(link.evidence, source, from, to)) return undefined;
+  }
+  if (packetDestination && !areCited(packetDestination, source, packetDestination.value))
     return undefined;
   const portLabels = distinctPortLabels(nodes);
-  const compiled = nodes.map(node => boardNode(node, source, portLabels));
+  const regionNames = new Map(regions.map(({ id, name }) => [id, name.value]));
+  const compiled = nodes.map(node => boardNode(node, source, regionNames, portLabels));
   if (compiled.some(node => !node)) return undefined;
   return {
     ...data,
@@ -131,8 +139,9 @@ function compileBoard(spec: BoardDraft, source: DiagramSource): DiagramSpec | un
 
 function compileSpec(spec: DiagramDraft['spec'], source: DiagramSource): DiagramSpec | undefined {
   if (spec.kind === 'board') return compileBoard(spec, source);
-  if (spec.octets.some(octet => !isCited(octet, source, copy.octet(octet.value)))) return undefined;
-  if (spec.beats.some(({ prefix }) => !isCited(prefix, source, copy.prefix(prefix.value))))
+  if (spec.octets.some(octet => !areCited(octet, source, copy.octet(octet.value))))
+    return undefined;
+  if (spec.beats.some(({ prefix }) => !areCited(prefix, source, copy.prefix(prefix.value))))
     return undefined;
   return {
     ...spec,

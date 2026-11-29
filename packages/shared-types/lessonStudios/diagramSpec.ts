@@ -51,6 +51,7 @@ const citation = {
 };
 const citedText = z.strictObject({ ...citation, value: label });
 const citedAddress = z.strictObject({ ...citation, value: ipv4 });
+const relationshipEvidence = z.strictObject(citation);
 const DiagramBoardDraftSchema = z.strictObject({
   kind: z.literal('board'),
   title: label,
@@ -62,12 +63,12 @@ const DiagramBoardDraftSchema = z.strictObject({
         name: citedText,
         address: citedAddress.optional(),
         glyph,
-        regions: z.array(id),
+        regions: z.array(z.strictObject({ region: id, evidence: relationshipEvidence })),
         ports: z.array(z.strictObject({ region: id, address: citedAddress })).optional(),
       })
     )
     .min(1),
-  links: z.array(z.strictObject({ ...link.shape, evidence: z.strictObject(citation) })),
+  links: z.array(z.strictObject({ ...link.shape, evidence: relationshipEvidence })),
   packetDestination: citedAddress.optional(),
   beats: z.array(boardBeat).min(1),
 });

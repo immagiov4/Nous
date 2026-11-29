@@ -93,12 +93,9 @@ function drawBitStrip(
       const x = firstBit + bitSpacing * (i + 0.5);
       paint.label(bit, [x, y], { data: true, part: 'bit-value' });
       if (i === (highlight ?? -1) - 24)
-        paint.focus(
-          [x, y - MIN_TEXT_PX / 3],
-          MIN_TEXT_PX + PAD / 2,
-          MIN_TEXT_PX + PAD / 2,
-          'decisive-bit'
-        );
+        paint.focus([x, y - MIN_TEXT_PX / 3], [MIN_TEXT_PX + PAD / 2, MIN_TEXT_PX + PAD], {
+          part: 'decisive-bit',
+        });
     }
   }
 }
@@ -424,13 +421,18 @@ function drawBoard(
   if (!beat) return;
   if (beat.kind === 'focus') {
     const target = nodes.get(beat.node);
-    if (target) paint.focus(target.at, target.size + PAD, target.size + PAD);
+    if (target) {
+      const [x, y] = target.at;
+      paint.focus([x, y - PAD / 2], [target.size + PAD, target.size], {
+        deviceIds: [beat.node],
+      });
+    }
     return;
   }
   const link = spec.links.find(link => link.id === beat.link);
   const from = link && nodes.get(link.from);
   const to = link && nodes.get(link.to);
-  if (!from || !to) return 'layout-unavailable';
+  if (!link || !from || !to) return 'layout-unavailable';
   const route = routeLink(from, to, {
     labels: paint.labels,
     nodes,
@@ -438,7 +440,7 @@ function drawBoard(
     clearance: packet ? PAD + DIAGRAM_PACKET_FOOTPRINT : PAD / 2,
   });
   if (!route) return 'label-placement';
-  paint.arrow(route, packet);
+  paint.arrow(route, { carriesPacket: packet, deviceIds: [link.from, link.to] });
   const destination = packet ? spec.packetDestination : undefined;
   if (destination)
     drawPacketFields(paint, {
@@ -464,11 +466,13 @@ export function renderDiagramFrame(
   const routeProblem =
     spec.kind === 'board' ? drawBoard(paint, spec, viewport, beatIndex) : undefined;
   if (spec.kind === 'bit-strip' && beatIndex >= 0) drawBitStrip(paint, spec, viewport, beatIndex);
-  paint.pose(progress);
+  const stageBounds = { left: 0, top: 0, right: viewport.width, bottom: viewport.height };
   const problems = checkStudioLayout({
-    stage: { left: 0, top: 0, right: viewport.width, bottom: viewport.height },
+    stage: stageBounds,
     frames: [{ elements: [...paint.labels, ...paint.marks] }],
   });
+  if (paint.motionOverlaps(stageBounds) && !problems.includes('overlap')) problems.push('overlap');
+  paint.pose(progress);
   return {
     surface,
     problems: routeProblem ? [...problems, routeProblem] : problems,

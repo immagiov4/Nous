@@ -1,9 +1,10 @@
 import rough from 'roughjs';
 import { textAt } from './chart';
 import { diagramGlyphs } from './diagramGlyphs';
-import { pointOnPath } from './diagramRoute';
-import { type LayoutElement, MIN_TEXT_PX } from './layoutValidation';
+import { crossesLabel, pointOnPath } from './diagramRoute';
+import { type LayoutBounds, type LayoutElement, MIN_TEXT_PX } from './layoutValidation';
 import type { StudioAnchor } from './studioTypography';
+import { overlaps, vectorBounds } from './vectorBounds';
 import { type Point, shiftBounds, svg, type VectorNode } from './vectorScene';
 
 const generator = rough.generator();
@@ -13,9 +14,52 @@ const paper = 'var(--diagram-paper)';
 const regionColors = ['var(--diagram-region-a)', 'var(--diagram-region-b)'];
 const PACKET_RADIUS = 4;
 const PACKET_STROKE_WIDTH = 2;
+const STROKE_SAMPLE_LENGTH = 2;
 export const DIAGRAM_PACKET_FOOTPRINT = PACKET_RADIUS + PACKET_STROKE_WIDTH / 2;
 
 type Sketch = ReturnType<typeof generator.rectangle>;
+type MovingStroke = {
+  path: VectorNode;
+  translation?: { group: VectorNode; offsetX: number };
+  deviceIds: readonly string[];
+};
+
+function outsideStage(stage: LayoutBounds, bounds: LayoutBounds) {
+  return (
+    bounds.left < stage.left ||
+    bounds.right > stage.right ||
+    bounds.top < stage.top ||
+    bounds.bottom > stage.bottom
+  );
+}
+
+function packetOverlaps(
+  { points, deviceIds }: { points: readonly Point[]; deviceIds: readonly string[] },
+  obstacles: readonly LayoutElement[],
+  stage: LayoutBounds
+) {
+  const radius = DIAGRAM_PACKET_FOOTPRINT;
+  if (
+    points.some(([x, y]) =>
+      outsideStage(stage, {
+        left: x - radius,
+        right: x + radius,
+        top: y - radius,
+        bottom: y + radius,
+      })
+    )
+  )
+    return true;
+  return points
+    .slice(1)
+    .some((to, index) =>
+      obstacles.some(
+        obstacle =>
+          !deviceIds.includes(obstacle.id) &&
+          crossesLabel(points[index], to, obstacle.bounds, radius)
+      )
+    );
+}
 
 function appendSketch(parent: VectorNode, drawable: Sketch) {
   return generator.toPaths(drawable).map(path =>
@@ -30,9 +74,34 @@ function appendSketch(parent: VectorNode, drawable: Sketch) {
   );
 }
 
+function movingStrokeOverlaps(
+  { path, deviceIds, translation }: MovingStroke,
+  obstacles: readonly LayoutElement[],
+  stage: LayoutBounds
+) {
+  const offsetX = translation?.offsetX ?? 0;
+  const currentX = translation?.group.x ?? 0;
+  // A draw-on stroke eventually exposes all its ink. The moving boundary sweeps sideways.
+  return vectorBounds(path, false, STROKE_SAMPLE_LENGTH).some(({ left, right, ...vertical }) => {
+    const swept = {
+      ...vertical,
+      left: left - currentX + Math.min(0, offsetX),
+      right: right - currentX + Math.max(0, offsetX),
+    };
+    return (
+      outsideStage(stage, swept) ||
+      obstacles.some(
+        obstacle => !deviceIds.includes(obstacle.id) && overlaps(swept, obstacle.bounds)
+      )
+    );
+  });
+}
+
 export function diagramInk(surface: VectorNode) {
   const labels: LayoutElement[] = [];
   const marks: LayoutElement[] = [];
+  const strokes: MovingStroke[] = [];
+  let packetRoute: { points: readonly Point[]; deviceIds: readonly string[] } | undefined;
   const animations: Array<(progress: number) => void> = [];
   let seed = 0;
   const stroke = (color = ink) => ({
@@ -77,9 +146,10 @@ export function diagramInk(surface: VectorNode) {
     );
   }
 
-  function drawOn(drawable: Sketch, part: string) {
+  function drawOn(drawable: Sketch, part: string, deviceIds: readonly string[]) {
     const paths = appendSketch(surface, drawable);
     paths.forEach(path => {
+      strokes.push({ path, deviceIds });
       path.data.diagramPart = part;
       path.setAttribute('pathLength', 1);
       path.setAttribute('stroke-dasharray', 1);
@@ -89,11 +159,26 @@ export function diagramInk(surface: VectorNode) {
     });
   }
 
-  function focus([x, y]: Point, width: number, height: number, part = 'focus') {
-    drawOn(generator.ellipse(x, y, width, height, stroke(accent)), part);
+  function focus(
+    [x, y]: Point,
+    [width, height]: Point,
+    { part = 'focus', deviceIds = [] }: { part?: string; deviceIds?: readonly string[] } = {}
+  ) {
+    drawOn(
+      generator.ellipse(x, y, width, height, {
+        ...stroke(accent),
+        curveFitting: 1,
+        roughness: 0.7,
+      }),
+      part,
+      deviceIds
+    );
   }
 
-  function arrow(points: [Point, Point, ...Point[]], carriesPacket: boolean) {
+  function arrow(
+    points: [Point, Point, ...Point[]],
+    { carriesPacket, deviceIds }: { carriesPacket: boolean; deviceIds: readonly string[] }
+  ) {
     const from = points[points.length - 2];
     const to = points[points.length - 1];
     const angle = Math.atan2(from[1] - to[1], from[0] - to[0]);
@@ -101,9 +186,14 @@ export function diagramInk(surface: VectorNode) {
       to[0] + 8 * Math.cos(angle + direction),
       to[1] + 8 * Math.sin(angle + direction),
     ];
-    drawOn(generator.linearPath(points, stroke(accent)), 'arrow');
-    drawOn(generator.linearPath([wing(0.5), to, wing(-0.5)], stroke(accent)), 'arrowhead');
+    drawOn(generator.linearPath(points, stroke(accent)), 'arrow', deviceIds);
+    drawOn(
+      generator.linearPath([wing(0.5), to, wing(-0.5)], stroke(accent)),
+      'arrowhead',
+      deviceIds
+    );
     if (carriesPacket) {
+      packetRoute = { points, deviceIds };
       const token = svg(surface, 'circle', {
         r: PACKET_RADIUS,
         stroke: accent,
@@ -160,7 +250,10 @@ export function diagramInk(surface: VectorNode) {
   function boundary(x: number, y: number, height: number, oldX: number) {
     const group = svg(surface, 'g', {});
     group.data.diagramPart = 'boundary';
-    appendSketch(group, generator.line(x, y, x, y + height, stroke(ink)));
+    const paths = appendSketch(group, generator.line(x, y, x, y + height, stroke(ink)));
+    for (const path of paths) {
+      strokes.push({ path, deviceIds: [], translation: { group, offsetX: oldX - x } });
+    }
     animations.push(progress => {
       group.x = (oldX - x) * (1 - progress);
     });
@@ -189,6 +282,14 @@ export function diagramInk(surface: VectorNode) {
     animations.push(move);
   }
 
+  function motionOverlaps(stage: LayoutBounds) {
+    const obstacles = [...labels, ...marks];
+    return (
+      strokes.some(stroke => movingStrokeOverlaps(stroke, obstacles, stage)) ||
+      (packetRoute !== undefined && packetOverlaps(packetRoute, obstacles, stage))
+    );
+  }
+
   return {
     labels,
     marks,
@@ -201,6 +302,7 @@ export function diagramInk(surface: VectorNode) {
     port,
     boundary,
     bit,
+    motionOverlaps,
     pose: (progress: number) => {
       for (const move of animations) move(progress);
     },

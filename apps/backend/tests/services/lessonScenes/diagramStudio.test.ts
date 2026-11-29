@@ -4,10 +4,11 @@ import {
   diagramViewports,
   renderDiagramFrame,
 } from '@shared/lessonStudios/diagram';
+import { diagramInk } from '@shared/lessonStudios/diagramInk';
 import { planDiagram } from '@shared/lessonStudios/diagramPlan';
 import { type DiagramSpec, isPlayableDiagram } from '@shared/lessonStudios/diagramSpec';
 import { findGeometryProblems } from '@shared/lessonStudios/geometry';
-import { descendants } from '@shared/lessonStudios/vectorScene';
+import { descendants, VectorNode } from '@shared/lessonStudios/vectorScene';
 import { expect, test } from 'vitest';
 
 const phone = { width: 274, height: 139.19 };
@@ -147,6 +148,10 @@ test('rejects packets referring to a missing edge and values absent from the les
     nodes: routedPacket.nodes.map(({ label, ports, ...node }) => ({
       ...node,
       name: cite(label, section),
+      regions: node.regions.map(region => ({
+        region,
+        evidence: { source: 'section', quote: section },
+      })),
       ports: ports?.map(({ region, label }) => ({
         region,
         address: cite(label === '.10.1' ? '192.168.10.1' : '192.168.20.1', section),
@@ -201,6 +206,91 @@ test('composes the device name and address from separate cited fields', () => {
   const unsupportedAddress = structuredClone(example);
   unsupportedAddress.spec.nodes[0].address.value = '192.168.10.51';
   expect(planDiagram(unsupportedAddress, { section, narration })).toBeUndefined();
+});
+
+test('rejects a link whose quote does not mention the receiver', () => {
+  const narration = 'Il Client invia. Il Server riceve dal Client.';
+  const spec = {
+    kind: 'board',
+    title: 'Consegna',
+    regions: [],
+    nodes: [
+      { id: 'client', name: cite('Client', 'Il Client invia.'), glyph: 'client', regions: [] },
+      {
+        id: 'server',
+        name: cite('Server', 'Il Server riceve dal Client.'),
+        glyph: 'server',
+        regions: [],
+      },
+    ],
+    links: [
+      {
+        id: 'edge',
+        from: 'client',
+        to: 'server',
+        evidence: { source: 'section', quote: 'Il Client invia.' },
+      },
+    ],
+    beats: [{ kind: 'link', link: 'edge' }],
+  };
+  const source = { section: narration, narration };
+  expect(planDiagram({ spec, anchors: [narration] }, source)).toBeUndefined();
+  spec.links[0].evidence.quote = 'Il Server riceve dal Client.';
+  expect(planDiagram({ spec, anchors: [narration] }, source)).toBeDefined();
+});
+
+test('does not treat a device name inside another name as a second endpoint', () => {
+  const narration = 'Il server DNS risponde. Il server contatta il server DNS.';
+  const spec = {
+    kind: 'board',
+    title: 'Risoluzione',
+    regions: [],
+    nodes: [
+      { id: 'server', name: cite('server', narration), glyph: 'server', regions: [] },
+      { id: 'dns', name: cite('server DNS', narration), glyph: 'server', regions: [] },
+    ],
+    links: [
+      {
+        id: 'edge',
+        from: 'server',
+        to: 'dns',
+        evidence: { source: 'section', quote: 'Il server DNS risponde.' },
+      },
+    ],
+    beats: [{ kind: 'link', link: 'edge' }],
+  };
+  const source = { section: narration, narration };
+  expect(planDiagram({ spec, anchors: [narration] }, source)).toBeUndefined();
+  spec.links[0].evidence.quote = 'Il server contatta il server DNS.';
+  expect(planDiagram({ spec, anchors: [narration] }, source)).toBeDefined();
+});
+
+test('rejects node membership without a citation for both the member and the region', () => {
+  const narration = 'Client appartiene alla LAN.';
+  const spec = {
+    kind: 'board',
+    title: 'Rete locale',
+    regions: [{ id: 'lan', name: cite('LAN', narration) }],
+    nodes: [{ id: 'client', name: cite('Client', narration), glyph: 'client', regions: ['lan'] }],
+    links: [],
+    beats: [{ kind: 'focus', node: 'client' }],
+  };
+  const source = { section: narration, narration };
+  expect(planDiagram({ spec, anchors: [narration] }, source)).toBeUndefined();
+  const withEvidence = {
+    ...spec,
+    nodes: [
+      {
+        ...spec.nodes[0],
+        regions: [{ region: 'lan', evidence: { source: 'section', quote: 'Client' } }],
+      },
+    ],
+  };
+  expect(planDiagram({ spec: withEvidence, anchors: [narration] }, source)).toBeUndefined();
+  withEvidence.nodes[0].regions[0].evidence.quote = narration;
+  expect(planDiagram({ spec: withEvidence, anchors: [narration] }, source)).toMatchObject({
+    geometryStudio: { spec: { nodes: [{ regions: ['lan'] }] } },
+  });
 });
 
 test('rejects interior IPv4 bytes as host octets', () => {
@@ -271,6 +361,22 @@ test('rejects an inline diagram ending before its last cue', () => {
     durationMs: 500,
   };
   expect(findGeometryProblems(scene)).toEqual(['Every diagram cue needs time to play.']);
+});
+
+test('rejects persisted diagram references and cues that begin inside a spoken word', () => {
+  const scene = {
+    geometryStudio: { id: 'diagram', spec: { ...strip, beats: [strip.beats[0]] } },
+    narration: 'Confronta /24.',
+    studioCues: [{ anchor: 'ronta' }],
+    autoplay: true,
+  };
+  expect(findGeometryProblems(scene)).toEqual(['Each diagram cue must start on a spoken word.']);
+  expect(
+    findGeometryProblems({
+      ...scene,
+      geometryStudio: { id: 'diagram', spec: { ...strip, beats: [{ prefix: 24, highlight: 25 }] } },
+    })
+  ).toEqual(['Invalid diagram references or beats.']);
 });
 
 test('settles the prefix before a short spoken cue ends', () => {
@@ -354,6 +460,60 @@ test('moves the bit boundary at the spoken cue and restores it on rewind', () =>
   expect(boundary()?.x).toBeCloseTo(0);
   drawing.seek(0);
   expect(boundary()?.children[0].attrs.d).toEqual(origin);
+});
+
+test('rejects a focus stroke that leaves the stage while its device and label fit', () => {
+  const spec = orderedLane('Focus', ['I']);
+  const focus = { ...spec, beats: [{ kind: 'focus', node: 'node-0' }] } satisfies DiagramSpec;
+  expect(renderDiagramFrame(focus, { width: 24, height: 100 }, 0, 0).problems).toContain('overlap');
+});
+
+const motionStage = { left: 0, top: 0, right: 100, bottom: 100 };
+
+test('rejects a drawn arrowhead that reaches a label below the shaft', () => {
+  const paint = diagramInk(new VectorNode('root', {}, { width: 100, height: 100 }));
+  paint.arrow(
+    [
+      [20, 30],
+      [80, 30],
+    ],
+    { carriesPacket: false, deviceIds: [] }
+  );
+  expect(paint.motionOverlaps(motionStage)).toBe(false);
+  paint.label('I', [73, 44]);
+  expect(paint.motionOverlaps(motionStage)).toBe(true);
+});
+
+test('rejects a packet that sweeps through a label clear of the arrow', () => {
+  const makeArrow = (carriesPacket: boolean) => {
+    const paint = diagramInk(new VectorNode('root', {}, { width: 100, height: 100 }));
+    paint.label('I', [50, 44]);
+    paint.arrow(
+      [
+        [20, 30],
+        [80, 30],
+      ],
+      { carriesPacket, deviceIds: [] }
+    );
+    return paint;
+  };
+  expect(makeArrow(false).motionOverlaps(motionStage)).toBe(false);
+  const packet = makeArrow(true);
+  for (const progress of [0, 0.5, 1]) {
+    packet.pose(progress);
+    expect(packet.motionOverlaps(motionStage)).toBe(true);
+  }
+});
+
+test('checks the space between the old and new bit boundaries', () => {
+  const paint = diagramInk(new VectorNode('root', {}, { width: 100, height: 100 }));
+  paint.boundary(80, 10, 40, 20);
+  expect(paint.motionOverlaps(motionStage)).toBe(false);
+  paint.label('I', [50, 40]);
+  for (const progress of [0, 0.5, 1]) {
+    paint.pose(progress);
+    expect(paint.motionOverlaps(motionStage)).toBe(true);
+  }
 });
 
 test('routes a packet around an unrelated device and describes its recipient after the cue', () => {
