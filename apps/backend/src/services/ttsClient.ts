@@ -110,6 +110,23 @@ const DEFAULT_TTS_MODEL_SUMMARY: TtsModelSummary = {
   voiceHelpUrl: 'https://openrouter.ai/google/gemini-3.8-flash-lite-tts/api',
 };
 
+const SUPPORTED_TTS_MODEL_SUMMARIES: readonly TtsModelSummary[] = [
+  DEFAULT_TTS_MODEL_SUMMARY,
+  {
+    contextLength: 0,
+    id: 'google/gemini-3.8-flash-tts',
+    name: 'Google: Gemini 3.8 Flash TTS',
+    pricing: {
+      completion: '0.000012',
+      prompt: '0.000001',
+    },
+    supportedParameters: ['response_format'],
+    supportsVoiceCloning: false,
+    voiceHelpLabel: 'Voci OpenRouter',
+    voiceHelpUrl: 'https://openrouter.ai/google/gemini-3.8-flash-tts/api',
+  },
+];
+
 const formatVoiceName = (voiceId: string): string =>
   voiceId.charAt(0).toUpperCase() + voiceId.slice(1);
 
@@ -338,7 +355,7 @@ class TTSClient {
   }
 
   async listModels(): Promise<TtsModelSummary[]> {
-    return [DEFAULT_TTS_MODEL_SUMMARY];
+    return [...SUPPORTED_TTS_MODEL_SUMMARIES];
   }
 
   async checkReady(): Promise<{ message: string; ready: boolean }> {

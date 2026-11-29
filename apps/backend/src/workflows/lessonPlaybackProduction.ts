@@ -5,7 +5,6 @@ import {
 } from '@shared/lessonPlayback';
 import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
 import { hasPreparedVisualSections } from '@shared/playbackVisualSections';
-import { getResolvedGlobalModelConfig } from '../config/modelConfig.js';
 import {
   lessonPlaybackContent,
   lessonPlaybackVisuals,
@@ -25,6 +24,7 @@ import { ttsClient } from '../services/ttsClient.js';
 import { isPlaybackBlockReady, isPlaybackVisualReady } from './lessonPlaybackApi.js';
 import { createLessonPlaybackPersistence } from './lessonPlaybackPersistence.js';
 import type { LessonPlaybackServices } from './lessonPlaybackWorkflow.js';
+import { resolveLiveWorkflowModels } from './profiledWorkflowModels.js';
 import { failPermanently } from './retryPolicy.js';
 
 export const createProductionLessonPlaybackServices = (
@@ -33,7 +33,7 @@ export const createProductionLessonPlaybackServices = (
 ): LessonPlaybackServices => ({
   persistPlayback: createLessonPlaybackPersistence({ assets }),
   preparePlayback: async (
-    { input, signal, execution, idempotencyKey, providerEffect },
+    { config, input, signal, execution, idempotencyKey, providerEffect },
     allowedSceneTypes,
     supportsSpokenMath = true,
     supportsFencedCode = true,
@@ -114,7 +114,7 @@ export const createProductionLessonPlaybackServices = (
         ...lesson,
         sourceProvenance: readLessonSpeechProvenance(project.snapshot, input.sectionId),
       },
-      config: await getResolvedGlobalModelConfig(),
+      config: await resolveLiveWorkflowModels(config.liveModels),
       voice: input.voice,
       ttsModel: input.model,
       providerEffect,

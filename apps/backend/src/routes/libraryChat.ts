@@ -14,8 +14,9 @@ import { type Request, type Response, Router } from 'express';
 import { readCurrentAccountPreferences } from '../account/accountStore.js';
 import { getCurrentUser } from '../auth/currentUser.js';
 import {
-  getResolvedModelConfigForProvider,
+  getResolvedModelConfigForUser,
   resolveAiProviderForSlot,
+  resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
 } from '../config/modelConfig.js';
 import { createConfiguredTextModel } from '../services/aiSdkTextModel.js';
@@ -565,15 +566,13 @@ libraryChatRouter.post('/library', async (req: Request, res: Response) => {
     }
 
     const currentUser = getCurrentUser(req);
-    const modelConfig = await getResolvedModelConfigForProvider(
-      currentUser.aiProvider,
-      currentUser.aiProviderOverrides
-    );
+    const modelConfig = await getResolvedModelConfigForUser(currentUser);
     const contextModelConfig = resolveTextModelConfig(modelConfig, 'context');
     const contextProvider = resolveAiProviderForSlot(modelConfig, 'context');
     const researchModelConfig = {
       ...resolveTextModelConfig(modelConfig, 'research'),
       provider: resolveAiProviderForSlot(modelConfig, 'research'),
+      serviceTier: resolveCodexServiceTierForSlot(modelConfig, 'research'),
     };
 
     const libraryTools = buildLibraryToolSet({
@@ -597,7 +596,7 @@ libraryChatRouter.post('/library', async (req: Request, res: Response) => {
     });
 
     if (contextProvider === 'codex' || researchModelConfig.provider === 'codex') {
-      assertCodexRequestAccess(req);
+      assertCodexRequestAccess(req, modelConfig);
     }
 
     if (contextProvider === 'codex') {
@@ -606,6 +605,7 @@ libraryChatRouter.post('/library', async (req: Request, res: Response) => {
         model: contextModelConfig.model,
         originalMessages: messages,
         reasoningEffort: contextModelConfig.reasoningEffort,
+        serviceTier: resolveCodexServiceTierForSlot(modelConfig, 'context'),
         system,
         tools: libraryTools,
       });

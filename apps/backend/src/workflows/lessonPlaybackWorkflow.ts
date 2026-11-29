@@ -6,6 +6,7 @@ import * as z from 'zod';
 
 import { WorkflowExecutionDefaultsSchema } from './config.js';
 import { sequence, step, workflow } from './definition.js';
+import { type ProfiledLiveModels, ProfiledLiveModelsSchema } from './profiledWorkflowModels.js';
 import {
   LESSON_PROJECT_REVISION_EVENT,
   PROJECT_REVISION_EVENT_SCHEMA_VERSION,
@@ -39,12 +40,17 @@ const LessonPlaybackResultSchema = z.object({
 export type LessonPlaybackInput = z.infer<typeof LessonPlaybackPreparationInputSchema>;
 export type LessonPlaybackResult = z.infer<typeof LessonPlaybackResultSchema>;
 
+export const ProfiledLessonPlaybackConfigSchema = WorkflowExecutionDefaultsSchema.extend({
+  liveModels: ProfiledLiveModelsSchema.optional(),
+});
+type PlaybackExecutionConfig = WorkflowExecutionDefaults & { liveModels?: ProfiledLiveModels };
+
 export interface LessonPlaybackServices {
   queueRecordingAlignment?: (result: LessonPlaybackResult) => Promise<void>;
   preparePlayback: (
     context: StepExecutionContext<
       LessonPlaybackInput,
-      WorkflowExecutionDefaults,
+      PlaybackExecutionConfig,
       LessonPlaybackServices
     >,
     allowedSceneTypes?: readonly LessonSceneType[],
@@ -78,7 +84,8 @@ export const createLessonPlaybackWorkflow = (
   synchronizeAnimations = false,
   supportsVisualPreparation = false,
   useOrderedSceneSelection = false,
-  useClosedLoopSelection = false
+  useClosedLoopSelection = false,
+  configSchema: z.ZodType<PlaybackExecutionConfig> = WorkflowExecutionDefaultsSchema
 ) => {
   const inputSchema = (
     supportsVisualPreparation ? LessonPlaybackPreparationInputSchema : LessonPlaybackInputSchema
@@ -98,7 +105,7 @@ export const createLessonPlaybackWorkflow = (
   const prepare = step<
     typeof LessonPlaybackPreparationInputSchema,
     typeof resultSchema,
-    WorkflowExecutionDefaults,
+    PlaybackExecutionConfig,
     LessonPlaybackServices
   >({
     id: synchronizeAnimations ? 'prepare-synchronized-block' : 'prepare-block',
@@ -162,7 +169,7 @@ export const createLessonPlaybackWorkflow = (
     compatibilityId: useClosedLoopSelection
       ? 'prepare-lesson-playback-block-v3'
       : previousPreparationId,
-    configSchema: WorkflowExecutionDefaultsSchema,
+    configSchema,
     executionDefaults,
     inputSchema,
     outputSchema: resultSchema,

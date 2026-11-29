@@ -15,7 +15,7 @@ import { readCurrentAccountPreferences } from '../../account/accountStore.js';
 import {
   getGlobalModelConfig,
   getResolvedGlobalModelConfig,
-  getResolvedModelConfigForProvider,
+  getResolvedModelConfigForUser,
 } from '../../config/modelConfig.js';
 import type { ProjectAssetObjectStorage } from '../../projects/projectAsset.js';
 import {
@@ -35,6 +35,7 @@ import {
 import {
   createArtifactDraftWorkflow,
   createPreviousArtifactDraftWorkflow,
+  ProfiledArtifactDraftWorkflowConfigSchema,
 } from '../artifactDraftWorkflow.js';
 import { WorkflowExecutionDefaultsSchema } from '../config.js';
 import {
@@ -108,6 +109,7 @@ import {
   createPreviousQuizExplanationLessonGenerationWorkflow,
   createPreviousResearchContractLessonGenerationWorkflow,
   createPreviousRoutingLessonGenerationWorkflow,
+  ProfiledLessonGenerationWorkflowConfigSchema,
 } from '../lessonGenerationWorkflow.js';
 import { createSceneLessonGenerationDurableSchemaSet } from '../lessonGenerationWorkflowContract.js';
 import {
@@ -123,6 +125,7 @@ import { createProductionLessonPlaybackServices } from '../lessonPlaybackProduct
 import {
   createLessonPlaybackWorkflow,
   LESSON_PLAYBACK_WORKFLOW_ID,
+  ProfiledLessonPlaybackConfigSchema,
 } from '../lessonPlaybackWorkflow.js';
 import {
   createLessonVisualRetryStarter,
@@ -132,6 +135,7 @@ import {
 import {
   createLessonVisualWorkflows,
   LESSON_VISUAL_RETRY_WORKFLOW_ID,
+  ProfiledLessonVisualWorkflowConfigSchema,
 } from '../lessonVisualWorkflow.js';
 import {
   createPdfMappingRepairApi,
@@ -147,6 +151,7 @@ import {
 } from '../pdfMappingRepairWorkflow.js';
 import { PostgresWorkflowStore } from '../persistence/postgresWorkflowStore.js';
 import type { PostgresWorkflowOutboxStore } from '../postgresWorkflowOutboxStore.js';
+import { snapshotProfiledLiveModels } from '../profiledWorkflowModels.js';
 import {
   COURSE_PROJECT_REVISION_EVENT,
   courseProjectRevisionEventProjector,
@@ -184,7 +189,7 @@ const DEFAULT_WORKFLOW_STEP_CONCURRENCY = 4;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 25;
+export const WORKFLOW_SET_VERSION = 26;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -314,6 +319,30 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     timeoutMs: GENERATION_WORKFLOW_TIMEOUT_MS,
     visual,
   };
+  // The first profiled workflow set shipped with the built-in catalog.
+  const profiledSceneSchemas = schemasMatch(sceneSchema, LessonSceneSchema)
+    ? [sceneSchema]
+    : [sceneSchema, LessonSceneSchema];
+  const [profiledScenes, ...historicalProfiledScenes] = profiledSceneSchemas.map(schema => {
+    const contract = createSceneLessonVisualContractSchemas(schema, true, true);
+    return {
+      artifact: createArtifactDraftWorkflow(
+        visualExecutionDefaults,
+        contract,
+        ProfiledArtifactDraftWorkflowConfigSchema
+      ),
+      retry: createLessonVisualWorkflows(
+        visualExecutionDefaults,
+        ProfiledLessonVisualWorkflowConfigSchema,
+        contract
+      ).retry,
+      lesson: createLessonGenerationWorkflow(
+        lessonExecutionDefaults,
+        ProfiledLessonGenerationWorkflowConfigSchema,
+        createSceneLessonGenerationDurableSchemaSet(contract)
+      ),
+    };
+  });
   // These policies change generation while keeping the saved scene shape.
   const createOrderedSceneWorkflows = (
     schema: typeof LessonSceneSchema,
@@ -589,8 +618,10 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     }
   );
   registry.register({
-    current: cycleScenes.artifact,
+    current: profiledScenes.artifact,
     previous: [
+      ...historicalProfiledScenes.map(definition => definition.artifact),
+      cycleScenes.artifact,
       ...historicalCycleScenes.map(definition => definition.artifact),
       orderedScenes.artifact,
       currentScenes.artifact,
@@ -605,8 +636,10 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     ],
   });
   registry.register({
-    current: cycleScenes.retry,
+    current: profiledScenes.retry,
     previous: [
+      ...historicalProfiledScenes.map(definition => definition.retry),
+      cycleScenes.retry,
       ...historicalCycleScenes.map(definition => definition.retry),
       orderedScenes.retry,
       currentScenes.retry,
@@ -679,8 +712,10 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     ],
   });
   registry.register({
-    current: cycleScenes.lesson,
+    current: profiledScenes.lesson,
     previous: [
+      ...historicalProfiledScenes.map(definition => definition.lesson),
+      cycleScenes.lesson,
       ...historicalCycleScenes.map(definition => definition.lesson),
       orderedScenes.lesson,
       currentScenes.diagnosticLesson,
@@ -743,7 +778,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   const createTextOnlyPlayback = (
     catalog: typeof LessonSceneSchema,
     ordered = false,
-    useClosedLoopSelection = false
+    useClosedLoopSelection = false,
+    profiled = false
   ) =>
     createLessonPlaybackWorkflow(
       playbackExecutionDefaults,
@@ -752,11 +788,16 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       true,
       true,
       ordered,
-      useClosedLoopSelection
+      useClosedLoopSelection,
+      profiled ? ProfiledLessonPlaybackConfigSchema : undefined
     );
   registry.register({
-    current: createTextOnlyPlayback(sceneSchema, true, true),
+    current: createTextOnlyPlayback(sceneSchema, true, true, true),
     previous: [
+      ...profiledSceneSchemas
+        .slice(1)
+        .map(schema => createTextOnlyPlayback(schema, true, true, true)),
+      createTextOnlyPlayback(sceneSchema, true, true),
       // Rebuild text-only playback for the published catalogs after new scene fields are added.
       ...[
         FrozenUnlinkedFormulaSceneSchema,
@@ -801,10 +842,20 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
 const resolveVisualConfig = async (input: {
   aiProvider?: unknown;
   aiProviderOverrides?: unknown;
-}): Promise<LessonVisualModelConfig> =>
-  resolveLessonVisualModelConfig(
-    await getResolvedModelConfigForProvider(input.aiProvider, input.aiProviderOverrides)
-  );
+  modelProfileId?: string;
+}): Promise<
+  LessonVisualModelConfig & { liveModels?: ReturnType<typeof snapshotProfiledLiveModels> }
+> => {
+  const models = await getResolvedModelConfigForUser(input);
+  const liveModels = snapshotProfiledLiveModels(models);
+  return { ...resolveLessonVisualModelConfig(models), ...(liveModels ? { liveModels } : {}) };
+};
+
+const resolveWorkflowModels = (
+  aiProvider?: unknown,
+  aiProviderOverrides?: unknown,
+  modelProfileId?: string | null
+) => getResolvedModelConfigForUser({ aiProvider, aiProviderOverrides, modelProfileId });
 
 const readPollInterval = (): number => {
   const configured = Number(process.env.WORKFLOW_RUNTIME_POLL_INTERVAL_MS);
@@ -942,7 +993,7 @@ export const createWorkflowRuntimeComposition = (
             starter: createCourseGenerationStarter({
               registry,
               publishTransientEvent,
-              resolveModels: getResolvedModelConfigForProvider,
+              resolveModels: resolveWorkflowModels,
               store: productionStore,
             }),
           })
@@ -957,7 +1008,7 @@ export const createWorkflowRuntimeComposition = (
               readPreferences: readCurrentAccountPreferences,
               publishTransientEvent,
               registry,
-              resolveModels: getResolvedModelConfigForProvider,
+              resolveModels: resolveWorkflowModels,
               store: productionStore,
             }),
           })
@@ -972,7 +1023,10 @@ export const createWorkflowRuntimeComposition = (
             starter: createLessonGenerationStarter({
               registry,
               publishTransientEvent,
-              resolveModels: options.resolveLessonModels ?? getResolvedModelConfigForProvider,
+              resolveModels:
+                options.resolveLessonModels ??
+                ((provider, overrides, _userId, profileId) =>
+                  resolveWorkflowModels(provider, overrides, profileId)),
               store: productionStore,
             }),
           })
@@ -986,7 +1040,7 @@ export const createWorkflowRuntimeComposition = (
             starter: createPdfMappingRepairStarter({
               registry,
               publishTransientEvent,
-              resolveModels: getResolvedModelConfigForProvider,
+              resolveModels: resolveWorkflowModels,
               store: productionStore,
             }),
           })
@@ -1000,6 +1054,7 @@ export const createWorkflowRuntimeComposition = (
             store: productionStore,
             publishTransientEvent,
             resolveTtsModel: async () => (await getResolvedGlobalModelConfig()).ttsModel,
+            resolveModels: getResolvedModelConfigForUser,
             alignRecording: createRecordingAlignmentStarter({ registry, store: productionStore }),
           })
         : unavailableLessonPlaybackApi),

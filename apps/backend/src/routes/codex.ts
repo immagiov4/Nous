@@ -1,5 +1,8 @@
 import { type Request, type Response, Router } from 'express';
-import { assertCodexRequestAccess, CODEX_ACCESS_DENIED_MESSAGE } from '../services/codexAccess.js';
+import {
+  assertUserCodexRequestAccess,
+  CODEX_ACCESS_DENIED_MESSAGE,
+} from '../services/codexAccess.js';
 import {
   cancelCodexLogin,
   closeManagedCodexAccountClient,
@@ -23,9 +26,9 @@ const sendCodexError = (res: Response, error: unknown): void => {
   res.status(503).json({ success: false, error: CODEX_OPERATION_FAILED_MESSAGE });
 };
 
-const requireCodexRequestAccess = (req: Request, res: Response): boolean => {
+const requireCodexRequestAccess = async (req: Request, res: Response): Promise<boolean> => {
   try {
-    assertCodexRequestAccess(req);
+    await assertUserCodexRequestAccess(req);
     return true;
   } catch {
     res.status(403).json({ success: false, error: CODEX_ACCESS_DENIED_MESSAGE });
@@ -40,7 +43,7 @@ router.get('/status', async (req: Request, res: Response) => {
     res.json({ success: true, enabled: false, account: null, models: [] });
     return;
   }
-  if (!requireCodexRequestAccess(req, res)) {
+  if (!(await requireCodexRequestAccess(req, res))) {
     return;
   }
 
@@ -62,7 +65,7 @@ router.post('/login', async (req: Request, res: Response) => {
     res.status(409).json({ success: false, error: CODEX_UNAVAILABLE_MESSAGE });
     return;
   }
-  if (!requireCodexRequestAccess(req, res)) {
+  if (!(await requireCodexRequestAccess(req, res))) {
     return;
   }
 
@@ -87,7 +90,7 @@ router.post('/login', async (req: Request, res: Response) => {
 });
 
 router.post('/login/cancel', async (req: Request, res: Response) => {
-  if (!requireCodexRequestAccess(req, res)) {
+  if (!(await requireCodexRequestAccess(req, res))) {
     return;
   }
   const loginId = isRecord(req.body) ? readOptionalString(req.body.loginId) : undefined;
@@ -106,7 +109,7 @@ router.post('/login/cancel', async (req: Request, res: Response) => {
 });
 
 router.post('/logout', async (req: Request, res: Response) => {
-  if (!requireCodexRequestAccess(req, res)) {
+  if (!(await requireCodexRequestAccess(req, res))) {
     return;
   }
   try {

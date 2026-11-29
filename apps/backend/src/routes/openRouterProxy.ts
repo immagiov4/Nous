@@ -8,13 +8,13 @@ import { getCurrentUser } from '../auth/currentUser.js';
 import { requireOpenRouterApiKey } from '../config/chatConfig.js';
 import {
   type AiProvider,
-  getResolvedModelConfigForProvider,
+  getResolvedModelConfigForUser,
   resolveAiProviderForSlot,
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
 } from '../config/modelConfig.js';
 import {
-  assertCodexRequestAccess,
+  assertUserCodexRequestAccess,
   CODEX_ACCESS_DENIED_MESSAGE,
   CodexAccessError,
 } from '../services/codexAccess.js';
@@ -99,10 +99,7 @@ const readModelSlot = (req: Request): ModelSlot => {
 const resolveProxyConfig = async (req: Request) => {
   const modelSlot = readModelSlot(req);
   const currentUser = getCurrentUser(req);
-  const modelConfig = await getResolvedModelConfigForProvider(
-    currentUser.aiProvider,
-    currentUser.aiProviderOverrides
-  );
+  const modelConfig = await getResolvedModelConfigForUser(currentUser);
   const provider = resolveAiProviderForSlot(modelConfig, modelSlot);
   return {
     codexServiceTier: resolveCodexServiceTierForSlot(modelConfig, modelSlot),
@@ -482,7 +479,7 @@ router.post('/chat/completions', async (req: Request, res: Response) => {
     resolvedRequest = await buildProxyRequest(req);
     exposeResolvedAiRoute(resolvedRequest, res);
     if (resolvedRequest.provider === 'codex') {
-      assertCodexRequestAccess(req);
+      await assertUserCodexRequestAccess(req);
       await sendCodexCompletion(resolvedRequest.body, res);
       return;
     }

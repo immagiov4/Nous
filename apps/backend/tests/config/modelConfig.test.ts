@@ -15,15 +15,21 @@ import {
   getGlobalModelConfig,
   getResolvedLessonSceneConfig,
   getResolvedModelConfigForProvider,
+  getResolvedModelConfigForUser,
   isAiProvider,
   isTextModelSlot,
+  loadModelProfiles,
   loadPersistedGlobalModelConfig,
+  migrateFlatModelConfig,
+  patchAndPersistGlobalModelConfig,
   patchGlobalModelConfig,
   readModelProviderOverrides,
   resetModelConfigForTesting,
   resolveAiProviderForSlot,
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
+  saveModelProfiles,
+  withTextModelTarget,
 } from '../../src/config/modelConfig.js';
 
 test.each([
@@ -107,6 +113,57 @@ describe('global AI provider model mapping', () => {
 
     expect(requestConfig.aiProvider).toBe('codex');
     expect(getGlobalModelConfig().aiProvider).toBe('openrouter');
+  });
+
+  test('migrates the old default and preserves an explicit lesson override', () => {
+    const defaults = migrateFlatModelConfig(getGlobalModelConfig());
+    expect(defaults.profiles[0]?.lesson).toEqual({
+      draftLesson: {
+        provider: 'openrouter',
+        model: 'openai/gpt-6.1-terra',
+        reasoningEffort: 'medium',
+      },
+      reviewLesson: {
+        provider: 'openrouter',
+        model: 'openai/gpt-5.6-luna',
+        reasoningEffort: 'high',
+      },
+      learningAids: {
+        provider: 'openrouter',
+        model: 'openai/gpt-5.6-luna',
+        reasoningEffort: 'high',
+      },
+    });
+    const migrated = migrateFlatModelConfig(
+      patchGlobalModelConfig({ lessonModel: 'example/lesson', lessonReasoningEffort: 'low' })
+    );
+    expect(migrated.profiles[0]?.lesson.draftLesson).toEqual({
+      provider: 'openrouter',
+      model: 'example/lesson',
+      reasoningEffort: 'low',
+    });
+    expect(migrated.profiles[0]?.lesson.reviewLesson).toEqual(
+      migrated.profiles[0]?.lesson.draftLesson
+    );
+  });
+
+  test('preserves Codex legacy routes when a named OpenRouter profile becomes the default', async () => {
+    vi.stubEnv('SUPABASE_URL', undefined);
+    const { updatedAt, ...settings } = await loadModelProfiles();
+    const legacy = await getResolvedModelConfigForUser({ aiProvider: 'codex' });
+    await saveModelProfiles(settings, updatedAt);
+    const defaultUser = await getResolvedModelConfigForUser({});
+    const codexUser = await getResolvedModelConfigForUser({ aiProvider: 'codex' });
+    const overrideUser = await getResolvedModelConfigForUser({
+      aiProviderOverrides: { lesson: 'codex' },
+    });
+    expect(resolveAiProviderForSlot(defaultUser, 'lesson')).toBe('openrouter');
+    expect(resolveAiProviderForSlot(codexUser, 'lesson')).toBe('codex');
+    expect(resolveAiProviderForSlot(overrideUser, 'lesson')).toBe('codex');
+    expect(resolveTextModelConfig(codexUser, 'lesson')).toEqual(
+      resolveTextModelConfig(legacy, 'lesson')
+    );
+    expect(defaultUser.modelProfile?.lesson.draftLesson.model).toBe('openai/gpt-6.1-terra');
   });
 
   test('rejects the removed provider and keeps the current provider on invalid requests', async () => {
@@ -241,5 +298,84 @@ describe('global AI provider model mapping', () => {
     expect(resolveAiProviderForSlot(userConfig, 'lesson')).toBe('codex');
     expect(resolveAiProviderForSlot(userConfig, 'context')).toBe('openrouter');
     expect(resolveAiProviderForSlot(userConfig, 'research')).toBe('codex');
+  });
+
+  test('withTextModelTarget overrides profiled lesson targets instead of keeping modelProfile.text.lesson', () => {
+    const base = getGlobalModelConfig();
+    const migrated = migrateFlatModelConfig(base);
+    const profile = migrated.profiles[0];
+    expect(profile).toBeDefined();
+    if (!profile) return;
+    const profiledConfig = { ...base, modelProfile: profile };
+
+    const draftConfig = withTextModelTarget(profiledConfig, 'lesson', {
+      provider: 'openrouter',
+      model: 'openai/gpt-6.1-terra',
+      reasoningEffort: 'medium',
+    });
+    expect(resolveAiProviderForSlot(draftConfig, 'lesson')).toBe('openrouter');
+    expect(resolveTextModelConfig(draftConfig, 'lesson')).toEqual({
+      model: 'openai/gpt-6.1-terra',
+      reasoningEffort: 'medium',
+    });
+    expect(resolveCodexServiceTierForSlot(draftConfig, 'lesson')).toBeUndefined();
+
+    const reviewConfig = withTextModelTarget(profiledConfig, 'lesson', {
+      provider: 'codex',
+      model: 'gpt-6.2-sol',
+      reasoningEffort: 'high',
+      serviceTier: 'fast',
+    });
+    expect(resolveAiProviderForSlot(reviewConfig, 'lesson')).toBe('codex');
+    expect(resolveTextModelConfig(reviewConfig, 'lesson')).toEqual({
+      model: 'gpt-6.2-sol',
+      reasoningEffort: 'high',
+    });
+    expect(resolveCodexServiceTierForSlot(reviewConfig, 'lesson')).toBe('fast');
+  });
+
+  test('sanitizes bare legacy flat models, falls back on deleted profiles, preserves legacy artifact scene routing, and syncs flat patches', async () => {
+    const bare = patchGlobalModelConfig({ lessonModel: 'custom-lesson' });
+    const migrated = migrateFlatModelConfig(bare);
+    expect(migrated.profiles[0]?.text.lesson.model).toBe('openai/gpt-5.6-luna');
+
+    const fallback = await getResolvedModelConfigForUser({
+      modelProfileId: '11111111-1111-4111-8111-111111111111',
+    });
+    expect(fallback.modelProfile?.id).toBe('default');
+
+    const legacyArtifact = await getResolvedModelConfigForUser({
+      aiProvider: 'openrouter',
+      aiProviderOverrides: { artifact: 'codex' },
+    });
+    expect(resolveAiProviderForSlot(legacyArtifact, 'scene')).toBe('codex');
+    expect(resolveAiProviderForSlot(legacyArtifact, 'sceneIcon')).toBe('codex');
+    expect(legacyArtifact.aiProviderOverrides).not.toHaveProperty('scene');
+    expect(legacyArtifact.aiProviderOverrides).not.toHaveProperty('sceneIcon');
+
+    const legacyCodexOpenRouterArtifact = await getResolvedModelConfigForUser({
+      aiProvider: 'codex',
+      aiProviderOverrides: { artifact: 'openrouter' },
+    });
+    expect(resolveAiProviderForSlot(legacyCodexOpenRouterArtifact, 'scene')).toBe('codex');
+    expect(resolveAiProviderForSlot(legacyCodexOpenRouterArtifact, 'sceneIcon')).toBe('codex');
+
+    const customized = structuredClone(migrated);
+    if (customized.profiles[0]) {
+      customized.profiles[0].lesson.draftLesson = {
+        provider: 'openrouter',
+        model: 'openai/gpt-6.1-terra',
+        reasoningEffort: 'low',
+      };
+    }
+    await saveModelProfiles(customized, bare.updatedAt);
+    await patchAndPersistGlobalModelConfig({ contextModel: 'openai/gpt-6.1-terra' });
+    const afterFlatPatch = await getResolvedModelConfigForUser({});
+    expect(resolveTextModelConfig(afterFlatPatch, 'context').model).toBe('openai/gpt-6.1-terra');
+    expect(afterFlatPatch.modelProfile?.lesson.draftLesson).toEqual({
+      provider: 'openrouter',
+      model: 'openai/gpt-6.1-terra',
+      reasoningEffort: 'low',
+    });
   });
 });

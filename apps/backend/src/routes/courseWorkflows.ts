@@ -98,6 +98,7 @@ export const createCourseWorkflowRouter = (
       const result = await api.start({
         aiProvider: user.aiProvider,
         aiProviderOverrides: user.aiProviderOverrides,
+        ...(user.modelProfileId === undefined ? {} : { modelProfileId: user.modelProfileId }),
         ...body.data,
         userId: user.id,
       });
@@ -170,6 +171,7 @@ export const createCourseWorkflowRouter = (
         ...body.data,
         aiProvider: user.aiProvider,
         aiProviderOverrides: user.aiProviderOverrides,
+        ...(user.modelProfileId === undefined ? {} : { modelProfileId: user.modelProfileId }),
         userId: user.id,
       });
       return response.status(result.created ? 202 : 200).json({ ...result, success: true });
@@ -186,6 +188,7 @@ export const createCourseWorkflowRouter = (
       const result = await pdfMappingRepairApi.start({
         aiProvider: user.aiProvider,
         aiProviderOverrides: user.aiProviderOverrides,
+        ...(user.modelProfileId === undefined ? {} : { modelProfileId: user.modelProfileId }),
         ...body.data,
         userId: user.id,
       });

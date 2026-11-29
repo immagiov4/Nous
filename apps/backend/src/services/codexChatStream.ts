@@ -15,6 +15,7 @@ interface CodexChatStreamInput {
   originalMessages: UIMessage[];
   messageMetadata?: unknown;
   reasoningEffort: ReasoningEffort;
+  serviceTier?: 'fast';
   system: string;
   tools: ToolSet;
 }
@@ -114,6 +115,7 @@ export const createCodexChatStream = async ({
   originalMessages,
   messageMetadata,
   reasoningEffort,
+  serviceTier,
   system,
   tools,
 }: CodexChatStreamInput) => {
@@ -141,6 +143,7 @@ export const createCodexChatStream = async ({
           input: [{ type: 'text', text: formatConversation(messages) }],
           model,
           reasoningEffort,
+          ...(serviceTier ? { serviceTier } : {}),
           tools: codexTools,
           onTextDelta: delta => {
             streamedText += delta;

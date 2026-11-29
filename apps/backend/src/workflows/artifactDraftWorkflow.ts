@@ -24,6 +24,7 @@ import {
   createLessonVisualWorkflows,
   type LessonVisualWorkflowServices,
 } from './lessonVisualWorkflow.js';
+import { type ProfiledLiveModels, ProfiledLiveModelsSchema } from './profiledWorkflowModels.js';
 import { retryCorrective, runWorkflowStage } from './retryPolicy.js';
 import type { WorkflowExecutionDefaults } from './types.js';
 
@@ -35,8 +36,13 @@ const ArtifactDraftWorkflowConfigSchema = WorkflowExecutionDefaultsSchema.extend
   visual: LessonVisualModelConfigSchema,
 });
 
+export const ProfiledArtifactDraftWorkflowConfigSchema = ArtifactDraftWorkflowConfigSchema.extend({
+  liveModels: ProfiledLiveModelsSchema.optional(),
+});
+
 export type ArtifactDraftWorkflowConfig = WorkflowExecutionDefaults & {
   readonly visual: LessonVisualModelConfig;
+  readonly liveModels?: ProfiledLiveModels;
 };
 export type ArtifactDraftWorkflowInput = z.infer<typeof ArtifactDraftWorkflowInputSchema>;
 

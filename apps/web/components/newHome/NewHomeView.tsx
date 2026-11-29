@@ -32,6 +32,7 @@ import logoUrl from '@/assets/logo.svg';
 import logoDarkModeUrl from '@/assets/logo_darkmode.svg';
 import { useLearningActivity } from '../../hooks/library/useLearningActivity.ts';
 import { usePersistedLibraryFolderExpansion } from '../../hooks/library/usePersistedLibraryFolderExpansion.ts';
+import { useHorizontalScroll } from '../../hooks/useHorizontalScroll.ts';
 import {
   getAppLocale,
   SOURCE_LIBRARY_LOAD_ERROR_MESSAGE,
@@ -72,8 +73,6 @@ export type NewHomePage = 'home' | 'library';
 const PHONE_VIEWPORT_MEDIA_QUERY = '(max-width: 639px)';
 const PHONE_RESUME_PROJECT_LIMIT = 1;
 const DEFAULT_RESUME_PROJECT_LIMIT = 3;
-const CHIP_SCROLL_PAGE_FRACTION = 0.85;
-const CHIP_SCROLL_BOUNDARY_TOLERANCE_PX = 2;
 
 const readIsPhoneViewport = (): boolean =>
   typeof globalThis.matchMedia === 'function' &&
@@ -662,12 +661,15 @@ const CourseList = ({
   query: string;
   setFilter: (filter: CourseFilter) => void;
 }) => {
-  const chipViewportRef = useRef<HTMLDivElement>(null);
-  const previousChipScrollButtonRef = useRef<HTMLButtonElement>(null);
-  const nextChipScrollButtonRef = useRef<HTMLButtonElement>(null);
-  const shouldAnimate = useShouldAnimate();
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
+  const {
+    viewportRef: chipViewportRef,
+    previousButtonRef: previousChipScrollButtonRef,
+    nextButtonRef: nextChipScrollButtonRef,
+    canScrollLeft,
+    canScrollRight,
+    update: updateChipScrollState,
+    scroll: scrollChips,
+  } = useHorizontalScroll();
   const [dialog, setDialog] = useState<FolderDialogState | null>(null);
   const [renameTarget, setRenameTarget] = useState<InlineRenameTarget | null>(null);
   const [nameDraft, setNameDraft] = useState('');
@@ -926,51 +928,10 @@ const CourseList = ({
     }));
   }, [filter, filteredProjects, folders, libraryTree.folderById, libraryTree.placementByProjectId]);
 
-  const updateChipScrollState = useCallback(() => {
-    const viewport = chipViewportRef.current;
-    if (!viewport) return;
-    const nextCanScrollLeft = viewport.scrollLeft > CHIP_SCROLL_BOUNDARY_TOLERANCE_PX;
-    const nextCanScrollRight =
-      viewport.scrollLeft + viewport.clientWidth <
-      viewport.scrollWidth - CHIP_SCROLL_BOUNDARY_TOLERANCE_PX;
-
-    if (
-      !nextCanScrollLeft &&
-      globalThis.document.activeElement === previousChipScrollButtonRef.current
-    ) {
-      viewport.querySelector<HTMLButtonElement>('button')?.focus();
-    }
-    if (
-      !nextCanScrollRight &&
-      globalThis.document.activeElement === nextChipScrollButtonRef.current
-    ) {
-      const filterChips = viewport.querySelectorAll<HTMLButtonElement>('button');
-      filterChips[filterChips.length - 1]?.focus();
-    }
-
-    setCanScrollLeft(nextCanScrollLeft);
-    setCanScrollRight(nextCanScrollRight);
-  }, []);
-
-  useEffect(() => {
-    updateChipScrollState();
-    globalThis.window.addEventListener('resize', updateChipScrollState);
-    return () => globalThis.window.removeEventListener('resize', updateChipScrollState);
-  }, [updateChipScrollState]);
-
   const selectFilter = (nextFilter: CourseFilter) => {
     setFilter(filter === nextFilter && nextFilter !== 'all' ? 'all' : nextFilter);
   };
 
-  const scrollChips = (direction: -1 | 1) => {
-    const canScroll = direction === -1 ? canScrollLeft : canScrollRight;
-    if (!canScroll) return;
-
-    chipViewportRef.current?.scrollBy({
-      behavior: shouldAnimate ? 'smooth' : 'auto',
-      left: direction * (chipViewportRef.current.clientWidth * CHIP_SCROLL_PAGE_FRACTION),
-    });
-  };
   const filterChipHeightClassName = 'h-[2.125rem]';
   const chipScrollButtonClassName =
     "absolute top-1/2 z-10 isolate flex h-11 w-11 -translate-y-1/2 items-center justify-center transition-[opacity,transform] duration-200 before:pointer-events-none before:absolute before:left-1/2 before:top-1/2 before:h-48 before:w-48 before:-translate-x-1/2 before:-translate-y-1/2 before:rounded-full before:bg-[radial-gradient(circle_closest-side,var(--bg-paper)_0%,var(--bg-paper)_23%,transparent_100%)] before:opacity-[0.9] before:[mask-composite:intersect] before:content-[''] motion-reduce:transition-none sm:h-9 sm:w-9";

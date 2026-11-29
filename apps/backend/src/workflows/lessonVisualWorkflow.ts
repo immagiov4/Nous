@@ -45,6 +45,11 @@ import {
   type ProjectVisualSchema,
 } from './lessonGenerationWorkflowSchemas.js';
 import {
+  type ProfiledLiveModels,
+  ProfiledLiveModelsSchema,
+  resolveLiveWorkflowModels,
+} from './profiledWorkflowModels.js';
+import {
   LESSON_PROJECT_REVISION_EVENT,
   PROJECT_REVISION_EVENT_SCHEMA_VERSION,
   ProjectRevisionEventSchema,
@@ -119,8 +124,13 @@ const LessonVisualWorkflowConfigSchema = WorkflowExecutionDefaultsSchema.extend(
   visual: LessonVisualModelConfigSchema,
 });
 
+export const ProfiledLessonVisualWorkflowConfigSchema = LessonVisualWorkflowConfigSchema.extend({
+  liveModels: ProfiledLiveModelsSchema.optional(),
+});
+
 export type LessonVisualWorkflowConfig = WorkflowExecutionDefaults & {
   readonly visual: LessonVisualModelConfig;
+  readonly liveModels?: ProfiledLiveModels;
 };
 export type LessonVisualWorkflowInput = z.infer<typeof LessonVisualWorkflowInputSchema>;
 export type LessonVisualWorkflowResult = z.infer<typeof LessonVisualWorkflowResultSchema>;
@@ -542,6 +552,9 @@ export const createLessonVisualWorkflows = <
     run: async ({ config, execution, idempotencyKey, input, retryFeedback, services, signal }) => {
       const outcome = await services.generateScene({
         ...visualServiceInput(config, input, signal, retryFeedback),
+        ...(config.liveModels
+          ? { models: await resolveLiveWorkflowModels(config.liveModels) }
+          : {}),
         allowedSceneRelationKinds: visualContract.sceneRelationKinds,
         allowedSceneTypes: visualContract.sceneTypes,
         allowedGeometryStudios: visualContract.allowedGeometryStudios,

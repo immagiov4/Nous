@@ -64,6 +64,7 @@ export const createArtifactDraftRouter = (api: ArtifactDraftApi): Router => {
       const result = await api.start({
         aiProvider: user.aiProvider,
         aiProviderOverrides: user.aiProviderOverrides,
+        ...(user.modelProfileId === undefined ? {} : { modelProfileId: user.modelProfileId }),
         ...body.data,
         userId: user.id,
       });

@@ -2662,7 +2662,7 @@ describe('POST /api/chat/library', () => {
           },
         ],
         model: 'gpt-codex-research',
-        reasoningEffort: 'none',
+        reasoningEffort: 'low',
       })
     );
     expect(fetchMock).not.toHaveBeenCalled();

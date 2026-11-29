@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
+import { getGlobalModelConfig, migrateFlatModelConfig } from '../../src/config/modelConfig.js';
 import { resolveLessonVisualModelConfig } from '../../src/services/lessonVisualModelConfig.js';
 import { createWorkflowRegistry } from '../../src/workflows/definition.js';
 import {
@@ -8,7 +8,10 @@ import {
   lessonGenerationDedupeKey,
   mapPreviousSublessonIdempotencyInput,
 } from '../../src/workflows/lessonGenerationStart.js';
-import { createLessonGenerationWorkflow } from '../../src/workflows/lessonGenerationWorkflow.js';
+import {
+  createLessonGenerationWorkflow,
+  ProfiledLessonGenerationWorkflowConfigSchema,
+} from '../../src/workflows/lessonGenerationWorkflow.js';
 import { GlobalModelConfigSchema } from '../../src/workflows/modelConfigSchema.js';
 
 const models = getGlobalModelConfig();
@@ -144,5 +147,42 @@ describe('lesson generation workflow start', () => {
         userId: 'user-1',
       })
     ).toBeUndefined();
+  });
+
+  test('stores each lesson target in the run and its retry policy', async () => {
+    const registry = createWorkflowRegistry();
+    registry.register({
+      current: createLessonGenerationWorkflow(config, ProfiledLessonGenerationWorkflowConfigSchema),
+    });
+    const createRun = vi
+      .fn()
+      .mockResolvedValue({ created: true, run: { id: 'profiled-run', status: 'queued' } });
+    const [modelProfile] = migrateFlatModelConfig(models).profiles;
+    if (!modelProfile) throw new Error('The profile fixture is required.');
+    const resolveModels = vi.fn(async () => ({ ...models, modelProfile }));
+    const starter = createLessonGenerationStarter({
+      registry,
+      resolveModels,
+      store: { createRun },
+    });
+    await starter.start({
+      kind: 'existing',
+      projectId: 'project-1',
+      sectionId: 'lesson-1',
+      userId: 'user-1',
+      requestKey: 'request-1',
+      forceRegenerate: false,
+      modelProfileId: modelProfile.id,
+    });
+    expect(resolveModels).toHaveBeenCalledWith(undefined, undefined, 'user-1', modelProfile.id);
+    const saved = createRun.mock.calls[0][0];
+    const reloaded = JSON.parse(JSON.stringify(saved));
+    expect(reloaded.config.lessonModels).toEqual(modelProfile.lesson);
+    expect(reloaded.materialization.stepPolicies['draft-lesson'].config.lessonModels).toEqual(
+      modelProfile.lesson
+    );
+    expect(reloaded.materialization.stepPolicies['review-lesson'].config.lessonModels).toEqual(
+      modelProfile.lesson
+    );
   });
 });

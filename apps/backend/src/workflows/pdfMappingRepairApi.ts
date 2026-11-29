@@ -34,6 +34,7 @@ interface PdfMappingRepairRunReader {
 export interface PdfMappingRepairStartInput {
   readonly aiProvider?: unknown;
   readonly aiProviderOverrides?: unknown;
+  readonly modelProfileId?: string;
   readonly projectId: string;
   readonly requestKey: string;
   readonly userId: string;
@@ -131,12 +132,17 @@ export const createPdfMappingRepairStarter = (dependencies: {
   readonly registry: WorkflowRegistry;
   readonly resolveModels: (
     aiProvider?: unknown,
-    aiProviderOverrides?: unknown
+    aiProviderOverrides?: unknown,
+    modelProfileId?: string
   ) => Promise<GlobalModelConfig>;
   readonly store: WorkflowRunCreator;
 }): PdfMappingRepairStarter => ({
   async start(input) {
-    const models = await dependencies.resolveModels(input.aiProvider, input.aiProviderOverrides);
+    const models = await dependencies.resolveModels(
+      input.aiProvider,
+      input.aiProviderOverrides,
+      ...(input.modelProfileId === undefined ? [] : ([input.modelProfileId] as const))
+    );
     return startWorkflowRun({
       configOverride: { models },
       dedupeKey: JSON.stringify([PDF_MAPPING_REPAIR_WORKFLOW_ID, input.projectId]),

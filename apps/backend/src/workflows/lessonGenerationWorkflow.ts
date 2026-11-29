@@ -1,9 +1,14 @@
 import { MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
 import { segmentLessonPlayback } from '@shared/lessonPlayback';
+import type { LessonNodeModels } from '@shared/modelProfiles';
 import { playbackVisualSections } from '@shared/playbackVisualSections';
 import type { TransactionSql } from 'postgres';
-import type * as z from 'zod';
-import type { GlobalModelConfig, TextModelSlot } from '../config/modelConfig.js';
+import * as z from 'zod';
+import {
+  type GlobalModelConfig,
+  type TextModelSlot,
+  withTextModelTarget,
+} from '../config/modelConfig.js';
 import { resolveLessonResearchRequest } from '../services/lessonGenerationModel.js';
 import {
   collectLessonVisualPlans,
@@ -75,6 +80,11 @@ import {
 } from './lessonVisualWorkflow.js';
 import { GlobalModelConfigSchema } from './modelConfigSchema.js';
 import {
+  DurableProfileTextTargetSchema,
+  type ProfiledLiveModels,
+  ProfiledLiveModelsSchema,
+} from './profiledWorkflowModels.js';
+import {
   LESSON_PROJECT_REVISION_EVENT,
   PROJECT_REVISION_EVENT_SCHEMA_VERSION,
   ProjectRevisionEventSchema,
@@ -96,12 +106,35 @@ export const LessonGenerationWorkflowConfigSchema = WorkflowExecutionDefaultsSch
   visual: LessonVisualModelConfigSchema,
 });
 
+export const ProfiledLessonGenerationWorkflowConfigSchema =
+  LessonGenerationWorkflowConfigSchema.extend({
+    lessonModels: z
+      .object({
+        draftLesson: DurableProfileTextTargetSchema,
+        reviewLesson: DurableProfileTextTargetSchema,
+        learningAids: DurableProfileTextTargetSchema,
+      })
+      .optional(),
+    liveModels: ProfiledLiveModelsSchema.optional(),
+  });
+
 export type LessonGenerationWorkflowConfig = z.infer<
   typeof LessonGenerationWorkflowConfigSchema
 > & {
   readonly models: GlobalModelConfig;
+  readonly lessonModels?: LessonNodeModels;
+  readonly liveModels?: ProfiledLiveModels;
   readonly visual: LessonVisualModelConfig;
 };
+
+export function resolveLessonNodeModel(
+  config: DeepReadonly<LessonGenerationWorkflowConfig>,
+  node: keyof LessonNodeModels
+): GlobalModelConfig {
+  const models = config.models as GlobalModelConfig;
+  const target = config.lessonModels?.[node];
+  return target ? withTextModelTarget(models, 'lesson', target) : models;
+}
 
 export interface LessonGenerationStageContext<Input> {
   readonly diagnostics?: import('./workflowSubstageDiagnostics.js').WorkflowSubstageDiagnostics;
@@ -187,6 +220,7 @@ export interface LessonGenerationWorkflowServices extends LessonVisualWorkflowSe
 
 interface StageFailure<Input> {
   readonly code: string;
+  readonly lessonNode?: keyof LessonNodeModels;
   readonly message: string;
   readonly modelSlot?: TextModelSlot | ((input: Input, config: GlobalModelConfig) => TextModelSlot);
 }
@@ -196,7 +230,9 @@ const runLessonStage = async <Input, Output, Services extends LessonGenerationWo
   failure: StageFailure<Input>,
   operation: (stage: LessonGenerationStageContext<Input>) => Promise<Output>
 ): Promise<Output> => {
-  const models = context.config.models as GlobalModelConfig;
+  const models = failure.lessonNode
+    ? resolveLessonNodeModel(context.config, failure.lessonNode)
+    : (context.config.models as GlobalModelConfig);
   const modelSlot =
     typeof failure.modelSlot === 'function'
       ? failure.modelSlot(context.input, models)
@@ -714,6 +750,7 @@ const createLessonGenerationWorkflowDefinition = <
         context,
         {
           code: 'lesson_draft_failed',
+          lessonNode: 'draftLesson',
           message: 'The lesson draft could not be generated.',
           modelSlot: 'lesson',
         },
@@ -736,6 +773,7 @@ const createLessonGenerationWorkflowDefinition = <
         context,
         {
           code: 'lesson_review_failed',
+          lessonNode: 'reviewLesson',
           message: 'The lesson draft could not be verified.',
           modelSlot: 'lesson',
         },
@@ -759,6 +797,7 @@ const createLessonGenerationWorkflowDefinition = <
         {
           code: 'lesson_learning_aids_failed',
           message: 'The optional lesson learning aids could not be generated.',
+          lessonNode: 'learningAids',
           modelSlot: 'lesson',
         },
         stage => context.services.generateLearningAids(stage)

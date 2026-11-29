@@ -185,6 +185,10 @@ Course & Lesson Generation in Nous is a multi-stage process that prioritizes ped
 
 Sources: [packages/shared-types/lessonWritingContract.ts:203-210](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L203-L210), [apps/backend/src/workflows/courseGenerationPlanning.ts:400-410](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts#L400-L410)
 
+## Model targets
+
+The lesson starter resolves the learner's model profile before creating a run. `draftLesson`, `reviewLesson`, and the study aids can use independent providers, models and reasoning levels. Pedagogical review and factual evidence verification share the review target. The default uses Terra medium for drafting and Luna high for review. A saved lesson override becomes both targets when migrating a flat configuration. Runs already started continue with their recorded definition and configuration.
+
 ## 👁️ Observability
 
 [Workflow state](../../../apps/backend/src/routes/workflows.ts) exposes the lesson run's node statuses and failures; [attempt logs](../../../apps/backend/src/workflows/workflowObservability.ts) distinguish retries, checkpoint replay and completion by run and node. The [persistence tests](../../../apps/backend/tests/workflows/lessonGenerationPersistence.test.ts) cover atomic adoption, replacement of learner state and compensation. A completed run proves that content was committed, while the explanation's factual and teaching quality still requires the [testing and quality guidance](../09-section-tools/02-p-testing-quality.md).
@@ -192,5 +196,7 @@ Sources: [packages/shared-types/lessonWritingContract.ts:203-210](https://github
 Failed document-source attempts retain `error.details.substages` with elapsed milliseconds and outcomes for project loading, PDF extraction, asset staging, captioning and provider-result persistence. The same diagnostic reaches the failed node and terminal run through the existing workflow failure records. A deadline snapshot includes interrupted work even when a dependency ignores cancellation; substage diagnostics contain technical error fields rather than source text, filenames, image bytes or captions. These observations identify the failing boundary without establishing the cause of an earlier run that lacks them.
 
 Lesson-review fence classification is observable through the `workflow.lesson-fence-classification` event. The [workflow logger](../../../apps/backend/src/workflows/workflowObservability.ts) owns its diagnostic contract.
+
+For a profiled run, the saved `lessonModels` and `liveModels` contain the targets used by the worker after restart and on retry. Draft and review failures identify the model selected for that node. These records show routing and retry behavior. Model quality and billed costs require a provider run.
 
 The admin research endpoint reports candidate decisions, caption languages and kinds, segments, request counts and timings. An unavailable video adds a content-free `provider-item-unavailable` entry. A malformed dataset produces `youtube_provider_invalid_dataset`. Research stops when the HTTP client disconnects. If an Apify run reaches its 90-second deadline, Nous reports `youtube_provider_deadline_exceeded` and shows the research as unavailable. Allowance exhaustion and payment refusals have separate diagnostic codes. When a completed run’s dataset remains unavailable after recovery, the research reports the failure without starting another paid run.

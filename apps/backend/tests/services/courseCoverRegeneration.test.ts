@@ -22,7 +22,7 @@ vi.mock('../../src/projects/projectStore.js', () => ({
 
 vi.mock('../../src/config/modelConfig.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../src/config/modelConfig.js')>()),
-  getResolvedModelConfigForProvider: getResolvedModelConfigMock,
+  getResolvedModelConfigForUser: getResolvedModelConfigMock,
 }));
 
 vi.mock('../../src/services/structuredGeneration.js', () => ({
@@ -295,7 +295,9 @@ describe('course cover regeneration jobs', () => {
     startOrResumeCourseCoverRegeneration('mixed-provider-user', 'codex', aiProviderOverrides);
     await waitForTerminalJob('mixed-provider-user');
 
-    expect(getResolvedModelConfigMock).toHaveBeenCalledWith('codex', aiProviderOverrides);
+    expect(getResolvedModelConfigMock).toHaveBeenCalledWith(
+      expect.objectContaining({ aiProvider: 'codex', aiProviderOverrides })
+    );
     expect(generateStructuredOutputMock).toHaveBeenCalledWith(
       expect.objectContaining({
         config: expect.objectContaining({ aiProviderOverrides }),

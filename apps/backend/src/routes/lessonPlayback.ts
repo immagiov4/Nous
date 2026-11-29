@@ -67,10 +67,16 @@ export const createLessonPlaybackRouter = (api: LessonPlaybackApi): Router => {
       const params = prepareParametersSchema.safeParse(request.params);
       const body = prepareBodySchema.safeParse(request.body);
       if (!params.success || !body.success) return response.status(400).json(INVALID_REQUEST);
+      const user = getCurrentUser(request);
       const result = await api.prepare({
         ...params.data,
         ...body.data,
-        userId: getCurrentUser(request).id,
+        userId: user.id,
+        ...(user.modelProfileId === undefined ? {} : { modelProfileId: user.modelProfileId }),
+        ...(user.aiProvider === undefined ? {} : { aiProvider: user.aiProvider }),
+        ...(user.aiProviderOverrides === undefined
+          ? {}
+          : { aiProviderOverrides: user.aiProviderOverrides }),
       });
       return response.status('block' in result ? 200 : 202).json(result);
     })

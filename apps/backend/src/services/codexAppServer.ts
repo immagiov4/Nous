@@ -116,6 +116,7 @@ export interface CodexModelSummary {
   defaultReasoningEffort?: string;
   model: string;
   supportedReasoningEfforts: string[];
+  supportsFast?: boolean;
 }
 
 export interface CodexTurnTool {
@@ -651,8 +652,37 @@ export const readCodexAccount = async (
 ): Promise<CodexAccountSummary> =>
   parseAccountSummary(await client.request('account/read', { refreshToken: false }, { signal }));
 
+const supportsCodexFastTier = (model: JsonObject): boolean => {
+  if (
+    Array.isArray(model.serviceTiers) &&
+    model.serviceTiers.some(
+      tier => isRecord(tier) && (tier.id === 'fast' || tier.id === 'priority')
+    )
+  ) {
+    return true;
+  }
+  return Array.isArray(model.additionalSpeedTiers) && model.additionalSpeedTiers.includes('fast');
+};
+
+const readCodexModelSummary = (entry: unknown): CodexModelSummary | undefined => {
+  if (!isRecord(entry)) return undefined;
+  const model = readString(entry.model);
+  if (!model) return undefined;
+  return {
+    model,
+    defaultReasoningEffort: readString(entry.defaultReasoningEffort),
+    supportedReasoningEfforts: Array.isArray(entry.supportedReasoningEfforts)
+      ? entry.supportedReasoningEfforts
+          .map(effort => (isRecord(effort) ? readString(effort.reasoningEffort) : undefined))
+          .filter(effort => effort !== undefined)
+      : [],
+    ...(supportsCodexFastTier(entry) ? { supportsFast: true } : {}),
+  };
+};
+
 export const listCodexModels = async (client: CodexJsonRpcClient): Promise<CodexModelSummary[]> => {
   const models: CodexModelSummary[] = [];
+  const seenCursors = new Set<string>();
   let cursor: string | undefined;
 
   do {
@@ -661,22 +691,18 @@ export const listCodexModels = async (client: CodexJsonRpcClient): Promise<Codex
       throw new CodexAppServerError('Codex model response is invalid.', 'protocol');
     }
 
-    for (const model of response.data) {
-      if (!isRecord(model) || !readString(model.model)) {
-        continue;
-      }
-      models.push({
-        model: readString(model.model) as string,
-        defaultReasoningEffort: readString(model.defaultReasoningEffort),
-        supportedReasoningEfforts: Array.isArray(model.supportedReasoningEfforts)
-          ? model.supportedReasoningEfforts
-              .map(effort => (isRecord(effort) ? readString(effort.reasoningEffort) : undefined))
-              .filter((effort): effort is string => Boolean(effort))
-          : [],
-      });
+    for (const entry of response.data) {
+      const model = readCodexModelSummary(entry);
+      if (model) models.push(model);
     }
 
-    cursor = readString(response.nextCursor);
+    const nextCursor = readString(response.nextCursor);
+    if (!nextCursor || seenCursors.has(nextCursor)) {
+      cursor = undefined;
+    } else {
+      seenCursors.add(nextCursor);
+      cursor = nextCursor;
+    }
   } while (cursor);
 
   return models;

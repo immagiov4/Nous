@@ -11,9 +11,10 @@ import {
 import {
   type AiProvider,
   type GlobalModelConfig,
-  getResolvedModelConfigForProvider,
+  getResolvedModelConfigForUser,
+  type ModelProfileAssignment,
   type ModelProviderOverrides,
-  resolveAiProviderForSlot,
+  resolveImageModelConfig,
 } from '../config/modelConfig.js';
 import { publishProjectRevision } from '../projects/projectEvents.js';
 import { getProjectStore } from '../projects/projectStore.js';
@@ -182,12 +183,6 @@ const planCourseCoverVisualDirection = async (
   return direction;
 };
 
-const resolveImageModel = (config: GlobalModelConfig): string => {
-  const provider = resolveAiProviderForSlot(config, 'image');
-  if (provider === 'codex') return config.codexArtifactModel;
-  return config.imageModel;
-};
-
 const buildCoverFile = (
   projectId: string,
   image: { bytes: Uint8Array; mediaType: ProjectCoverFile['mimeType'] }
@@ -219,9 +214,8 @@ const regenerateProjectCover = (
       if (!Number.isInteger(project.revision)) return skippedResult(project);
       const visualDirection = await planCourseCoverVisualDirection(config, project);
       const image = await imageClient.generateImage({
-        model: resolveImageModel(config),
+        ...resolveImageModelConfig(config),
         prompt: buildCourseCoverPrompt(project.title, visualDirection),
-        provider: resolveAiProviderForSlot(config, 'image'),
       });
       const cover = buildCoverFile(project.id, image);
       const currentProject = await store.loadProject(userId, project.id);
@@ -287,13 +281,12 @@ const completeJob = (
 const runCourseCoverRegenerationJob = async (
   job: MutableCourseCoverRegenerationJob,
   userId: string,
-  aiProvider?: AiProvider,
-  aiProviderOverrides?: ModelProviderOverrides
+  assignment: ModelProfileAssignment
 ): Promise<void> => {
   try {
     const store = getProjectStore();
     const [config, projects] = await Promise.all([
-      getResolvedModelConfigForProvider(aiProvider, aiProviderOverrides),
+      getResolvedModelConfigForUser(assignment),
       store.listProjects(userId),
     ]);
     job.resultSlots = Array.from({ length: projects.length });
@@ -318,7 +311,8 @@ const runCourseCoverRegenerationJob = async (
 export const startOrResumeCourseCoverRegeneration = (
   userId: string,
   aiProvider?: AiProvider,
-  aiProviderOverrides?: ModelProviderOverrides
+  aiProviderOverrides?: ModelProviderOverrides,
+  modelProfileId?: string
 ): CourseCoverRegenerationJob => {
   const jobKey = getJobKey(userId);
   const existingJob = jobByUserAndPromptVersion.get(jobKey);
@@ -341,7 +335,11 @@ export const startOrResumeCourseCoverRegeneration = (
     updatedAt: startedAt,
   };
   jobByUserAndPromptVersion.set(jobKey, job);
-  void runCourseCoverRegenerationJob(job, userId, aiProvider, aiProviderOverrides);
+  void runCourseCoverRegenerationJob(job, userId, {
+    aiProvider,
+    aiProviderOverrides,
+    modelProfileId,
+  });
   return snapshotJob(job);
 };
 

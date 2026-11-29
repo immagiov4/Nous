@@ -56,9 +56,10 @@ import {
   buildLessonGenerationSourceFingerprint,
   buildLessonGenerationTargetFingerprint,
 } from './lessonGenerationAuthority.js';
-import type {
-  LessonGenerationStageContext,
-  LessonGenerationWorkflowServices,
+import {
+  type LessonGenerationStageContext,
+  type LessonGenerationWorkflowServices,
+  resolveLessonNodeModel,
 } from './lessonGenerationWorkflow.js';
 import type {
   LessonContextState,
@@ -730,17 +731,21 @@ const toDurableLessonDraft = (draft: LessonContentDraft) => ({
 });
 
 const buildEvidenceGenerationInput = (
-  context: LessonGenerationStageContext<Omit<LessonResearchState, 'stage'>>
+  context: LessonGenerationStageContext<Omit<LessonResearchState, 'stage'>>,
+  node?: 'draftLesson' | 'reviewLesson'
 ): LessonGenerationInput => {
   const input = {
     ...buildGenerationInput(
       context.input,
-      modelConfig(context),
+      node ? resolveLessonNodeModel(context.config, node) : modelConfig(context),
       context.signal,
       context.input.lessonSources,
       context.retryFeedback
     ),
     researchContext: context.input.research.context,
+    ...(node === 'reviewLesson' && context.config.lessonModels
+      ? { reviewReasoningEffort: context.config.lessonModels.reviewLesson.reasoningEffort }
+      : {}),
   };
   return context.input.evidencePacketJson
     ? { ...input, evidencePacket: restoreLessonEvidence(input, context.input.evidencePacketJson) }
@@ -756,7 +761,7 @@ const draftLesson =
       async () =>
         LessonContentDraftSchema.parse(
           toDurableLessonDraft(
-            await dependencies.generateContent(buildEvidenceGenerationInput(context))
+            await dependencies.generateContent(buildEvidenceGenerationInput(context, 'draftLesson'))
           )
         ),
       {
@@ -786,10 +791,13 @@ const reviewLesson =
       : undefined;
     const draft = await runCorrectableLessonOperation(
       async () => {
-        const generationInput = buildEvidenceGenerationInput({
-          ...context,
-          retryFeedback: retry.feedback,
-        });
+        const generationInput = buildEvidenceGenerationInput(
+          {
+            ...context,
+            retryFeedback: retry.feedback,
+          },
+          'reviewLesson'
+        );
         let draft = context.input.draft;
         if (providerEffect && retry.pedagogicalRevision > 0) {
           draft = await providerEffect.run({
@@ -852,7 +860,7 @@ const generateLearningAids =
     try {
       const learningAids = (
         await dependencies.generateAids({
-          config: modelConfig(context),
+          config: resolveLessonNodeModel(context.config, 'learningAids'),
           contentMarkdown: context.input.draft.contentBlocks
             .flatMap(block => (block.type === 'markdown' ? [block.markdown] : []))
             .join('\n\n'),

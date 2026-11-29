@@ -574,7 +574,7 @@ export const verifyLessonContentDraft = async (input: {
       config: generationInput.config,
       output: schema,
       prompt,
-      reasoningEffort: LESSON_REVIEW_REASONING_EFFORT,
+      reasoningEffort: generationInput.reviewReasoningEffort ?? LESSON_REVIEW_REASONING_EFFORT,
       signal: generationInput.signal,
       slot: 'lesson',
       system: `${SYSTEM_INSTRUCTION_TEACHER}\nVerify and minimally correct the supplied lesson draft. Return every required checklist item.`,
@@ -650,7 +650,11 @@ export const verifyLessonContentDraft = async (input: {
     });
   }
 
-  await classifyLessonFences(verified, generationInput, LESSON_REVIEW_REASONING_EFFORT);
+  await classifyLessonFences(
+    verified,
+    generationInput,
+    generationInput.reviewReasoningEffort ?? LESSON_REVIEW_REASONING_EFFORT
+  );
 
   return {
     contentBlocks: verified.contentBlocks,

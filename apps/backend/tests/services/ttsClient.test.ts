@@ -231,6 +231,10 @@ describe('ttsClient', () => {
           id: 'google/gemini-3.8-flash-lite-tts',
           name: 'Google: Gemini 3.8 Flash Lite TTS',
         }),
+        expect.objectContaining({
+          id: 'google/gemini-3.8-flash-tts',
+          name: 'Google: Gemini 3.8 Flash TTS',
+        }),
       ]);
     } finally {
       vi.unstubAllEnvs();

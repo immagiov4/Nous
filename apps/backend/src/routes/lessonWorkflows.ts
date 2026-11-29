@@ -62,6 +62,7 @@ export const createLessonWorkflowRouter = (api: LessonGenerationApi): Router => 
       const result = await api.start({
         aiProvider: user.aiProvider,
         aiProviderOverrides: user.aiProviderOverrides,
+        ...(user.modelProfileId === undefined ? {} : { modelProfileId: user.modelProfileId }),
         ...body.data,
         userId: user.id,
       });
@@ -92,6 +93,7 @@ export const createLessonWorkflowRouter = (api: LessonGenerationApi): Router => 
       const result = await api.startSublesson({
         aiProvider: user.aiProvider,
         aiProviderOverrides: user.aiProviderOverrides,
+        ...(user.modelProfileId === undefined ? {} : { modelProfileId: user.modelProfileId }),
         focus,
         parentSectionId,
         projectId,

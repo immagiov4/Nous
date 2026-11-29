@@ -95,6 +95,7 @@ export interface WebSearchToolResult {
 }
 
 export interface WebSearchModelConfig {
+  serviceTier?: 'fast';
   model: string;
   provider: AiProvider;
   reasoningEffort: ReasoningEffort;
@@ -341,6 +342,7 @@ const runCodexWebSearch = async ({
       input: [{ type: 'text', text: input }],
       model: modelConfig.model,
       reasoningEffort: modelConfig.reasoningEffort,
+      ...(modelConfig.serviceTier ? { serviceTier: modelConfig.serviceTier } : {}),
     })
   ).trim();
 

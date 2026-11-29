@@ -50,11 +50,11 @@ Sources: `[apps/backend/src/services/codexAppServer.ts]`, `[apps/backend/tests/s
 The `openRouterProxy` acts as a unified gateway for all AI requests. It resolves which provider and model to use based on the "slot" (e.g., `lesson`, `artifact`, `research`) and the user's preferences.
 
 ### Model Slot Resolution
-The system assigns specific model configurations to different functional slots to optimize for speed, reasoning, or cost.
+The proxy resolves the user's assigned model profile, then looks up the requested slot. The profile can select Codex for some slots and OpenRouter for others. Legacy user provider assignments retain their existing routing. Codex reasoning and Fast capabilities come from the app-server model catalog.
 
 | Slot | Usage Description |
 | :--- | :--- |
-| `lesson` | Generating primary educational content and prose. |
+| `lesson` | Selecting lesson evidence and serving other callers of the legacy lesson slot. Durable drafting and review have their own targets. |
 | `artifact` | Creating visual components (SVG, Mermaid diagrams). |
 | `research` | Performing web-augmented search and analysis. |
 | `context` | Answering questions about specific lesson selections. |

@@ -9,8 +9,10 @@ import {
 import {
   ARTIFACT_DRAFT_WORKFLOW_ID,
   createArtifactDraftWorkflow,
+  ProfiledArtifactDraftWorkflowConfigSchema,
 } from '../../src/workflows/artifactDraftWorkflow.js';
 import { createWorkflowRegistry } from '../../src/workflows/definition.js';
+import { CurrentLessonVisualContractSchemas } from '../../src/workflows/lessonVisualWorkflow.js';
 
 const ASSET_ID = 'a'.repeat(64);
 const CORRELATION_ID = '123e4567-e89b-42d3-a456-426614174000';
@@ -201,5 +203,84 @@ describe('artifact draft API', () => {
       ArtifactDraftSourceNotFoundError
     );
     expect(setup.createRun).not.toHaveBeenCalled();
+  });
+
+  test('preserves profile liveModels at top level of configOverride alongside visual', async () => {
+    const liveModels = {
+      playbackPreparation: {
+        provider: 'openrouter' as const,
+        model: 'anthropic/claude-haiku-5.5',
+        reasoningEffort: 'low' as const,
+      },
+      scene: {
+        provider: 'codex' as const,
+        model: 'gpt-6.2-sol',
+        reasoningEffort: 'medium' as const,
+      },
+      sceneIcon: {
+        provider: 'openrouter' as const,
+        model: 'openai/gpt-6.1-terra',
+        reasoningEffort: 'low' as const,
+      },
+      studioSelection: {
+        provider: 'openrouter' as const,
+        model: 'openai/gpt-6.1-terra',
+        reasoningEffort: 'low' as const,
+      },
+      embedding: 'openai/text-embedding-3-large',
+    };
+    const setup = dependencies(project([sourceVisual]));
+    setup.input.registry = createWorkflowRegistry();
+    setup.input.registry.register({
+      current: createArtifactDraftWorkflow(
+        {
+          maxAttempts: 3,
+          timeoutMs: 60_000,
+          visual: {
+            artifact: { model: 'artifact', provider: 'openrouter', reasoningEffort: 'low' },
+            artifactInteractive: {
+              model: 'interactive',
+              provider: 'codex',
+              reasoningEffort: 'low',
+            },
+            image: { model: 'image', provider: 'openrouter' },
+            review: { enabled: true, maxRounds: 1 },
+          },
+        },
+        CurrentLessonVisualContractSchemas,
+        ProfiledArtifactDraftWorkflowConfigSchema
+      ),
+    });
+    setup.input.resolveVisualConfig.mockResolvedValue({
+      artifact: { model: 'artifact', provider: 'openrouter', reasoningEffort: 'low' },
+      artifactInteractive: {
+        model: 'interactive',
+        provider: 'codex',
+        reasoningEffort: 'low',
+      },
+      image: { model: 'image', provider: 'openrouter' },
+      review: { enabled: true, maxRounds: 1 },
+      liveModels,
+    });
+
+    await createArtifactDraftApi(setup.input).start(startInput);
+
+    expect(setup.createRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({
+          liveModels,
+          visual: {
+            artifact: { model: 'artifact', provider: 'openrouter', reasoningEffort: 'low' },
+            artifactInteractive: {
+              model: 'interactive',
+              provider: 'codex',
+              reasoningEffort: 'low',
+            },
+            image: { model: 'image', provider: 'openrouter' },
+            review: { enabled: true, maxRounds: 1 },
+          },
+        }),
+      })
+    );
   });
 });

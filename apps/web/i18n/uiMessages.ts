@@ -7,6 +7,7 @@ import {
   SOURCE_STAGING_UNAVAILABLE_MESSAGE,
 } from '@shared/sourcePreparation';
 import { COURSE_PLANNING_MESSAGES } from './coursePlanningMessages';
+import { MODEL_PROFILE_MESSAGES } from './modelProfileMessages';
 
 export const SUPPORTED_APP_LOCALES = ['en', 'it'] as const;
 
@@ -161,6 +162,7 @@ const ENGLISH_UI_MESSAGES = {
   'Impossibile preparare la selezione. Chiudi il menu e seleziona di nuovo il testo.':
     'Could not prepare the selection. Close the menu and select the text again.',
   ...COURSE_PLANNING_MESSAGES,
+  ...MODEL_PROFILE_MESSAGES,
   'Non lo conosco': 'I am unfamiliar with it',
   'Ne ho sentito parlare': 'I have heard of it',
   'Ne conosco le basi': 'I know the basics',

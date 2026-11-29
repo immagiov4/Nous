@@ -619,7 +619,8 @@ router.get('/covers/regenerate', (req: Request, res: Response) => {
     const job = startOrResumeCourseCoverRegeneration(
       currentUser.id,
       currentUser.aiProvider,
-      currentUser.aiProviderOverrides
+      currentUser.aiProviderOverrides,
+      ...(currentUser.modelProfileId === undefined ? [] : ([currentUser.modelProfileId] as const))
     );
     res.status(job.status === 'running' ? 202 : 200).json({ success: true, job });
   } catch (error) {
