@@ -125,6 +125,68 @@ test.each(['inline', 'display'])('scrolls only the %s formula on a narrow phone'
   }
 });
 
+test('keeps a display equation and its number on their own line in a concept card', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(
+      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula&paired&tagged`
+    );
+    const detail = page.locator('.concept-grid > .concept').nth(2).locator('p');
+    await detail.locator('.katex-html .tag').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const geometry = await detail.evaluate(element => {
+      const equation = element.querySelector('.katex-html > .base');
+      const number = element.querySelector('.katex-html > .tag');
+      if (!equation || !number || !element.firstChild || !element.lastChild) {
+        throw new Error('Expected a tagged equation between two text fragments');
+      }
+      const range = document.createRange();
+      range.selectNode(element.firstChild);
+      const precedingBottom = range.getBoundingClientRect().bottom;
+      range.selectNode(element.lastChild);
+      const followingTop = range.getBoundingClientRect().top;
+      const { top, bottom, right } = equation.getBoundingClientRect();
+      return {
+        precedingBottom,
+        followingTop,
+        top,
+        bottom,
+        right,
+        numberLeft: number.getBoundingClientRect().left,
+      };
+    });
+    expect(Math.round(geometry.top)).toBeGreaterThanOrEqual(Math.round(geometry.precedingBottom));
+    expect(Math.round(geometry.followingTop)).toBeGreaterThanOrEqual(Math.round(geometry.bottom));
+    expect(geometry.numberLeft).toBeGreaterThanOrEqual(geometry.right);
+  } finally {
+    await page.close();
+  }
+});
+
+test('reaches the scrollable formula by Tab only after its card is revealed', async () => {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 800 },
+    reducedMotion: 'reduce',
+  });
+  try {
+    await page.goto(
+      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula&boundary&reveal`
+    );
+    const card = page.locator('.concept-grid > .concept').last();
+    await card.locator('.katex-html').waitFor({ state: 'attached' });
+    await page.evaluate(() => document.fonts.ready);
+    const containsFocus = () => card.evaluate(element => element.contains(document.activeElement));
+    await page.keyboard.press('Tab');
+    expect(await containsFocus()).toBe(false);
+    await page.evaluate(() => dispatchEvent(new CustomEvent('concept-seek', { detail: 30 })));
+    await card.locator('.katex-html').waitFor();
+    await page.keyboard.press('Tab');
+    await expect.poll(containsFocus).toBe(true);
+  } finally {
+    await page.close();
+  }
+});
+
 test.each(
   formulaViewports.flatMap(viewport => [false, true].map(dark => ({ viewport, dark })))
 )('centers arithmetic highlights at $viewport.width px (dark=$dark) without moving the tokens', async ({

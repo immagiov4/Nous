@@ -199,6 +199,7 @@ function PlaybackScene({
     const element = host.current;
     if (!element) throw new Error('Playback scene must be mounted');
     let elements = sceneElements(element, scene);
+    const conceptGrid = scene.type === 'concepts' && scene.conceptLayout === 'grid';
     const timing = createCaptionTiming(block.speech, {
       events: block.prepared?.motion,
       itemRanges,
@@ -229,6 +230,11 @@ function PlaybackScene({
           target.dataset.motionId = id;
           target.classList.add('motion-target');
           target.style.opacity = String(state.opacity);
+          if (conceptGrid) {
+            // An unrevealed card may contain a keyboard-scrollable formula.
+            const visibility = state.opacity === 0 ? 'hidden' : '';
+            if (target.style.visibility !== visibility) target.style.visibility = visibility;
+          }
           target.style.setProperty('--motion-emphasis', String(state.emphasis));
         }
       }
@@ -283,6 +289,7 @@ function PlaybackScene({
       for (const target of Array.from(elements.values()).flat()) {
         target.classList.remove('motion-target');
         target.style.removeProperty('opacity');
+        if (conceptGrid) target.style.removeProperty('visibility');
         target.style.removeProperty('--motion-emphasis');
         delete target.dataset.motionId;
       }

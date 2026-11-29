@@ -135,6 +135,8 @@ if (new URLSearchParams(location.search).has('case')) {
     quote: '',
   };
   const conceptExample = new URLSearchParams(location.search).get('concept-example');
+  const conceptReveal =
+    conceptExample === 'grid-formula' && new URLSearchParams(location.search).has('reveal');
   if (conceptExample) {
     scene = { ...scene, type: 'concepts', diagram: undefined };
     const items = (entries: readonly [string, string, string][]) =>
@@ -169,7 +171,13 @@ if (new URLSearchParams(location.search).has('case')) {
           items: items([
             ['Evento', 'Un insieme di esiti possibili', 'point'],
             ['Eventi disgiunti', 'Due eventi senza esiti in comune', 'point'],
-            ['Additività per eventi disgiunti', detail, 'point'],
+            [
+              'Additività per eventi disgiunti',
+              new URLSearchParams(location.search).has('tagged')
+                ? String.raw`Prima: \[x=1\tag{1}\] Dopo.`
+                : detail,
+              'point',
+            ],
           ]),
         };
         if (paired) {
@@ -254,8 +262,8 @@ if (new URLSearchParams(location.search).has('case')) {
               scene,
               motion: [
                 {
-                  effect: 'focus',
-                  targets: ['item:0'],
+                  effect: conceptReveal ? 'reveal' : 'focus',
+                  targets: [conceptReveal ? 'item:2' : 'item:0'],
                   quote: source.speech.slice(source.speech.lastIndexOf(' ') + 1),
                 },
               ],
@@ -394,8 +402,12 @@ if (new URLSearchParams(location.search).has('case')) {
       </main>
     );
   } else {
-    renderBlock(formulaPath === 'inherited' ? 1 : 0);
+    renderBlock(formulaPath === 'inherited' ? 1 : 0, conceptReveal ? 0 : undefined);
   }
+  if (conceptReveal)
+    addEventListener('concept-seek', event =>
+      renderBlock(0, (event as CustomEvent<number>).detail)
+    );
   if (boundaryProof) {
     let index = 0;
     addEventListener('playback-next', () => {

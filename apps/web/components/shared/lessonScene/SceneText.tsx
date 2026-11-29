@@ -22,13 +22,17 @@ function scenePlainText(text: string) {
 function observeMathOverflow(element: HTMLSpanElement | null) {
   if (!element) return;
   const updateTabStop = () => {
-    const tabIndex = element.scrollWidth > element.clientWidth ? 0 : -1;
+    const overflows = element.scrollWidth > element.clientWidth;
+    const tabIndex = overflows ? 0 : -1;
+    element.toggleAttribute('data-math-overflow', overflows);
     if (element.tabIndex !== tabIndex) element.tabIndex = tabIndex;
   };
   const observer = new ResizeObserver(updateTabStop);
   observer.observe(element);
   // Font loading can change the math width independently of the scroll viewport.
-  for (const segment of element.querySelectorAll('.katex-html > .base')) observer.observe(segment);
+  for (const segment of element.querySelectorAll('.katex-html > :is(.base, .tag)')) {
+    observer.observe(segment);
+  }
   updateTabStop();
   return () => observer.disconnect();
 }
