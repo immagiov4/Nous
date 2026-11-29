@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { createHash, webcrypto } from 'node:crypto';
+import type { ProjectAssetRef } from '@shared/projectAsset';
 import {
   buildProjectAnnotationWriteState,
   PROJECT_PATCH_REBASE_MODE,
@@ -6,7 +8,7 @@ import {
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import JSZip from 'jszip';
 import { useState } from 'react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ProjectRevisionConflictError } from '../../../../backend/src/projects/projectRevision.ts';
 import type { ProjectSnapshot as StoredProjectSnapshot } from '../../../../backend/src/projects/types.ts';
 import { InMemoryProjectStore } from '../../../../backend/tests/helpers/inMemoryProjectStore.ts';
@@ -19,11 +21,13 @@ import { useWorkspaceControllerState } from '../../../hooks/workspace/controller
 import { useWorkspaceController } from '../../../hooks/workspace/useWorkspaceController.ts';
 import { useWorkspaceDomain } from '../../../hooks/workspace/useWorkspaceDomain';
 import { useWorkspaceReaderActions } from '../../../hooks/workspace/useWorkspaceReaderActions.ts';
+import { clearSupabaseSession, saveSupabaseSession } from '../../../services/auth/supabaseAuth.ts';
 import { applyApplicationExercisePlacements } from '../../../services/exercises/plan.ts';
 import * as openRouter from '../../../services/openrouter/index.ts';
 import { loadDocumentText } from '../../../services/projects/documentText';
 import { createLibraryArchiveBlob } from '../../../services/projects/libraryArchive.ts';
 import { createProjectArchiveBlob } from '../../../services/projects/projectArchive.ts';
+import { acquireProjectImageUrl } from '../../../services/projects/projectImageUrls.ts';
 import { ProjectStorageError } from '../../../services/projects/projectRepository.ts';
 import { normalizeStoredProject } from '../../../services/projects/projectSnapshot.ts';
 import { getSyncState, setSyncState } from '../../../services/projects/syncState.ts';
@@ -397,6 +401,102 @@ describe('useProjectLibrary', () => {
     unmount();
     await loadDocumentText('text-lifecycle', current);
     expect(repositoryMocks.loadProjectWithRevision).toHaveBeenCalledTimes(4);
+  });
+
+  describe('cached project images', () => {
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    const asset: ProjectAssetRef = {
+      id: hash,
+      hash,
+      byteSize: bytes.length,
+      mediaType: 'image/png',
+    };
+    const revokeObjectURL = vi.fn();
+    const projectId = 'project-with-image';
+    const stored = buildSnapshot(projectId);
+    const metadata = (revision: number) => buildMeta(projectId, stored.lastOpenedAt, revision);
+    const loadImage = () => acquireProjectImageUrl(projectId, asset, new AbortController().signal);
+
+    beforeEach(() => {
+      revokeObjectURL.mockClear();
+      vi.stubGlobal('crypto', webcrypto);
+      vi.stubGlobal(
+        'URL',
+        Object.assign(class extends URL {}, {
+          createObjectURL: () => 'blob:stored-figure',
+          revokeObjectURL,
+        })
+      );
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          async () =>
+            new Response(bytes, {
+              headers: { 'Content-Type': asset.mediaType },
+            })
+        )
+      );
+      saveSupabaseSession({ accessToken: 'synthetic-session', user: { id: 'test-user' } });
+      repositoryMocks.listProjects.mockResolvedValue([metadata(1)]);
+    });
+
+    afterEach(() => {
+      clearSupabaseSession();
+      vi.unstubAllGlobals();
+    });
+
+    test('a library refresh releases an image from a remotely deleted closed project', async () => {
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
+      const image = await loadImage();
+      image.release();
+
+      repositoryMocks.listProjects.mockResolvedValue([]);
+      await act(async () => result.current.library.refreshSavedProjects());
+
+      expect(result.current.library.savedProjects).toEqual([]);
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+    });
+
+    test('a write retires an image first opened after it was saved', async () => {
+      const documentAssets = {
+        kind: 'pdf' as const,
+        parsedAt: stored.updatedAt,
+        imageCount: 1,
+        sourceHash: 'synthetic-source',
+        usedImages: [{ asset, id: 'figure', sourceOrder: 1, textBefore: '', textAfter: '' }],
+      };
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
+      act(() => result.current.library.setCurrentProjectId(projectId));
+      repositoryMocks.patchProject.mockResolvedValue(metadata(2));
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({
+        revision: 2,
+        snapshot: { ...stored, documentAssets },
+      });
+      await act(async () => {
+        expect(
+          await result.current.library.patchSectionLessonContent('lesson', {}, { documentAssets })
+        ).toBe(true);
+      });
+      const image = await loadImage();
+      image.release();
+
+      repositoryMocks.patchProject.mockResolvedValue(metadata(3));
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({ revision: 3, snapshot: stored });
+      await act(async () => {
+        expect(
+          await result.current.library.patchSectionLessonContent(
+            'lesson',
+            {},
+            { documentAssets: null }
+          )
+        ).toBe(true);
+      });
+
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+    });
   });
 
   test.each([

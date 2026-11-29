@@ -172,6 +172,7 @@ test('a new viewer can load after the last viewer abandons a pending request', a
   const controller = new AbortController();
   const abandoned = lease('project', controller.signal).catch((error: unknown) => error);
   controller.abort();
+  await Promise.resolve();
   const replacement = lease();
 
   expect(download).toHaveBeenCalledTimes(2);
@@ -201,19 +202,22 @@ test('reopening an abandoned view restarts the transfer for all waiting viewers'
   expect(create).toHaveBeenCalledOnce();
 });
 
-test('an equivalent update can rejoin a download without restarting it', async () => {
+test.each([
+  false,
+  true,
+])('an equivalent update rejoins a download with another viewer: %s', async hasOtherViewer => {
   const transfer = createDeferred<Uint8Array>();
   download.mockReturnValueOnce(transfer.promise);
   const controller = new AbortController();
   const first = lease('project', controller.signal).catch((error: unknown) => error);
-  const waiting = lease();
+  const waiting = hasOtherViewer ? lease() : undefined;
   controller.abort();
   const updated = lease();
   transfer.resolve(imageBytes);
 
   expect(await first).toMatchObject({ name: 'AbortError' });
-  const [existingImage, updatedImage] = await Promise.all([waiting, updated]);
-  expect(existingImage.url).toBe(updatedImage.url);
+  expect((await updated).url).toBe('blob:image-1');
+  if (waiting) expect((await waiting).url).toBe('blob:image-1');
   expect(download).toHaveBeenCalledOnce();
 });
 

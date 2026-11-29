@@ -34,14 +34,6 @@ let sessionGeneration: number | undefined;
 
 const projectImageScope = (projectId: string) => JSON.stringify([getBackendUrl(), projectId]);
 
-export function hasCachedProjectImages(projectId: string): boolean {
-  const scope = projectImageScope(projectId.trim());
-  for (const entry of entries.values()) {
-    if (entry.projectScope === scope) return true;
-  }
-  return false;
-}
-
 function discard(key: string, entry: ImageEntry) {
   if (entries.get(key) !== entry) return;
   entries.delete(key);
@@ -142,16 +134,18 @@ function beginImage(
   return entry;
 }
 
-function allowRestartAfterWithdrawal(entry: PendingImage) {
+function settleWithdrawal(key: string, entry: PendingImage) {
   const controller = entry.controller;
   const remaining = [...entry.waiters];
+  // React can replace an equivalent view in the same effect flush.
   queueMicrotask(() => {
     if (
       entry.controller === controller &&
       remaining.length === entry.waiters.size &&
       remaining.every(waiter => entry.waiters.has(waiter))
     ) {
-      entry.hasAbandonedWaiter = true;
+      if (remaining.length === 0) discard(key, entry);
+      else entry.hasAbandonedWaiter = true;
     }
   });
 }
@@ -166,8 +160,7 @@ function waitForImage(key: string, entry: PendingImage, signal: AbortSignal): Pr
     };
     const abandon = () => {
       settle({ kind: 'failed', reason: signal.reason });
-      if (entry.waiters.size === 0) discard(key, entry);
-      else allowRestartAfterWithdrawal(entry);
+      settleWithdrawal(key, entry);
     };
     entry.waiters.add(settle);
     signal.addEventListener('abort', abandon, { once: true });
