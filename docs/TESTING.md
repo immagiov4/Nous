@@ -34,6 +34,10 @@ bun run test -- path/to/affected.test.ts
 bun run lint:types  # When types or interfaces changed
 ```
 
+`bun run check:changed` prints a non-blocking directory crowding warning when the working tree grows a directory past 21 direct files and subdirectories, compared with the branch's merge base with `origin/main`. It also warns when a directory already above 21 grows. It skips pure splits into new subdirectories that keep the original filenames, the backend and web test mirrors, migration history and generated source-shelf variants. The threshold is a review cue from the [#682 experiment](https://github.com/immagiov4/Nous/issues/682), informed by [Bergman et al.'s study of personal-file navigation](https://doi.org/10.1002/asi.21415).
+
+Run `bun scripts/inspect-directory-structure.mjs origin/main` to find groups of sibling files with the same first name segment. Omit the revision to scan the Git index. This report helps identify domain groups to investigate before moving files.
+
 `bun run doctor` checks the local environment. Add `-- --profile local` for Supabase and migration parity, `-- --profile gate` for the existing local Sonar service, or `-- --profile all` for both. All profiles are read-only.
 
 Changed-file checks run without the shared heavy-run lock. CI owns full quality, tests, coverage and SonarCloud. Browser suites and other heavy package scripts queue automatically across worktrees. Use `bun scripts/heavy-run.mjs status` to inspect the queue and wrap additional browser or Docker proofs with `bun scripts/heavy-run.mjs --label "who/what" -- <command...>`.
