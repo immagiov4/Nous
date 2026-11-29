@@ -36,7 +36,7 @@ import {
 import { downloadProjectAssetBytes } from '../../services/projects/projectAssetClient.ts';
 import {
   expectProjectImageRevision,
-  hasIdleProjectImagesBeforeRevision,
+  hasProjectImagesBeforeRevision,
   invalidateProjectImageUrls,
   reconcileProjectImageUrls,
 } from '../../services/projects/projectImageUrls.ts';
@@ -263,7 +263,12 @@ export const useProjectLibrary = ({
   const hydrateSnapshotRef = useRef(hydrateSnapshot);
   const setSourceRef = useRef(setSource);
   const savedProjectsRef = useRef<SavedProjectMeta[]>([]);
-  const projectListRequestRef = useRef({ started: 0, applied: 0 });
+  const projectListRequestRef = useRef({
+    started: 0,
+    applied: 0,
+    generation: getSupabaseSessionGeneration(),
+    projects: [] as SavedProjectMeta[],
+  });
   const projectMetadataRef = useRef(
     new Map<string, Pick<ProjectSnapshot, 'title' | 'extensions'>>()
   );
@@ -397,21 +402,25 @@ export const useProjectLibrary = ({
       ) {
         return false;
       }
-      reconcileProjectImageUrls(projectId, project.revision, project.snapshot);
+      reconcileProjectImageUrls(projectId, project.revision, project.snapshot, generation);
       return true;
     },
     [getExpectedRevision]
   );
 
   const reconcileImagesAfterProjectWrite = useCallback(
-    function reconcileImagesAfterWrite(projectId: string, savedRevision?: number) {
+    function reconcileImagesAfterWrite(
+      projectId: string,
+      savedRevision: number | undefined,
+      generation = getSupabaseSessionGeneration()
+    ) {
+      if (generation !== getSupabaseSessionGeneration()) return;
       const pending = pendingImageReconciliationsRef.current;
-      const generation = getSupabaseSessionGeneration();
       const previous = pending.get(projectId);
       const minimumRevision = savedRevision ?? 0;
       const matching = previous?.generation === generation ? previous : undefined;
       if (matching?.inFlight && matching.revision >= minimumRevision) return;
-      expectProjectImageRevision(projectId, minimumRevision);
+      expectProjectImageRevision(projectId, minimumRevision, generation);
       const reconciliation = {
         controller: new AbortController(),
         generation,
@@ -443,7 +452,7 @@ export const useProjectLibrary = ({
             reconciliation.retryAfterCatchUp &&
             generation === getSupabaseSessionGeneration()
           ) {
-            reconcileImagesAfterWrite(projectId, reconciliation.revision);
+            reconcileImagesAfterWrite(projectId, reconciliation.revision, generation);
           }
         });
     },
@@ -508,7 +517,7 @@ export const useProjectLibrary = ({
         } else if (pending.inFlight) {
           pending.retryAfterCatchUp = true;
         } else {
-          reconcileImagesAfterProjectWrite(projectId, pending.revision);
+          reconcileImagesAfterProjectWrite(projectId, pending.revision, generation);
         }
       }
     },
@@ -522,7 +531,6 @@ export const useProjectLibrary = ({
 
   const refreshProjectList = useCallback(async () => {
     const refreshVersion = libraryRefreshVersionRef.current;
-    const previousProjects = savedProjectsRef.current;
     const generation = getSupabaseSessionGeneration();
     const requests = projectListRequestRef.current;
     const request = ++requests.started;
@@ -534,11 +542,23 @@ export const useProjectLibrary = ({
     ) {
       return;
     }
+    const previousProjects = requests.generation === generation ? requests.projects : [];
     requests.applied = request;
+    requests.generation = generation;
+    requests.projects = projects;
     reconcileCachedImageMembership(previousProjects, projects, generation);
     storeSavedProjects(projects);
+    for (const { id, revision } of projects) {
+      if (
+        id !== currentProjectIdRef.current &&
+        revision !== undefined &&
+        hasProjectImagesBeforeRevision(id, revision)
+      ) {
+        reconcileImagesAfterProjectWrite(id, revision, generation);
+      }
+    }
     return { projects, refreshVersion, generation, request };
-  }, [reconcileCachedImageMembership, storeSavedProjects]);
+  }, [reconcileCachedImageMembership, reconcileImagesAfterProjectWrite, storeSavedProjects]);
 
   const refreshSavedProjects = useCallback(async () => {
     const refreshed = await refreshProjectList();
@@ -1224,6 +1244,7 @@ export const useProjectLibrary = ({
     ): Promise<boolean> => {
       if (!currentProjectId) return false;
       const selectedProjectId = currentProjectId;
+      const generation = getSupabaseSessionGeneration();
       const patch: ProjectPatch = {
         section: { sectionId, ...changes },
         updatedAt: timestampIso(),
@@ -1274,7 +1295,7 @@ export const useProjectLibrary = ({
         });
         if (!meta) return false;
         if (changes.generatedVisuals !== undefined) {
-          reconcileImagesAfterProjectWrite(selectedProjectId, meta.revision);
+          reconcileImagesAfterProjectWrite(selectedProjectId, meta.revision, generation);
         }
         annotationCommitted = annotationRebase;
         if (currentProjectIdRef.current !== selectedProjectId) return true;
@@ -1352,6 +1373,7 @@ export const useProjectLibrary = ({
     ): Promise<boolean> => {
       if (!currentProjectId) return true;
       const selectedProjectId = currentProjectId;
+      const generation = getSupabaseSessionGeneration();
 
       const patch: ProjectPatch = {
         ...(projectPatch as ProjectPatch),
@@ -1371,7 +1393,7 @@ export const useProjectLibrary = ({
           patchValue.generatedVisuals !== undefined ||
           projectPatch.documentAssets !== undefined
         ) {
-          reconcileImagesAfterProjectWrite(selectedProjectId, meta.revision);
+          reconcileImagesAfterProjectWrite(selectedProjectId, meta.revision, generation);
         }
         const writeState = getProjectWriteState(selectedProjectId);
         if (
@@ -1418,6 +1440,7 @@ export const useProjectLibrary = ({
     }): Promise<{ annotationId?: string; error?: string; saved: boolean }> => {
       let annotationId: string | undefined;
       try {
+        const generation = getSupabaseSessionGeneration();
         const meta = await runTrackedProjectWrite(projectId, async () => {
           const persisted = await projectRepositoryRef.current.loadProjectWithRevision(projectId);
           if (!persisted) {
@@ -1462,7 +1485,8 @@ export const useProjectLibrary = ({
           );
         });
         if (!meta) return { saved: false };
-        if (generatedVisuals?.length) reconcileImagesAfterProjectWrite(projectId, meta.revision);
+        if (generatedVisuals?.length)
+          reconcileImagesAfterProjectWrite(projectId, meta.revision, generation);
         return { annotationId, saved: true };
       } catch (error) {
         return { saved: false, error: getErrorMessage(error) };
@@ -1524,7 +1548,7 @@ export const useProjectLibrary = ({
           );
         });
         if (!meta) return { replaced: false };
-        reconcileImagesAfterProjectWrite(projectId, meta.revision);
+        reconcileImagesAfterProjectWrite(projectId, meta.revision, generation);
         return { replaced: true };
       } catch (error) {
         return { replaced: false, error: getErrorMessage(error) };
@@ -1624,7 +1648,7 @@ export const useProjectLibrary = ({
 
   const reconcileImagesDuringLocalEdits = useCallback(
     ({ projectId, revision }: ProjectRevisionEvent, hasLocalChanges: boolean) => {
-      if (hasLocalChanges && hasIdleProjectImagesBeforeRevision(projectId, revision)) {
+      if (hasLocalChanges && hasProjectImagesBeforeRevision(projectId, revision)) {
         reconcileImagesAfterProjectWrite(projectId, revision);
       }
     },

@@ -13,11 +13,12 @@ import { downloadProjectAssetBytes, ProjectAssetDownloadError } from './projectA
 
 type ImageResult = { kind: 'ready'; url: string } | { kind: 'failed'; reason: unknown };
 type ImageWaiter = (result: ImageResult) => void;
+type ImageRetention = 'retained' | 'unconfirmed' | 'removed';
 
 interface ImageScope {
   readonly assetId: string;
   readonly projectScope: string;
-  retireWhenUnused: boolean;
+  retention: ImageRetention;
 }
 
 type PendingImage = ImageScope & {
@@ -71,28 +72,39 @@ export function invalidateProjectImageUrls(projectId: string) {
   }
 }
 
-export function expectProjectImageRevision(projectId: string, revision: number) {
+export function expectProjectImageRevision(
+  projectId: string,
+  revision: number,
+  generation = getSupabaseSessionGeneration()
+) {
   synchronizeSession();
+  if (sessionGeneration !== generation) return;
   const saved = savedReferences.get(projectImageScope(projectId.trim()));
   if (saved && revision > (saved.awaitingRevision ?? saved.revision)) {
     saved.awaitingRevision = revision;
   }
 }
 
-export function hasIdleProjectImagesBeforeRevision(projectId: string, revision: number) {
-  synchronizeSession();
+export function hasProjectImagesBeforeRevision(projectId: string, revision: number) {
+  if (sessionGeneration !== getSupabaseSessionGeneration() || entries.size === 0) return false;
   const scope = projectImageScope(projectId.trim());
   const saved = savedReferences.get(scope);
   if (!saved || saved.revision >= revision) return false;
   for (const entry of entries.values()) {
-    if (entry.projectScope === scope && entry.kind === 'ready' && entry.viewers === 0) return true;
+    if (entry.projectScope === scope) return true;
   }
   return false;
 }
 
 /** Retire images omitted by a newer saved revision while allowing live drafts to finish. */
-export function reconcileProjectImageUrls(projectId: string, revision: number, snapshot: unknown) {
+export function reconcileProjectImageUrls(
+  projectId: string,
+  revision: number,
+  snapshot: unknown,
+  generation = getSupabaseSessionGeneration()
+) {
   synchronizeSession();
+  if (sessionGeneration !== generation) return;
   const scope = projectImageScope(projectId.trim());
   const previous = savedReferences.get(scope);
   if (previous && (revision <= previous.revision || revision < (previous.awaitingRevision ?? 0))) {
@@ -110,7 +122,7 @@ export function reconcileProjectImageUrls(projectId: string, revision: number, s
   for (const [key, entry] of entries) {
     if (entry.projectScope !== scope) continue;
     const retired = !referenced.has(entry.assetId);
-    entry.retireWhenUnused = retired;
+    entry.retention = retired ? 'removed' : 'retained';
     if (retired && entry.kind === 'ready' && entry.viewers === 0) {
       discard(key, entry);
     }
@@ -134,7 +146,7 @@ function startDownload(key: string, projectId: string, ref: ProjectAssetRef, ent
         ...result,
         assetId: entry.assetId,
         projectScope: entry.projectScope,
-        retireWhenUnused: entry.retireWhenUnused,
+        retention: entry.retention,
         viewers: 0,
       };
       entries.set(key, ready);
@@ -160,7 +172,7 @@ function beginImage(
     kind: 'pending',
     controller: new AbortController(),
     projectScope,
-    retireWhenUnused: Boolean(saved && !saved.ids.has(ref.id)),
+    retention: saved && !saved.ids.has(ref.id) ? 'unconfirmed' : 'retained',
     waiters: new Set(),
   };
   entries.set(key, entry);
@@ -191,12 +203,12 @@ function waitForImage(key: string, entry: PendingImage, signal: AbortSignal): Pr
 }
 
 function scheduleUnusedRetirement(key: string, entry: ReadyImage) {
-  if (!entry.retireWhenUnused || entry.viewers !== 0) return;
+  if (entry.retention === 'retained' || entry.viewers !== 0) return;
   queueMicrotask(() => {
+    const awaiting = savedReferences.get(entry.projectScope)?.awaitingRevision !== undefined;
     if (
-      entry.retireWhenUnused &&
       entry.viewers === 0 &&
-      savedReferences.get(entry.projectScope)?.awaitingRevision === undefined
+      (entry.retention === 'removed' || (entry.retention === 'unconfirmed' && !awaiting))
     ) {
       discard(key, entry);
     }

@@ -614,6 +614,36 @@ describe('useProjectLibrary', () => {
       image.release();
     });
 
+    test('two observations of the same replacement keep its reopened lesson active', async () => {
+      const original = { ...metadata(1), incarnationId: 'original-project' };
+      const replacement = { ...metadata(1), incarnationId: 'replacement-project' };
+      repositoryMocks.listProjects.mockResolvedValue([original]);
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toEqual([original]));
+      const first = createDeferred<SavedProjectMeta[]>();
+      const second = createDeferred<SavedProjectMeta[]>();
+      repositoryMocks.listProjects
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      const firstRefresh = result.current.library.refreshSavedProjects();
+      const secondRefresh = result.current.library.refreshSavedProjects();
+      await act(async () => {
+        first.resolve([replacement]);
+        await firstRefresh;
+      });
+      act(() => result.current.library.setCurrentProjectId(projectId));
+      const image = await loadImage();
+
+      await act(async () => {
+        second.resolve([replacement]);
+        await secondRefresh;
+      });
+
+      expect(result.current.library.currentProjectId).toBe(projectId);
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+      image.release();
+    });
+
     test('opening a saved project retries under a new session for the same account', async () => {
       const { result } = renderHook(useSession);
       await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
@@ -632,7 +662,29 @@ describe('useProjectLibrary', () => {
       expect(repositoryMocks.loadProjectWithRevision).toHaveBeenCalledTimes(2);
     });
 
-    test('remote removal releases an idle image while a local lesson edit stays open', async () => {
+    test('a library refresh retires an image removed from a closed project', async () => {
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({
+        revision: 1,
+        snapshot: { ...stored, documentAssets },
+      });
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
+      await result.current.library.validateStoredProjectForOpen(projectId);
+      const image = await loadImage();
+      image.release();
+
+      repositoryMocks.listProjects.mockResolvedValue([metadata(2)]);
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({ revision: 2, snapshot: stored });
+      await act(async () => result.current.library.refreshSavedProjects());
+
+      expect(result.current.library.currentProjectId).toBeNull();
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+    });
+
+    test.each([
+      false,
+      true,
+    ])('remote removal retires an image during local edits (open view: %s)', async viewOpen => {
       const snapshot = {
         ...stored,
         documentAssets,
@@ -648,7 +700,7 @@ describe('useProjectLibrary', () => {
       });
       act(() => result.current.library.completeProjectHydration({ revision: 1, snapshot }));
       const image = await loadImage();
-      image.release();
+      if (!viewOpen) image.release();
 
       act(() =>
         result.current.domain.hydrateSnapshot({
@@ -666,6 +718,11 @@ describe('useProjectLibrary', () => {
       });
 
       expect(result.current.domain.domainState.learningPlan?.title).toBe('Local edit');
+      if (viewOpen) {
+        expect(revokeObjectURL).not.toHaveBeenCalled();
+        image.release();
+        await Promise.resolve();
+      }
       expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
     });
 

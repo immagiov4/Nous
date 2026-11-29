@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import type { ProjectAssetRef } from '@shared/projectAsset';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { clearSupabaseSession, saveSupabaseSession } from '../../../services/auth/supabaseAuth.ts';
+import {
+  clearSupabaseSession,
+  getSupabaseSessionGeneration,
+  saveSupabaseSession,
+} from '../../../services/auth/supabaseAuth.ts';
 import { downloadProjectAssetBytes } from '../../../services/projects/projectAssetClient.ts';
 import {
   acquireProjectImageUrl,
@@ -202,6 +206,31 @@ test('retains a newly saved raster until its committed references arrive', async
   expect(download).toHaveBeenCalledOnce();
   expect(revoke).not.toHaveBeenCalled();
   reopened.release();
+});
+
+test('an acknowledged write cannot retain an image already removed by an earlier revision', async () => {
+  reconcileProjectImageUrls('project', 1, { documentAssets: { usedImages: [{ asset }] } });
+  const image = await lease();
+  reconcileProjectImageUrls('project', 2, {});
+  expectProjectImageRevision('project', 3);
+
+  image.release();
+  await Promise.resolve();
+
+  expect(revoke.mock.calls).toEqual([[image.url]]);
+});
+
+test('a delayed save from a previous account cannot delay the current account’s cleanup', async () => {
+  const previousGeneration = getSupabaseSessionGeneration();
+  saveSupabaseSession({ accessToken: 'synthetic-second-session', user: { id: 'second' } });
+  reconcileProjectImageUrls('project', 1, { documentAssets: { usedImages: [{ asset }] } });
+  const image = await lease();
+  image.release();
+
+  expectProjectImageRevision('project', 10, previousGeneration);
+  reconcileProjectImageUrls('project', 2, {});
+
+  expect(revoke.mock.calls).toEqual([[image.url]]);
 });
 
 test('same-account reauthentication replaces the URL and keeps the saved reference baseline', async () => {
