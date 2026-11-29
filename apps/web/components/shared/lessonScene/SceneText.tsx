@@ -19,32 +19,58 @@ function scenePlainText(text: string) {
   );
 }
 
-function measureLeadingInset(element: HTMLSpanElement, math: Range, previousInset: number) {
-  const viewport = element.getBoundingClientRect();
-  const scale = viewport.width / element.offsetWidth;
-  if (!Number.isFinite(scale) || scale === 0) return previousInset;
-  // Use the unscrolled origin, including when playback has scaled the entire scene.
-  return Math.ceil(
-    Math.max(
-      0,
-      (viewport.left - math.getBoundingClientRect().left) / scale -
-        element.scrollLeft +
-        previousInset
-    )
+function mathPaintBounds(content: HTMLElement, range: Range) {
+  const { left, top, bottom } = range.getBoundingClientRect();
+  const bounds = { left, top, bottom };
+  // Empty spans can paint CSS rules and fractions that a text range alone misses.
+  for (const element of content.querySelectorAll('*')) {
+    const box = element.getBoundingClientRect();
+    if (!box.width || !box.height) continue;
+    bounds.top = Math.min(bounds.top, box.top);
+    bounds.bottom = Math.max(bounds.bottom, box.bottom);
+  }
+  return bounds;
+}
+
+function reserveMathSpace(
+  element: HTMLElement,
+  edge: 'paddingInlineStart' | 'paddingBlockStart' | 'paddingBlockEnd',
+  overhang: number
+) {
+  const current = Number.parseFloat(element.style[edge]) || 0;
+  const needed = Math.ceil(Math.max(0, current + overhang));
+  if (needed !== current) element.style[edge] = needed ? `${needed}px` : '';
+}
+
+function fitScrollableMath(viewport: HTMLSpanElement, content: HTMLElement, range: Range) {
+  const box = viewport.getBoundingClientRect();
+  if (!box.width || !box.height || !viewport.offsetWidth || !viewport.offsetHeight) return;
+  const math = mathPaintBounds(content, range);
+  // Convert painted positions to the unscrolled CSS coordinates of the viewport.
+  const scaleX = box.width / viewport.offsetWidth;
+  const scaleY = box.height / viewport.offsetHeight;
+  const mathTop = (math.top - box.top) / scaleY + viewport.scrollTop;
+  const mathBottom = (math.bottom - box.top) / scaleY + viewport.scrollTop;
+  reserveMathSpace(
+    content,
+    'paddingInlineStart',
+    (box.left - math.left) / scaleX - viewport.scrollLeft
   );
+  reserveMathSpace(viewport, 'paddingBlockStart', -mathTop);
+  reserveMathSpace(viewport, 'paddingBlockEnd', mathBottom - viewport.clientHeight);
 }
 
 function observeMathOverflow(element: HTMLSpanElement | null) {
   if (!element) return;
+  const content = element.querySelector<HTMLElement>('.katex-html') ?? element;
   const math = element.ownerDocument.createRange();
-  math.selectNodeContents(element.querySelector('.katex-html') ?? element);
-  let leadingInset = 0;
+  math.selectNodeContents(content);
   const updateScrollViewport = () => {
-    const overflows = element.scrollWidth > element.clientWidth;
-    const inset = overflows ? measureLeadingInset(element, math, leadingInset) : 0;
-    if (inset !== leadingInset) {
-      leadingInset = inset;
-      element.style.paddingInlineStart = inset ? `${inset}px` : '';
+    if (element.scrollWidth > element.clientWidth) {
+      fitScrollableMath(element, content, math);
+    } else {
+      content.style.paddingInlineStart = '';
+      element.style.paddingBlock = '';
     }
     const scrollable = element.scrollWidth > element.clientWidth;
     const tabIndex = scrollable ? 0 : -1;

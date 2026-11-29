@@ -90,6 +90,7 @@ test.each([
   'inline',
   'display',
   'overlap',
+  'tall',
 ])('scrolls only the %s formula on a narrow phone', async mode => {
   const page = await browser.newPage({
     viewport: { width: 320, height: 800 },
@@ -120,6 +121,14 @@ test.each([
     const viewport = await focused.boundingBox();
     if (!viewport) throw new Error('Expected the formula scroll viewport');
     expect(Math.round(initial.left)).toBeGreaterThanOrEqual(Math.round(viewport.x));
+    if (mode === 'tall') {
+      const numerator = await math.locator('.rule').first().boundingBox();
+      if (!numerator) throw new Error('Expected the tall numerator');
+      expect(Math.round(numerator.y)).toBeGreaterThanOrEqual(Math.round(viewport.y));
+      expect(Math.round(numerator.y + numerator.height)).toBeLessThanOrEqual(
+        Math.round(viewport.y + viewport.height)
+      );
+    }
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => focused.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
     await focused.evaluate(element => {

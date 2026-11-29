@@ -164,9 +164,12 @@ if (new URLSearchParams(location.search).has('case')) {
         const overlap = new URLSearchParams(location.search).has('overlap')
           ? String.raw`\llap{X}`
           : '';
-        const detail = display
+        let detail = display
           ? String.raw`Nessun esito in comune: \[${formula}\]`
           : String.raw`Nessun esito in comune: \(${overlap}${formula}\)`;
+        if (new URLSearchParams(location.search).has('tall')) {
+          detail = String.raw`Nessun esito in comune: \(\smash[t]{\frac{\rule{0.15em}{2em}}{2}}\rule{30em}{0.1em}\)`;
+        }
         scene = {
           ...scene,
           title: 'Regole della probabilità',
