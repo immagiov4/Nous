@@ -669,6 +669,41 @@ describe('Supabase auth session storage', () => {
     expect(readSupabaseSession()).toEqual(newerSession);
   });
 
+  test.each([
+    'initial request',
+    '401 retry',
+  ])('checks the dispatch guard after session refresh for a %s', async phase => {
+    const retrying = phase === '401 retry';
+    saveSupabaseSession({
+      accessToken: 'old-token',
+      refreshToken: 'refresh-token',
+      expiresAt: Math.floor(Date.now() / 1000) + (retrying ? 90 : -60),
+    });
+    if (retrying) fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    const refreshStarted = createDeferred<void>();
+    const refresh = createDeferred<Response>();
+    fetchMock.mockImplementationOnce(() => {
+      refreshStarted.resolve();
+      return refresh.promise;
+    });
+    const controller = new AbortController();
+    const request = fetchWithSupabaseAuth(
+      '/api/prepare',
+      { method: 'POST' },
+      {
+        beforeSend: () => controller.signal.throwIfAborted(),
+      }
+    );
+    const rejected = expect(request).rejects.toMatchObject({ name: 'AbortError' });
+    await refreshStarted.promise;
+    controller.abort();
+    refresh.resolve(Response.json({ access_token: 'new-token' }));
+    await rejected;
+
+    const submissions = fetchMock.mock.calls.filter(([url]) => url === '/api/prepare');
+    expect(submissions).toHaveLength(retrying ? 1 : 0);
+  });
+
   test('refreshes rotated but expired credentials before retrying a delayed 401', async () => {
     saveSupabaseSession({ accessToken: 'old-token', refreshToken: 'old-refresh-token' });
     const response = createDeferred<Response>();

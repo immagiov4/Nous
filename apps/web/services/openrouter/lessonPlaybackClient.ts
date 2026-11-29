@@ -45,7 +45,8 @@ export const prepareLessonPlayback = async (
     voice: string;
     visualOnly?: boolean;
   },
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  beforeSend?: () => void
 ) => {
   const response = await fetchWithSupabaseAuth(
     `${playbackUrl(target)}/blocks/${encodeURIComponent(target.blockId)}/prepare`,
@@ -58,7 +59,8 @@ export const prepareLessonPlayback = async (
         ...(target.visualOnly ? { visualOnly: true } : {}),
       }),
       signal,
-    }
+    },
+    { beforeSend }
   );
   if (!response.ok) throw new LessonPlaybackRequestError(response.status);
   const parsed = PrepareLessonPlaybackResponseSchema.safeParse(

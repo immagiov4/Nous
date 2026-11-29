@@ -697,22 +697,21 @@ function PlaybackPassage({
   const { projectId, activeSectionId: sectionId } = content;
   useEffect(() => {
     if (!needsVisual || !projectId || !sectionId) return;
-    let mounted = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     void import('../../../services/openrouter/lessonPlaybackVisualClient.ts')
       .then(({ prepareLessonPlaybackVisual }) =>
-        prepareLessonPlaybackVisual({ projectId, sectionId, block, lessonKey })
+        prepareLessonPlaybackVisual({ projectId, sectionId, block, lessonKey }, signal)
       )
       .then(
         prepared => {
-          if (mounted) setPreparedVisual(prepared);
+          if (!signal.aborted) setPreparedVisual(prepared);
         },
         error => {
-          console.warn('Playback visual preparation failed.', error);
+          if (!signal.aborted) console.warn('Playback visual preparation failed.', error);
         }
       );
-    return () => {
-      mounted = false;
-    };
+    return () => controller.abort();
   }, [needsVisual, projectId, sectionId, block, lessonKey]);
   const visualProjection = JSON.stringify(visualCandidates, (_key, value: unknown) =>
     value && typeof value === 'object' && !Array.isArray(value)

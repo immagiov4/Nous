@@ -405,7 +405,9 @@ test('prepares sixty seconds ahead and requests the next passage after advancing
   act(() => audio.moveTo(1));
   expect(result.current.index).toBe(1);
   await waitFor(() =>
-    expect(prepareLessonPlayback).toHaveBeenCalledWith(expect.objectContaining({ blockId: '7' }))
+    expect(
+      vi.mocked(prepareLessonPlayback).mock.calls.map(([request]) => request.blockId)
+    ).toContain('7')
   );
   expect(audio.start).toHaveBeenCalledTimes(starts);
 });
@@ -664,6 +666,35 @@ test('waits for a durable commit before requesting the same block again', async 
     vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.blockId === '0')
   ).toHaveLength(2);
   expect(getLessonPlayback).toHaveBeenCalledOnce();
+});
+
+test('resume revalidates a delayed cache response after lesson regeneration', async () => {
+  const prior = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
+  const updated = { ...blocks[0], speech: 'New passage' };
+  vi.mocked(getLessonPlayback)
+    .mockResolvedValueOnce({ lessonKey: 'old', blocks: blocks.slice(0, 1) })
+    .mockResolvedValue({ lessonKey: 'new', blocks: [updated] });
+  vi.mocked(prepareLessonPlayback)
+    .mockImplementation(async request => {
+      if (request.lessonKey === 'old') throw new LessonPlaybackRequestError(409);
+      return { block: updated, voice: 'Kore', model: 'tts' };
+    })
+    .mockReturnValueOnce(prior.promise);
+  const { result } = renderHook(() => useLessonPlayback(target));
+  act(() => {
+    void result.current.play();
+  });
+  await waitFor(() => expect(prepareLessonPlayback).toHaveBeenCalledOnce());
+  act(() => result.current.pause());
+  await act(async () => {
+    void result.current.play();
+  });
+  await act(async () => prior.resolve({ block: blocks[0], voice: 'Kore', model: 'tts' }));
+
+  expect(result.current.playing).toBe(true);
+  expect(result.current.lessonKey).toBe('new');
+  expect(result.current.blocks[0].speech).toBe(updated.speech);
+  expect(audio.start).toHaveBeenCalledOnce();
 });
 
 test('refreshes a stale initial lesson key before retrying its recording', async () => {
@@ -1017,7 +1048,10 @@ test('a voice change can join the prior run before preparing its own recording',
       model: 'tts',
     };
   });
-  vi.mocked(waitForLessonPlayback).mockReturnValue(preparation.promise);
+  vi.mocked(waitForLessonPlayback).mockImplementation(async (_, __, ___, optional) => {
+    await preparation.promise;
+    if (!optional) throw new Error('Kore preparation failed');
+  });
   const { result, rerender } = renderHook(({ voice }) => useLessonPlayback({ ...target, voice }), {
     initialProps: { voice: 'Kore' },
   });
@@ -1044,17 +1078,17 @@ test('a voice change can join the prior run before preparing its own recording',
 test('seek drops unsent work and fills the new window within the three-run limit', async () => {
   const lesson = Array.from({ length: 8 }, (_, index) => ({ ...blocks[0], id: String(index) }));
   vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey: 'a'.repeat(64), blocks: lesson });
-  const runs = [deferred<void>(), deferred<void>(), deferred<void>()];
+  const runs = new Map([0, 1, 2, 6, 7].map(index => [index, deferred<void>()]));
+  const complete = (index: number) => runs.get(index)?.resolve();
   const released = new Set<number>();
   vi.mocked(prepareLessonPlayback).mockImplementation(async ({ blockId }) => {
     const index = Number(blockId);
-    if (index >= 3 || released.has(index))
-      return { block: lesson[index], voice: 'Kore', model: 'tts' };
+    if (released.has(index)) return { block: lesson[index], voice: 'Kore', model: 'tts' };
     return { runId: blockId, blockId, voice: 'Kore', created: true };
   });
   vi.mocked(waitForLessonPlayback).mockImplementation(async runId => {
     const index = Number(runId);
-    await runs[index].promise;
+    await runs.get(index)?.promise;
     released.add(index);
   });
   const requested = () =>
@@ -1068,13 +1102,15 @@ test('seek drops unsent work and fills the new window within the three-run limit
     await act(async () => result.current.seek(65));
     expect(cancelLessonPlaybackPreparation).not.toHaveBeenCalled();
     expect(requested()).toEqual(['0', '1', '2']);
-    await act(async () => runs[1].resolve());
+    await act(async () => complete(1));
+    expect(requested()).toEqual(['0', '1', '2', '6']);
+    await act(async () => complete(6));
     expect(result.current.playing).toBe(true);
     expect(activeAudio().position).toMatchObject({ index: 6, time: 5 });
-    expect(requested()).toEqual(['0', '1', '2', '6', '7']);
+    expect(requested()).toEqual(['0', '1', '2', '6', '6', '7']);
   } finally {
     await act(async () => {
-      for (const run of runs) run.resolve();
+      for (const run of runs.values()) run.resolve();
     });
   }
   expect(activeAudio().position.index).toBe(6);
@@ -1500,7 +1536,9 @@ test('admits later media requests while earlier diagrams are still being drawn',
   await act(async () => result.current.play());
   expect(audio.recordings.map(recording => recording.index)).toEqual([0, 1]);
   act(() => audio.moveTo(1));
-  expect(prepareLessonPlayback).toHaveBeenCalledWith(expect.objectContaining({ blockId: '5' }));
+  expect(vi.mocked(prepareLessonPlayback).mock.calls.map(([request]) => request.blockId)).toContain(
+    '5'
+  );
   await act(async () => laterMedia.resolve());
   expect(audio.recordings.map(recording => recording.index)).toEqual([0, 1]);
   await act(async () => diagrams.resolve());
@@ -1550,7 +1588,9 @@ test('draws the next passage before a later passage whose media arrived first', 
   };
   const { result } = renderHook(() => useLessonPlayback({ ...target, prepareVisuals }));
   await act(async () => result.current.play());
-  expect(prepareLessonPlayback).toHaveBeenCalledWith(expect.objectContaining({ blockId: '2' }));
+  expect(vi.mocked(prepareLessonPlayback).mock.calls.map(([request]) => request.blockId)).toContain(
+    '2'
+  );
   try {
     await act(async () => nextMedia.resolve());
     expect(audio.append).toHaveBeenCalledWith([
@@ -1632,6 +1672,36 @@ test('plays the authoritative saved recording when a visual-only upgrade fails',
   expect(
     vi.mocked(prepareLessonPlayback).mock.calls.filter(([request]) => request.blockId === '0')
   ).toHaveLength(1);
+});
+
+test('a failed visual upgrade after resume reuses the saved audio without a second run', async () => {
+  const pending = deferred<void>();
+  const saved = { block: blocks[0], voice: 'Kore', model: 'tts' };
+  vi.mocked(getLessonPlayback).mockResolvedValue({
+    lessonKey: 'a'.repeat(64),
+    blocks: blocks.slice(0, 1),
+  });
+  vi.mocked(prepareLessonPlayback).mockResolvedValue({
+    runId: 'visual-upgrade',
+    blockId: '0',
+    voice: 'Kore',
+    created: true,
+    recorded: saved,
+  });
+  vi.mocked(waitForLessonPlayback).mockReturnValue(pending.promise);
+  const { result } = renderHook(() => useLessonPlayback(target));
+  act(() => {
+    void result.current.play();
+  });
+  await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalledOnce());
+  act(() => result.current.pause());
+  await act(async () => {
+    void result.current.play();
+  });
+  await act(async () => pending.reject(new Error('Visual provider failed')));
+  expect(result.current.playing).toBe(true);
+  expect(audio.start).toHaveBeenCalledOnce();
+  expect(prepareLessonPlayback).toHaveBeenCalledOnce();
 });
 
 test('finishes a visual-only upgrade without starting audio after pause', async () => {

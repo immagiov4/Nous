@@ -555,10 +555,17 @@ const logBackendFailureCorrelation = (
   logBackendFailureCorrelationId(response.headers?.get('x-request-id'));
 };
 
+interface SupabaseRequestOptions {
+  readonly expectedStatuses?: readonly number[];
+  readonly accountId?: string;
+  /** Guard dispatch after authentication and before each fetch attempt. */
+  readonly beforeSend?: () => void;
+}
+
 const fetchWithSupabaseSession = async (
   input: RequestInfo | URL,
   init: RequestInit,
-  options: { readonly expectedStatuses?: readonly number[]; readonly accountId?: string },
+  options: SupabaseRequestOptions,
   { generation, session: capturedSession }: Awaited<ReturnType<typeof readSupabaseRequestSession>>
 ): Promise<Response> => {
   const expectedStatuses = options.expectedStatuses ?? [];
@@ -573,6 +580,7 @@ const fetchWithSupabaseSession = async (
   };
   const sendRequest = (requestSession: SupabaseUserSession | null) => {
     assertRequestAccount(requestSession);
+    options.beforeSend?.();
     return fetch(input, {
       ...init,
       headers: buildAuthenticatedHeaders(init.headers, requestSession),
@@ -612,7 +620,7 @@ const fetchWithSupabaseSession = async (
 export const fetchWithSupabaseAuth = async (
   input: RequestInfo | URL,
   init: RequestInit = {},
-  options: { readonly expectedStatuses?: readonly number[]; readonly accountId?: string } = {}
+  options: SupabaseRequestOptions = {}
 ): Promise<Response> => {
   return fetchWithSupabaseSession(input, init, options, await readSupabaseRequestSession());
 };

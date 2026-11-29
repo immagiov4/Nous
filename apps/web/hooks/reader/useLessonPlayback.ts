@@ -25,13 +25,11 @@ import {
   PLAYBACK_PREPARATION_CONCURRENCY,
   PlaybackPreparationQueue,
   playbackBufferIndexes,
+  playbackServerPreparations,
   waitForPlaybackCancellation,
 } from '../../utils/reader/lessonPlaybackBuffer.ts';
 import { tracePlayback } from '../../utils/reader/playbackTrace.ts';
 import { loadSceneIconNodes } from '../../utils/visuals/sceneIconNodes.ts';
-
-// A submitted run keeps its slot even after the player closes.
-const serverPreparations = new PlaybackPreparationQueue();
 
 type Playback = { lessonKey: string; blocks: readonly LessonPlaybackBlock[] };
 type PreparedPlayback = {
@@ -49,9 +47,11 @@ type PreparationProgress = {
   run?: PreparationRun;
 };
 type PreparationResponse = Awaited<ReturnType<typeof prepareLessonPlayback>>;
+type RecordedPreparation = Exclude<PreparationResponse, { runId: string }>;
 type SubmittedPreparation = {
   run: PreparationRun;
-  result: Promise<Exclude<PreparationResponse, { runId: string }> | undefined>;
+  listener: { signal: AbortSignal };
+  result: Promise<RecordedPreparation>;
 };
 
 function preparationDetail(progress: PreparationProgress | undefined) {
@@ -95,33 +95,20 @@ export function unlockLessonPlaybackAudio(audio: LessonPlaybackAudio) {
   void audio.unlock().catch(error => console.error('Lesson audio unlock failed', error));
 }
 
-async function waitForPreparation(
-  response: Extract<PreparationResponse, { runId: string }>,
-  projectId: string,
-  signal: AbortSignal
-) {
-  const { runId, recorded, visualOnly } = response;
-  try {
-    await waitForLessonPlayback(runId, projectId, signal, visualOnly);
-  } catch (error) {
-    if (!recorded) throw error;
-    console.warn('Lesson visual preparation failed; retaining the saved recording.', error);
-    return recorded;
-  }
-}
-
 async function requestPreparation({
   requests,
   target,
   progress,
   signal,
   blockIndex,
+  onSubmission,
 }: {
   requests: Map<string, SubmittedPreparation>;
   target: Parameters<typeof prepareLessonPlayback>[0];
   progress: PreparationProgress;
   signal: AbortSignal;
   blockIndex: number;
+  onSubmission: () => void;
 }) {
   const key = JSON.stringify([
     target.projectId,
@@ -132,12 +119,18 @@ async function requestPreparation({
   ]);
   const submitted = requests.get(key);
   const run = submitted?.run ?? {};
+  const listener = submitted?.listener ?? { signal };
+  listener.signal = signal;
   progress.run = run;
+  if (submitted) onSubmission();
   const result =
     submitted?.result ??
-    serverPreparations.run(() => {
-      const result = submitPreparation(target, run, blockIndex).finally(() => requests.delete(key));
-      requests.set(key, { run, result });
+    playbackServerPreparations.run(() => {
+      onSubmission();
+      const result = submitPreparation(target, run, blockIndex, listener).finally(() =>
+        requests.delete(key)
+      );
+      requests.set(key, { run, listener, result });
       return result;
     }, signal);
   await waitForPlaybackCancellation(
@@ -147,28 +140,106 @@ async function requestPreparation({
   return result;
 }
 
-async function submitPreparation(
+async function readSavedRecording(
   target: Parameters<typeof prepareLessonPlayback>[0],
-  run: PreparationRun,
-  blockIndex: number
+  recorded: RecordedPreparation,
+  listener: { signal: AbortSignal },
+  serverSignal: AbortSignal
 ) {
-  const response = await prepareLessonPlayback(target);
-  if (!('runId' in response)) return response;
+  for (;;) {
+    const signal = listener.signal;
+    signal.throwIfAborted();
+    const playback = await getLessonPlayback(target, serverSignal);
+    if (signal !== listener.signal) continue;
+    signal.throwIfAborted();
+    if (playback.lessonKey !== target.lessonKey) throw new LessonPlaybackRequestError(409);
+    const block = playback.blocks.find(block => block.id === target.blockId);
+    if (
+      block?.audio.some(audio => audio.voice === recorded.voice && audio.model === recorded.model)
+    )
+      return { ...recorded, block };
+    return undefined;
+  }
+}
 
+async function observePreparation({
+  response,
+  target,
+  run,
+  blockIndex,
+  signal,
+}: {
+  response: Extract<PreparationResponse, { runId: string }>;
+  target: Parameters<typeof prepareLessonPlayback>[0];
+  run: PreparationRun;
+  blockIndex: number;
+  signal: AbortSignal;
+}) {
   run.runId = response.runId;
   run.ownership = response.created ? 'created' : 'joined';
   const attachedAt = performance.now();
-  const recording = await waitForPreparation(
-    response,
-    target.projectId,
-    new AbortController().signal
-  );
-  tracePlayback('preparation', blockIndex, attachedAt, {
-    stage: 'server',
-    ...run,
-    outcome: 'server-released',
-  });
-  return recording;
+  try {
+    await waitForLessonPlayback(
+      response.runId,
+      target.projectId,
+      signal,
+      response.voice !== target.voice ? true : response.visualOnly
+    );
+    tracePlayback('preparation', blockIndex, attachedAt, {
+      stage: 'server',
+      ...run,
+      outcome: 'server-released',
+    });
+  } catch (error) {
+    tracePlayback('preparation', blockIndex, attachedAt, {
+      stage: 'server',
+      ...run,
+      outcome: 'failed',
+    });
+    if (!response.recorded) throw error;
+    console.warn('Lesson visual preparation failed; retaining the saved recording.', error);
+    return response.recorded;
+  }
+}
+
+async function submitPreparation(
+  target: Parameters<typeof prepareLessonPlayback>[0],
+  run: PreparationRun,
+  blockIndex: number,
+  listener: { signal: AbortSignal }
+) {
+  const serverSignal = new AbortController().signal;
+  let requestSignal = listener.signal;
+  const request = () => {
+    requestSignal = listener.signal;
+    requestSignal.throwIfAborted();
+    return prepareLessonPlayback(target, undefined, () => {
+      requestSignal = listener.signal;
+      requestSignal.throwIfAborted();
+    });
+  };
+  let response = await request();
+  while ('runId' in response || requestSignal !== listener.signal) {
+    if ('runId' in response) {
+      const recorded = await observePreparation({
+        response,
+        target,
+        run,
+        blockIndex,
+        signal: serverSignal,
+      });
+      if (recorded) {
+        const saved =
+          requestSignal === listener.signal
+            ? recorded
+            : await readSavedRecording(target, recorded, listener, serverSignal);
+        if (saved) return saved;
+      }
+    }
+    // Complete the cache lookup before releasing the slot to later passages.
+    response = await request();
+  }
+  return response;
 }
 
 /** Schedules decoded passages on one audio clock. Server work outlives its local listeners. */
@@ -418,8 +489,13 @@ export function useLessonPlayback({
         const target = { projectId, sectionId };
         const requests = submitted.current;
         let playback = playbackRef.current ?? (await loadPlayback(signal));
-        const requestedAt = performance.now();
-        progress.stage = 'server';
+        let requestedAt = performance.now();
+        const onSubmission = () => {
+          if (progress.stage !== 'queue') return;
+          requestedAt = performance.now();
+          timing.queueMs = requestedAt - queuedAt;
+          progress.stage = 'server';
+        };
         const request = async () => {
           const block = playback.blocks[blockIndex];
           if (!block) throw new Error('Playback block missing');
@@ -435,6 +511,7 @@ export function useLessonPlayback({
             progress,
             signal,
             blockIndex,
+            onSubmission,
           });
         };
         const requestCurrent = async () => {
@@ -471,16 +548,9 @@ export function useLessonPlayback({
             return null;
           }
         };
-        let result = await requestCurrent();
+        const result = await requestCurrent();
         signal.throwIfAborted();
-        let lastWaitedRun = progress.run;
-        while (result === undefined) {
-          result = await requestCurrent();
-          signal.throwIfAborted();
-          if (progress.run?.runId) lastWaitedRun = progress.run;
-        }
         if (!result || !isCurrentLesson(playback)) return null;
-        progress.run = lastWaitedRun;
         const deliveredAt = performance.now();
         timing.serverMs = deliveredAt - requestedAt;
         progress.stage = 'download-decode';
