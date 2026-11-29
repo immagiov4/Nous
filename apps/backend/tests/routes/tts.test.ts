@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -17,46 +19,38 @@ vi.mock('../../src/services/structuredGeneration.js', () => ({
   generateStructuredOutput: narration,
 }));
 
-const ttsClientMocks = vi.hoisted(() => ({
-  generateSpeech: vi.fn(),
-  listModels: vi.fn(),
-}));
-
-vi.mock('../../src/services/ttsClient.js', async original => ({
-  ...(await original<typeof import('../../src/services/ttsClient.js')>()),
-  DEFAULT_TTS_MODEL: 'openai/gpt-4o-mini-tts-2025-12-15',
-  MAX_TTS_TEXT_CHARS: 10_000,
-  ttsClient: {
-    generateSpeech: ttsClientMocks.generateSpeech,
-    listModels: ttsClientMocks.listModels,
-  },
-}));
+const generateSpeech = vi.hoisted(() => vi.fn());
+vi.mock('../../src/services/ttsClient.js', async original => {
+  const tts = await original<typeof import('../../src/services/ttsClient.js')>();
+  return {
+    ...tts,
+    ttsClient: { generateSpeech, listModels: tts.ttsClient.listModels.bind(tts.ttsClient) },
+  };
+});
 
 const { createApp } = await import('../../src/index.js');
-const { patchGlobalModelConfig, resetModelConfigForTesting } = await import(
-  '../../src/config/modelConfig.js'
-);
+const modelConfig = await import('../../src/config/modelConfig.js');
+const {
+  migrateFlatModelConfig,
+  patchGlobalModelConfig,
+  resetModelConfigForTesting,
+  saveModelProfiles,
+} = modelConfig;
+const { MAX_TTS_TEXT_CHARS, ttsClient } = await import('../../src/services/ttsClient.js');
+const LITE_MODEL = 'google/gemini-3.8-flash-lite-tts';
+const FLASH_MODEL = 'google/gemini-3.8-flash-tts';
 
 describe('POST /api/tts', () => {
   beforeEach(() => {
     resetModelConfigForTesting();
-    ttsClientMocks.generateSpeech.mockReset();
-    ttsClientMocks.listModels.mockReset();
-    ttsClientMocks.generateSpeech.mockResolvedValue({
+    generateSpeech.mockReset();
+    generateSpeech.mockResolvedValue({
       audioBuffer: new Uint8Array([1, 2, 3, 4]).buffer,
       contentType: 'audio/mpeg',
       generationId: 'gen-123',
+      model: FLASH_MODEL,
+      voice: 'Eve',
     });
-    ttsClientMocks.listModels.mockResolvedValue([
-      {
-        contextLength: 4096,
-        id: 'openai/gpt-4o-mini-tts-2025-12-15',
-        name: 'OpenAI: GPT-4o Mini TTS',
-        pricing: { completion: '0', prompt: '0.0000006' },
-        supportedParameters: ['response_format'],
-        supportsVoiceCloning: false,
-      },
-    ]);
   });
 
   test('validates that text is present', async () => {
@@ -72,12 +66,12 @@ describe('POST /api/tts', () => {
   test('rejects overly long text payloads', async () => {
     const response = await request(createApp())
       .post('/api/tts')
-      .send({ text: 'a'.repeat(10001) });
+      .send({ text: 'a'.repeat(MAX_TTS_TEXT_CHARS + 1) });
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
       success: false,
-      error: 'Testo troppo lungo. Massimo 10000 caratteri per richiesta.',
+      error: `Testo troppo lungo. Massimo ${MAX_TTS_TEXT_CHARS} caratteri per richiesta.`,
     });
   });
 
@@ -102,7 +96,7 @@ describe('POST /api/tts', () => {
     expect(response.headers['cache-control']).toBe('public, max-age=3600');
     expect(response.headers['x-generation-id']).toBe('gen-123');
     expect(response.body).toBeInstanceOf(Buffer);
-    expect(ttsClientMocks.generateSpeech).toHaveBeenCalledWith({
+    expect(generateSpeech).toHaveBeenCalledWith({
       text: 'Ciao Nous',
       signal: expect.any(AbortSignal),
       model: 'server/tts-model',
@@ -112,7 +106,7 @@ describe('POST /api/tts', () => {
   });
 
   test('returns a safe gateway error when OpenRouter TTS is unavailable', async () => {
-    ttsClientMocks.generateSpeech.mockRejectedValueOnce(new Error('TTS unavailable'));
+    generateSpeech.mockRejectedValueOnce(new Error('TTS unavailable'));
 
     const response = await request(createApp()).post('/api/tts').send({ text: 'offline' });
 
@@ -123,24 +117,106 @@ describe('POST /api/tts', () => {
     });
   });
 
-  test('returns the OpenRouter TTS model catalog', async () => {
-    const response = await request(createApp()).get('/api/tts/models');
+  test('advertises only the profile TTS model used by reader synthesis', async () => {
+    const flat = patchGlobalModelConfig({ ttsModel: LITE_MODEL });
+    const profiles = migrateFlatModelConfig({ ...flat, ttsModel: FLASH_MODEL });
+    await saveModelProfiles(profiles, flat.updatedAt);
+    const app = createApp();
 
-    expect(response.status).toBe(200);
-    expect(response.body).toEqual({
+    const catalog = await request(app).get('/api/tts/models');
+    const speech = await request(app)
+      .post('/api/tts')
+      .send({ text: 'Ciao Nous', model: LITE_MODEL });
+
+    expect(catalog.status).toBe(200);
+    expect(catalog.body).toEqual({
       success: true,
-      defaultModel: 'openai/gpt-4o-mini-tts-2025-12-15',
-      models: [
-        {
-          contextLength: 4096,
-          id: 'openai/gpt-4o-mini-tts-2025-12-15',
-          name: 'OpenAI: GPT-4o Mini TTS',
-          pricing: { completion: '0', prompt: '0.0000006' },
-          supportedParameters: ['response_format'],
-          supportsVoiceCloning: false,
-        },
-      ],
+      defaultModel: FLASH_MODEL,
+      models: [expect.objectContaining({ id: FLASH_MODEL })],
     });
+    expect(speech.status).toBe(200);
+    expect(generateSpeech).toHaveBeenCalledWith(expect.objectContaining({ model: FLASH_MODEL }));
+    expect((await ttsClient.listModels()).map(model => model.id)).toEqual([
+      LITE_MODEL,
+      FLASH_MODEL,
+    ]);
+  });
+
+  test('returns a temporary error during a shared profile load and serves the model afterward', async () => {
+    const loaded = Promise.withResolvers<Response>();
+    const fetchConfig = vi.fn(() => loaded.promise);
+    vi.stubEnv('SUPABASE_URL', 'https://example.supabase.co');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-key');
+    vi.stubGlobal('fetch', fetchConfig);
+    const app = createApp();
+
+    try {
+      for (const attempt of [1, 2]) {
+        const response = await request(app).get('/api/tts/models').timeout({ response: 1_000 });
+        expect(response.status, `catalog request ${attempt}`).toBe(503);
+      }
+      expect(fetchConfig).toHaveBeenCalledOnce();
+
+      loaded.resolve(Response.json([{ tts_model: FLASH_MODEL }]));
+      await modelConfig.getResolvedGlobalModelConfig();
+      const retry = await request(app).get('/api/tts/models');
+      expect(retry.status).toBe(200);
+      expect(retry.body.defaultModel).toBe(FLASH_MODEL);
+      expect(fetchConfig).toHaveBeenCalledOnce();
+    } finally {
+      loaded.resolve(Response.json([]));
+      await modelConfig.getResolvedGlobalModelConfig();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  test.each([
+    'before',
+    'during',
+  ] as const)('abandons catalog work when the reader disconnects %s profile resolution', async timing => {
+    const config = await modelConfig.getResolvedModelConfigForUser({});
+    const entered = Promise.withResolvers<void>();
+    const resolved = Promise.withResolvers<typeof config>();
+    const closed = Promise.withResolvers<void>();
+    const resolveProfile = vi
+      .spyOn(modelConfig, 'getResolvedModelConfigForUser')
+      .mockImplementation(() => {
+        entered.resolve();
+        return resolved.promise;
+      });
+    const listModels = vi.spyOn(ttsClient, 'listModels');
+    const app = express();
+    app.use(async (_req, res, next) => {
+      res.once('close', () => closed.resolve());
+      if (timing === 'before') {
+        entered.resolve();
+        await closed.promise;
+      }
+      next();
+    });
+    app.use(createApp());
+    const server = createServer(app);
+    const pending = request(server).get('/api/tts/models');
+
+    try {
+      pending.end(() => {});
+      await entered.promise;
+      pending.abort();
+      await closed.promise;
+      resolved.resolve(config);
+
+      const retry = await request(server).get('/api/tts/models');
+      expect(retry.status).toBe(200);
+      expect(listModels).toHaveBeenCalledOnce();
+      expect(resolveProfile).toHaveBeenCalledTimes(timing === 'before' ? 1 : 2);
+    } finally {
+      pending.abort();
+      resolved.resolve(config);
+      server.close();
+      resolveProfile.mockRestore();
+      listModels.mockRestore();
+    }
   });
 
   test('prepares inline and display mathematics before standard reader synthesis', async () => {
@@ -163,7 +239,7 @@ describe('POST /api/tts', () => {
         ),
       });
     expect(response.status).toBe(200);
-    expect(ttsClientMocks.generateSpeech.mock.calls.at(-1)?.[0].text).toBe(
+    expect(generateSpeech.mock.calls.at(-1)?.[0].text).toBe(
       'Consideriamo pi di a e effe da a in bi. somma degli i'
     );
   });

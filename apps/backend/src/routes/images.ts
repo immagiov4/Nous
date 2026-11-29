@@ -30,7 +30,7 @@ router.get('/models', async (req: Request, res: Response) => {
       success: true,
       available: true,
       defaultModel: DEFAULT_IMAGE_MODEL,
-      selectedModel: modelConfig.imageModel,
+      selectedModel: model,
       models,
     });
   } catch (error) {

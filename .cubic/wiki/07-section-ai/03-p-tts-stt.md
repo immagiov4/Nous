@@ -74,13 +74,17 @@ Sources: [apps/backend/tests/routes/tts.test.ts:127-147](https://github.com/imma
 ### Client and Voice Normalization
 The `ttsClient` normalizes requests across different models to provide a consistent interface for the frontend.
 
-1.  **Model Selection**: Uses a global default (e.g., `google/gemini-3.8-flash-lite-tts`) unless overridden.
+1.  **Model Selection**: Reader synthesis uses the user's resolved model profile. `GET /api/tts/models` reports that model as `defaultModel` and includes its catalog entry when available. Administrators choose from the full supported catalog in model profile settings.
 2.  **Voice Rollout**: Automatically maps requested voices to supported provider voices (e.g., mapping `Zephyr` or `Puck` to `Ara` for specific models).
 3.  **Format Handling**: 
     *   **OpenAI**: Returns standard `audio/mpeg`.
     *   **Gemini**: Returns `audio/pcm` which the client wraps in a playable `audio/wav` container by generating a valid RIFF header.
 
 Sources: [apps/backend/tests/services/ttsClient.test.ts:40-108](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/ttsClient.test.ts#L40-L108), [apps/backend/tests/services/ttsClient.test.ts:126-150](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/ttsClient.test.ts#L126-L150)
+
+## 👁️ Observability
+
+Use `GET /api/tts/models` with the reader's session to see the resolved model ID. While model settings load, the endpoint returns 503 and the reader retries on its next status poll. The TTS backend log records the model and voice sent to OpenRouter. Successful single-request synthesis returns the provider's `X-Generation-Id` when available.
 
 ## Frontend Integration
 

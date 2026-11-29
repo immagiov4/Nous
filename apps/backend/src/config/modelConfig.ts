@@ -211,7 +211,7 @@ let activeModelConfig: GlobalModelConfig = {
   ...DEFAULT_MODEL_CONFIG,
   updatedAt: new Date(0).toISOString(),
 };
-let persistedModelConfigPromise: Promise<GlobalModelConfig> | null = null;
+let persistedModelConfig: GlobalModelConfig | Promise<GlobalModelConfig> | null = null;
 let savedModelProfiles: ModelProfiles | undefined;
 let modelConfigWriteRevision = 0;
 
@@ -361,7 +361,10 @@ export const resolveCodexServiceTierForSlot = (
     : undefined;
 };
 
-const PROVIDER_MODEL_FIELDS: Record<AiProvider, Record<TextModelSlot, keyof GlobalModelConfig>> = {
+const PROVIDER_MODEL_FIELDS: Record<
+  AiProvider,
+  Record<TextModelSlot, keyof GlobalModelConfigPatch>
+> = {
   codex: {
     artifact: 'codexArtifactModel',
     artifactInteractive: 'codexArtifactInteractiveModel',
@@ -390,7 +393,7 @@ const PROVIDER_MODEL_FIELDS: Record<AiProvider, Record<TextModelSlot, keyof Glob
   },
 };
 
-const REASONING_EFFORT_FIELDS: Record<TextModelSlot, keyof GlobalModelConfig> = {
+const REASONING_EFFORT_FIELDS: Record<TextModelSlot, keyof GlobalModelConfigPatch> = {
   artifact: 'artifactReasoningEffort',
   artifactInteractive: 'artifactInteractiveReasoningEffort',
   assessment: 'assessmentReasoningEffort',
@@ -635,11 +638,31 @@ export const getResolvedGlobalModelConfig = async (): Promise<GlobalModelConfig>
     return activeModelConfig;
   }
 
-  persistedModelConfigPromise ??= loadPersistedGlobalModelConfig().catch(error => {
-    persistedModelConfigPromise = null;
-    throw error;
-  });
-  return persistedModelConfigPromise;
+  if (persistedModelConfig === null) {
+    const pending = loadPersistedGlobalModelConfig().then(
+      config => {
+        if (persistedModelConfig === pending) persistedModelConfig = config;
+        return config;
+      },
+      error => {
+        if (persistedModelConfig === pending) persistedModelConfig = null;
+        throw error;
+      }
+    );
+    persistedModelConfig = pending;
+  }
+  return persistedModelConfig;
+};
+
+/** Start one shared load when the cache is cold, without attaching callers that can retry. */
+export const ensureGlobalModelConfigReady = (): boolean => {
+  if (!isPersistentModelConfigEnabled()) return true;
+  if (persistedModelConfig === null) {
+    void getResolvedGlobalModelConfig().catch(error => {
+      console.error('[Model config] Failed to load model configuration:', error);
+    });
+  }
+  return persistedModelConfig !== null && !(persistedModelConfig instanceof Promise);
 };
 
 export const getResolvedModelConfigForProvider = async (
@@ -1101,32 +1124,9 @@ export const saveModelProfiles = async (profiles: ModelProfiles, expectedUpdated
   savedModelProfiles = profiles;
   activeModelConfig = { ...activeModelConfig, updatedAt };
   modelConfigWriteRevision += 1;
-  persistedModelConfigPromise = Promise.resolve(activeModelConfig);
+  persistedModelConfig = activeModelConfig;
   return { ...profiles, updatedAt };
 };
-
-const FLAT_PATCH_TEXT_SLOT_KEYS: Record<TextModelSlot, readonly (keyof GlobalModelConfigPatch)[]> =
-  {
-    artifact: ['artifactModel', 'codexArtifactModel', 'artifactReasoningEffort'],
-    artifactInteractive: [
-      'artifactInteractiveModel',
-      'codexArtifactInteractiveModel',
-      'artifactInteractiveReasoningEffort',
-    ],
-    assessment: ['assessmentModel', 'codexAssessmentModel', 'assessmentReasoningEffort'],
-    context: ['contextModel', 'codexContextModel', 'contextReasoningEffort'],
-    course: ['courseModel', 'codexCourseModel', 'courseReasoningEffort'],
-    lesson: ['lessonModel', 'codexLessonModel', 'lessonReasoningEffort'],
-    progress: ['progressModel', 'codexProgressModel', 'progressReasoningEffort'],
-    playbackPreparation: [
-      'playbackPreparationModel',
-      'codexPlaybackPreparationModel',
-      'playbackPreparationReasoningEffort',
-    ],
-    scene: ['sceneModel', 'codexSceneModel', 'sceneReasoningEffort'],
-    sceneIcon: ['sceneIconModel', 'codexSceneIconModel', 'sceneIconReasoningEffort'],
-    research: ['researchModel', 'codexResearchModel', 'researchReasoningEffort'],
-  };
 
 const syncDefaultProfileFromFlatPatch = (
   profiles: ModelProfiles | undefined,
@@ -1141,10 +1141,12 @@ const syncDefaultProfileFromFlatPatch = (
     patch.aiProviderOverrides !== undefined ||
     patch.codexFastModelSlots !== undefined;
   const slotChanged = (slot: TextModelSlot) =>
-    globalProviderChanged || FLAT_PATCH_TEXT_SLOT_KEYS[slot].some(key => patch[key] !== undefined);
+    globalProviderChanged ||
+    patch[PROVIDER_MODEL_FIELDS[migrated.text[slot].provider][slot]] !== undefined ||
+    patch[REASONING_EFFORT_FIELDS[slot]] !== undefined;
+  const imageModelField = migrated.image.provider === 'codex' ? 'codexArtifactModel' : 'imageModel';
   const imageChanged =
-    patch.imageModel !== undefined ||
-    patch.codexArtifactModel !== undefined ||
+    patch[imageModelField] !== undefined ||
     patch.aiProvider !== undefined ||
     patch.aiProviderOverrides !== undefined;
   return {
@@ -1200,7 +1202,7 @@ export const patchAndPersistGlobalModelConfig = async (
     activeModelConfig = config;
     savedModelProfiles = syncDefaultProfileFromFlatPatch(savedModelProfiles, config, patch);
     modelConfigWriteRevision += 1;
-    persistedModelConfigPromise = null;
+    persistedModelConfig = null;
     return config;
   }
 
@@ -1238,7 +1240,7 @@ export const patchAndPersistGlobalModelConfig = async (
   if (writeRevision === modelConfigWriteRevision) {
     activeModelConfig = config;
     if (nextProfiles) savedModelProfiles = nextProfiles;
-    persistedModelConfigPromise = Promise.resolve(config);
+    persistedModelConfig = config;
   }
   return config;
 };
@@ -1248,7 +1250,7 @@ export const resetModelConfigForTesting = (): void => {
     ...DEFAULT_MODEL_CONFIG,
     updatedAt: new Date(0).toISOString(),
   };
-  persistedModelConfigPromise = null;
+  persistedModelConfig = null;
   savedModelProfiles = undefined;
   modelConfigWriteRevision += 1;
 };

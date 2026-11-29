@@ -4,14 +4,12 @@ import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
 import { type Request, type Response, Router } from 'express';
 import * as z from 'zod';
 import { getCurrentUser } from '../auth/currentUser.js';
-import { getResolvedModelConfigForUser } from '../config/modelConfig.js';
-import { prepareSpeech, synthesizeSpeech } from '../services/speechPreparation.js';
 import {
-  DEFAULT_TTS_MODEL,
-  MAX_TTS_TEXT_CHARS,
-  OpenRouterTtsError,
-  ttsClient,
-} from '../services/ttsClient.js';
+  ensureGlobalModelConfigReady,
+  getResolvedModelConfigForUser,
+} from '../config/modelConfig.js';
+import { prepareSpeech, synthesizeSpeech } from '../services/speechPreparation.js';
+import { MAX_TTS_TEXT_CHARS, OpenRouterTtsError, ttsClient } from '../services/ttsClient.js';
 import {
   LessonPlaybackStaleError,
   LessonPlaybackTargetError,
@@ -28,24 +26,31 @@ const speechSourceSchema = z
   })
   .refine(source => Boolean(source.block) === Boolean(source.target));
 const TTS_AUDIO_CACHE_MAX_AGE_SECONDS = 3_600;
+const TTS_MODELS_UNAVAILABLE = 'Impossibile recuperare i modelli TTS.';
 
 /**
  * GET /api/tts/models
- * Get OpenRouter TTS-capable models
+ * Describe the reader's profile-selected speech model.
  */
-router.get('/models', async (_req: Request, res: Response) => {
+router.get('/models', async (req: Request, res: Response) => {
+  if (res.destroyed) return;
   try {
+    if (!ensureGlobalModelConfigReady()) {
+      return res.status(503).json({ success: false, error: TTS_MODELS_UNAVAILABLE });
+    }
+    const { ttsModel } = await getResolvedModelConfigForUser(getCurrentUser(req));
+    if (res.destroyed) return;
     const models = await ttsClient.listModels();
     res.json({
       success: true,
-      defaultModel: DEFAULT_TTS_MODEL,
-      models,
+      defaultModel: ttsModel,
+      models: models.filter(model => model.id === ttsModel),
     });
   } catch (error) {
     console.error('[TTS Models Route] Error:', error);
     res.status(502).json({
       success: false,
-      error: 'Impossibile recuperare i modelli TTS.',
+      error: TTS_MODELS_UNAVAILABLE,
     });
   }
 });
@@ -74,7 +79,7 @@ const sendSpeechError = (res: Response, error: unknown) => {
  * POST /api/tts
  * Generate speech from text
  *
- * Body: { text: string, model?: string, voice?: string, speed?: number }
+ * Body: { text: string, voice?: string, speed?: number }
  * Returns: audio binary data
  */
 router.post('/', async (req: Request, res: Response) => {
