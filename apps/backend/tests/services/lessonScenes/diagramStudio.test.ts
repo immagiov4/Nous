@@ -5,6 +5,7 @@ import {
   diagramViewports,
   renderDiagramFrame,
 } from '@shared/lessonStudios/diagram';
+import { citeDiagramText } from '@shared/lessonStudios/diagramEvidence';
 import { planDiagram } from '@shared/lessonStudios/diagramPlan';
 import {
   type DiagramDraft,
@@ -96,6 +97,12 @@ test('rejects an ungrounded label including case-sensitive paths', () => {
   expect(planDiagram(altered, { ...source, section: `${narration} Apri /prova.` })).toBeUndefined();
 });
 
+test('does not treat an excerpt cut inside an identifier as its complete value', () => {
+  const section = 'Indirizzo 10.0.0.7.';
+  expect(citeDiagramText('10.0.0', cite('10.0.0'), { section, narration })).toBe(false);
+  expect(citeDiagramText('10.0.0.7', cite('10.0.0.7'), { section, narration })).toBe(true);
+});
+
 test('rejects endpoints that are only co-located in unrelated clauses', () => {
   const unrelated = 'Ada invia un modulo a Carla. Gianni invia un modulo a Bruno.';
   const altered = structuredClone(draft);
@@ -107,6 +114,11 @@ test('rejects endpoints that are only co-located in unrelated clauses', () => {
   altered.spec.links[0].evidence = evidence('invia un modulo a', sharedSentence);
   expect(
     planDiagram(altered, { ...source, section: `${source.section} ${sharedSentence}` })
+  ).toBeUndefined();
+  const coordinated = 'Ada invia Carla e Dario invia Bruno.';
+  altered.spec.links[0].evidence = evidence('invia Carla e Dario invia', coordinated);
+  expect(
+    planDiagram(altered, { ...source, section: `${source.section} ${coordinated}` })
   ).toBeUndefined();
 });
 
