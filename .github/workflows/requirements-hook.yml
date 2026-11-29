@@ -17,5 +17,26 @@ jobs:
         with:
           python-version: '3.11'
       - uses: oven-sh/setup-bun@v2
+      - name: Resolve the Geppetto pin from the PR gate
+        id: geppetto
+        shell: bash
+        run: |
+          bun -e '
+            const workflow = Bun.YAML.parse(await Bun.file(".github/workflows/pr-gate.yml").text());
+            const pin = workflow.jobs.sections.steps.find(
+              step => step.with?.repository === "immagiov4/Geppetto"
+            )?.with?.ref;
+            if (!/^[a-f\d]{40}$/i.test(pin ?? "")) {
+              throw new Error("The Geppetto PR gate needs an immutable commit.");
+            }
+            console.log("ref=" + pin);
+          ' >> "$GITHUB_OUTPUT"
+      - name: Fetch pinned Geppetto package
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: immagiov4/Geppetto
+          ref: ${{ steps.geppetto.outputs.ref }}
+          path: geppetto
+          persist-credentials: false
       - name: Test installation and hook behavior
-        run: python -m unittest discover -s .agents/skills/requirements-blast-radius/scripts -p "test_*.py"
+        run: python -m unittest discover -s geppetto/skills/requirements-blast-radius/scripts -p "test_*.py"
