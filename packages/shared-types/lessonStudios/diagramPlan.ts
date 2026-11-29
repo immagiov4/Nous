@@ -1,4 +1,4 @@
-import type { StudioNarrationCue } from '../lessonSceneAnimation';
+import { cueTimes, type StudioNarrationCue } from '../lessonSceneAnimation';
 import { diagramCopy as copy } from './diagram.copy.it';
 import {
   DIAGRAM_STUDIO_ID,
@@ -46,6 +46,7 @@ function isCited(citation: Citation, source: DiagramSource, literal: string) {
 
 function boardNode(node: BoardDraft['nodes'][number], source: DiagramSource) {
   const { name, address, ports, ...data } = node;
+  if (/[\r\n]|(?:\d{1,3}\.){3}\d{1,3}/u.test(name.value)) return undefined;
   if (!isCited(name, source, name.value)) return undefined;
   if (address && !isCited(address, source, address.value)) return undefined;
   if (address && !containsValue(address.quote, name.value)) return undefined;
@@ -106,6 +107,8 @@ function anchorsInOrder(anchors: readonly string[], narration: string) {
     cues.push({ anchor });
     end = offset + anchor.length;
   }
+  const times = cueTimes(narration, cues);
+  if (times.some((time, index) => index > 0 && time <= times[index - 1])) return undefined;
   return cues;
 }
 

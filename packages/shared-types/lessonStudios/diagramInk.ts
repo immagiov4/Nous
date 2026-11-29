@@ -29,6 +29,7 @@ function appendSketch(parent: VectorNode, drawable: Sketch) {
 
 export function diagramInk(surface: VectorNode) {
   const labels: LayoutElement[] = [];
+  const marks: LayoutElement[] = [];
   const animations: Array<(progress: number) => void> = [];
   let seed = 0;
   const stroke = (color = ink) => ({
@@ -45,10 +46,12 @@ export function diagramInk(surface: VectorNode) {
       anchor = 'middle',
       data = false,
       part,
+      owner,
     }: {
       anchor?: StudioAnchor;
       data?: boolean;
       part?: string;
+      owner?: string;
     } = {}
   ) {
     const [x, y] = point;
@@ -58,7 +61,9 @@ export function diagramInk(surface: VectorNode) {
       id: `text-${labels.length}`,
       bounds: shiftBounds(node.glyphs().bounds, point),
       label: { fontPx: MIN_TEXT_PX },
+      containerId: owner,
     });
+    return node;
   }
 
   function box(x: number, y: number, width: number, height: number, region?: number) {
@@ -124,7 +129,7 @@ export function diagramInk(surface: VectorNode) {
     }
   }
 
-  function port(point: Point, side: -1 | 1, name: string) {
+  function port(point: Point, side: -1 | 1, name: string, owner: string) {
     const [x, y] = point;
     appendSketch(
       surface,
@@ -136,15 +141,16 @@ export function diagramInk(surface: VectorNode) {
         [
           [x, y - 4],
           [x, y - 8],
-          [x - side * 2, y - 8],
+          [x - side * 4, y - 8],
         ],
         stroke(accent)
       )
     );
-    label(name, [x - side * 2, y - 10], {
+    label(name, [x - side * 4, y - 10], {
       anchor: side < 0 ? 'end' : 'start',
       data: true,
       part: 'port',
+      owner,
     });
   }
 
@@ -157,20 +163,33 @@ export function diagramInk(surface: VectorNode) {
     });
   }
 
-  function bit(x: number, y: number, width: number, height: number, network: boolean) {
+  function bit(x: number, y: number, width: number, height: number, before: number, after: number) {
     svg(surface, 'rect', {
       x,
       y,
       width,
       height,
-      fill: regionColors[network ? 0 : 1],
+      fill: regionColors[1],
       stroke: accent,
       'stroke-width': 0.5,
     });
+    if (Math.max(before, after) <= x) return;
+    const network = svg(surface, 'rect', { x, y, height, fill: regionColors[0] });
+    network.data.diagramPart = 'network-bit';
+    animate(progress => {
+      const boundary = before + (after - before) * progress;
+      network.setAttribute('width', Math.min(width, Math.max(0, boundary - x)));
+    });
+  }
+
+  function animate(move: (progress: number) => void) {
+    animations.push(move);
   }
 
   return {
     labels,
+    marks,
+    animate,
     label,
     box,
     focus,

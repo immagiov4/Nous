@@ -5,7 +5,7 @@ import {
   renderDiagramFrame,
 } from '@shared/lessonStudios/diagram';
 import { planDiagram } from '@shared/lessonStudios/diagramPlan';
-import type { DiagramSpec } from '@shared/lessonStudios/diagramSpec';
+import { type DiagramSpec, isPlayableDiagram } from '@shared/lessonStudios/diagramSpec';
 import { descendants } from '@shared/lessonStudios/vectorScene';
 import { expect, test } from 'vitest';
 
@@ -202,6 +202,40 @@ test('composes the device name and address from separate cited fields', () => {
   expect(planDiagram(unsupportedAddress, { section, narration })).toBeUndefined();
 });
 
+test('rejects interior IPv4 bytes as host octets', () => {
+  const narration = 'Con /25 confronta 192.168.25.80 e 192.168.150.90.';
+  const spec = {
+    kind: 'bit-strip',
+    title: 'Confronto',
+    octets: [cite(25, narration), cite(150, narration)],
+    beats: [{ prefix: cite(25, narration) }],
+  };
+  expect(
+    planDiagram({ spec, anchors: [narration] }, { section: narration, narration })
+  ).toBeUndefined();
+});
+
+test('rejects two anchors in one spoken token and repeated bit states', () => {
+  const narration = 'Da:/24→/25. Confronta .25 e .150. Poi leggi il confine.';
+  const spec = {
+    kind: 'bit-strip',
+    title: 'Confronto',
+    octets: [cite(25, narration), cite(150, narration)],
+    beats: [{ prefix: cite(24, narration) }, { prefix: cite(25, narration) }],
+  };
+  const source = { section: narration, narration };
+  expect(planDiagram({ spec, anchors: ['/24', '/25'] }, source)).toBeUndefined();
+  expect(
+    planDiagram(
+      {
+        spec: { ...spec, beats: [spec.beats[0], spec.beats[0]] },
+        anchors: ['Da:/24→/25.', 'Poi leggi il confine.'],
+      },
+      source
+    )
+  ).toBeUndefined();
+});
+
 function orderedLane(title: string, labels: string[]) {
   return {
     kind: 'board',
@@ -264,10 +298,57 @@ test('moves the bit boundary at the spoken cue and restores it on rewind', () =>
   drawing.seek(1);
   expect(boundary()?.children[0].attrs.d).not.toEqual(origin);
   expect(boundary()?.x).toBeLessThan(0);
+  const changingCell = () =>
+    [...descendants(drawing.surface)]
+      .filter(node => node.data.diagramPart === 'network-bit')
+      .at(-1);
+  expect(changingCell()?.number('width')).toBe(0);
   drawing.seek(1.2);
   expect(boundary()?.x).toBeGreaterThan(-8);
+  expect(changingCell()?.number('width')).toBeGreaterThan(0);
   drawing.seek(1, true);
   expect(boundary()?.x).toBeCloseTo(0);
   drawing.seek(0);
   expect(boundary()?.children[0].attrs.d).toEqual(origin);
+});
+
+test('routes a packet around an unrelated device and describes its recipient after the cue', () => {
+  const spec = { ...packet, beats: packet.beats.slice(1) };
+  const drawing = buildDiagram(spec, diagramViewports.wideDesktop, [500, 1500]);
+  const token = () =>
+    [...descendants(drawing.surface)].find(node => node.data.diagramPart === 'packet');
+  const stageName = () => drawing.surface.attrs['aria-label'];
+  expect(token()).toBeUndefined();
+  expect(stageName()).not.toContain('MAC dst');
+  drawing.seek(0.5);
+  const initialY = token()?.number('cy');
+  expect(stageName()).toContain('MAC dst Gateway');
+  drawing.seek(0.6);
+  expect(token()?.number('cy')).not.toBe(initialY);
+  drawing.seek(1.5, true);
+  expect(stageName()).toContain('MAC dst Server');
+  expect(stageName()).toContain('IP dst 192.168.20.80');
+});
+
+test('rejects memberships the layout cannot represent and ambiguous packet recipients', () => {
+  const groups = [
+    topology.regions[0],
+    { id: 'unrelated', label: 'Altra rete' },
+    topology.regions[1],
+  ];
+  expect(isPlayableDiagram({ ...topology, regions: groups })).toBe(false);
+  expect(
+    isPlayableDiagram({
+      ...topology,
+      nodes: topology.nodes.map(node => (node.id === 'server' ? { ...node, regions: [] } : node)),
+    })
+  ).toBe(false);
+  expect(
+    isPlayableDiagram({
+      ...packet,
+      nodes: packet.nodes.map(node =>
+        node.id === 'server' ? { ...node, label: 'Gateway' } : node
+      ),
+    })
+  ).toBe(false);
 });
