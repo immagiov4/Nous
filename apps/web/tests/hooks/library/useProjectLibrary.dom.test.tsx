@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createHash, webcrypto } from 'node:crypto';
 import {
   buildProjectAnnotationWriteState,
   PROJECT_PATCH_REBASE_MODE,
@@ -6,7 +7,7 @@ import {
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import JSZip from 'jszip';
 import { useState } from 'react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ProjectRevisionConflictError } from '../../../../backend/src/projects/projectRevision.ts';
 import type { ProjectSnapshot as StoredProjectSnapshot } from '../../../../backend/src/projects/types.ts';
 import { InMemoryProjectStore } from '../../../../backend/tests/helpers/inMemoryProjectStore.ts';
@@ -19,11 +20,13 @@ import { useWorkspaceControllerState } from '../../../hooks/workspace/controller
 import { useWorkspaceController } from '../../../hooks/workspace/useWorkspaceController.ts';
 import { useWorkspaceDomain } from '../../../hooks/workspace/useWorkspaceDomain';
 import { useWorkspaceReaderActions } from '../../../hooks/workspace/useWorkspaceReaderActions.ts';
+import { clearSupabaseSession, saveSupabaseSession } from '../../../services/auth/supabaseAuth.ts';
 import { applyApplicationExercisePlacements } from '../../../services/exercises/plan.ts';
 import * as openRouter from '../../../services/openrouter/index.ts';
 import { loadDocumentText } from '../../../services/projects/documentText';
 import { createLibraryArchiveBlob } from '../../../services/projects/libraryArchive.ts';
 import { createProjectArchiveBlob } from '../../../services/projects/projectArchive.ts';
+import { acquireProjectImageUrl } from '../../../services/projects/projectImageUrls.ts';
 import { ProjectStorageError } from '../../../services/projects/projectRepository.ts';
 import { normalizeStoredProject } from '../../../services/projects/projectSnapshot.ts';
 import { getSyncState, setSyncState } from '../../../services/projects/syncState.ts';
@@ -365,6 +368,129 @@ describe('useProjectLibrary', () => {
         return vi.fn();
       }
     );
+  });
+
+  describe('cached project images', () => {
+    const bytes = new Uint8Array([137, 80, 78, 71]);
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    const asset = { id: hash, hash, byteSize: bytes.length, mediaType: 'image/png' } as const;
+    const projectId = 'project-with-image';
+    const stored = buildSnapshot(projectId);
+    const snapshot = {
+      ...stored,
+      documentAssets: {
+        kind: 'pdf' as const,
+        parsedAt: stored.updatedAt,
+        imageCount: 1,
+        sourceHash: 'synthetic-source',
+        usedImages: [{ asset, id: 'figure', sourceOrder: 1, textBefore: '', textAfter: '' }],
+      },
+    };
+    const revokeObjectURL = vi.fn();
+    const loadImage = () => acquireProjectImageUrl(projectId, asset, new AbortController().signal);
+
+    beforeEach(() => {
+      revokeObjectURL.mockClear();
+      vi.stubGlobal('crypto', webcrypto);
+      vi.stubGlobal(
+        'URL',
+        Object.assign(class extends URL {}, {
+          createObjectURL: () => 'blob:figure',
+          revokeObjectURL,
+        })
+      );
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(bytes, { headers: { 'Content-Type': asset.mediaType } }))
+      );
+      saveSupabaseSession({ accessToken: 'synthetic-session', user: { id: 'test-user' } });
+      repositoryMocks.listProjects.mockResolvedValue([
+        { ...buildMeta(projectId, stored.updatedAt), hasSourceFile: false },
+      ]);
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({ revision: 1, snapshot });
+    });
+
+    afterEach(() => {
+      clearSupabaseSession();
+      vi.unstubAllGlobals();
+    });
+
+    test.each([
+      'validateStoredProjectForOpen',
+      'loadStoredProjectWithRevision',
+    ] as const)('%s retires only images no longer referenced by a newer saved revision', async load => {
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.isLibraryLoading).toBe(false));
+      await result.current.library[load](projectId);
+      const image = await loadImage();
+      image.release();
+      await result.current.library[load](projectId);
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({ revision: 2, snapshot: stored });
+      repositoryMocks.listProjects.mockResolvedValue([buildMeta(projectId, stored.updatedAt, 3)]);
+      await act(async () => {
+        await result.current.library.refreshSavedProjects();
+      });
+      await result.current.library[load](projectId);
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+
+      repositoryMocks.loadProjectWithRevision.mockResolvedValue({ revision: 3, snapshot: stored });
+      await result.current.library[load](projectId);
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+    });
+
+    test('an acknowledged deletion releases an idle image while a failed deletion keeps it', async () => {
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.isLibraryLoading).toBe(false));
+      const image = await loadImage();
+      image.release();
+
+      repositoryMocks.deleteProject.mockRejectedValueOnce(new Error('delete failed'));
+      await expect(result.current.library.deleteStoredProject(projectId)).rejects.toThrow(
+        'delete failed'
+      );
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+
+      repositoryMocks.deleteProject.mockResolvedValueOnce(undefined);
+      repositoryMocks.listProjects.mockResolvedValue([]);
+      await act(async () => {
+        await result.current.library.deleteStoredProject(projectId);
+      });
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+    });
+
+    test('catch-up releases images for a course deleted remotely while it is closed', async () => {
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(1));
+      const image = await loadImage();
+      image.release();
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+
+      repositoryMocks.listProjects.mockResolvedValue([]);
+      act(() => revisionListener?.({ projectId, revision: 2, deleted: true }));
+
+      await waitFor(() => expect(result.current.library.savedProjects).toHaveLength(0));
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+    });
+
+    test('reimporting a course retires images absent from the returned saved snapshot', async () => {
+      const { result } = renderHook(useSession);
+      await waitFor(() => expect(result.current.library.isLibraryLoading).toBe(false));
+      await result.current.library.validateStoredProjectForOpen(projectId);
+      const image = await loadImage();
+      image.release();
+
+      repositoryMocks.importProject.mockResolvedValueOnce({
+        meta: buildMeta(projectId, stored.updatedAt, 2),
+        snapshot: stored,
+      });
+      await act(async () => {
+        await result.current.library.importProjectData(stored);
+      });
+
+      expect(revokeObjectURL).toHaveBeenCalledWith(image.url);
+    });
   });
 
   test('releases fetched document text on project change, close and unmount', async () => {

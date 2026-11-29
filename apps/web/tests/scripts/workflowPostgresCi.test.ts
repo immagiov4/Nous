@@ -150,6 +150,7 @@ describe('workflow PostgreSQL CI contract', () => {
       'bun --tsconfig-override e2e/nous/tsconfig.json apps/web/tests/components/shared/GuidedStepAlignment.browser.tsx',
       'bun scripts/heavy-run.mjs --label playback-bar -- node apps/web/tests/components/workspace/PlaybackBarLayout.browser.ts',
       'node apps/web/tests/components/workspace/PlaybackFocus.browser.ts',
+      'node node_modules/vitest/vitest.mjs run --config apps/web/vitest.config.ts apps/web/tests/components/workspace/ProjectImageLifecycle.test.ts',
       'bun run test:interview-recovery',
     ]);
     expect(sourcePreparation.steps.flatMap(step => (step.run ? [step.run] : []))).toEqual([
@@ -158,6 +159,9 @@ describe('workflow PostgreSQL CI contract', () => {
       'bun run test:source-preparation-shelf',
       'bun run test:source-preparation-shelf',
     ]);
+    expect(
+      playback.steps.find(step => step.run?.includes('ProjectImageLifecycle.test.ts'))?.env
+    ).toMatchObject({ NOUS_IMAGE_LIFECYCLE_BROWSER: 'firefox' });
     expect(
       playback.steps.find(
         step => step.name === 'Verify interview draft recovery through the library'

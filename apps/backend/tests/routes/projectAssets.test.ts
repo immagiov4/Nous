@@ -3,14 +3,15 @@ import { describe, expect, test, vi } from 'vitest';
 
 import { createApp } from '../../src/index.js';
 import type { ProjectAssetReader } from '../../src/projects/projectAssetReader.js';
+import { recordRequestTiming } from '../../src/workflows/requestObservability.js';
 
 const PROJECT_ID = 'project-1';
 const ASSET_ID = 'a'.repeat(64);
 
 const createReader = (): ProjectAssetReader => ({
-  readActive: vi.fn().mockResolvedValue({
-    bytes: new Uint8Array([137, 80, 78, 71]),
-    mediaType: 'image/png',
+  readActive: vi.fn(async () => {
+    recordRequestTiming('assetStorage', 12.34);
+    return { bytes: new Uint8Array([137, 80, 78, 71]), mediaType: 'image/png' };
   }),
 });
 
@@ -37,6 +38,9 @@ describe('GET /api/projects/:projectId/assets/:assetId', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(response.headers['server-timing']).toMatch(
+      /^asset-read;dur=\d+\.\d+, asset-storage;dur=12\.34$/u
+    );
     expect(response.headers['content-type']).toBe('image/png');
     expect(response.headers['x-content-type-options']).toBe('nosniff');
     expect(Buffer.from(response.body)).toEqual(Buffer.from([137, 80, 78, 71]));

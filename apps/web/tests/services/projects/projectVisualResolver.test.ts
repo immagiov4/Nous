@@ -1,11 +1,15 @@
 import type { ProjectAssetRef, ProjectLessonVisual } from '@shared/projectAsset';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { fetchWithSupabaseAuth } from '../../../services/auth/supabaseAuth.ts';
+import {
+  clearSupabaseSession,
+  fetchWithSupabaseAuth,
+} from '../../../services/auth/supabaseAuth.ts';
 import { resolveProjectVisual } from '../../../services/projects/projectVisualResolver.ts';
 import type { LessonGeneratedVisual } from '../../../types.ts';
 
-vi.mock('../../../services/auth/supabaseAuth.ts', () => ({
+vi.mock('../../../services/auth/supabaseAuth.ts', async importOriginal => ({
+  ...(await importOriginal()),
   fetchWithSupabaseAuth: vi.fn(),
 }));
 
@@ -41,6 +45,7 @@ describe('projectVisualResolver', () => {
   const revokeObjectURL = vi.fn<(url: string) => void>();
 
   beforeEach(() => {
+    clearSupabaseSession();
     vi.clearAllMocks();
     createObjectURL.mockImplementation(() => `blob:asset-${createObjectURL.mock.calls.length}`);
     vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
@@ -66,7 +71,7 @@ describe('projectVisualResolver', () => {
     expect(createObjectURL).not.toHaveBeenCalled();
   });
 
-  test('authenticates and verifies an image asset before exposing a transient URL', async () => {
+  test('authenticates and verifies an image before exposing a reusable URL', async () => {
     const asset = await createAssetRef('a');
     vi.mocked(fetchWithSupabaseAuth).mockResolvedValue(okAssetResponse());
     const controller = new AbortController();
@@ -79,13 +84,13 @@ describe('projectVisualResolver', () => {
 
     expect(fetchWithSupabaseAuth).toHaveBeenCalledWith(
       `http://127.0.0.1:3301/api/projects/project%2Fwith%20scope/assets/${asset.id}`,
-      { signal: controller.signal }
+      { signal: expect.any(AbortSignal) }
     );
     expect(result.visual).toMatchObject({ code: 'blob:asset-1', kind: 'image' });
     expect(result.trustedImageUrl).toBe(true);
 
     result.release();
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:asset-1');
+    expect(revokeObjectURL).not.toHaveBeenCalled();
   });
 
   test('resolves every declared HTML placeholder and releases all allocated URLs', async () => {

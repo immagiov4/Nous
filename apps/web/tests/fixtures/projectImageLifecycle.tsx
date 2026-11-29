@@ -1,0 +1,145 @@
+import type { GeometryLessonScene } from '@shared/lessonScene';
+import { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import GeneratedVisualFrame from '../../components/shared/GeneratedVisualFrame';
+import ResolvedPdfImage from '../../components/shared/ResolvedPdfImage';
+import { saveSupabaseSession } from '../../services/auth/supabaseAuth';
+import '../../styles/app.css';
+
+const projectId = 'image-lifecycle';
+const token = 'synthetic-project-image-session';
+const WIDTH = 640;
+const HEIGHT = 480;
+
+async function syntheticAsset() {
+  const canvas = document.createElement('canvas');
+  canvas.width = WIDTH;
+  canvas.height = HEIGHT;
+  const draw = canvas.getContext('2d');
+  if (!draw) throw new Error('Expected a canvas context');
+  draw.fillStyle = '#149a79';
+  draw.fillRect(0, 0, WIDTH, HEIGHT);
+  draw.fillStyle = '#fff';
+  draw.font = '32px sans-serif';
+  draw.fillText('192.168.1.0/25', 40, 80);
+  draw.fillText('192.168.1.128/25', 40, 385);
+  const dataUrl = canvas.toDataURL();
+  const bytes = await (await fetch(dataUrl)).arrayBuffer();
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), byte =>
+    byte.toString(16).padStart(2, '0')
+  ).join('');
+  return {
+    dataUrl,
+    asset: { id: hash, hash, byteSize: bytes.byteLength, mediaType: 'image/png' as const },
+  };
+}
+
+function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['asset'] }) {
+  const [open, setOpen] = useState(true);
+  const [readerRevision, setReaderRevision] = useState(0);
+  const dark = new URLSearchParams(location.search).has('dark');
+  const scene: GeometryLessonScene = {
+    type: 'geometry',
+    title: 'Reading a /25 network prefix',
+    body: '',
+    groups: [],
+    items: [],
+    note: '',
+    quote: '',
+    autoplay: true,
+    narration:
+      'Start with the address range. Focus on the first subnet. Now trace the second subnet.',
+    studioCues: [
+      { anchor: 'Start with the address range.' },
+      { anchor: 'Focus on the first subnet.' },
+      { anchor: 'Now trace the second subnet.' },
+    ],
+    geometryStudio: {
+      id: 'image-annotate',
+      asset: { ...asset },
+      spec: {
+        title: 'Network address ranges',
+        alt: 'Two network address ranges',
+        image: {
+          title: 'Synthetic network diagram',
+          author: 'Nous test fixture',
+          license: 'Synthetic',
+          licenseUrl: '',
+          source: 'https://commons.wikimedia.org/wiki/File:Synthetic.png',
+          width: WIDTH,
+          height: HEIGHT,
+        },
+        beats: [
+          { at: 'b1' },
+          { at: 'b2', label: 'First subnet', region: { x: 0, y: 0, w: 1, h: 0.48 } },
+          { at: 'b3', label: 'Second subnet', region: { x: 0, y: 0.52, w: 1, h: 0.48 } },
+        ],
+      },
+    },
+  };
+  const { title, ...sceneContent } = scene;
+  const visual = {
+    id: 'network-visual',
+    slotId: 'network-visual',
+    title,
+    createdAt: '2026-11-29T00:00:00.000Z',
+    render: { kind: 'scene' as const, scene: readerRevision ? { ...sceneContent, title } : scene },
+  };
+  const { id, ...visualContent } = visual;
+  return (
+    <main className="mx-auto max-w-[720px] space-y-4 p-4">
+      <div className="flex flex-wrap gap-4">
+        <button type="button" onClick={() => setOpen(!open)}>
+          {open ? 'Close lesson' : 'Reopen lesson'}
+        </button>
+        <button type="button" onClick={() => setReaderRevision(readerRevision + 1)}>
+          Refresh reader
+        </button>
+        <output aria-label="Reader revision">{readerRevision}</output>
+      </div>
+      {open ? (
+        <>
+          <GeneratedVisualFrame
+            className=""
+            title={scene.title}
+            projectId={projectId}
+            isDarkMode={dark}
+            visual={readerRevision ? { ...visualContent, id } : visual}
+          />
+          <ResolvedPdfImage
+            alt="Persisted PDF figure"
+            className="max-w-48"
+            projectId={projectId}
+            image={{
+              id: 'pdf-figure',
+              asset: { ...asset },
+              intrinsicWidth: WIDTH,
+              intrinsicHeight: HEIGHT,
+              sourceOrder: 0,
+              textBefore: '',
+              textAfter: '',
+            }}
+          />
+        </>
+      ) : null}
+    </main>
+  );
+}
+
+async function start() {
+  Object.assign(globalThis, {
+    __NOUS_RUNTIME_CONFIG__: { authMode: 'supabase', backendUrl: location.origin },
+  });
+  saveSupabaseSession({ accessToken: token, user: { id: 'synthetic-user' } });
+  document.documentElement.classList.toggle(
+    'dark',
+    new URLSearchParams(location.search).has('dark')
+  );
+  const { dataUrl, asset } = await syntheticAsset();
+  const fixture = document.querySelector<HTMLElement>('#root');
+  if (!fixture) throw new Error('Expected the fixture root');
+  fixture.dataset.image = dataUrl;
+  createRoot(fixture).render(<Lesson asset={asset} />);
+}
+
+void start();

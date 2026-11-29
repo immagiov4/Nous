@@ -58,6 +58,7 @@ export default async function setup(project: TestProject) {
             path.resolve('apps/web/tests/fixtures/audio-path.html'),
             path.resolve('apps/web/tests/fixtures/audio-production.html'),
             path.resolve('apps/web/tests/fixtures/readerGraphics.html'),
+            path.resolve('apps/web/tests/fixtures/projectImageLifecycle.html'),
           ],
         },
       },

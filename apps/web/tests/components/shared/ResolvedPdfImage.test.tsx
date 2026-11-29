@@ -171,3 +171,52 @@ test('reports an image decoding failure to its owner and preserves the caller er
   expect(onUnavailable).toHaveBeenCalledWith('pdf-image-logical-1');
   expect(onError.mock.calls[0]?.[0].target).toBe(image);
 });
+
+test('retries a transient image error when a new resolution reuses the verified URL', async () => {
+  const src = 'blob:retained-figure';
+  vi.mocked(resolveProjectDocumentImage)
+    .mockResolvedValueOnce({ release: vi.fn(), src })
+    .mockResolvedValueOnce({ release: vi.fn(), src });
+  const rendered = render(
+    <ResolvedPdfImage alt="Figura" image={durableImage} projectId="project-1" />
+  );
+
+  fireEvent.error(await screen.findByRole('img', { name: 'Figura' }));
+  expect(screen.getByRole('img', { name: 'Immagine non disponibile' })).toBeVisible();
+
+  rendered.rerender(
+    <ResolvedPdfImage alt="Figura" image={{ ...durableImage }} projectId="project-1" />
+  );
+
+  expect(await screen.findByRole('img', { name: 'Figura' })).toHaveAttribute('src', src);
+});
+
+test('a new image element finishes its own decode even when the resolved URL was already used', async () => {
+  const src = 'blob:retained-figure';
+  vi.mocked(resolveProjectDocumentImage)
+    .mockResolvedValueOnce({ release: vi.fn(), src })
+    .mockRejectedValueOnce(new Error('replacement unavailable'))
+    .mockResolvedValueOnce({ release: vi.fn(), src });
+  const renderImage = (image: ProjectDocumentImageAsset) => (
+    <ResolvedPdfImage alt="Figura" image={image} projectId="project-1" />
+  );
+  const rendered = render(renderImage(durableImage));
+  const first = await screen.findByRole('img', { name: 'Figura' });
+  Object.defineProperty(first, 'decode', { value: async () => {} });
+  fireEvent.load(first);
+  await waitFor(() => expect(first).toHaveAttribute('aria-busy', 'false'));
+
+  rendered.rerender(
+    renderImage({ ...durableImage, asset: { ...durableImage.asset, id: 'c'.repeat(64) } })
+  );
+  expect(await screen.findByRole('img', { name: 'Immagine non disponibile' })).toBeVisible();
+  rendered.rerender(renderImage(durableImage));
+
+  const returned = await screen.findByRole('img', { name: 'Figura' });
+  expect(returned).not.toBe(first);
+  expect(returned).toHaveAttribute('src', src);
+  expect(returned).toHaveAttribute('aria-busy', 'true');
+  Object.defineProperty(returned, 'decode', { value: async () => {} });
+  fireEvent.load(returned);
+  await waitFor(() => expect(returned).toHaveAttribute('aria-busy', 'false'));
+});

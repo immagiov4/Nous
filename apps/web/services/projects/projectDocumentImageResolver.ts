@@ -1,7 +1,7 @@
 import type { ProjectDocumentImageAsset } from '@shared/projectAsset';
 
 import type { PdfDocumentImageAsset } from '../../types.ts';
-import { downloadProjectAssetBytes } from './projectAssetClient.ts';
+import { acquireProjectImageUrl } from './projectImageUrls.ts';
 
 export interface ResolvedProjectDocumentImage {
   readonly release: () => void;
@@ -26,12 +26,8 @@ export const resolveProjectDocumentImage = async ({
   readonly signal: AbortSignal;
 }): Promise<ResolvedProjectDocumentImage> => {
   if (isDurableDocumentImage(image)) {
-    const bytes = await downloadProjectAssetBytes(projectId || '', image.asset, signal);
-    signal.throwIfAborted();
-    const src = URL.createObjectURL(
-      new Blob([Uint8Array.from(bytes).buffer], { type: image.asset.mediaType })
-    );
-    return { release: () => URL.revokeObjectURL(src), src };
+    const { url, release } = await acquireProjectImageUrl(projectId || '', image.asset, signal);
+    return { release, src: url };
   }
   return { release: () => {}, src: image.dataUrl };
 };

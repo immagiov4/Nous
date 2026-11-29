@@ -26,6 +26,7 @@ import {
 } from 'react';
 import { getAppLocale, translateUiMessage as t } from '../../../i18n/uiMessages.ts';
 import { useShouldAnimate } from '../../../utils/motion/useShouldAnimate.ts';
+import { visualJsonKey } from '../../../utils/visuals/visualJsonKey.ts';
 import SurfaceErrorBoundary from '../SurfaceErrorBoundary.tsx';
 import { concepts } from './lessonSceneRendering.tsx';
 import { SceneIcon } from './SceneIcon.tsx';
@@ -172,20 +173,31 @@ function studioCatalogFallback(
   );
 }
 
+function useAnnotationScene(sourceScene: AnimatedLessonScene) {
+  const annotation =
+    sourceScene.type === 'geometry' && sourceScene.geometryStudio.id === 'image-annotate'
+      ? sourceScene.geometryStudio
+      : undefined;
+  // An equivalent reader update can retry the asset without recreating a painted studio.
+  const annotationSource = annotation ? visualJsonKey(sourceScene) : undefined;
+  const annotationScene = useMemo<AnimatedLessonScene | undefined>(
+    () => (annotationSource ? JSON.parse(annotationSource) : undefined),
+    [annotationSource]
+  );
+  return { annotation, scene: annotationScene ?? sourceScene };
+}
+
 function AnimatedSceneContent({
   imageLayoutFallback,
   projectId,
-  scene,
+  scene: sourceScene,
   readFrame,
   createStudio,
 }: AnimatedSceneProps & {
   readonly createStudio?: typeof algorithmRenderer;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const annotation =
-    scene.type === 'geometry' && scene.geometryStudio.id === 'image-annotate'
-      ? scene.geometryStudio
-      : undefined;
+  const { annotation, scene } = useAnnotationScene(sourceScene);
   const { url: imageUrl, unavailable: annotationUnavailable } = useStudioImageAsset(
     annotation?.asset,
     projectId

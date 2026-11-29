@@ -1,11 +1,13 @@
 import type { ProjectDocumentImageAsset } from '@shared/projectAsset';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { clearSupabaseSession } from '../../../services/auth/supabaseAuth.ts';
 import { downloadProjectAssetBytes } from '../../../services/projects/projectAssetClient.ts';
 import { resolveProjectDocumentImage } from '../../../services/projects/projectDocumentImageResolver.ts';
 import type { PdfImageAsset } from '../../../types.ts';
 
-vi.mock('../../../services/projects/projectAssetClient.ts', () => ({
+vi.mock('../../../services/projects/projectAssetClient.ts', async importOriginal => ({
+  ...(await importOriginal()),
   downloadProjectAssetBytes: vi.fn(),
 }));
 
@@ -36,6 +38,7 @@ describe('projectDocumentImageResolver', () => {
   const revokeObjectURL = vi.fn<(url: string) => void>();
 
   beforeEach(() => {
+    clearSupabaseSession();
     vi.clearAllMocks();
     createObjectURL.mockReturnValue('blob:verified-pdf-image');
     vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
@@ -55,7 +58,7 @@ describe('projectDocumentImageResolver', () => {
     expect(revokeObjectURL).not.toHaveBeenCalled();
   });
 
-  test('downloads a durable asset and releases its transient URL', async () => {
+  test('reuses the durable PDF image on another visit after release', async () => {
     const bytes = new Uint8Array([1, 2, 3, 4]);
     vi.mocked(downloadProjectAssetBytes).mockResolvedValue(bytes);
     const signal = new AbortController().signal;
@@ -66,12 +69,24 @@ describe('projectDocumentImageResolver', () => {
       signal,
     });
 
-    expect(downloadProjectAssetBytes).toHaveBeenCalledWith('project-1', durableImage.asset, signal);
+    expect(downloadProjectAssetBytes).toHaveBeenCalledWith(
+      'project-1',
+      durableImage.asset,
+      expect.any(AbortSignal)
+    );
     expect(createObjectURL).toHaveBeenCalledOnce();
     expect(result.src).toBe('blob:verified-pdf-image');
 
     result.release();
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:verified-pdf-image');
+    const revisited = await resolveProjectDocumentImage({
+      image: durableImage,
+      projectId: 'project-1',
+      signal,
+    });
+    expect(revisited.src).toBe(result.src);
+    expect(downloadProjectAssetBytes).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    revisited.release();
   });
 
   test('does not allocate a URL when the request is aborted during download', async () => {
