@@ -138,7 +138,9 @@ export default function AccountSettingsDialog({
       const nextAccount = await requestSupabaseEmailChange(newEmail);
       onAccountChange(nextAccount);
     } catch (error) {
-      if (!(error instanceof SupabaseAccountSessionChangedError && error.updateAccepted)) {
+      if (error instanceof SupabaseAccountSessionChangedError) {
+        if (!error.updateAccepted) return;
+      } else {
         console.error('[Nous][Account] Email update failed.', error);
         setErrorMessage(t('Cambio email non riuscito. Riprova.'));
         return;
@@ -160,7 +162,9 @@ export default function AccountSettingsDialog({
       const nextAccount = await updateSupabasePassword(newPassword);
       onAccountChange(nextAccount);
     } catch (error) {
-      if (!(error instanceof SupabaseAccountSessionChangedError && error.updateAccepted)) {
+      if (error instanceof SupabaseAccountSessionChangedError) {
+        if (!error.updateAccepted) return;
+      } else {
         console.error('[Nous][Account] Password update failed.', error);
         setErrorMessage(t('Cambio password non riuscito. Riprova.'));
         return;

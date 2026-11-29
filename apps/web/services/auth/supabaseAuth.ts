@@ -689,9 +689,10 @@ const requestCurrentSupabaseAccount = async (
 
   const payload = (await response.json()) as SupabaseAuthUserResponse;
   const currentSession = getSessionInGeneration(generation);
+  if (!currentSession && method === 'GET') throw new SupabaseAccountSessionChangedError();
   const account = normalizeSupabaseAccount(payload, currentSession?.user ?? session.user);
   if (!currentSession) {
-    throw new SupabaseAccountSessionChangedError(method === 'PUT');
+    throw new SupabaseAccountSessionChangedError(true);
   }
   writeSupabaseSession({
     ...currentSession,
@@ -752,7 +753,9 @@ const completeSupabaseRecoveryPassword = async (
   }
 
   const failureReason = await readPasswordSetupFailure(response);
-  const currentSession = getSessionInGeneration(generation);
+  const currentSession = getSessionInGeneration(generation, {
+    allowExpired: failureReason === null || failureReason === 'expired',
+  });
   if (!currentSession) {
     throw new SupabasePasswordSetupError('retryable');
   }
@@ -768,7 +771,7 @@ const completeSupabaseRecoveryPassword = async (
   }
 
   const payload = (await response.json()) as SupabaseAuthUserResponse;
-  const sessionAtCompletion = getSessionInGeneration(generation);
+  const sessionAtCompletion = getSessionInGeneration(generation, { allowExpired: true });
   if (!sessionAtCompletion) {
     throw new SupabasePasswordSetupError('retryable');
   }

@@ -1044,6 +1044,31 @@ describe('Supabase auth session storage', () => {
     expect(readSupabaseSession()).toEqual(newerSession);
   });
 
+  test.each([
+    200, 401,
+  ])('finishes an active recovery when the bearer expires before the %s response', async status => {
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    saveSupabaseSession({
+      accessToken: createAccessToken(),
+      expiresAt: Math.floor(start / 1000) + 60,
+      authAction: 'recovery',
+    });
+    fetchMock.mockImplementationOnce(() => {
+      clock.mockReturnValue(start + 31_000);
+      return Response.json({ id: 'user-123' }, { status });
+    });
+
+    try {
+      const update = completeSupabasePasswordSetup('new-password');
+      if (status === 200) await expect(update).resolves.toBeUndefined();
+      else await expect(update).rejects.toMatchObject({ reason: 'expired' });
+      expect(readSupabaseSession()).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test('keeps a newer session when an older password setup grant completes', async () => {
     saveSupabaseSession({
       accessToken: createAccessToken({ passwordSetupRequired: true }),

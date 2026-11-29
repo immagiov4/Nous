@@ -83,7 +83,10 @@ describe('AccountMenu', () => {
     expect(screen.getByRole('menuitem', { name: 'Logout' })).toBeEnabled();
   });
 
-  test('keeps the account menu clear of errors from a replaced session', async () => {
+  test.each([
+    { id: 'user-123' },
+    null,
+  ])('keeps the account menu clear of errors from a replaced session (%j)', async payload => {
     const user = userEvent.setup();
     const oldAccount = createDeferred<Response>();
     saveAccountSession(['email']);
@@ -97,7 +100,7 @@ describe('AccountMenu', () => {
         accessToken: 'new-token',
         user: { id: 'user-123', email: 'new@example.com' },
       });
-      oldAccount.resolve(Response.json({ id: 'user-123', email: 'student@example.com' }));
+      oldAccount.resolve(Response.json(payload));
     });
 
     expect(
@@ -230,7 +233,9 @@ describe('AccountMenu', () => {
     expect(screen.queryByRole('button', { name: 'Invia email di recupero' })).toBeNull();
   });
 
-  test('confirms an accepted email change without applying its account data to a newer session', async () => {
+  test.each([
+    200, 401,
+  ])('preserves a newer session after an email change returns %s', async status => {
     const user = userEvent.setup();
     const update = createDeferred<Response>();
     saveAccountSession(['email']);
@@ -251,14 +256,17 @@ describe('AccountMenu', () => {
         accessToken: 'new-token',
         user: { id: 'user-123', email: 'new@example.com', providers: ['email'] },
       });
-      update.resolve(Response.json({ id: 'user-123', email: 'student@example.com' }));
+      update.resolve(Response.json({ id: 'user-123', email: 'student@example.com' }, { status }));
     });
 
-    expect(screen.getByRole('status')).toHaveTextContent('Controlla la posta');
+    if (status === 200) expect(screen.getByRole('status')).toHaveTextContent('Controlla la posta');
+    else expect(screen.queryByRole('alert')).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Apri menu account per new@example.com' })
     ).toBeVisible();
-    expect(screen.getByRole('textbox', { name: 'Nuovo indirizzo email' })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Nuovo indirizzo email' })).toHaveValue(
+      status === 200 ? '' : 'requested@example.com'
+    );
   });
 
   test('keeps AI provider controls out of the end-user account menu', async () => {
