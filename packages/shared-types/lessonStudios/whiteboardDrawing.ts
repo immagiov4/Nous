@@ -22,6 +22,8 @@ import { drawingPartsAt, type WhiteboardDrawingSpec } from './whiteboardDrawingS
 type Box = { left: number; top: number; right: number; bottom: number };
 type Size = { width: number; height: number };
 type DrawingPart = WhiteboardDrawingSpec['parts'][number];
+type LinePart = Extract<DrawingPart, { from: Point; to: Point }>;
+type PathPart = Extract<DrawingPart, { points: Point[] }>;
 type MarkPart = Extract<DrawingPart, { arms: [Point, Point, Point] }>;
 type TextPart = Extract<DrawingPart, { text: string }>;
 
@@ -112,7 +114,7 @@ function infiniteLine(a: Point, b: Point, area: Projection): [Point, Point] | nu
     )
       hits.push([x, y]);
   }
-  return hits.length >= 2 ? [hits[0], hits.at(-1)!] : null;
+  return hits.length >= 2 ? [hits[0], hits[hits.length - 1]] : null;
 }
 
 function arrowWing([x, y]: Point, from: Point, sign: number): Point {
@@ -165,15 +167,8 @@ function relationMark(part: MarkPart, p: Projection): Point[] | null {
   ];
 }
 
-function drawGeometry(
-  surface: VectorNode,
-  part: DrawingPart,
-  p: Projection,
-  progress: number,
-  obstruction: Box[],
-  icons: DiagramIconNodes
-) {
-  const options = {
+function sketchOptions(part: DrawingPart) {
+  return {
     seed: referenceSeed(part.id),
     roughness: 1.35,
     maxRandomnessOffset: 1.4,
@@ -183,6 +178,80 @@ function drawGeometry(
     fillStyle: 'solid',
     curveFitting: 0.99,
   };
+}
+
+type DrawShape = (shape: ReturnType<typeof sketch.line>) => void;
+type SketchOptions = ReturnType<typeof sketchOptions>;
+type DrawingContext = {
+  surface: VectorNode;
+  p: Projection;
+  progress: number;
+  obstruction: Box[];
+};
+
+function drawLine(part: LinePart, p: Projection, draw: DrawShape, options: SketchOptions) {
+  let endpoint = part.to;
+  if (part.kind === 'ray' && part.clip) {
+    const hit = rayMeetingCircle(part.from, part.to, part.clip.center, part.clip.radius);
+    if (!hit) return false;
+    endpoint = hit;
+  }
+  let a = p.point(part.from);
+  let b = p.point(endpoint);
+  if (part.kind === 'line') {
+    const span = infiniteLine(a, b, p);
+    if (!span) return false;
+    [a, b] = span;
+  }
+  draw(sketch.line(a[0], a[1], b[0], b[1], options));
+  return true;
+}
+
+function addTravelBounds(points: Point[], obstruction: Box[]) {
+  const radius = 5;
+  for (let index = 0; index < points.length - 1; index++) {
+    const start = points[index];
+    const end = points[index + 1];
+    const count = Math.max(1, Math.ceil(distance(start, end) / 4));
+    for (let step = 0; step <= count; step++) {
+      const [x, y] = mix(start, end, step / count);
+      obstruction.push({
+        left: x - radius,
+        top: y - radius,
+        right: x + radius,
+        bottom: y + radius,
+      });
+    }
+  }
+}
+
+function drawPath(
+  part: PathPart,
+  { surface, p, progress, obstruction }: DrawingContext,
+  draw: DrawShape,
+  options: SketchOptions
+) {
+  const points = part.points.map(p.point);
+  if (part.kind === 'polygon' || part.kind === 'triangle') {
+    draw(sketch.polygon(points, options));
+    return;
+  }
+  draw(sketch.linearPath(points, options));
+  if (part.kind !== 'arrow') return;
+  const tip = points[points.length - 1];
+  const from = points[points.length - 2];
+  draw(sketch.linearPath([arrowWing(tip, from, -1), tip, arrowWing(tip, from, 1)], options));
+  if (!part.travel) return;
+  if (progress > 0 && progress < 1) {
+    const [x, y] = pointAlong(points, progress);
+    drawSketch(surface, sketch.circle(x, y, 7, { ...options, fill: options.stroke }), part, 1, []);
+  }
+  addTravelBounds(points, obstruction);
+}
+
+function drawGeometry(part: DrawingPart, context: DrawingContext, icons: DiagramIconNodes) {
+  const { surface, p, progress, obstruction } = context;
+  const options = sketchOptions(part);
   const draw = (shape: ReturnType<typeof sketch.line>) =>
     drawSketch(surface, shape, part, progress, obstruction);
   switch (part.kind) {
@@ -198,23 +267,8 @@ function drawGeometry(
     }
     case 'segment':
     case 'line':
-    case 'ray': {
-      let endpoint = part.to;
-      if (part.kind === 'ray' && part.clip) {
-        const hit = rayMeetingCircle(part.from, part.to, part.clip.center, part.clip.radius);
-        if (!hit) return false;
-        endpoint = hit;
-      }
-      let a = p.point(part.from),
-        b = p.point(endpoint);
-      if (part.kind === 'line') {
-        const span = infiniteLine(a, b, p);
-        if (!span) return false;
-        [a, b] = span;
-      }
-      draw(sketch.line(a[0], a[1], b[0], b[1], options));
-      return true;
-    }
+    case 'ray':
+      return drawLine(part, p, draw, options);
     case 'circle':
     case 'ellipse':
     case 'arc': {
@@ -230,51 +284,16 @@ function drawGeometry(
     case 'polyline':
     case 'arrow':
     case 'triangle':
-    case 'polygon': {
-      const points = part.points.map(p.point);
-      if (part.kind === 'polygon' || part.kind === 'triangle')
-        draw(sketch.polygon(points, options));
-      else draw(sketch.linearPath(points, options));
-      if (part.kind === 'arrow') {
-        const tip = points.at(-1)!,
-          from = points.at(-2)!;
-        draw(sketch.linearPath([arrowWing(tip, from, -1), tip, arrowWing(tip, from, 1)], options));
-        if (part.travel) {
-          if (progress > 0 && progress < 1) {
-            const [x, y] = pointAlong(points, progress);
-            drawSketch(
-              surface,
-              sketch.circle(x, y, 7, { ...options, fill: options.stroke }),
-              part,
-              1,
-              []
-            );
-          }
-          for (let index = 0; index < points.length - 1; index++) {
-            const span = distance(points[index], points[index + 1]);
-            const count = Math.max(1, Math.ceil(span / 4));
-            for (let step = 0; step <= count; step++) {
-              const [xx, yy] = mix(points[index], points[index + 1], step / count);
-              const radius = 5;
-              obstruction.push({
-                left: xx - radius,
-                top: yy - radius,
-                right: xx + radius,
-                bottom: yy + radius,
-              });
-            }
-          }
-        }
-      }
+    case 'polygon':
+      drawPath(part, context, draw, options);
       return true;
-    }
     case 'curve': {
       const parts = smoothSegments(part.points.map(p.point));
       const d =
         'M ' +
         parts[0][0].join(' ') +
         parts
-          .map(([, c1, c2, end]) => ' C ' + c1.join(' ') + ' ' + c2.join(' ') + ' ' + end.join(' '))
+          .map(([, c1, c2, end]) => ` C ${c1.join(' ')} ${c2.join(' ')} ${end.join(' ')}`)
           .join('');
       draw(sketch.path(d, { ...options, preserveVertices: true }));
       return true;
@@ -328,7 +347,8 @@ function textPosition(part: TextPart, p: Projection, viewport: Size, obstacles: 
   const ordered = Array.from(
     new Set([part.prefer ?? 'center', 'center', 'above', 'below', 'right', 'left'] as const)
   );
-  const padding = part.kind === 'tag' ? margin / 2 : part.emphasize ? 2 : 0;
+  const emphasisPadding = part.emphasize ? 2 : 0;
+  const padding = part.kind === 'tag' ? margin / 2 : emphasisPadding;
   const make = ([cx, cy]: number[]) => {
     const baseline = cy - (bounds.top + bounds.bottom) / 2;
     return {
@@ -359,6 +379,55 @@ function textPosition(part: TextPart, p: Projection, viewport: Size, obstacles: 
     );
 }
 
+function drawLabel(
+  surface: VectorNode,
+  part: TextPart,
+  { bounds, cx, baseline }: NonNullable<ReturnType<typeof textPosition>>,
+  progress: number
+) {
+  const { left, top, right, bottom } = bounds;
+  if (part.kind === 'tag') {
+    drawSketch(
+      surface,
+      sketch.rectangle(left, top, right - left, bottom - top, {
+        seed: referenceSeed(part.id),
+        stroke: INK[part.color ?? 'accent'],
+        strokeWidth: 1.7,
+        roughness: 1.1,
+        fill: FILL[part.fill ?? 'paper'],
+        fillStyle: 'solid',
+      }),
+      part,
+      progress,
+      []
+    );
+  }
+  const label = textAt(
+    surface,
+    cx,
+    baseline,
+    part.text,
+    part.align ?? 'middle',
+    part.kind === 'tag' ? 'diagram-data' : 'diagram-label'
+  );
+  label.opacity = progress;
+  if (part.emphasize) {
+    const y = bottom + 3;
+    drawSketch(
+      surface,
+      sketch.line(left, y, right, y, {
+        seed: referenceSeed(part.id),
+        roughness: 1.1,
+        stroke: INK.accent,
+        strokeWidth: 2.5,
+      }),
+      part,
+      progress,
+      []
+    );
+  }
+}
+
 function drawingPose(
   drawing: WhiteboardDrawingSpec,
   viewport: Size,
@@ -369,23 +438,16 @@ function drawingPose(
   const root = new VectorNode('root', {}, viewport);
   const surface = diagram(root, drawing.title);
   surface.setAttribute('class', 'chart lesson-diagram');
-  const projection = position(viewport, drawing.world);
+  const p = position(viewport, drawing.world);
   const shown = drawingPartsAt(drawing, index);
   const activating = new Set(drawing.beats[index]?.show ?? []);
   const obstacles: Box[] = [];
   const problems = new Set<StudioCheck>();
-  for (const part of shown)
-    if (
-      !drawGeometry(
-        surface,
-        part,
-        projection,
-        activating.has(part.id) ? progress : 1,
-        obstacles,
-        icons
-      )
-    )
-      problems.add('label-association');
+  const progressFor = (part: DrawingPart) => (activating.has(part.id) ? progress : 1);
+  for (const part of shown) {
+    const context = { surface, p, progress: progressFor(part), obstruction: obstacles };
+    if (!drawGeometry(part, context, icons)) problems.add('label-association');
+  }
   if (
     obstacles.some(
       b => b.left < 0 || b.right > viewport.width || b.top < 0 || b.bottom > viewport.height
@@ -396,55 +458,15 @@ function drawingPose(
   const missingLabels: string[] = [];
   for (const part of shown) {
     if (part.kind !== 'label' && part.kind !== 'tag') continue;
-    const place = textPosition(part, projection, viewport, obstacles);
+    const place = textPosition(part, p, viewport, obstacles);
     if (!place) {
       problems.add('label-placement');
       missingLabels.push(part.text);
       continue;
     }
     labels.push(part.text);
-    const b = place.bounds;
-    if (part.kind === 'tag') {
-      drawSketch(
-        surface,
-        sketch.rectangle(b.left, b.top, b.right - b.left, b.bottom - b.top, {
-          seed: referenceSeed(part.id),
-          stroke: INK[part.color ?? 'accent'],
-          strokeWidth: 1.7,
-          roughness: 1.1,
-          fill: FILL[part.fill ?? 'paper'],
-          fillStyle: 'solid',
-        }),
-        part,
-        activating.has(part.id) ? progress : 1,
-        []
-      );
-    }
-    const label = textAt(
-      surface,
-      place.cx,
-      place.baseline,
-      part.text,
-      part.align ?? 'middle',
-      part.kind === 'tag' ? 'diagram-data' : 'diagram-label'
-    );
-    label.opacity = activating.has(part.id) ? progress : 1;
-    if (part.emphasize) {
-      const y = b.bottom + 3;
-      drawSketch(
-        surface,
-        sketch.line(b.left, y, b.right, y, {
-          seed: referenceSeed(part.id),
-          roughness: 1.1,
-          stroke: INK.accent,
-          strokeWidth: 2.5,
-        }),
-        part,
-        activating.has(part.id) ? progress : 1,
-        []
-      );
-    }
-    obstacles.push(b);
+    drawLabel(surface, part, place, progressFor(part));
+    obstacles.push(place.bounds);
   }
   surface.setAttribute('aria-label', [drawing.title, ...labels].join('. '));
   const paths = shown.flatMap(part => (part.kind === 'arrow' ? [part.points] : []));

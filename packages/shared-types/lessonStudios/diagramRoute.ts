@@ -26,6 +26,29 @@ type ReadonlyRoute = readonly Readonly<Point>[];
 const INTERSECTION_EPSILON = 1e-8;
 const direction = (a: Readonly<Point>, b: Readonly<Point>): Point => [b[0] - a[0], b[1] - a[1]];
 const cross = (a: Point, b: Point) => a[0] * b[1] - a[1] * b[0];
+const inSegment = (parameter: number) =>
+  parameter >= -INTERSECTION_EPSILON && parameter <= 1 + INTERSECTION_EPSILON;
+
+function segmentIntersection(
+  start: Readonly<Point>,
+  along: Point,
+  otherStart: Readonly<Point>,
+  otherAlong: Point
+) {
+  const determinant = cross(along, otherAlong);
+  if (Math.abs(determinant) < INTERSECTION_EPSILON) return;
+  const between = direction(start, otherStart);
+  const t = cross(between, otherAlong) / determinant;
+  const u = cross(between, along) / determinant;
+  if (inSegment(t) && inSegment(u)) return { t, u };
+}
+
+function atRouteEnd(segment: number, pointCount: number, parameter: number) {
+  return (
+    (segment === 0 && parameter <= INTERSECTION_EPSILON) ||
+    (segment === pointCount - 2 && parameter >= 1 - INTERSECTION_EPSILON)
+  );
+}
 
 function routeCrossings(first: ReadonlyRoute, second: ReadonlyRoute) {
   const points: Point[] = [];
@@ -33,21 +56,10 @@ function routeCrossings(first: ReadonlyRoute, second: ReadonlyRoute) {
     const along = direction(start, first[at + 1]);
     for (const [otherAt, otherStart] of second.slice(0, -1).entries()) {
       const otherAlong = direction(otherStart, second[otherAt + 1]);
-      const determinant = cross(along, otherAlong);
-      if (Math.abs(determinant) < INTERSECTION_EPSILON) continue;
-      const between = direction(start, otherStart);
-      const t = cross(between, otherAlong) / determinant;
-      const u = cross(between, along) / determinant;
-      const inSegment = (parameter: number) =>
-        parameter >= -INTERSECTION_EPSILON && parameter <= 1 + INTERSECTION_EPSILON;
-      if (!inSegment(t) || !inSegment(u)) continue;
-      const firstTerminal =
-        (at === 0 && t <= INTERSECTION_EPSILON) ||
-        (at === first.length - 2 && t >= 1 - INTERSECTION_EPSILON);
-      const secondTerminal =
-        (otherAt === 0 && u <= INTERSECTION_EPSILON) ||
-        (otherAt === second.length - 2 && u >= 1 - INTERSECTION_EPSILON);
-      if (firstTerminal && secondTerminal) continue;
+      const hit = segmentIntersection(start, along, otherStart, otherAlong);
+      if (!hit) continue;
+      const { t, u } = hit;
+      if (atRouteEnd(at, first.length, t) && atRouteEnd(otherAt, second.length, u)) continue;
       const meeting: Point = [start[0] + t * along[0], start[1] + t * along[1]];
       if (!points.some(point => Math.hypot(...direction(point, meeting)) < INTERSECTION_EPSILON)) {
         points.push(meeting);
