@@ -567,11 +567,10 @@ export class HttpProjectRepository implements ProjectRepository {
 
   async loadProjectWithRevision(
     id: ProjectId,
-    options?: Pick<ProjectSaveOptions, 'onSourceProgress'> & {
-      includeDocumentText?: boolean;
-      signal?: AbortSignal;
-      waitForSourcePreparation?: boolean;
-    }
+    options?: Pick<ProjectSaveOptions, 'onSourceProgress'> & { includeDocumentText?: boolean } & (
+        | { waitForSourcePreparation: false; signal?: AbortSignal }
+        | { waitForSourcePreparation?: true; signal?: never }
+      )
   ): Promise<{
     revision: number;
     snapshot: ProjectSnapshot;
@@ -592,7 +591,10 @@ export class HttpProjectRepository implements ProjectRepository {
       const saved = await this.completeSourceProjectUpload(
         response.preparation.uploadId,
         undefined,
-        options
+        {
+          includeDocumentText: options?.includeDocumentText,
+          onSourceProgress: options?.onSourceProgress,
+        }
       );
       return {
         snapshot: saved.snapshot,

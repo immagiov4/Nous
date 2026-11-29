@@ -30,7 +30,10 @@ type ReadyImage = Extract<ImageResult, { kind: 'ready' }> & ImageScope & { viewe
 type ImageEntry = PendingImage | ReadyImage;
 
 const entries = new Map<string, ImageEntry>();
-const savedReferences = new Map<string, { revision: number; ids: Set<string> }>();
+const savedReferences = new Map<
+  string,
+  { revision: number; ids: Set<string>; awaitingRevision?: number }
+>();
 let sessionGeneration: number | undefined;
 let accountId: string | undefined;
 
@@ -68,12 +71,33 @@ export function invalidateProjectImageUrls(projectId: string) {
   }
 }
 
+export function expectProjectImageRevision(projectId: string, revision: number) {
+  synchronizeSession();
+  const saved = savedReferences.get(projectImageScope(projectId.trim()));
+  if (saved && revision > (saved.awaitingRevision ?? saved.revision)) {
+    saved.awaitingRevision = revision;
+  }
+}
+
+export function hasIdleProjectImagesBeforeRevision(projectId: string, revision: number) {
+  synchronizeSession();
+  const scope = projectImageScope(projectId.trim());
+  const saved = savedReferences.get(scope);
+  if (!saved || saved.revision >= revision) return false;
+  for (const entry of entries.values()) {
+    if (entry.projectScope === scope && entry.kind === 'ready' && entry.viewers === 0) return true;
+  }
+  return false;
+}
+
 /** Retire images omitted by a newer saved revision while allowing live drafts to finish. */
 export function reconcileProjectImageUrls(projectId: string, revision: number, snapshot: unknown) {
   synchronizeSession();
   const scope = projectImageScope(projectId.trim());
   const previous = savedReferences.get(scope);
-  if (previous && revision <= previous.revision) return;
+  if (previous && (revision <= previous.revision || revision < (previous.awaitingRevision ?? 0))) {
+    return;
+  }
   let referenced: Set<string>;
   try {
     referenced = new Set(collectProjectAssetReferences(snapshot).map(asset => asset.id));
@@ -87,10 +111,7 @@ export function reconcileProjectImageUrls(projectId: string, revision: number, s
     if (entry.projectScope !== scope) continue;
     const retired = !referenced.has(entry.assetId);
     entry.retireWhenUnused = retired;
-    if (
-      retired &&
-      (previous?.ids.has(entry.assetId) || (entry.kind === 'ready' && entry.viewers === 0))
-    ) {
+    if (retired && entry.kind === 'ready' && entry.viewers === 0) {
       discard(key, entry);
     }
   }
@@ -133,12 +154,13 @@ function beginImage(
   projectId: string,
   ref: ProjectAssetRef
 ): PendingImage {
+  const saved = savedReferences.get(projectScope);
   const entry: PendingImage = {
     assetId: ref.id,
     kind: 'pending',
     controller: new AbortController(),
     projectScope,
-    retireWhenUnused: false,
+    retireWhenUnused: Boolean(saved && !saved.ids.has(ref.id)),
     waiters: new Set(),
   };
   entries.set(key, entry);
@@ -171,7 +193,13 @@ function waitForImage(key: string, entry: PendingImage, signal: AbortSignal): Pr
 function scheduleUnusedRetirement(key: string, entry: ReadyImage) {
   if (!entry.retireWhenUnused || entry.viewers !== 0) return;
   queueMicrotask(() => {
-    if (entry.retireWhenUnused && entry.viewers === 0) discard(key, entry);
+    if (
+      entry.retireWhenUnused &&
+      entry.viewers === 0 &&
+      savedReferences.get(entry.projectScope)?.awaitingRevision === undefined
+    ) {
+      discard(key, entry);
+    }
   });
 }
 

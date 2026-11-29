@@ -5,6 +5,7 @@ import { clearSupabaseSession, saveSupabaseSession } from '../../../services/aut
 import { downloadProjectAssetBytes } from '../../../services/projects/projectAssetClient.ts';
 import {
   acquireProjectImageUrl,
+  expectProjectImageRevision,
   invalidateProjectImageUrls,
   reconcileProjectImageUrls,
 } from '../../../services/projects/projectImageUrls.ts';
@@ -144,6 +145,7 @@ test('a confirmed replacement releases retired images while keeping shared refer
     documentAssets: { usedImages: [{ asset }, { asset: ref }] },
   });
   const retired = await lease();
+  retired.release();
   const signal = new AbortController().signal;
   const shared = await acquireProjectImageUrl('project', ref, signal);
 
@@ -180,6 +182,26 @@ test('releases a raster omitted by a saved revision when its last viewer closes'
   second.release();
   await Promise.resolve();
   expect(revoke.mock.calls).toEqual([[first.url]]);
+
+  const reopened = await lease();
+  reopened.release();
+  await Promise.resolve();
+  expect(revoke.mock.calls).toEqual([[first.url], [reopened.url]]);
+});
+
+test('retains a newly saved raster until its committed references arrive', async () => {
+  reconcileProjectImageUrls('project', 1, {});
+  const image = await lease();
+  expectProjectImageRevision('project', 2);
+  image.release();
+  await Promise.resolve();
+
+  reconcileProjectImageUrls('project', 2, { documentAssets: { usedImages: [{ asset }] } });
+  const reopened = await lease();
+  expect(reopened.url).toBe(image.url);
+  expect(download).toHaveBeenCalledOnce();
+  expect(revoke).not.toHaveBeenCalled();
+  reopened.release();
 });
 
 test('same-account reauthentication replaces the URL and keeps the saved reference baseline', async () => {
@@ -190,21 +212,26 @@ test('same-account reauthentication replaces the URL and keeps the saved referen
 
   expect(currentSession.url).not.toBe(previousSession.url);
   expect(revoke.mock.calls).toEqual([[previousSession.url]]);
+  currentSession.release();
   reconcileProjectImageUrls('project', 2, {});
   expect(revoke.mock.calls).toEqual([[previousSession.url], [currentSession.url]]);
 });
 
-test('an unrelated saved revision does not cancel an unsaved draft image', async () => {
-  reconcileProjectImageUrls('project', 1, { title: 'Draft preview project' });
+test('a removed saved reference does not abort an image still being used by a draft', async () => {
+  reconcileProjectImageUrls('project', 1, { documentAssets: { usedImages: [{ asset }] } });
   const response = createDeferred<Uint8Array>();
   download.mockReturnValueOnce(response.promise);
   const draft = lease();
   reconcileProjectImageUrls('project', 2, { title: 'A new project title' });
   response.resolve(imageBytes);
 
-  expect((await draft).url).toBe('blob:image-1');
+  const image = await draft;
+  expect(image.url).toBe('blob:image-1');
   expect(download.mock.calls[0]?.[2]?.aborted).toBe(false);
   expect(download).toHaveBeenCalledOnce();
+  image.release();
+  await Promise.resolve();
+  expect(revoke).toHaveBeenCalledWith(image.url);
 });
 
 test('a new viewer can load after the last viewer abandons a pending request', async () => {
