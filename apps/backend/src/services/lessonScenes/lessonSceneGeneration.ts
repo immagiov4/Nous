@@ -25,6 +25,7 @@ import {
   supportsComparisonRelations,
 } from '@shared/lessonScene';
 import { interactiveSelectionRules } from '@shared/lessonSceneAnimation';
+import { DIAGRAM_STUDIO_ID } from '@shared/lessonStudios/diagramSpec';
 import type { GeometryStudioId } from '@shared/lessonStudios/geometry';
 import { BANK_GRAPH_STUDIO_OPTION } from '@shared/lessonStudios/graphSpec';
 import type { StudioCheck } from '@shared/lessonStudios/layoutValidation';
@@ -58,6 +59,7 @@ import {
   generateStructuredOutput,
   type StructuredGenerationRequest,
 } from '../structuredGeneration.js';
+import { selectLessonDiagram } from './lessonDiagramSelection.js';
 import {
   resolveImageAnnotation,
   type StageStudioImage,
@@ -1874,6 +1876,49 @@ function sceneDiagnostic(
   });
 }
 
+function diagramSelection(
+  input: GenerateLessonSceneInput,
+  enabled: Awaited<ReturnType<typeof getResolvedLessonSceneConfig>>['enabledStudios'],
+  config: GlobalModelConfig,
+  model: StudioModel,
+  offered: StudioSelection | undefined
+) {
+  const narration = input.studioNarration;
+  if (
+    !narration?.trim() ||
+    enabled === 'all' ||
+    !enabled.has(DIAGRAM_STUDIO_ID) ||
+    !input.allowedSceneTypes?.includes('geometry') ||
+    !input.allowedGeometryStudios?.includes(DIAGRAM_STUDIO_ID)
+  )
+    return undefined;
+  return selectLessonDiagram({
+    decisionId: offered?.decisionId ?? randomUUID(),
+    section: input.lessonMarkdown.slice(0, MAX_VISUAL_LESSON_CHARS),
+    narration,
+    config,
+    model,
+    signal: input.signal,
+    target: input.plan && {
+      concept: input.plan.concept,
+      pedagogicalGoal: input.plan.pedagogicalGoal,
+      factualRequirements: input.plan.factualRequirements,
+    },
+  });
+}
+
+function specialistIsAvailable(
+  specialist: string,
+  types: ReturnType<typeof catalogSelection>['types'],
+  offered: StudioSelection | undefined
+) {
+  if (specialist === 'formula-spotlight') return types.includes(specialist);
+  return (
+    offered?.geometry?.ids.some(id => id === specialist) ||
+    offered?.algorithm?.ids.some(id => id === specialist)
+  );
+}
+
 /** Generates and validates one lesson scene, then chooses its icons. */
 export function generateLessonScene(
   input: GenerateLessonSceneInput & { allowTextFallback: true }
@@ -1898,7 +1943,14 @@ export async function generateLessonScene(
     const bankOutcome = await tryBankGraph(offered, input, model);
     if (bankOutcome) return bankOutcome;
   }
-  if (offered?.imageAnnotate) {
+  const diagram = await diagramSelection(input, enabledStudios, config, model, offered);
+  if (diagram?.route === 'diagram') {
+    input.onValidatedScene?.(diagram.scene);
+    return { kind: 'scene', scene: diagram.scene };
+  }
+  const specialist = diagram?.route === 'specialist' ? diagram.studio : undefined;
+  const enabledSpecialist = specialist && specialistIsAvailable(specialist, types, offered);
+  if (offered?.imageAnnotate && !enabledSpecialist) {
     const imageOutcome = await tryImageStudio(offered, types, input, model);
     if (imageOutcome) return imageOutcome;
   }
