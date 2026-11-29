@@ -142,11 +142,14 @@ test.each([
   }
 });
 
-test('keeps a display equation and its number on their own line in a concept card', async () => {
+test.each([
+  'tagged',
+  'tagged-overlap',
+])('keeps a %s equation and its number on their own line in a concept card', async mode => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   try {
     await page.goto(
-      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula&paired&tagged`
+      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula&paired&${mode}`
     );
     const detail = page.locator('.concept-grid > .concept').nth(2).locator('p');
     await detail.locator('.katex-html .tag').waitFor();
@@ -175,6 +178,41 @@ test('keeps a display equation and its number on their own line in a concept car
     expect(Math.round(geometry.top)).toBeGreaterThanOrEqual(Math.round(geometry.precedingBottom));
     expect(Math.round(geometry.followingTop)).toBeGreaterThanOrEqual(Math.round(geometry.bottom));
     expect(geometry.numberLeft).toBeGreaterThanOrEqual(geometry.right);
+    if (mode === 'tagged-overlap') {
+      const viewport = detail.locator('.scene-math-scroll');
+      const prefix = detail.locator('.katex-html .llap .rule');
+      const [scrollBounds, prefixBounds] = await Promise.all([
+        viewport.boundingBox(),
+        prefix.boundingBox(),
+      ]);
+      if (!scrollBounds || !prefixBounds) throw new Error('Expected the viewport and overlap');
+      expect(Math.round(prefixBounds.x)).toBeGreaterThanOrEqual(Math.round(scrollBounds.x));
+      expect(await viewport.evaluate(element => element.scrollWidth)).toBeGreaterThan(
+        scrollBounds.width
+      );
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+test('keeps reader concept cards in their original tracks when the last card has math', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.goto(
+      `${baseUrl}tests/fixtures/playbackLayout.html?concept-example=grid-formula&concept-surface=reader`
+    );
+    const cards = page.locator('.concept-grid > .concept');
+    await cards.last().locator('.katex-html').waitFor();
+    const tracks = await cards.evaluateAll(elements =>
+      elements.map(element => {
+        const { x, width } = element.getBoundingClientRect();
+        return { x, width };
+      })
+    );
+    expect(tracks).toHaveLength(3);
+    expect(tracks[1].x).toBeGreaterThan(tracks[0].x);
+    expect(tracks[2]).toEqual(tracks[0]);
   } finally {
     await page.close();
   }

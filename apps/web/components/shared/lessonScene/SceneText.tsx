@@ -29,6 +29,10 @@ function mathPaintBounds(content: HTMLElement, range: Range) {
     bounds.top = Math.min(bounds.top, box.top);
     bounds.bottom = Math.max(bounds.bottom, box.bottom);
   }
+  // KaTeX gives left overlaps zero layout width but keeps their painted inner box.
+  for (const overlap of content.querySelectorAll('.llap > .inner')) {
+    bounds.left = Math.min(bounds.left, overlap.getBoundingClientRect().left);
+  }
   return bounds;
 }
 
@@ -63,10 +67,11 @@ function fitScrollableMath(viewport: HTMLSpanElement, content: HTMLElement, rang
 function observeMathOverflow(element: HTMLSpanElement | null) {
   if (!element) return;
   const content = element.querySelector<HTMLElement>('.katex-html') ?? element;
+  const tagged = content.querySelector(':scope > .tag') !== null;
   const math = element.ownerDocument.createRange();
   math.selectNodeContents(content);
   const updateScrollViewport = () => {
-    if (element.scrollWidth > element.clientWidth) {
+    if (tagged || element.scrollWidth > element.clientWidth) {
       fitScrollableMath(element, content, math);
     } else {
       content.style.paddingInlineStart = '';

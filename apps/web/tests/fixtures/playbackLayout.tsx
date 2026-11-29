@@ -170,6 +170,12 @@ if (new URLSearchParams(location.search).has('case')) {
         if (new URLSearchParams(location.search).has('tall')) {
           detail = String.raw`Nessun esito in comune: \(\smash[t]{\frac{\rule{0.15em}{2em}}{2}}\rule{30em}{0.1em}\)`;
         }
+        if (new URLSearchParams(location.search).has('tagged')) {
+          detail = String.raw`Prima: \[x=\frac{1}{2}\tag{1}\] Dopo.`;
+        }
+        if (new URLSearchParams(location.search).has('tagged-overlap')) {
+          detail = String.raw`Prima: \[\llap{\rule{5em}{0.2em}}x=\frac{1}{2}\tag{1111111111}\] Dopo.`;
+        }
         scene = {
           ...scene,
           title: 'Regole della probabilità',
@@ -177,13 +183,7 @@ if (new URLSearchParams(location.search).has('case')) {
           items: items([
             ['Evento', 'Un insieme di esiti possibili', 'point'],
             ['Eventi disgiunti', 'Due eventi senza esiti in comune', 'point'],
-            [
-              'Additività per eventi disgiunti',
-              new URLSearchParams(location.search).has('tagged')
-                ? String.raw`Prima: \[x=\frac{1}{2}\tag{1}\] Dopo.`
-                : detail,
-              'point',
-            ],
+            ['Additività per eventi disgiunti', detail, 'point'],
           ]),
         };
         if (paired) {
