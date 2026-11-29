@@ -211,7 +211,7 @@ let activeModelConfig: GlobalModelConfig = {
   ...DEFAULT_MODEL_CONFIG,
   updatedAt: new Date(0).toISOString(),
 };
-let persistedModelConfigPromise: Promise<GlobalModelConfig> | null = null;
+let persistedModelConfig: GlobalModelConfig | Promise<GlobalModelConfig> | null = null;
 let savedModelProfiles: ModelProfiles | undefined;
 let modelConfigWriteRevision = 0;
 
@@ -638,11 +638,31 @@ export const getResolvedGlobalModelConfig = async (): Promise<GlobalModelConfig>
     return activeModelConfig;
   }
 
-  persistedModelConfigPromise ??= loadPersistedGlobalModelConfig().catch(error => {
-    persistedModelConfigPromise = null;
-    throw error;
-  });
-  return persistedModelConfigPromise;
+  if (persistedModelConfig === null) {
+    const pending = loadPersistedGlobalModelConfig().then(
+      config => {
+        if (persistedModelConfig === pending) persistedModelConfig = config;
+        return config;
+      },
+      error => {
+        if (persistedModelConfig === pending) persistedModelConfig = null;
+        throw error;
+      }
+    );
+    persistedModelConfig = pending;
+  }
+  return persistedModelConfig;
+};
+
+/** Start one shared load when the cache is cold, without attaching callers that can retry. */
+export const ensureGlobalModelConfigReady = (): boolean => {
+  if (!isPersistentModelConfigEnabled()) return true;
+  if (persistedModelConfig === null) {
+    void getResolvedGlobalModelConfig().catch(error => {
+      console.error('[Model config] Failed to load model configuration:', error);
+    });
+  }
+  return persistedModelConfig !== null && !(persistedModelConfig instanceof Promise);
 };
 
 export const getResolvedModelConfigForProvider = async (
@@ -1104,7 +1124,7 @@ export const saveModelProfiles = async (profiles: ModelProfiles, expectedUpdated
   savedModelProfiles = profiles;
   activeModelConfig = { ...activeModelConfig, updatedAt };
   modelConfigWriteRevision += 1;
-  persistedModelConfigPromise = Promise.resolve(activeModelConfig);
+  persistedModelConfig = activeModelConfig;
   return { ...profiles, updatedAt };
 };
 
@@ -1182,7 +1202,7 @@ export const patchAndPersistGlobalModelConfig = async (
     activeModelConfig = config;
     savedModelProfiles = syncDefaultProfileFromFlatPatch(savedModelProfiles, config, patch);
     modelConfigWriteRevision += 1;
-    persistedModelConfigPromise = null;
+    persistedModelConfig = null;
     return config;
   }
 
@@ -1220,7 +1240,7 @@ export const patchAndPersistGlobalModelConfig = async (
   if (writeRevision === modelConfigWriteRevision) {
     activeModelConfig = config;
     if (nextProfiles) savedModelProfiles = nextProfiles;
-    persistedModelConfigPromise = Promise.resolve(config);
+    persistedModelConfig = config;
   }
   return config;
 };
@@ -1230,7 +1250,7 @@ export const resetModelConfigForTesting = (): void => {
     ...DEFAULT_MODEL_CONFIG,
     updatedAt: new Date(0).toISOString(),
   };
-  persistedModelConfigPromise = null;
+  persistedModelConfig = null;
   savedModelProfiles = undefined;
   modelConfigWriteRevision += 1;
 };

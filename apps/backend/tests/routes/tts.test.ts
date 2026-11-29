@@ -142,6 +142,35 @@ describe('POST /api/tts', () => {
     ]);
   });
 
+  test('returns a temporary error during a shared profile load and serves the model afterward', async () => {
+    const loaded = Promise.withResolvers<Response>();
+    const fetchConfig = vi.fn(() => loaded.promise);
+    vi.stubEnv('SUPABASE_URL', 'https://example.supabase.co');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-key');
+    vi.stubGlobal('fetch', fetchConfig);
+    const app = createApp();
+
+    try {
+      for (const attempt of [1, 2]) {
+        const response = await request(app).get('/api/tts/models').timeout({ response: 1_000 });
+        expect(response.status, `catalog request ${attempt}`).toBe(503);
+      }
+      expect(fetchConfig).toHaveBeenCalledOnce();
+
+      loaded.resolve(Response.json([{ tts_model: FLASH_MODEL }]));
+      await modelConfig.getResolvedGlobalModelConfig();
+      const retry = await request(app).get('/api/tts/models');
+      expect(retry.status).toBe(200);
+      expect(retry.body.defaultModel).toBe(FLASH_MODEL);
+      expect(fetchConfig).toHaveBeenCalledOnce();
+    } finally {
+      loaded.resolve(Response.json([]));
+      await modelConfig.getResolvedGlobalModelConfig();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
   test.each([
     'before',
     'during',

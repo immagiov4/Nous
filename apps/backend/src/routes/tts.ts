@@ -4,14 +4,16 @@ import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
 import { type Request, type Response, Router } from 'express';
 import * as z from 'zod';
 import { getCurrentUser } from '../auth/currentUser.js';
-import { getResolvedModelConfigForUser } from '../config/modelConfig.js';
+import {
+  ensureGlobalModelConfigReady,
+  getResolvedModelConfigForUser,
+} from '../config/modelConfig.js';
 import { prepareSpeech, synthesizeSpeech } from '../services/speechPreparation.js';
 import { MAX_TTS_TEXT_CHARS, OpenRouterTtsError, ttsClient } from '../services/ttsClient.js';
 import {
   LessonPlaybackStaleError,
   LessonPlaybackTargetError,
 } from '../workflows/lessonPlaybackApi.js';
-import { raceOperationWithAbort } from '../workflows/workflowStepAttempt.js';
 
 const router = Router();
 const speechTargetSchema = z
@@ -24,6 +26,7 @@ const speechSourceSchema = z
   })
   .refine(source => Boolean(source.block) === Boolean(source.target));
 const TTS_AUDIO_CACHE_MAX_AGE_SECONDS = 3_600;
+const TTS_MODELS_UNAVAILABLE = 'Impossibile recuperare i modelli TTS.';
 
 /**
  * GET /api/tts/models
@@ -31,17 +34,12 @@ const TTS_AUDIO_CACHE_MAX_AGE_SECONDS = 3_600;
  */
 router.get('/models', async (req: Request, res: Response) => {
   if (res.destroyed) return;
-  const controller = new AbortController();
-  res.once('close', () => controller.abort());
   try {
-    const user = getCurrentUser(req);
-    const resolution = await raceOperationWithAbort(
-      () => getResolvedModelConfigForUser(user),
-      controller.signal
-    );
-    if (resolution.status === 'aborted') return;
-    if (resolution.status === 'failed') throw resolution.error;
-    const { ttsModel } = resolution.value;
+    if (!ensureGlobalModelConfigReady()) {
+      return res.status(503).json({ success: false, error: TTS_MODELS_UNAVAILABLE });
+    }
+    const { ttsModel } = await getResolvedModelConfigForUser(getCurrentUser(req));
+    if (res.destroyed) return;
     const models = await ttsClient.listModels();
     res.json({
       success: true,
@@ -52,7 +50,7 @@ router.get('/models', async (req: Request, res: Response) => {
     console.error('[TTS Models Route] Error:', error);
     res.status(502).json({
       success: false,
-      error: 'Impossibile recuperare i modelli TTS.',
+      error: TTS_MODELS_UNAVAILABLE,
     });
   }
 });

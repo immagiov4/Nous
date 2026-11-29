@@ -84,7 +84,7 @@ Sources: [apps/backend/tests/services/ttsClient.test.ts:40-108](https://github.c
 
 ## 👁️ Observability
 
-Use `GET /api/tts/models` with the reader's session to see the resolved model ID. The TTS backend log records the model and voice sent to OpenRouter. Successful single-request synthesis returns the provider's `X-Generation-Id` when available.
+Use `GET /api/tts/models` with the reader's session to see the resolved model ID. While model settings load, the endpoint returns 503 and the reader retries on its next status poll. The TTS backend log records the model and voice sent to OpenRouter. Successful single-request synthesis returns the provider's `X-Generation-Id` when available.
 
 ## Frontend Integration
 
