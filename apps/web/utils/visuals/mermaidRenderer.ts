@@ -32,13 +32,14 @@ const runMermaidTask = <T>(task: (mermaid: Mermaid) => Promise<T>): Promise<T> =
 export function prewarmPlaybackMermaid() {
   if (playbackWarmup) return playbackWarmup;
   const deadline = new AbortController();
-  let settled = false;
+  let drawing = false;
   // Loading the optional module must not hold the global drawing queue.
   const pending = import('mermaid')
     .then(() => {
       if (deadline.signal.aborted) return;
       return runMermaidTask(async mermaid => {
         if (deadline.signal.aborted) return;
+        drawing = true;
         mermaid.initialize({ securityLevel: 'strict', startOnLoad: false });
         // Parsing alone leaves the layout and drawing code cold for the first real diagram.
         for (const code of [
@@ -52,7 +53,7 @@ export function prewarmPlaybackMermaid() {
       });
     })
     .finally(() => {
-      settled = true;
+      drawing = false;
     });
   playbackWarmup = {
     wait: waitForPlaybackCancellation(pending, deadline.signal, OPTIONAL_WARMUP_TIMEOUT_MS).catch(
@@ -61,7 +62,7 @@ export function prewarmPlaybackMermaid() {
         reportWarmupFailure(error);
       }
     ),
-    canPrepare: () => settled,
+    canPrepare: () => !drawing,
   };
   return playbackWarmup;
 }

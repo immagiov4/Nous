@@ -153,3 +153,37 @@ test('an overdue optional drawing releases other views and later requests can re
     renderMermaidDiagram('sequenceDiagram\nA->>B: Message', false, signal)
   ).resolves.toContain('Diagramma');
 });
+
+test('a warmup that expires before drawing leaves real requests in their normal queue', async () => {
+  vi.resetModules();
+  const renderer = await import('../../../utils/visuals/mermaidRenderer.ts');
+  vi.useFakeTimers();
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  let finishDrawing = () => {};
+  vi.mocked(mermaid.render).mockImplementationOnce(() =>
+    new Promise<void>(resolve => {
+      finishDrawing = resolve;
+    }).then(() => ({ svg: '<svg />', diagramType: 'flowchart' }))
+  );
+  const signal = new AbortController().signal;
+  const first = renderer.renderMermaidDiagram('flowchart LR\nA --> B', false, signal);
+  const observed = vi.fn();
+  let second: Promise<unknown> | undefined;
+  try {
+    await vi.waitFor(() => expect(mermaid.render).toHaveBeenCalledOnce());
+    const warmup = renderer.prewarmPlaybackMermaid();
+    second = renderer
+      .renderMermaidDiagram('sequenceDiagram\nA->>B: Message', false, signal)
+      .then(observed, observed);
+    await vi.runOnlyPendingTimersAsync();
+    await warmup.wait;
+    expect(observed).not.toHaveBeenCalled();
+  } finally {
+    finishDrawing();
+    await first;
+    await second;
+    vi.useRealTimers();
+    warning.mockRestore();
+  }
+  expect(observed).toHaveBeenCalledWith(expect.stringContaining('Diagramma'));
+});
