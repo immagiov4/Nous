@@ -597,7 +597,7 @@ export async function selectLessonDiagram(input: DiagramRequest) {
 
 function declineDiagram(
   input: DiagramRequest,
-  reason: z.infer<(typeof valueProposal.options)[1]>['reason'],
+  reason: z.infer<(typeof valueProposal.options)[1]>['reason'] | 'attempts-exhausted',
   initialDecision = false
 ): { route: 'text' | 'catalog' } {
   const route =
@@ -613,6 +613,7 @@ async function extractLessonDiagram(
 ) {
   let feedback: Feedback | undefined;
   let previous: ProposedScene | undefined;
+  const schema = input.requireWhiteboardValue ? valueProposal : proposal;
   const system = input.requireWhiteboardValue
     ? `${visualValueGuide} ${extractionDetails}`
     : `Draw one real relation that helps explain the central teaching point in the passage. ${extractionDetails}`;
@@ -620,7 +621,7 @@ async function extractLessonDiagram(
     const result = await requestOutput(
       input,
       request,
-      input.requireWhiteboardValue ? valueProposal : proposal,
+      schema,
       system,
       {
         ...facts,
@@ -654,5 +655,5 @@ async function extractLessonDiagram(
     }
     diagramDiagnostic(input, 'rejected', { stage: feedback.stage, field: feedback.field, request });
   }
-  return declineDiagram(input, 'unsupported');
+  return declineDiagram(input, 'attempts-exhausted');
 }

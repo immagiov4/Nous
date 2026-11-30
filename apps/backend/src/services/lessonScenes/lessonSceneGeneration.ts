@@ -1952,10 +1952,12 @@ export async function generateLessonScene(
     if (bankOutcome) return bankOutcome;
   }
   const diagram = await diagramSelection(input, enabledStudios, config, model, offered, types);
-  if (diagram?.route === 'text') return { kind: 'text' };
-  if (diagram?.route === 'scene') {
-    input.onValidatedScene?.(diagram.scene);
-    return { kind: 'scene', scene: diagram.scene };
+  switch (diagram?.route) {
+    case 'text':
+      return { kind: 'text' };
+    case 'scene':
+      input.onValidatedScene?.(diagram.scene);
+      return { kind: 'scene', scene: diagram.scene };
   }
   if (offered?.imageAnnotate && !diagram) {
     const imageOutcome = await tryImageStudio(offered, types, input, model);
