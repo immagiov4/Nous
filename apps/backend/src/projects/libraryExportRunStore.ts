@@ -4,6 +4,7 @@ import {
   type LibraryExportPhase,
   type LibraryExportStatus,
 } from '@shared/libraryExportContract';
+import { PERSISTED_VALUE_SETS } from '@shared/persistedValueSets';
 import type { LibraryFolder, LibraryPlacement } from '@shared/projectContract';
 import postgres, { type Sql } from 'postgres';
 import * as z from 'zod';
@@ -161,15 +162,8 @@ const placementSchema = z.object({
   projectId: z.string(),
   updatedAt: z.string(),
 });
-const statusSchema = z.enum(['running', 'completed', 'failed', 'cancelled', 'downloaded']);
-const phaseSchema = z.enum([
-  'preparing',
-  'project-archive',
-  'library-archive',
-  'integrity-check',
-  'ready',
-  'failed',
-]);
+const statusSchema = z.enum(PERSISTED_VALUE_SETS['library_export_runs.status']);
+const phaseSchema = z.enum(PERSISTED_VALUE_SETS['library_export_runs.phase']);
 
 const toSafeNumber = (value: number | string): number => {
   const parsed = Number(value);

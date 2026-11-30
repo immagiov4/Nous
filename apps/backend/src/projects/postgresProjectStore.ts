@@ -14,6 +14,7 @@ import {
   SIBLING_ORDER_STEP,
   type SiblingItem,
 } from '@shared/libraryOrdering';
+import type { PersistedValue } from '@shared/persistedValueSets';
 import {
   decodeProjectBackupArchive,
   PROJECT_BACKUP_MAX_ENTRIES,
@@ -195,7 +196,7 @@ interface ProjectSourceRow {
 
 interface ProjectSourceMetadataRow extends ProjectSourceRow {
   source_id: string;
-  source_kind: 'archive' | 'file';
+  source_kind: StoredProjectSourceKind;
 }
 
 interface ProjectSourceFileRow extends ProjectSourceRow {
@@ -213,10 +214,14 @@ interface ProjectSourceObjectPathRow {
   object_path: string;
 }
 
+type StoredProjectSourceKind = PersistedValue<'project_sources.source_kind'>;
+type StoredProjectSourceEntryKind = PersistedValue<'project_source_entries.kind'>;
+type StoredProjectSourceContentKind = PersistedValue<'project_source_entries.content_kind'>;
+
 interface ProjectSourceArchiveEntryRow {
   byte_size: number | string | null;
-  content_kind: 'binary' | 'text' | null;
-  kind: 'directory' | 'file';
+  content_kind: StoredProjectSourceContentKind | null;
+  kind: StoredProjectSourceEntryKind;
   path: string;
   preview: string | null;
   source_hash: string | null;
@@ -228,12 +233,12 @@ interface ProjectSourceArchiveIndexRow {
   archive_source_hash: string;
   archive_source_id: string;
   byte_size: number | string | null;
-  content_kind: 'binary' | 'text' | null;
-  kind: 'directory' | 'file' | null;
+  content_kind: StoredProjectSourceContentKind | null;
+  kind: StoredProjectSourceEntryKind | null;
   path: string | null;
   preview: string | null;
   source_hash: string | null;
-  source_kind: 'archive' | 'file';
+  source_kind: StoredProjectSourceKind;
   warning_reason: SourceArchivePdfWarningReason | null;
 }
 
@@ -252,15 +257,15 @@ interface ProjectSourceArchiveBatchRepair {
 
 interface ProjectSourceArchiveStoredFileRow {
   byte_size: number;
-  content_kind: 'binary' | 'text';
+  content_kind: StoredProjectSourceContentKind;
   object_path: string;
   source_hash: string;
 }
 
 interface ProjectSourceArchiveEntryMetadata {
   byte_size: number | null;
-  content_kind: 'binary' | 'text' | null;
-  kind: 'directory' | 'file';
+  content_kind: StoredProjectSourceContentKind | null;
+  kind: StoredProjectSourceEntryKind;
   object_path: string | null;
   path: string;
   preview: string | null;
@@ -283,7 +288,7 @@ interface PreparedProjectSource {
   objects: PreparedProjectSourceObject[];
   primaryRef: ProjectSourceRef;
   releaseAdmission?: () => void;
-  sourceKind: 'archive' | 'file';
+  sourceKind: StoredProjectSourceKind;
   temporaryDirectory?: string;
 }
 

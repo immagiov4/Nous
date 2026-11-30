@@ -24,8 +24,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
-      - name: Build production backend with separate aeneas process
-        run: docker build --target backend .
+      - name: Build production backend and verify its release commit
+        run: |
+          commit=$(git rev-parse HEAD)
+          docker build --target backend --build-arg "NOUS_RELEASE_COMMIT=$commit" --tag nous-backend-ci .
+          actual=$(docker run --rm --entrypoint printenv nous-backend-ci NOUS_RELEASE_COMMIT)
+          test "$actual" = "$commit"
 
   test:
     runs-on: ubuntu-latest
@@ -411,6 +415,11 @@ jobs:
       - name: Compare candidate with previous production
         run: bun --bun vitest run --config apps/web/vitest.config.ts apps/backend/tests/workflows/productionRegistryCompatibility.test.ts
 
+      - name: Verify production Compose release configuration
+        env:
+          NOUS_TEST_RELEASE_COMPOSE: '1'
+        run: bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose build argument"
+
       - name: Authenticate Supabase image pulls
         uses: docker/login-action@v3
         with:
@@ -422,6 +431,14 @@ jobs:
         env:
           SUPABASE_AUTH_SMTP_PASS: ci-placeholder-not-used
         run: bunx supabase start
+
+      - name: Verify persisted application values
+        id: persisted-values
+        continue-on-error: true
+        run: |
+          eval "$(bunx supabase status -o env)"
+          WORKFLOW_INTEGRATION_DATABASE_URL="$DB_URL" SUPABASE_URL="$API_URL" \
+            SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" bun run test:persisted-values:runner
 
       - name: Run Canonical Auth/RLS Contract
         run: bun run test:supabase-contract
@@ -448,6 +465,10 @@ jobs:
         run: |
           eval "$(bunx supabase status -o env)"
           WORKFLOW_INTEGRATION_DATABASE_URL="$DB_URL" bun run test:workflow-postgres
+
+      - name: Require persisted application values to pass
+        if: ${{ !cancelled() && steps.persisted-values.outcome == 'failure' }}
+        run: exit 1
 
       - name: Stop Local Supabase
         if: always()

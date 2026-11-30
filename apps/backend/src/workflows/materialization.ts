@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { PersistedValue } from '@shared/persistedValueSets';
 import type { ZodType } from 'zod';
 
 import { assertWorkflowExecutionDefaults, resolveWorkflowStepConfig } from './config.js';
@@ -41,7 +42,7 @@ export interface MaterializedWorkflowNode {
   output?: unknown;
   parentInstanceId: string | undefined;
   runtimeState: Record<string, unknown> | undefined;
-  status: 'completed' | 'queued' | 'waiting';
+  status: PersistedValue<'workflow_node_runs.status (initial)'>;
   timeoutMs: number;
 }
 

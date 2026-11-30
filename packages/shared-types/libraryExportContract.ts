@@ -1,3 +1,4 @@
+import type { PersistedValue } from './persistedValueSets';
 import type { LibraryFolder, LibraryPlacement } from './projectContract';
 
 export const LIBRARY_ARCHIVE_FORMAT = 'nous-library-archive';
@@ -64,15 +65,8 @@ export const findLibraryOrganizationIssue = (
   return null;
 };
 
-export type LibraryExportStatus = 'cancelled' | 'completed' | 'downloaded' | 'failed' | 'running';
-
-export type LibraryExportPhase =
-  | 'preparing'
-  | 'project-archive'
-  | 'library-archive'
-  | 'integrity-check'
-  | 'ready'
-  | 'failed';
+export type LibraryExportStatus = PersistedValue<'library_export_runs.status'>;
+export type LibraryExportPhase = PersistedValue<'library_export_runs.phase'>;
 
 export interface LibraryExportProgress {
   archiveBytes?: number;

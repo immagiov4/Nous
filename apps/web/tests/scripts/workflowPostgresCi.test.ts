@@ -50,6 +50,27 @@ function requireStep(name: string): WorkflowStep {
 }
 
 describe('workflow PostgreSQL CI contract', () => {
+  test('refuses to configure the persisted-values database outside GitHub Actions', () => {
+    const result = spawnSync(
+      'bun',
+      ['run', 'test:persisted-values:runner', '--project', 'general'],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GITHUB_ACTIONS: '',
+          NOUS_PROOF_SUPABASE_WORKDIR: 'another-local-proof',
+          WORKFLOW_INTEGRATION_DATABASE_URL: '',
+          DATABASE_URL: '',
+        },
+        timeout: 15_000,
+        windowsHide: true,
+      }
+    );
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain('The persisted-values contract runs only in GitHub Actions.');
+  });
+
   test('runs pull request branches once and cancels superseded runs', () => {
     expect(workflow.on.push.branches).toEqual(['main']);
     expect(workflow.on.pull_request).toBeNull();
@@ -292,10 +313,22 @@ describe('workflow PostgreSQL CI contract', () => {
     expect(result.status).toBe(quality === 'success' && browser === 'success' ? 0 : 1);
   });
 
-  test('validates dependencies through the backend build without a redundant export', () => {
-    expect(
-      workflow.jobs['docker-dependencies'].steps.map(step => step.run).filter(Boolean)
-    ).toEqual(['docker build --target backend .']);
+  test('builds the backend once and checks the release commit in the resulting image', () => {
+    expect(workflow.jobs['docker-dependencies'].steps.filter(step => step.run)).toMatchObject([
+      {
+        run: [
+          'commit=$(git rev-parse HEAD)',
+          'docker build --target backend --build-arg "NOUS_RELEASE_COMMIT=$commit" --tag nous-backend-ci .',
+          'actual=$(docker run --rm --entrypoint printenv nous-backend-ci NOUS_RELEASE_COMMIT)',
+          'test "$actual" = "$commit"',
+          '',
+        ].join('\n'),
+      },
+    ]);
+    expect(requireStep('Verify production Compose release configuration')).toMatchObject({
+      env: { NOUS_TEST_RELEASE_COMPOSE: '1' },
+      run: 'bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose build argument"',
+    });
   });
 
   test('keeps staging credentials on trusted main pushes', () => {

@@ -1,3 +1,4 @@
+import type { PersistedValue } from '@shared/persistedValueSets';
 import type { ProjectBackupAssetInput } from '@shared/projectBackupArchive';
 import {
   buildImportedProjectAssetIdentity,
@@ -25,9 +26,9 @@ interface ImportedProjectAssetRow {
   media_type: string;
   node_instance_id: string | null;
   object_path: string;
-  origin_kind: 'archive-import' | 'workflow';
+  origin_kind: PersistedValue<'project_assets.origin_kind'>;
   project_id: string;
-  state: 'active' | 'deletion-pending' | 'staged';
+  state: PersistedValue<'project_assets.state'>;
   user_id: string;
   workflow_run_id: string | null;
 }

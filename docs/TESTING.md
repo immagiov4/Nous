@@ -112,6 +112,14 @@ Both names run the canonical local Auth/RLS contract. See [Deployment](DEPLOYMEN
 
 Pull requests run this contract against the disposable local Supabase stack. CI exposes managed staging credentials only to the trusted `main` revision after merge.
 
+### Persisted application values
+
+The **Verify persisted application values** step runs on the disposable Supabase stack for every pull request. Each case names a column and application value, calls the repository that writes it, and checks the saved value. A rejected write identifies the failing case in the Actions log. The same step reports the added CI wall time.
+
+This suite runs in GitHub Actions on the disposable Supabase stack already started by the job. It reconciles feedback and writes the global model configuration, so it requires a database dedicated to that run.
+
+When a write accepts a new closed set for a CHECK, enum, or lookup constraint, declare its runtime tuple in the [persisted value registry](../packages/shared-types/persistedValueSets.ts) and derive the TypeScript type from it. The [writer table](../apps/backend/tests/integration/persistedValues.integration.test.ts) requires a case for every registered set. For database defaults and states produced by lifecycle commands, cover the transition that writes the value.
+
 ## Durable workflow PostgreSQL contract
 
 Run the real persistence, claim, fencing, recovery, signal, fan-out, outbox, undo, and abrupt worker-process recovery contract against an isolated migrated PostgreSQL database:
@@ -128,9 +136,11 @@ Evidence from three successful `main` runs on 2026-08-15 (Actions runs 319061232
 
 ### Previous production upgrade
 
+The `supabase-contract` job uses `docker compose config` to verify that the redeploy script's SHA resolves to the backend build argument in the self-hosted profile. To run that check locally with Docker Compose installed, set `NOUS_TEST_RELEASE_COMPOSE=1` and run `bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose build argument"`. The existing `docker-dependencies` job verifies that its single backend image build preserves the SHA in the container environment.
+
 CI reads the deployed backend commit from [production health](https://nous.giovbox.com/health), checks it out separately, and reconstructs its workflow manifest with `bun run workflow:capture-deployment --local`. The compatibility test checks that the candidate keeps the tracked migration files and all versions previously exported from the production database, including applied versions absent from the released checkout. It also checks that the candidate resolves every workflow definition the release supported. The PostgreSQL contract seeds the manifest through the deployment store and checks that startup reconciliation persists the candidate manifest.
 
-The `Prepare previous-production baseline` step logs the commit it uses. If the endpoint is unavailable or supplies no valid SHA, CI logs a warning and uses the [committed baseline](../apps/backend/tests/workflows/fixtures/previousProductionWorkflowDeployment.fixture.ts) and applied migration list. Local tests also use these files by default. CI refreshes `origin/main` when a reported SHA is missing from its history. It stops if the refreshed history excludes that SHA or if reconstruction fails. Model overrides change execution defaults, which the workflow definition manifest leaves out of the hash. The [pre-swap check](DEPLOYMENT.md#setup-and-normal-operations) remains authoritative because it reads the live database and runs with the deployed model configuration.
+The `Prepare previous-production baseline` step logs the commit it uses. If the endpoint is unavailable or supplies no valid SHA, the step warns in the log and job summary and continues with the [committed baseline](../apps/backend/tests/workflows/fixtures/previousProductionWorkflowDeployment.fixture.ts) and applied migration list. Local tests also use these files by default. CI refreshes `origin/main` when a reported SHA is missing from its history. It stops if the refreshed history excludes that SHA or if reconstruction fails. Model overrides change execution defaults, which the workflow definition manifest leaves out of the hash. The [pre-swap check](DEPLOYMENT.md#setup-and-normal-operations) remains authoritative because it reads the live database and runs with the deployed model configuration.
 
 To inspect the persisted registry during diagnosis, run `bun run workflow:capture-deployment <manifest.json> <applied-versions.txt>` from the deployed checkout with an authorized `DATABASE_URL`. The command reads both records in one read-only transaction and writes the named files to [the workflow fixtures directory](../apps/backend/tests/workflows/fixtures/). Append `--previous <released-commit>` to select the previous registry entry while keeping the migration list current to the export.
 

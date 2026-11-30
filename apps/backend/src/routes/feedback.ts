@@ -10,12 +10,13 @@ import {
   type FeedbackWorkflowSnapshot,
   MAX_FEEDBACK_BREADCRUMB_ENTRIES,
 } from '@shared/feedbackDiagnosticsContract';
+import { PERSISTED_VALUE_SETS } from '@shared/persistedValueSets';
 import { type NextFunction, type Request, type Response, Router } from 'express';
 
 import { getCurrentUser } from '../auth/currentUser.js';
 import { getFeedbackService, kickFeedbackOutboxWorker } from '../services/feedbackService.js';
 import {
-  type FeedbackCategory,
+  type AppFeedbackCategory,
   type FeedbackConsoleEntry,
   type FeedbackDiagnostics,
   FeedbackRateLimitError,
@@ -26,7 +27,9 @@ import { buildSha256HexDigest } from '../utils/hash.js';
 import { sanitizeDiagnosticText } from '../utils/sanitizeDiagnosticText.js';
 import { isRecord, readOptionalString } from '../utils/validation.js';
 
-const FEEDBACK_CATEGORIES = new Set<FeedbackCategory>(['bug', 'enhancement']);
+const FEEDBACK_CATEGORIES = new Set<AppFeedbackCategory>(
+  PERSISTED_VALUE_SETS['feedback_reports.category (app)']
+);
 const CONSOLE_LEVELS = new Set<FeedbackConsoleEntry['level']>(['debug', 'error', 'info', 'warn']);
 const MAX_DESCRIPTION_LENGTH = 5_000;
 const MAX_TITLE_LENGTH = 160;
@@ -56,7 +59,7 @@ const FEEDBACK_WORKFLOW_OPERATION_SET = new Set(FEEDBACK_WORKFLOW_OPERATIONS);
 const FEEDBACK_WORKFLOW_STATUS_SET = new Set(FEEDBACK_WORKFLOW_STATUSES);
 
 interface ParsedFeedbackInput {
-  category: FeedbackCategory;
+  category: AppFeedbackCategory;
   clientRequestId?: string;
   description: string;
   diagnostics: FeedbackDiagnostics;
@@ -396,7 +399,7 @@ const parseScreenshot = (value: unknown): FeedbackScreenshot | null | undefined 
 };
 
 const parseFeedbackInput = (body: unknown): ParsedFeedbackInput | null => {
-  if (!isRecord(body) || !FEEDBACK_CATEGORIES.has(body.category as FeedbackCategory)) {
+  if (!isRecord(body) || !FEEDBACK_CATEGORIES.has(body.category as AppFeedbackCategory)) {
     return null;
   }
 
@@ -425,7 +428,7 @@ const parseFeedbackInput = (body: unknown): ParsedFeedbackInput | null => {
     return null;
   }
 
-  const category = body.category as FeedbackCategory;
+  const category = body.category as AppFeedbackCategory;
   const screenshot = category === 'bug' ? parseScreenshot(body.screenshot) : undefined;
   if (screenshot === null) {
     return null;
