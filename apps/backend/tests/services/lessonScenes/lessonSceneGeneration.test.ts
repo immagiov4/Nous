@@ -472,6 +472,9 @@ test('lets a factual but redundant diagram go to the catalog without spending a 
     'lesson_whiteboard_source_review',
     'lesson_scene',
   ]);
+  const [specialistRequest] = generateStructuredOutputMock.mock.calls[0];
+  const [catalogRequest] = generateStructuredOutputMock.mock.calls[3];
+  expect(catalogRequest.model).toEqual(specialistRequest.model);
 });
 
 test('keeps the narration when there is nothing to sketch and text alone is allowed', async () => {
@@ -492,9 +495,25 @@ test('keeps the narration when there is nothing to sketch and text alone is allo
 });
 
 test.each([
-  new DOMException('The operation timed out.', 'TimeoutError'),
-  new CodexAppServerError('Turn start timed out.', 'timeout'),
-])('recovers an authored catalog scene when the whiteboard hands off and $name times out', async timeout => {
+  {
+    name: 'transport',
+    timeout: new DOMException('The operation timed out.', 'TimeoutError'),
+    narration: whiteboardSource,
+  },
+  {
+    name: 'Codex with short narration',
+    timeout: new CodexAppServerError('Turn start timed out.', 'timeout'),
+    narration: 'Ada invia moduli.',
+  },
+  {
+    name: 'transport with oversized identifiers',
+    timeout: new DOMException('The operation timed out.', 'TimeoutError'),
+    narration: `${'a'.repeat(650)} respinge ${'b'.repeat(650)} accetta.`,
+  },
+])('recovers an authored catalog scene when the whiteboard hands off and the request times out ($name)', async ({
+  timeout,
+  narration,
+}) => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const onValidatedScene = vi.fn();
   generateStructuredOutputMock
@@ -504,13 +523,17 @@ test.each([
 
   const outcome = await generateLessonScene({
     ...whiteboardInput,
+    lessonMarkdown: narration,
+    studioNarration: narration,
+    sectionTitle: '',
+    sectionDescription: '',
     requireWhiteboardValue: true,
     onValidatedScene,
   });
   expect(outcome).toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
   if (outcome.kind !== 'scene' || outcome.scene.type !== 'concepts')
     throw new Error('Expected the authored catalog scene.');
-  expect(outcome.scene.items.some(item => whiteboardSource.includes(item.label))).toBe(true);
+  expect(outcome.scene.items.every(item => narration.includes(item.label))).toBe(true);
   expect(onValidatedScene).toHaveBeenCalledExactlyOnceWith(outcome.scene);
 });
 

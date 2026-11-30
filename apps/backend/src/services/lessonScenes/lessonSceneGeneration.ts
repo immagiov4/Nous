@@ -1872,9 +1872,10 @@ async function recoverStudioCatalog(
 function retainAuthoredCatalogScene(
   input: GenerateLessonSceneInput,
   decisionId: string,
-  phrases: readonly string[]
+  phrases: readonly string[],
+  fallbackNarration?: string
 ) {
-  const scene = authoredCatalogScene(input, phrases);
+  const scene = authoredCatalogScene(input, phrases, fallbackNarration);
   console.info('[lesson-studio] authored catalog scene retained', { decisionId });
   input.onValidatedScene?.(scene);
   return { kind: 'scene' as const, scene };
@@ -2018,7 +2019,7 @@ export async function generateLessonScene(
       onOutputPath: path => {
         outputPath = path;
       },
-      ...(studio ? { model } : { config, slot: 'scene' }),
+      ...(selection.traceStudio ? { model } : { config, slot: 'scene' }),
       output: {
         name: studio ? 'lesson_studio_selection' : 'lesson_scene',
         schema: outputSchema,
@@ -2052,8 +2053,9 @@ export async function generateLessonScene(
   ).then(resolveResponse, error => {
     input.signal.throwIfAborted();
     if (isWhiteboardHandoff && catalog.types.includes('concepts') && isSceneRequestTimeout(error)) {
-      const phrases = offered?.phrases ?? segmentStudioPhrases(input.studioNarration ?? '');
-      return retainAuthoredCatalogScene(input, diagram.decisionId, phrases);
+      const narration = input.studioNarration ?? '';
+      const phrases = offered?.phrases ?? segmentStudioPhrases(narration);
+      return retainAuthoredCatalogScene(input, diagram.decisionId, phrases, narration);
     }
     if (!studio && !isInvalidLessonVisualStructuredOutput(error)) throw error;
     if (studio && !isInvalidLessonVisualStructuredOutput(error))
