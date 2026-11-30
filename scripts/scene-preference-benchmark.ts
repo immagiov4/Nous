@@ -185,7 +185,7 @@ const positiveInteger = (value: string) => {
 type Generate =
   typeof import('../apps/backend/src/services/lessonScenes/lessonSceneGeneration.js').generateLessonScene;
 type VisualConfig =
-  import('../apps/backend/src/services/lessonVisualModelConfig.js').LessonVisualModelConfig;
+  import('../apps/backend/src/services/visuals/lessonVisualModelConfig.js').LessonVisualModelConfig;
 
 /** Stop at the existing validated-scene callback, before any icon embeddings or icon model calls. */
 export const measureCase = async (input: {
@@ -327,7 +327,7 @@ export async function runBenchmark(args: string[]) {
     '../apps/backend/src/services/lessonScenes/lessonSceneGeneration.js'
   );
   const { resolveLessonVisualModelConfig } = await import(
-    '../apps/backend/src/services/lessonVisualModelConfig.js'
+    '../apps/backend/src/services/visuals/lessonVisualModelConfig.js'
   );
   const config = await getResolvedGlobalModelConfig();
   const visualConfig = resolveLessonVisualModelConfig(config);

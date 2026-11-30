@@ -8,8 +8,8 @@ import {
   ensureGlobalModelConfigReady,
   getResolvedModelConfigForUser,
 } from '../config/modelConfig.js';
-import { prepareSpeech, synthesizeSpeech } from '../services/speechPreparation.js';
-import { MAX_TTS_TEXT_CHARS, OpenRouterTtsError, ttsClient } from '../services/ttsClient.js';
+import { prepareSpeech, synthesizeSpeech } from '../services/speech/speechPreparation.js';
+import { MAX_TTS_TEXT_CHARS, OpenRouterTtsError, ttsClient } from '../services/speech/ttsClient.js';
 import {
   LessonPlaybackStaleError,
   LessonPlaybackTargetError,

@@ -6,7 +6,7 @@ import {
   getGlobalModelConfig,
   getResolvedGlobalModelConfig,
 } from '../apps/backend/src/config/modelConfig.js';
-import { runCodexAppServerTurn } from '../apps/backend/src/services/codexAppServer.js';
+import { runCodexAppServerTurn } from '../apps/backend/src/services/providers/codexAppServer.js';
 import { flawedAutomationLesson } from '../apps/backend/tests/fixtures/lessonReviewQuality.js';
 import { type RunManifest, withRunEvidence } from './run-evidence.js';
 
@@ -18,12 +18,14 @@ vi.mock('../apps/backend/src/config/modelConfig.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../apps/backend/src/config/modelConfig.js')>()),
   getResolvedGlobalModelConfig: vi.fn(),
 }));
-vi.mock('../apps/backend/src/services/codexAppServer.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('../apps/backend/src/services/codexAppServer.js')>()),
+vi.mock('../apps/backend/src/services/providers/codexAppServer.js', async importOriginal => ({
+  ...(await importOriginal<
+    typeof import('../apps/backend/src/services/providers/codexAppServer.js')
+  >()),
   runCodexAppServerTurn: vi.fn(),
   closeManagedCodexAccountClient: vi.fn(),
 }));
-vi.mock('../apps/backend/src/services/lessonGenerationModel.js', () => ({
+vi.mock('../apps/backend/src/services/lesson-generation/lessonGenerationModel.js', () => ({
   generateLessonContent: vi.fn(async () => flawedAutomationLesson),
   reviewLessonContentDraftStrict: vi.fn(async () => flawedAutomationLesson),
 }));

@@ -24,11 +24,11 @@ import type {
   ProjectSourceArchiveIndex,
   ProjectStore,
 } from '../projects/types.js';
-import { readConfiguredProjectLanguage } from '../services/lessonGenerationSources.js';
+import { readConfiguredProjectLanguage } from '../services/lesson-generation/lessonGenerationSources.js';
 import {
   readPreparedProjectPdfText,
   readProjectSourceMaterial,
-} from '../services/projectSourceText.js';
+} from '../services/sources/projectSourceText.js';
 import { isRecord } from '../utils/validation.js';
 import {
   buildCourseChunkMappingBatches,

@@ -13,7 +13,7 @@ import {
 import {
   normalizeCodexReasoningEffort,
   withSettledCodexUsage,
-} from '../apps/backend/src/services/codexAppServer.js';
+} from '../apps/backend/src/services/providers/codexAppServer.js';
 import {
   type ModelExchange,
   withModelExchanges,

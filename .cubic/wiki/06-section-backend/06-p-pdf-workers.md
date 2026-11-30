@@ -3,10 +3,10 @@
 
 The following files were used as context for generating this wiki page:
 
-- [apps/backend/src/services/pdfTextExtractor.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts)
-- [apps/backend/src/services/pdfPageTranscription.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfPageTranscription.ts)
-- [apps/backend/tests/services/pdfTextExtractor.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/pdfTextExtractor.test.ts)
-- [apps/backend/tests/services/sourcePreparationSlowProof.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/sourcePreparationSlowProof.test.ts)
+- [apps/backend/src/services/pdf/pdfTextExtractor.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts)
+- [apps/backend/src/services/pdf/pdfPageTranscription.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfPageTranscription.ts)
+- [apps/backend/tests/services/pdf/pdfTextExtractor.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/pdfTextExtractor.test.ts)
+- [apps/backend/tests/services/sources/sourcePreparationSlowProof.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/sourcePreparationSlowProof.test.ts)
 - [apps/backend/tests/workflows/courseSourceFinalization.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseSourceFinalization.test.ts)
 - [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
 </details>
@@ -40,7 +40,7 @@ flowchart TD
     Validation -- Yes --> Ready[Document Ready]
     Validation -- No/Scanned --> Vision[Schedule Vision Transcription]
 ```
-Sources: [apps/backend/src/services/pdfTextExtractor.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts), [apps/backend/tests/services/pdfTextExtractor.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/pdfTextExtractor.test.ts)
+Sources: [apps/backend/src/services/pdf/pdfTextExtractor.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts), [apps/backend/tests/services/pdf/pdfTextExtractor.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/pdfTextExtractor.test.ts)
 
 ### Deterministic Outline Building
 When a PDF lacks a native table of contents, the `buildDeterministicPdfOutline` function generates a hierarchy from the text. It scans for lines matching specific patterns:
@@ -48,7 +48,7 @@ When a PDF lacks a native table of contents, the `buildDeterministicPdfOutline` 
 *   Named markers (e.g., "Chapter", "Sezione", "Parte").
 
 The worker builds a tree structure based on the depth of the numbering or the specific marker type.
-Sources: [apps/backend/src/services/pdfTextExtractor.ts:251-285](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts#L251-L285), [apps/backend/tests/services/pdfTextExtractor.test.ts:75-103](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/pdfTextExtractor.test.ts#L75-L103)
+Sources: [apps/backend/src/services/pdf/pdfTextExtractor.ts:251-285](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts#L251-L285), [apps/backend/tests/services/pdf/pdfTextExtractor.test.ts:75-103](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/pdfTextExtractor.test.ts#L75-L103)
 
 ## Vision Transcription Workflow
 
@@ -87,7 +87,7 @@ sequenceDiagram
         end
     end
 ```
-Sources: [apps/backend/src/services/pdfPageTranscription.ts:182-321](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfPageTranscription.ts#L182-L321), [apps/backend/tests/services/sourcePreparationSlowProof.test.ts:19-120](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/sourcePreparationSlowProof.test.ts#L19-L120)
+Sources: [apps/backend/src/services/pdf/pdfPageTranscription.ts:182-321](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfPageTranscription.ts#L182-L321), [apps/backend/tests/services/sources/sourcePreparationSlowProof.test.ts:19-120](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/sourcePreparationSlowProof.test.ts#L19-L120)
 
 ### Mathematical Normalization
 The transcription process enforces strict mathematical formatting. The `TRANSCRIPTION_INSTRUCTIONS` mandate:
@@ -95,7 +95,7 @@ The transcription process enforces strict mathematical formatting. The `TRANSCRI
 *   Separation of $$ delimiters onto new lines for multiline formulas.
 *   Escaping of literal dollar signs (\$ in prose).
 *   Faithful preservation of quantifiers, set memberships, and arrows.
-Sources: [apps/backend/src/services/pdfPageTranscription.ts:51-54](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfPageTranscription.ts#L51-L54)
+Sources: [apps/backend/src/services/pdf/pdfPageTranscription.ts:51-54](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfPageTranscription.ts#L51-L54)
 
 ## System Constraints and Configuration
 
@@ -110,14 +110,14 @@ The PDF processing system implements several resource limits to ensure backend s
 | `renderWidth` | 1800px | Target width for rendering pages for transcription. |
 | `attemptTimeoutMs` | 150,000ms | Timeout for a single AI transcription request. |
 
-Sources: [apps/backend/src/services/pdfTextExtractor.ts:60-65](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts#L60-L65), [apps/backend/src/services/pdfPageTranscription.ts:25-30](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfPageTranscription.ts#L25-L30)
+Sources: [apps/backend/src/services/pdf/pdfTextExtractor.ts:60-65](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts#L60-L65), [apps/backend/src/services/pdf/pdfPageTranscription.ts:25-30](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfPageTranscription.ts#L25-L30)
 
 ### Error Handling
 The system distinguishes between recoverable and permanent failures:
 *   **PdfTextExtractionTimeoutError**: Occurs when a parser exceeds its time budget.
 *   **PdfTextExtractionOutputLimitError**: Occurs when the text content exceeds `maxOutputBytes` or triggers a heap out-of-memory error in the fallback process.
 *   **Transcription Failure**: If a page cannot be transcribed after two attempts, it is marked as failed. The system continues processing other pages.
-Sources: [apps/backend/src/services/pdfTextExtractor.ts:67-79](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts#L67-L79), [apps/backend/src/services/pdfPageTranscription.ts:246-261](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfPageTranscription.ts#L246-L261)
+Sources: [apps/backend/src/services/pdf/pdfTextExtractor.ts:67-79](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts#L67-L79), [apps/backend/src/services/pdf/pdfPageTranscription.ts:246-261](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfPageTranscription.ts#L246-L261)
 
 ## Integration with Course Generation
 

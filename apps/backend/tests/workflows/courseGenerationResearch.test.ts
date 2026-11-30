@@ -1,8 +1,11 @@
 import { describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
-import { CodexAppServerError } from '../../src/services/codexAppServer.js';
-import type { YouTubeResearchOutcome } from '../../src/services/youtubeResearch.js';
-import { ApifyProviderError, ApifyYouTubeProvider } from '../../src/services/youtubeResearch.js';
+import { CodexAppServerError } from '../../src/services/providers/codexAppServer.js';
+import type { YouTubeResearchOutcome } from '../../src/services/sources/youtubeResearch.js';
+import {
+  ApifyProviderError,
+  ApifyYouTubeProvider,
+} from '../../src/services/sources/youtubeResearch.js';
 import { CourseModelProviderError } from '../../src/workflows/courseGenerationModel.js';
 import { createCourseResearchServices } from '../../src/workflows/courseGenerationResearch.js';
 import {

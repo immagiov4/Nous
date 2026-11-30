@@ -19,13 +19,16 @@ import {
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
 } from '../config/modelConfig.js';
-import { createConfiguredTextModel } from '../services/aiSdkTextModel.js';
+import { createConfiguredTextModel } from '../services/providers/aiSdkTextModel.js';
 import {
   assertCodexRequestAccess,
   CODEX_ACCESS_DENIED_MESSAGE,
   CodexAccessError,
-} from '../services/codexAccess.js';
-import { createCodexChatStream, SAFE_AI_STREAM_ERROR } from '../services/codexChatStream.js';
+} from '../services/providers/codexAccess.js';
+import {
+  createCodexChatStream,
+  SAFE_AI_STREAM_ERROR,
+} from '../services/providers/codexChatStream.js';
 import { sendErrorResponse } from '../utils/httpResponses.js';
 import { isRecord, readOptionalString, readStringArray } from '../utils/validation.js';
 

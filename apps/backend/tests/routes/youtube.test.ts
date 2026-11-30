@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { ApifyProviderError } from '../../src/services/youtubeResearch.js';
+import { ApifyProviderError } from '../../src/services/sources/youtubeResearch.js';
 import { createSupabaseTestToken } from '../helpers/auth.js';
 
 const youtubeResearchMocks = vi.hoisted(() => ({
@@ -8,8 +8,8 @@ const youtubeResearchMocks = vi.hoisted(() => ({
   buildYouTubeResearchOutcome: vi.fn(),
 }));
 
-vi.mock('../../src/services/youtubeResearch.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('../../src/services/youtubeResearch.js')>()),
+vi.mock('../../src/services/sources/youtubeResearch.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../src/services/sources/youtubeResearch.js')>()),
   ...youtubeResearchMocks,
 }));
 

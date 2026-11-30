@@ -1,7 +1,7 @@
 // Exposes the backend status endpoint.
 import { type Request, type Response, Router } from 'express';
 
-import { getStatusSnapshot } from '../services/statusService.js';
+import { getStatusSnapshot } from '../services/operations/statusService.js';
 import { sendErrorResponse } from '../utils/httpResponses.js';
 
 const router = Router();

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
-import { CodexAppServerError } from '../../src/services/codexAppServer.js';
+import { CodexAppServerError } from '../../src/services/providers/codexAppServer.js';
 import {
   createCourseResearchNode,
   createCourseResearchServices,
@@ -15,7 +15,7 @@ import { createWorkflowRegistry, workflow } from '../../src/workflows/definition
 import { materializeWorkflowStart } from '../../src/workflows/materialization.js';
 import { retryCorrective } from '../../src/workflows/retryPolicy.js';
 import { runWorkflowStepClaim } from '../../src/workflows/workflowStepRunner.js';
-import { researchRoutingScenarios } from '../services/researchSourceRouting.scenarios.js';
+import { researchRoutingScenarios } from '../services/sources/researchSourceRouting.scenarios.js';
 import {
   claimNextStep,
   createPostgresWorkflowIntegrationContext,

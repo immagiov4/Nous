@@ -7,11 +7,11 @@ const pdfServiceMocks = vi.hoisted(() => ({
   extractPdfText: vi.fn(),
 }));
 
-vi.mock('../../src/services/pdfImageExtractor.js', () => ({
+vi.mock('../../src/services/pdf/pdfImageExtractor.js', () => ({
   extractPdfImages: pdfServiceMocks.extractPdfImages,
 }));
 
-vi.mock('../../src/services/pdfTextExtractor.js', () => ({
+vi.mock('../../src/services/pdf/pdfTextExtractor.js', () => ({
   extractPdfText: pdfServiceMocks.extractPdfText,
 }));
 

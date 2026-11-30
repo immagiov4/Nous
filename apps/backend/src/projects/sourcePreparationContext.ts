@@ -1,5 +1,5 @@
 import type { SourcePreparationProgress } from '@shared/sourcePreparation';
-import type { PdfTranscriptionPool } from '../services/pdfTranscriptionPool.js';
+import type { PdfTranscriptionPool } from '../services/pdf/pdfTranscriptionPool.js';
 import type { ProjectSnapshot } from './types.js';
 
 /** One context per collection, shared by every per-file preparation step. */

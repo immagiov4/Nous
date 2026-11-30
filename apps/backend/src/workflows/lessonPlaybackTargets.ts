@@ -6,8 +6,8 @@ import {
   resolveStudioSelectionModel,
   resolveTextModelConfig,
 } from '../config/modelConfig.js';
-import { modelTargetKey } from '../services/modelProfileCatalog.js';
-import { opaqueTtsVoiceId, ttsClient } from '../services/ttsClient.js';
+import { modelTargetKey } from '../services/providers/modelProfileCatalog.js';
+import { opaqueTtsVoiceId, ttsClient } from '../services/speech/ttsClient.js';
 
 export async function lessonPlaybackTargetKeys(
   config: GlobalModelConfig,

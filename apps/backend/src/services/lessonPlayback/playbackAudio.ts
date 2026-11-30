@@ -3,9 +3,9 @@ import type { PlaybackAudio } from '@shared/lessonPlayback';
 import { getResolvedGlobalModelConfig } from '../../config/modelConfig.js';
 import { failPermanently } from '../../workflows/retryPolicy.js';
 import type { WorkflowSubstageDiagnostics } from '../../workflows/workflowSubstageDiagnostics.js';
-import { encodeSpeechAudio } from '../speechAudio.js';
-import { normalizeSpeechText, synthesizeSpeech } from '../speechPreparation.js';
-import { MAX_TTS_TEXT_CHARS } from '../ttsClient.js';
+import { encodeSpeechAudio } from '../speech/speechAudio.js';
+import { normalizeSpeechText, synthesizeSpeech } from '../speech/speechPreparation.js';
+import { MAX_TTS_TEXT_CHARS } from '../speech/ttsClient.js';
 
 export type PreparedPlaybackAudio = Omit<PlaybackAudio, 'asset'> & {
   readonly bytes: Uint8Array;

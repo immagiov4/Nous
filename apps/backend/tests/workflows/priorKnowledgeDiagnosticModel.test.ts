@@ -2,7 +2,7 @@ import { afterEach, assert, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod';
 
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
-import type { CodexTurnInput } from '../../src/services/codexAppServer.js';
+import type { CodexTurnInput } from '../../src/services/providers/codexAppServer.js';
 import { isRecord } from '../../src/utils/validation.js';
 import { createCourseObjectGenerator } from '../../src/workflows/courseGenerationModel.js';
 import { createPriorKnowledgeDiagnosticModel } from '../../src/workflows/priorKnowledgeDiagnosticModel.js';

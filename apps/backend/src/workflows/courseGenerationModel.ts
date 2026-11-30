@@ -9,13 +9,13 @@ import {
   resolveTextModelConfig,
   type TextModelSlot,
 } from '../config/modelConfig.js';
-import { createConfiguredTextModel } from '../services/aiSdkTextModel.js';
+import { createConfiguredTextModel } from '../services/providers/aiSdkTextModel.js';
 import {
   type CodexTurnInput,
   type CodexTurnTool,
   runCodexAppServerTurn,
-} from '../services/codexAppServer.js';
-import { prepareStrictStructuredOutput } from '../services/strictStructuredOutput.js';
+} from '../services/providers/codexAppServer.js';
+import { prepareStrictStructuredOutput } from '../services/providers/strictStructuredOutput.js';
 import {
   currentModelCallDiagnostic,
   markModelCallPhase,

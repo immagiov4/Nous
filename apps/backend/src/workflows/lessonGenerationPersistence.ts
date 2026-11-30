@@ -19,8 +19,8 @@ import type {
   ProjectSnapshot,
   ProjectStore,
 } from '../projects/types.js';
-import { buildResearchDossier } from '../services/lessonGenerationResearch.js';
-import { mergeProjectDocumentAssets } from '../services/lessonGenerationSources.js';
+import { buildResearchDossier } from '../services/lesson-generation/lessonGenerationResearch.js';
+import { mergeProjectDocumentAssets } from '../services/lesson-generation/lessonGenerationSources.js';
 import { timestampIso } from '../utils/time.js';
 import { isRecord } from '../utils/validation.js';
 import { CourseLessonSchema } from './courseGenerationWorkflowContract.js';

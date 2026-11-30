@@ -3,9 +3,9 @@ import { playbackMode } from '@shared/lessonSceneAnimation';
 import { expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../../src/config/modelConfig.js';
 import { resolvePlaybackAnimationCues } from '../../../src/services/lessonPlayback/playbackAnimationCues.js';
-import { generateStructuredOutput } from '../../../src/services/structuredGeneration.js';
+import { generateStructuredOutput } from '../../../src/services/providers/structuredGeneration.js';
 
-vi.mock('../../../src/services/structuredGeneration.js', () => ({
+vi.mock('../../../src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: vi.fn(),
 }));
 const scene = {

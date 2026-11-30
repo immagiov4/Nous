@@ -5,17 +5,20 @@ import {
   resolveTextModelConfig,
 } from '../../src/config/modelConfig.js';
 import type { ProjectSnapshot, ProjectStore } from '../../src/projects/types.js';
-import { CodexAppServerError } from '../../src/services/codexAppServer.js';
+import { retryLessonGenerationCorrection } from '../../src/services/lesson-generation/lessonGenerationCorrection.js';
+import { resolveLessonResearchRequest } from '../../src/services/lesson-generation/lessonGenerationModel.js';
+import { resolveLessonSourceMaterials } from '../../src/services/lesson-generation/lessonGenerationPreparation.js';
 import {
   buildLessonEvidenceMaterials,
   resolveLessonEvidence,
-} from '../../src/services/lessonEvidence.js';
-import { retryLessonGenerationCorrection } from '../../src/services/lessonGenerationCorrection.js';
-import { resolveLessonResearchRequest } from '../../src/services/lessonGenerationModel.js';
-import { resolveLessonSourceMaterials } from '../../src/services/lessonGenerationPreparation.js';
-import { resolveLessonVisualModelConfig } from '../../src/services/lessonVisualModelConfig.js';
-import { validateResearchSourceRouting } from '../../src/services/researchSourceRouting.js';
-import { ApifyProviderError, ApifyYouTubeProvider } from '../../src/services/youtubeResearch.js';
+} from '../../src/services/lesson-review/lessonEvidence.js';
+import { CodexAppServerError } from '../../src/services/providers/codexAppServer.js';
+import { validateResearchSourceRouting } from '../../src/services/sources/researchSourceRouting.js';
+import {
+  ApifyProviderError,
+  ApifyYouTubeProvider,
+} from '../../src/services/sources/youtubeResearch.js';
+import { resolveLessonVisualModelConfig } from '../../src/services/visuals/lessonVisualModelConfig.js';
 import {
   createLessonGenerationStageServices,
   type LessonGenerationStageDependencies,
@@ -36,7 +39,7 @@ import {
 } from '../../src/workflows/lessonGenerationWorkflowContract.js';
 import { indexWorkflowNodes } from '../../src/workflows/workflowNodeIndex.js';
 import { InMemoryProjectStore } from '../helpers/inMemoryProjectStore.js';
-import { researchRoutingScenarios } from '../services/researchSourceRouting.scenarios.js';
+import { researchRoutingScenarios } from '../services/sources/researchSourceRouting.scenarios.js';
 
 const project: ProjectSnapshot = {
   createdAt: '2026-07-29T20:00:00.000Z',

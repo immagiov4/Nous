@@ -1,5 +1,5 @@
 import type { GlobalModelConfig } from '../config/modelConfig.js';
-import { resolveLessonVisualModelConfig } from '../services/lessonVisualModelConfig.js';
+import { resolveLessonVisualModelConfig } from '../services/visuals/lessonVisualModelConfig.js';
 import type { WorkflowRegistry } from './definition.js';
 import {
   type LessonGenerationWorkflowInput,

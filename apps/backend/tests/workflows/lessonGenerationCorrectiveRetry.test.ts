@@ -1,13 +1,13 @@
 import { describe, expect, test, vi } from 'vitest';
 
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
+import { retryLessonGenerationCorrection } from '../../src/services/lesson-generation/lessonGenerationCorrection.js';
+import { reviewLessonContentDraftStrict } from '../../src/services/lesson-generation/lessonGenerationModel.js';
 import {
   buildLessonEvidenceMaterials,
   resolveLessonEvidence,
-} from '../../src/services/lessonEvidence.js';
-import { retryLessonGenerationCorrection } from '../../src/services/lessonGenerationCorrection.js';
-import { reviewLessonContentDraftStrict } from '../../src/services/lessonGenerationModel.js';
-import { resolveLessonVisualModelConfig } from '../../src/services/lessonVisualModelConfig.js';
+} from '../../src/services/lesson-review/lessonEvidence.js';
+import { resolveLessonVisualModelConfig } from '../../src/services/visuals/lessonVisualModelConfig.js';
 import {
   createLessonGenerationStageServices,
   type LessonGenerationStageDependencies,
@@ -16,7 +16,9 @@ import { LessonDraftStateSchema } from '../../src/workflows/lessonGenerationWork
 import type { WorkflowProviderEffectExecutor } from '../../src/workflows/types.js';
 
 const { verifyLessonEvidence } = vi.hoisted(() => ({ verifyLessonEvidence: vi.fn() }));
-vi.mock('../../src/services/lessonEvidenceVerification.js', () => ({ verifyLessonEvidence }));
+vi.mock('../../src/services/lesson-review/lessonEvidenceVerification.js', () => ({
+  verifyLessonEvidence,
+}));
 
 const modelConfig = getGlobalModelConfig();
 const config = {

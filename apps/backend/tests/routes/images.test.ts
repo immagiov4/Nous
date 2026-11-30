@@ -9,7 +9,7 @@ const imageClientMocks = vi.hoisted(() => ({
 }));
 const ORIGINAL_ENV = { ...process.env };
 
-vi.mock('../../src/services/imageClient.js', () => ({
+vi.mock('../../src/services/visuals/imageClient.js', () => ({
   imageClient: {
     generateImage: imageClientMocks.generateImage,
     listModels: imageClientMocks.listModels,

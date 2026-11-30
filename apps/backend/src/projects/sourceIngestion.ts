@@ -13,19 +13,19 @@ import {
   type SourcePreparationProgress,
 } from '@shared/sourcePreparation';
 import { isSafeZipEntryPath } from '@shared/zipSafety';
-import { preparePdfTextExtraction } from '../services/pdfPageTranscription.js';
+import { preparePdfTextExtraction } from '../services/pdf/pdfPageTranscription.js';
 import {
   PdfTextExtractionOutputLimitError,
   PdfTextExtractionTimeoutError,
-} from '../services/pdfTextExtractor.js';
-import { countRetainedScannedPages } from '../services/pdfTranscriptionCollection.js';
-import { PdfScannedPageLimitError } from '../services/pdfTranscriptionPolicy.js';
-import type { ProjectSourceMaterial } from '../services/projectSourceText.js';
+} from '../services/pdf/pdfTextExtractor.js';
+import { countRetainedScannedPages } from '../services/pdf/pdfTranscriptionCollection.js';
+import { PdfScannedPageLimitError } from '../services/pdf/pdfTranscriptionPolicy.js';
+import type { ProjectSourceMaterial } from '../services/sources/projectSourceText.js';
 import {
   isPdfProjectSourceFile,
   readPreparedProjectPdfText,
   readProjectSourceMaterial,
-} from '../services/projectSourceText.js';
+} from '../services/sources/projectSourceText.js';
 import { isRecord } from '../utils/validation.js';
 import { toWorkflowErrorDiagnostic } from '../workflows/workflowErrorDiagnostics.js';
 import { restoreProjectDocumentText } from './projectDocumentText.js';

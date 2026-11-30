@@ -4,7 +4,7 @@ import {
   type SttAudioFormat,
   SUPPORTED_STT_AUDIO_FORMATS,
   sttClient,
-} from '../services/sttClient.js';
+} from '../services/speech/sttClient.js';
 
 const router = Router();
 const MAX_STT_AUDIO_BYTES = 12 * 1024 * 1024;

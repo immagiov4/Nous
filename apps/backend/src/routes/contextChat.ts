@@ -36,13 +36,16 @@ import {
   resolveTextModelConfig,
 } from '../config/modelConfig.js';
 import { getProjectStore } from '../projects/projectStore.js';
-import { createConfiguredTextModel } from '../services/aiSdkTextModel.js';
+import { createConfiguredTextModel } from '../services/providers/aiSdkTextModel.js';
 import {
   assertCodexRequestAccess,
   CODEX_ACCESS_DENIED_MESSAGE,
   CodexAccessError,
-} from '../services/codexAccess.js';
-import { createCodexChatStream, SAFE_AI_STREAM_ERROR } from '../services/codexChatStream.js';
+} from '../services/providers/codexAccess.js';
+import {
+  createCodexChatStream,
+  SAFE_AI_STREAM_ERROR,
+} from '../services/providers/codexChatStream.js';
 import { sendErrorResponse } from '../utils/httpResponses.js';
 import { isRecord, readOptionalString } from '../utils/validation.js';
 import { getCorrelationId } from '../workflows/requestObservability.js';

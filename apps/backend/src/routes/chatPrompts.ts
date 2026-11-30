@@ -18,7 +18,7 @@ import { jsonSchema, tool } from 'ai';
 import { requireOpenRouterApiKey } from '../config/chatConfig.js';
 import type { AiProvider, ReasoningEffort } from '../config/modelConfig.js';
 import { getBackendServerUrl } from '../config/serverConfig.js';
-import { runCodexAppServerTurn } from '../services/codexAppServer.js';
+import { runCodexAppServerTurn } from '../services/providers/codexAppServer.js';
 import { isRecord } from '../utils/validation.js';
 import { createCorrelationId, getCorrelationId } from '../workflows/requestObservability.js';
 import { toWorkflowErrorDiagnostic } from '../workflows/workflowErrorDiagnostics.js';

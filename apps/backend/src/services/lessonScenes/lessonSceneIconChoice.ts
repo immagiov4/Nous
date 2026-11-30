@@ -6,7 +6,7 @@ import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
 import { currentWorkflowAiCallAttribution } from '../../workflows/modelExchanges.js';
 import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
-import { generateStructuredOutput } from '../structuredGeneration.js';
+import { generateStructuredOutput } from '../providers/structuredGeneration.js';
 import {
   describeTablerIcon,
   embedTexts,

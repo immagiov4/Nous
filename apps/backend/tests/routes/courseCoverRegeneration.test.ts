@@ -6,7 +6,7 @@ const { getStatusMock, startOrResumeMock } = vi.hoisted(() => ({
   startOrResumeMock: vi.fn(),
 }));
 
-vi.mock('../../src/services/courseCoverRegeneration.js', () => ({
+vi.mock('../../src/services/visuals/courseCoverRegeneration.js', () => ({
   getCourseCoverRegenerationStatus: getStatusMock,
   startOrResumeCourseCoverRegeneration: startOrResumeMock,
 }));

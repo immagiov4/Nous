@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 
 import { getGlobalModelConfig, migrateFlatModelConfig } from '../../src/config/modelConfig.js';
-import { resolveLessonVisualModelConfig } from '../../src/services/lessonVisualModelConfig.js';
+import { resolveLessonVisualModelConfig } from '../../src/services/visuals/lessonVisualModelConfig.js';
 import { createWorkflowRegistry } from '../../src/workflows/definition.js';
 import {
   createLessonGenerationStarter,

@@ -3,13 +3,13 @@
 
 The following files were used as context for generating this wiki page:
 
-- [apps/backend/src/services/codexAppServer.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexAppServer.ts)
+- [apps/backend/src/services/providers/codexAppServer.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexAppServer.ts)
 - [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
 - [apps/backend/src/routes/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts)
 - [packages/shared-types/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
 - [packages/shared-types/lessonVisualContracts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts)
-- [apps/backend/src/services/codexAccess.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexAccess.ts)
-- [apps/backend/src/services/codexChatStream.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexChatStream.ts)
+- [apps/backend/src/services/providers/codexAccess.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexAccess.ts)
+- [apps/backend/src/services/providers/codexChatStream.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexChatStream.ts)
 - [packages/shared-types/aiPromptInstructions.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/aiPromptInstructions.ts)
 </details>
 
@@ -34,7 +34,7 @@ flowchart TD
 ```
 *The diagram shows the lifecycle of the Codex subprocess initialization and security filtering.*
 
-Sources: `[apps/backend/src/services/codexAppServer.ts]`
+Sources: `[apps/backend/src/services/providers/codexAppServer.ts]`
 
 ### Protocol and Client Lifecycle
 The `CodexJsonRpcClient` manages the lifecycle of requests through the following stages:
@@ -43,7 +43,7 @@ The `CodexJsonRpcClient` manages the lifecycle of requests through the following
 3.  **Turn Execution**: Sends user input and developer instructions to a specific thread.
 4.  **Token Metering**: Tracks `inputTokens`, `outputTokens`, `reasoningTokens`, and `cacheReadTokens` for every turn.
 
-Sources: `[apps/backend/src/services/codexAppServer.ts]`, `[apps/backend/tests/services/codexAppServer.test.ts]`
+Sources: `[apps/backend/src/services/providers/codexAppServer.ts]`, `[apps/backend/tests/services/providers/codexAppServer.test.ts]`
 
 ## AI Proxy and Resolution
 

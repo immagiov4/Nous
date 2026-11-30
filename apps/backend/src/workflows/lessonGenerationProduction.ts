@@ -1,31 +1,31 @@
 import type { GlobalModelConfig } from '../config/modelConfig.js';
 import { getProjectStore } from '../projects/projectStore.js';
 import type { ProjectStore } from '../projects/types.js';
-import { selectLessonEvidence } from '../services/lessonEvidenceModel.js';
-import { generateLessonLearningAids } from '../services/lessonGenerationAids.js';
-import { selectLessonSourceCoverage } from '../services/lessonGenerationCoverage.js';
+import { generateLessonLearningAids } from '../services/lesson-generation/lessonGenerationAids.js';
+import { selectLessonSourceCoverage } from '../services/lesson-generation/lessonGenerationCoverage.js';
 import {
   generateLessonContent,
   generateResearchSummary,
   reviewLessonContentDraftStrict,
-} from '../services/lessonGenerationModel.js';
-import { resolveLessonSourceMaterials } from '../services/lessonGenerationPreparation.js';
-import { extractStoredPdfImageAssets } from '../services/lessonGenerationSources.js';
+} from '../services/lesson-generation/lessonGenerationModel.js';
+import { resolveLessonSourceMaterials } from '../services/lesson-generation/lessonGenerationPreparation.js';
+import { extractStoredPdfImageAssets } from '../services/lesson-generation/lessonGenerationSources.js';
+import { planLessonYouTubeSearch } from '../services/lesson-generation/lessonYouTubePlanning.js';
+import { selectLessonEvidence } from '../services/lesson-review/lessonEvidenceModel.js';
+import { generateLessonScene } from '../services/lessonScenes/lessonSceneGeneration.js';
+import { captionPdfImage } from '../services/pdf/pdfImageCaption.js';
+import { extractPdfImages } from '../services/pdf/pdfImageExtractor.js';
+import {
+  buildYouTubeResearchOutcome,
+  isYouTubeResearchConfigured,
+} from '../services/sources/youtubeResearch.js';
 import {
   generateEmbeddedLessonVisualImage,
   generateLessonVisualArtifact,
   generateLessonVisualRaster,
   planLessonArtifactDraft,
   reviseLessonVisualArtifact,
-} from '../services/lessonGenerationVisuals.js';
-import { generateLessonScene } from '../services/lessonScenes/lessonSceneGeneration.js';
-import { planLessonYouTubeSearch } from '../services/lessonYouTubePlanning.js';
-import { captionPdfImage } from '../services/pdfImageCaption.js';
-import { extractPdfImages } from '../services/pdfImageExtractor.js';
-import {
-  buildYouTubeResearchOutcome,
-  isYouTubeResearchConfigured,
-} from '../services/youtubeResearch.js';
+} from '../services/visuals/lessonGenerationVisuals.js';
 import { timestampIso } from '../utils/time.js';
 import type { ArtifactDraftWorkflowServices } from './artifactDraftWorkflow.js';
 import { createLessonDocumentSourceStage } from './lessonGenerationDocumentStage.js';

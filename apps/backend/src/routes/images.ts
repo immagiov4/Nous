@@ -6,7 +6,7 @@ import {
   DEFAULT_IMAGE_MODEL,
   imageClient,
   toGeneratedImageDataUrl,
-} from '../services/imageClient.js';
+} from '../services/visuals/imageClient.js';
 
 const router = Router();
 const MAX_IMAGE_PROMPT_CHARS = 12_000;

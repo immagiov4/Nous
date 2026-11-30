@@ -4,11 +4,11 @@
 The following files were used as context for generating this wiki page:
 
 - [apps/backend/src/projects/sourceIngestion.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts)
-- [apps/backend/src/services/lessonGenerationSources.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationSources.ts)
+- [apps/backend/src/services/lesson-generation/lessonGenerationSources.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationSources.ts)
 - [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts)
 - [apps/backend/src/projects/sourceArchive.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceArchive.ts)
-- [apps/backend/src/services/pdfTextExtractor.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts)
-- [apps/backend/src/services/youtubeResearch.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/youtubeResearch.ts)
+- [apps/backend/src/services/pdf/pdfTextExtractor.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts)
+- [apps/backend/src/services/sources/youtubeResearch.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/youtubeResearch.ts)
 
 </details>
 
@@ -18,7 +18,7 @@ Source Ingestion & Processing manages the lifecycle of transforming raw user upl
 
 The pipeline ensures high availability and consistency by using asynchronous preparation for large files, collision-resistant storage, and transactional metadata updates. It supports various source kinds, including standalone documents, YouTube transcripts, and codebase archives.
 
-Sources: [apps/backend/src/projects/sourceIngestion.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts), [apps/backend/src/services/lessonGenerationSources.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationSources.ts)
+Sources: [apps/backend/src/projects/sourceIngestion.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts), [apps/backend/src/services/lesson-generation/lessonGenerationSources.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationSources.ts)
 
 ## System Architecture
 
@@ -61,7 +61,7 @@ The ingestion pipeline validates and prepares collections of sources for a proje
 | `documentIndex` | A structured map of chunks, sequences, and heading paths used for retrieval. |
 | `sourceHash` | Ensures that a prepared source is only reprocessed if the underlying bytes change. |
 
-Sources: [apps/backend/src/projects/sourceIngestion.ts:24-150](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts#L24-L150), [apps/backend/tests/services/sourceIngestion.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/sourceIngestion.test.ts)
+Sources: [apps/backend/src/projects/sourceIngestion.ts:24-150](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts#L24-L150), [apps/backend/tests/services/sources/sourceIngestion.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/sourceIngestion.test.ts)
 
 ### Processing Logic
 
@@ -99,7 +99,7 @@ sequenceDiagram
 
 PDF extraction enforces a soft timeout (default 90 seconds) to prevent resource exhaustion during long-running OCR tasks.
 
-Sources: [apps/backend/src/services/pdfTextExtractor.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts), [apps/backend/tests/services/lessonGenerationSources.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/lessonGenerationSources.test.ts)
+Sources: [apps/backend/src/services/pdf/pdfTextExtractor.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts), [apps/backend/tests/services/lesson-generation/lessonGenerationSources.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/lessonGenerationSources.test.ts)
 
 ## Archive and Codebase Processing
 
@@ -137,8 +137,8 @@ Home course setup receives structured preparation progress from the request-owne
 
 ## 👁️ Observability
 
-The preparation status response carries source IDs, names and actual states; the shelf exposes `data-state`, `aria-current` and its progress output. [Backend completion tests](../../../apps/backend/tests/services/sourceIngestionTranscription.test.ts) cover PDFs finishing out of order, [state tests](../../../apps/web/tests/hooks/workspace/controllerState.test.tsx) cover request ownership, and the [browser proof](../../../e2e/nous/tests/sourcePreparationShelf.browser.ts) records desktop/mobile themes, cancellation, saved sources and terminal errors. Its upload, ZIP expansion, controller and storage are real; intermediate progress responses and the interview failure are controlled for deterministic inspection. Artifacts stay in `NOUS_E2E_DATA`; this proof does not establish provider behaviour or deployed database durability.
+The preparation status response carries source IDs, names and actual states; the shelf exposes `data-state`, `aria-current` and its progress output. [Backend completion tests](../../../apps/backend/tests/services/sources/sourceIngestionTranscription.test.ts) cover PDFs finishing out of order, [state tests](../../../apps/web/tests/hooks/workspace/controllerState.test.tsx) cover request ownership, and the [browser proof](../../../e2e/nous/tests/sourcePreparationShelf.browser.ts) records desktop/mobile themes, cancellation, saved sources and terminal errors. Its upload, ZIP expansion, controller and storage are real; intermediate progress responses and the interview failure are controlled for deterministic inspection. Artifacts stay in `NOUS_E2E_DATA`; this proof does not establish provider behaviour or deployed database durability.
 
 The [preparation operation](../../../apps/backend/src/projects/projectImportChunks.ts) retains per-step progress, terminal status and failures for authenticated status polling. [Prepared source descriptors](../../../apps/backend/src/projects/sourceIngestion.ts) retain failed and blank page identities, allowing partial recovery to be distinguished from usable text. This operation is process-local rather than a durable generation trace. Successful extraction and valid mathematical syntax cannot establish transcription fidelity; compare recovered text with the original pages when assessing lost symbols or meaning.
 
-Source preparation retains bounded technical failure causes for operators while keeping learner-facing messages generic and source content private. The [source ingestion](../../../apps/backend/src/projects/sourceIngestion.ts) and [PDF transcription](../../../apps/backend/src/services/pdfPageTranscription.ts) modules own the diagnostic details.
+Source preparation retains bounded technical failure causes for operators while keeping learner-facing messages generic and source content private. The [source ingestion](../../../apps/backend/src/projects/sourceIngestion.ts) and [PDF transcription](../../../apps/backend/src/services/pdf/pdfPageTranscription.ts) modules own the diagnostic details.

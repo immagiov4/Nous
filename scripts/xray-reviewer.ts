@@ -6,7 +6,7 @@ import {
   closeManagedCodexAccountClient,
   normalizeCodexReasoningEffort,
   runCodexAppServerTurn,
-} from '../apps/backend/src/services/codexAppServer.js';
+} from '../apps/backend/src/services/providers/codexAppServer.js';
 
 /** Keep the Bun-backed subscription transport outside deterministic trace tooling. */
 export const reviewRecordedTrace = async (text: string, outputSchema: Record<string, unknown>) => {

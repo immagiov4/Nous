@@ -73,10 +73,11 @@ vi.mock('@openrouter/ai-sdk-provider', () => ({
   createOpenRouter: openRouterMocks.createOpenRouter,
 }));
 
-vi.mock('../../src/services/codexChatStream.js', () => codexStreamMocks);
+vi.mock('../../src/services/providers/codexChatStream.js', () => codexStreamMocks);
 
-vi.mock('../../src/services/codexAppServer.js', async importOriginal => {
-  const actual = await importOriginal<typeof import('../../src/services/codexAppServer.js')>();
+vi.mock('../../src/services/providers/codexAppServer.js', async importOriginal => {
+  const actual =
+    await importOriginal<typeof import('../../src/services/providers/codexAppServer.js')>();
   return {
     ...actual,
     runCodexAppServerTurn: codexAppServerMocks.runCodexAppServerTurn,

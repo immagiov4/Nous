@@ -10,7 +10,7 @@ import { readLessonPlayback } from '../../src/projects/lessonPlayback.js';
 import { PostgresProjectStore } from '../../src/projects/postgresProjectStore.js';
 import { buildProjectMeta } from '../../src/projects/projectMeta.js';
 import * as scenes from '../../src/services/lessonScenes/lessonSceneGeneration.js';
-import { ttsClient } from '../../src/services/ttsClient.js';
+import { ttsClient } from '../../src/services/speech/ttsClient.js';
 import { createLessonPlaybackApi } from '../../src/workflows/lessonPlaybackApi.js';
 import { LESSON_PLAYBACK_WORKFLOW_ID } from '../../src/workflows/lessonPlaybackObservationContract.js';
 import { createProductionLessonPlaybackServices } from '../../src/workflows/lessonPlaybackProduction.js';

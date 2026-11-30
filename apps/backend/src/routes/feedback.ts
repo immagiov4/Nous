@@ -14,15 +14,18 @@ import { PERSISTED_VALUE_SETS } from '@shared/persistedValueSets';
 import { type NextFunction, type Request, type Response, Router } from 'express';
 
 import { getCurrentUser } from '../auth/currentUser.js';
-import { getFeedbackService, kickFeedbackOutboxWorker } from '../services/feedbackService.js';
+import {
+  getFeedbackService,
+  kickFeedbackOutboxWorker,
+} from '../services/feedback/feedbackService.js';
 import {
   type AppFeedbackCategory,
   type FeedbackConsoleEntry,
   type FeedbackDiagnostics,
   FeedbackRateLimitError,
   type FeedbackScreenshot,
-} from '../services/feedbackStore.js';
-import { GithubFeedbackError } from '../services/githubFeedback.js';
+} from '../services/feedback/feedbackStore.js';
+import { GithubFeedbackError } from '../services/feedback/githubFeedback.js';
 import { buildSha256HexDigest } from '../utils/hash.js';
 import { sanitizeDiagnosticText } from '../utils/sanitizeDiagnosticText.js';
 import { isRecord, readOptionalString } from '../utils/validation.js';

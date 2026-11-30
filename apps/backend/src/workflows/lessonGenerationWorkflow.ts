@@ -9,16 +9,16 @@ import {
   type TextModelSlot,
   withTextModelTarget,
 } from '../config/modelConfig.js';
-import { resolveLessonResearchRequest } from '../services/lessonGenerationModel.js';
+import { resolveLessonResearchRequest } from '../services/lesson-generation/lessonGenerationModel.js';
 import {
   collectLessonVisualPlans,
   toLessonContent,
-} from '../services/lessonGenerationNormalization.js';
+} from '../services/lesson-generation/lessonGenerationNormalization.js';
+import { isResearchSourceSelected } from '../services/sources/researchSourceRouting.js';
 import {
   type LessonVisualModelConfig,
   LessonVisualModelConfigSchema,
-} from '../services/lessonVisualModelConfig.js';
-import { isResearchSourceSelected } from '../services/researchSourceRouting.js';
+} from '../services/visuals/lessonVisualModelConfig.js';
 import { WorkflowExecutionDefaultsSchema } from './config.js';
 import { emit, fanOut, routeBy, sequence, step, workflow } from './definition.js';
 import {

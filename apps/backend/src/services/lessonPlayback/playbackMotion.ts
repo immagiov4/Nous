@@ -2,9 +2,9 @@ import { motionTargets, type PlaybackMotionEvent } from '@shared/lessonPlayback'
 import { isGridLessonScene, type LessonScene, type LessonSceneType } from '@shared/lessonScene';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
-import { isInvalidLessonVisualStructuredOutput } from '../lessonGenerationVisuals.js';
-import type { LessonSourceProvenance } from '../lessonPrimarySourceContext.js';
-import { generateStructuredOutput } from '../structuredGeneration.js';
+import type { LessonSourceProvenance } from '../lesson-generation/lessonPrimarySourceContext.js';
+import { generateStructuredOutput } from '../providers/structuredGeneration.js';
+import { isInvalidLessonVisualStructuredOutput } from '../visuals/lessonGenerationVisuals.js';
 import { PLAYBACK_MOTION_SYSTEM_PROMPT } from './playbackMotionPrompt.js';
 
 // Same attempt count as scene generation in workflowRuntimeComposition and scene icon choice.

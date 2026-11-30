@@ -9,14 +9,14 @@ import * as z from 'zod';
 import {
   PreviousYouTubeCandidateDecisionSchema,
   YouTubeCandidateDecisionSchema,
-} from '../services/lessonResearchContract.js';
+} from '../services/lesson-generation/lessonResearchContract.js';
 
 export { ProjectAssetRefSchema } from '@shared/lessonPlaybackSchema';
 
 export {
   LessonResearchSummarySchema,
   PreviousLessonResearchSummarySchema,
-} from '../services/lessonResearchContract.js';
+} from '../services/lesson-generation/lessonResearchContract.js';
 
 const SHA256_HEX_LENGTH = 64;
 export const Sha256HexSchema = z.string().length(SHA256_HEX_LENGTH);

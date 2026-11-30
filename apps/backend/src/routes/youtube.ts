@@ -5,7 +5,7 @@ import {
   buildYouTubeResearchDiagnostic,
   buildYouTubeResearchOutcome,
   isYouTubeResearchConfigured,
-} from '../services/youtubeResearch.js';
+} from '../services/sources/youtubeResearch.js';
 
 const router = Router();
 const MAX_QUERY_LENGTH = 500;

@@ -2,7 +2,7 @@ import { type Request, type Response, Router } from 'express';
 import {
   assertUserCodexRequestAccess,
   CODEX_ACCESS_DENIED_MESSAGE,
-} from '../services/codexAccess.js';
+} from '../services/providers/codexAccess.js';
 import {
   cancelCodexLogin,
   closeManagedCodexAccountClient,
@@ -12,7 +12,7 @@ import {
   logoutCodexAccount,
   readCodexAccount,
   startCodexDeviceLogin,
-} from '../services/codexAppServer.js';
+} from '../services/providers/codexAppServer.js';
 import { isRecord, readOptionalString } from '../utils/validation.js';
 import { toWorkflowErrorDiagnostic } from '../workflows/workflowErrorDiagnostics.js';
 

@@ -9,7 +9,7 @@ import {
 } from '@shared/priorKnowledgePlanning';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../config/modelConfig.js';
-import { ResearchSourceRoutingSchema } from '../services/researchSourceRouting.js';
+import { ResearchSourceRoutingSchema } from '../services/sources/researchSourceRouting.js';
 import { WorkflowExecutionDefaultsSchema } from './config.js';
 import {
   COURSE_PLAN_QUALITY_DIMENSIONS,

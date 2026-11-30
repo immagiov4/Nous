@@ -4,7 +4,7 @@ import request from 'supertest';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createApp } from '../../src/index.js';
-import { ttsClient } from '../../src/services/ttsClient.js';
+import { ttsClient } from '../../src/services/speech/ttsClient.js';
 import { createLessonPlaybackApi } from '../../src/workflows/lessonPlaybackApi.js';
 import { createProductionRegistry } from '../../src/workflows/runtime/workflowRuntimeComposition.js';
 import { playbackProject, playbackSection, preparedPlayback } from '../helpers/lessonPlayback.js';

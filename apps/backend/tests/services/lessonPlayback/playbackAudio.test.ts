@@ -1,13 +1,13 @@
 import { Mp3Encoder } from '@breezystack/lamejs';
 import { MPEGDecoder } from 'mpg123-decoder';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { synthesizeSpeech } from '../../../src/services/speechPreparation.js';
+import { synthesizeSpeech } from '../../../src/services/speech/speechPreparation.js';
 
 const { generateSpeech, getConfig } = vi.hoisted(() => ({
   generateSpeech: vi.fn(),
   getConfig: vi.fn(),
 }));
-vi.mock('../../../src/services/ttsClient.js', () => ({
+vi.mock('../../../src/services/speech/ttsClient.js', () => ({
   MAX_TTS_TEXT_CHARS: 10_000,
   ttsClient: { generateSpeech },
 }));
@@ -15,7 +15,7 @@ vi.mock('../../../src/config/modelConfig.js', () => ({ getResolvedGlobalModelCon
 
 import { preparePlaybackAudio } from '../../../src/services/lessonPlayback/playbackAudio.js';
 import { mp3DurationSeconds } from '../../../src/services/lessonPlayback/playbackMp3.js';
-import { MAX_TTS_TEXT_CHARS } from '../../../src/services/ttsClient.js';
+import { MAX_TTS_TEXT_CHARS } from '../../../src/services/speech/ttsClient.js';
 import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/workflowSubstageDiagnostics.js';
 
 beforeEach(() => {

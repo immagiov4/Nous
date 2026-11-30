@@ -1,6 +1,6 @@
 import { findProjectLessonSection } from '../projects/projectLesson.js';
 import type { ProjectSnapshot } from '../projects/types.js';
-import type { LessonVisualModelConfig } from '../services/lessonVisualModelConfig.js';
+import type { LessonVisualModelConfig } from '../services/visuals/lessonVisualModelConfig.js';
 import { isRecord } from '../utils/validation.js';
 import type { WorkflowRegistry } from './definition.js';
 import { buildLessonVisualContextFingerprint } from './lessonVisualContext.js';

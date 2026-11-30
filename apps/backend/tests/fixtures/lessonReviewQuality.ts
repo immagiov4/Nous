@@ -1,4 +1,4 @@
-import type { LessonContentDraft } from '../../src/services/lessonGenerationTypes.js';
+import type { LessonContentDraft } from '../../src/services/lesson-generation/lessonGenerationTypes.js';
 
 export const automationCourse = {
   description:

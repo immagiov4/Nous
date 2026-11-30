@@ -6,7 +6,7 @@ import {
   requestSupabaseAdmin,
   SUPABASE_ADMIN_USERS_PATH,
   SupabaseAdminRequestError,
-} from '../services/supabaseAdmin.js';
+} from '../services/operations/supabaseAdmin.js';
 import { isRecord, readOptionalString } from '../utils/validation.js';
 
 const PASSWORD_SETUP_FAILED_MESSAGE = 'Salvataggio della password non riuscito. Riprova.';

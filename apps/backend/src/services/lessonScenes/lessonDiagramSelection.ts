@@ -15,7 +15,10 @@ import type { GlobalModelConfig } from '../../config/modelConfig.js';
 import { isRecord } from '../../utils/validation.js';
 import { runWithWorkflowAiCallAttribution } from '../../workflows/modelExchanges.js';
 import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
-import { generateStructuredOutput, type ResolvedStructuredModel } from '../structuredGeneration.js';
+import {
+  generateStructuredOutput,
+  type ResolvedStructuredModel,
+} from '../providers/structuredGeneration.js';
 import { hasSymbolicRootedPath } from './lessonDiagramHierarchy.js';
 import { chooseLessonSceneIcons } from './lessonSceneIconChoice.js';
 

@@ -1,6 +1,6 @@
 import { ImageAnnotationSchema } from '@shared/lessonStudios/imageAnnotateSpec';
 import * as z from 'zod';
-import type { CommonsImageCandidate } from '../commonsImageSearch.js';
+import type { CommonsImageCandidate } from '../visuals/commonsImageSearch.js';
 
 const normalizedPoint = z.strictObject({
   x: z.number().min(0).max(1),

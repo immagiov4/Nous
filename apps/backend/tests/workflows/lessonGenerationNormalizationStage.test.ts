@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
-import { resolveLessonVisualModelConfig } from '../../src/services/lessonVisualModelConfig.js';
+import { resolveLessonVisualModelConfig } from '../../src/services/visuals/lessonVisualModelConfig.js';
 import { createLessonNormalizationStage } from '../../src/workflows/lessonGenerationNormalizationStage.js';
 import { LessonAidsStateSchema } from '../../src/workflows/lessonGenerationWorkflowContract.js';
 

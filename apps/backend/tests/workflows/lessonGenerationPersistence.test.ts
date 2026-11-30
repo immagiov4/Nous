@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { findProjectLessonSection } from '../../src/projects/projectLesson.js';
 import { applyProjectPatch } from '../../src/projects/projectPatch.js';
 import type { ProjectSnapshot } from '../../src/projects/types.js';
-import { normalizeLessonStructure } from '../../src/services/lessonGenerationNormalization.js';
+import { normalizeLessonStructure } from '../../src/services/lesson-generation/lessonGenerationNormalization.js';
 import {
   buildLessonGenerationSourceFingerprint,
   buildLessonGenerationTargetFingerprint,

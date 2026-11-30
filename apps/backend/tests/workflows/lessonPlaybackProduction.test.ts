@@ -23,7 +23,7 @@ vi.mock('../../src/config/modelConfig.js', async importOriginal => {
   return { ...config, getResolvedGlobalModelConfig: async () => config.getGlobalModelConfig() };
 });
 
-vi.mock('../../src/services/structuredGeneration.js', () => ({
+vi.mock('../../src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: structured,
 }));
 vi.mock('../../src/services/lessonScenes/lessonSceneIconChoice.js', () => ({
@@ -34,8 +34,8 @@ vi.mock('../../src/services/lessonPlayback/playbackMotion.js', () => ({
   planPlaybackMotion: async () => [],
 }));
 
-import { modelTargetKey } from '../../src/services/modelProfileCatalog.js';
-import { ttsClient } from '../../src/services/ttsClient.js';
+import { modelTargetKey } from '../../src/services/providers/modelProfileCatalog.js';
+import { ttsClient } from '../../src/services/speech/ttsClient.js';
 import { createProductionLessonPlaybackServices } from '../../src/workflows/lessonPlaybackProduction.js';
 import { createWorkflowSubstageDiagnostics } from '../../src/workflows/workflowSubstageDiagnostics.js';
 import { guidedPathScene } from '../helpers/animatedLessonScenes';

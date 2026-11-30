@@ -6,7 +6,7 @@ import type {
 
 import { findProjectLessonSection } from '../projects/projectLesson.js';
 import type { ProjectSnapshot } from '../projects/types.js';
-import type { LessonVisualModelConfig } from '../services/lessonVisualModelConfig.js';
+import type { LessonVisualModelConfig } from '../services/visuals/lessonVisualModelConfig.js';
 import {
   ARTIFACT_DRAFT_SLOT_ID,
   ARTIFACT_DRAFT_WORKFLOW_ID,

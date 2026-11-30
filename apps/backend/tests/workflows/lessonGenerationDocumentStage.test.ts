@@ -6,8 +6,8 @@ import type { ProjectSnapshot } from '../../src/projects/types.js';
 import {
   extractStoredPdfImageAssets,
   type LessonPdfImageAsset,
-} from '../../src/services/lessonGenerationSources.js';
-import { resolveLessonVisualModelConfig } from '../../src/services/lessonVisualModelConfig.js';
+} from '../../src/services/lesson-generation/lessonGenerationSources.js';
+import { resolveLessonVisualModelConfig } from '../../src/services/visuals/lessonVisualModelConfig.js';
 import { buildSha256HexDigest } from '../../src/utils/hash.js';
 import { snapshotImmutableJson } from '../../src/workflows/jsonSnapshot.js';
 import {

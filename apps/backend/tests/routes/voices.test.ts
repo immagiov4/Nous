@@ -6,7 +6,7 @@ const voiceServiceMocks = vi.hoisted(() => ({
   listVoices: vi.fn(),
 }));
 
-vi.mock('../../src/services/voiceService.js', () => ({
+vi.mock('../../src/services/speech/voiceService.js', () => ({
   getVoiceDetails: voiceServiceMocks.getVoiceDetails,
   listVoices: voiceServiceMocks.listVoices,
 }));

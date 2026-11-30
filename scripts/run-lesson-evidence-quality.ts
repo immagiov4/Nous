@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { getResolvedGlobalModelConfig } from '../apps/backend/src/config/modelConfig.js';
-import { closeManagedCodexAccountClient } from '../apps/backend/src/services/codexAppServer.js';
+import { LessonGenerationCorrectionError } from '../apps/backend/src/services/lesson-generation/lessonGenerationCorrection.js';
+import type { LessonGenerationInput } from '../apps/backend/src/services/lesson-generation/lessonGenerationTypes.js';
 import {
   buildLessonEvidenceMaterials,
   resolveLessonEvidence,
-} from '../apps/backend/src/services/lessonEvidence.js';
+} from '../apps/backend/src/services/lesson-review/lessonEvidence.js';
 import {
   LESSON_EVIDENCE_REASONING_EFFORT,
   verifyLessonEvidence,
-} from '../apps/backend/src/services/lessonEvidenceVerification.js';
-import { LessonGenerationCorrectionError } from '../apps/backend/src/services/lessonGenerationCorrection.js';
-import type { LessonGenerationInput } from '../apps/backend/src/services/lessonGenerationTypes.js';
+} from '../apps/backend/src/services/lesson-review/lessonEvidenceVerification.js';
+import { closeManagedCodexAccountClient } from '../apps/backend/src/services/providers/codexAppServer.js';
 
 import {
   type RunEvidenceRecorder,

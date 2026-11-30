@@ -3,8 +3,8 @@ import { getGlobalModelConfig } from '../apps/backend/src/config/modelConfig.js'
 import {
   isResearchSourceSelected,
   planResearchSources,
-} from '../apps/backend/src/services/researchSourceRouting.js';
-import { researchRoutingScenarios } from '../apps/backend/tests/services/researchSourceRouting.scenarios.js';
+} from '../apps/backend/src/services/sources/researchSourceRouting.js';
+import { researchRoutingScenarios } from '../apps/backend/tests/services/sources/researchSourceRouting.scenarios.js';
 
 // Explicit opt-in: these evaluations call the configured production adapter with Luna.
 assert(process.argv.includes('--live'), 'Pass --live to run the model evaluation.');
