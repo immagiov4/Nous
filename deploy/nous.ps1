@@ -78,8 +78,15 @@ function Get-ReleaseCommit {
   try {
     $releaseCommit = & git -C $Root rev-parse HEAD 2>$null
     if ($LASTEXITCODE -eq 0) {
-      $checkoutChanges = & git -C $Root status --porcelain --untracked-files=normal 2>$null
-      if ($LASTEXITCODE -eq 0 -and -not $checkoutChanges) { return $releaseCommit }
+      $checkoutChanges = & git -C $Root status --porcelain --untracked-files=no 2>$null
+      if ($LASTEXITCODE -eq 0 -and -not $checkoutChanges) {
+        # Check untracked files that can change the backend build or applied migrations.
+        $backendChanges = & git -C $Root status --porcelain --untracked-files=normal -- Dockerfile.dockerignore apps/backend/src packages patches 2>$null
+        if ($LASTEXITCODE -eq 0 -and -not $backendChanges) {
+          $localMigrations = & git -C $Root ls-files --others -- ':(glob)supabase/migrations/*.sql' 2>$null
+          if ($LASTEXITCODE -eq 0 -and -not $localMigrations) { return $releaseCommit }
+        }
+      }
     }
   } catch {
     # A source archive or a Docker-only host can still build the release.

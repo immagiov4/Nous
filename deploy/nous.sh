@@ -171,9 +171,13 @@ source_storage_tool() {
 }
 
 set_release_commit() {
+  # Check untracked files that can change the backend build or applied migrations.
   if ! NOUS_RELEASE_COMMIT=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null) ||
-    ! checkout_changes=$(git -C "$ROOT" status --porcelain --untracked-files=normal 2>/dev/null) ||
-    [ -n "$checkout_changes" ]; then
+    ! checkout_changes=$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null) ||
+    ! backend_changes=$(git -C "$ROOT" status --porcelain --untracked-files=normal -- \
+      Dockerfile.dockerignore apps/backend/src packages patches 2>/dev/null) ||
+    ! local_migrations=$(git -C "$ROOT" ls-files --others -- ':(glob)supabase/migrations/*.sql' 2>/dev/null) ||
+    [ -n "$checkout_changes$backend_changes$local_migrations" ]; then
     NOUS_RELEASE_COMMIT=
     echo "Release commit unavailable: build source is not a clean Git checkout." >&2
   fi

@@ -21,6 +21,7 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'nous-production-baseline-'));
   mkdirSync(join(directory, 'bin'));
   writeFileSync(join(directory, 'github-env'), '');
+  writeFileSync(join(directory, 'summary'), '');
   writeFileSync(
     join(directory, 'bin', 'curl'),
     '#!/bin/sh\n[ "$MOCK_HEALTH" != offline ] || exit 7\nprintf "%s" "$MOCK_HEALTH"\n',
@@ -44,6 +45,7 @@ function prepare(health: string) {
         SCRIPT: script,
         RUNNER_TEMP: shellPath,
         GITHUB_ENV: `${shellPath}/github-env`,
+        GITHUB_STEP_SUMMARY: `${shellPath}/summary`,
         MOCK_HEALTH: health,
       },
     }
@@ -89,6 +91,7 @@ test('captures the reported production checkout even when main advanced after CI
 
   expect(result.status, result.stderr).toBe(0);
   expect(result.stdout).toContain(deployed);
+  expect(readFileSync(join(directory, 'summary'), 'utf8')).toBe('');
   const env = readFileSync(join(directory, 'github-env'), 'utf8').trim();
   expect(env).toMatch(/^NOUS_PRODUCTION_BASELINE=/u);
   const baseline = env.slice('NOUS_PRODUCTION_BASELINE='.length);
@@ -112,5 +115,20 @@ test.each([
 
   expect(result.status, result.stderr).toBe(0);
   expect(result.stdout).toContain('::warning::');
+  expect(readFileSync(join(directory, 'summary'), 'utf8')).toContain(
+    'Using the committed compatibility baseline.'
+  );
+  expect(readFileSync(join(directory, 'github-env'), 'utf8')).toBe('');
+});
+
+test('keeps the committed baseline when the job summary cannot be written', () => {
+  const summary = join(directory, 'summary');
+  rmSync(summary);
+  mkdirSync(summary);
+
+  const result = prepare('{"status":"ok"}');
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toContain('Using the committed compatibility baseline.');
+  expect(result.stdout).toContain('Could not write the fallback warning to the job summary.');
   expect(readFileSync(join(directory, 'github-env'), 'utf8')).toBe('');
 });
