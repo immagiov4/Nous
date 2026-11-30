@@ -135,6 +135,13 @@ function labelVariants(spec: WhiteboardSpec) {
   return variants;
 }
 
+export function fillsWhiteboardStage(spec: WhiteboardSpec) {
+  return (
+    spec.nodes.some(node => node.shape !== 'text') &&
+    (spec.nodes.length > 1 || spec.callouts.length === 0)
+  );
+}
+
 export function layoutWhiteboard(spec: WhiteboardSpec, { width, height }: Area) {
   const variants = labelVariants(spec);
   const gap = spec.links.length ? CONNECTOR_GAP : GAP;
@@ -202,7 +209,7 @@ export function layoutWhiteboard(spec: WhiteboardSpec, { width, height }: Area) 
     if (occupied.height > availableHeight && rootNodes.length > 1 && spec.layout !== 'radial')
       ({ roots, occupied } = packRoots('grid', 0, columnCount('grid', rootNodes.length)));
   }
-  const scale = Math.max(
+  const fitScale = Math.max(
     1,
     Math.min(
       Math.max(width * MIN_WHITEBOARD_STAGE_SHARE, availableWidth - 2 * GAP) / occupied.width,
@@ -211,9 +218,10 @@ export function layoutWhiteboard(spec: WhiteboardSpec, { width, height }: Area) 
       availableHeight / occupied.height
     )
   );
+  const scale = fillsWhiteboardStage(spec) ? fitScale : 1;
   const origin: Point = [
-    Math.max(GAP, (width - occupied.width * scale) / 2),
-    Math.max(GAP, (height - occupied.height * scale) / 2),
+    Math.max(0, (width - occupied.width * scale) / 2),
+    Math.max(0, (height - occupied.height * scale) / 2),
   ];
   const placements = new Map<string, DiagramPlacement>();
   function collect(node: DiagramPlacement, [left, top]: Point) {

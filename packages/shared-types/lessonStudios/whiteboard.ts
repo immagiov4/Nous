@@ -14,6 +14,7 @@ import { boxDistance } from './vectorBounds';
 import { type Point, VectorNode as StageRoot, type VectorNode } from './vectorScene';
 import {
   type DiagramPlacement,
+  fillsWhiteboardStage,
   layoutWhiteboard,
   MIN_WHITEBOARD_STAGE_SHARE,
   WHITEBOARD_INSET,
@@ -447,8 +448,9 @@ export function renderWhiteboardFrame(
     const height =
       Math.max(...boxes.map(box => box.bottom)) - Math.min(...boxes.map(box => box.top));
     if (
+      fillsWhiteboardStage(spec) &&
       Math.max(width / viewport.width, height / viewport.height) <
-      MIN_WHITEBOARD_STAGE_SHARE - FLOATING_POINT_TOLERANCE
+        MIN_WHITEBOARD_STAGE_SHARE - FLOATING_POINT_TOLERANCE
     )
       frame.problems.add('stage-coverage');
     const checks = checkStudioLayout({ stage: stageBounds, frames: [{ elements: paint.labels }] });

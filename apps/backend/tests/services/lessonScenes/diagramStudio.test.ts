@@ -128,6 +128,39 @@ test('wraps a long connector caption beside a vertical route', () => {
   ).toBe(true);
 });
 
+test('keeps a saved text-only board and its circle emphasis visible', () => {
+  const spec = getBoard();
+  spec.nodes = [{ id: 'status', label: 'Upcoming arrangements', shape: 'text' }];
+  spec.links = [];
+  spec.beats = [
+    { kind: 'reveal', target: 'status' },
+    { kind: 'emphasis', target: 'status', mark: 'circle' },
+  ];
+  expect(renderDiagramFrame(spec, phone, 1, 1).problems).toEqual([]);
+});
+
+test('keeps room beside a saved single-card callout', () => {
+  const spec = getBoard();
+  spec.nodes = [{ id: 'status', label: 'Note', shape: 'box' }];
+  spec.links = [];
+  spec.callouts = [
+    { id: 'detail', target: 'status', label: 'Stored lab record', style: 'callout' },
+  ];
+  spec.beats = [
+    { kind: 'reveal', target: 'status' },
+    { kind: 'reveal', target: 'detail' },
+  ];
+  expect(renderDiagramFrame(spec, phone, 1, 1).problems).toEqual([]);
+});
+
+test('centers a long saved card that fits within the stage', () => {
+  const spec = getBoard();
+  spec.nodes = [{ id: 'status', label: 'WWWWWWWWWWWWWWWWWi', shape: 'box' }];
+  spec.links = [];
+  spec.beats = [{ kind: 'reveal', target: 'status' }];
+  expect(renderDiagramFrame(spec, phone, 0, 1).problems).toEqual([]);
+});
+
 test('looks up unrelated outline keywords in the complete catalog', async () => {
   const icons = await resolveTablerOutlineConcepts([
     'umbrella',

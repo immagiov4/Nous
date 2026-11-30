@@ -222,6 +222,37 @@ test('sends a straight path drawn as a segment to source review', async () => {
   expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
 });
 
+test('sends drawn multi-item containment to source review', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'Scatola. La scatola contiene due scomparti interni.';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({
+      route: 'diagram',
+      spec: {
+        kind: 'drawing',
+        title: 'Scatola',
+        world: [12, 6],
+        parts: [
+          { id: 'container', kind: 'rect', from: [1, 1], to: [11, 5] },
+          { id: 'left', kind: 'rect', from: [2, 2], to: [4, 4] },
+          { id: 'right', kind: 'rect', from: [7, 2], to: [9, 4] },
+        ],
+        beats: [{ show: ['container', 'left', 'right'] }],
+      },
+    })
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { geometryStudio: { id: 'diagram' } } });
+  expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
+});
+
 test('offers an enabled specialist before Commons when both are eligible', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
   const stageStudioImage = vi.fn(async () => undefined);

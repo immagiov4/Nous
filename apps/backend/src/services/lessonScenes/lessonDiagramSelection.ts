@@ -394,6 +394,21 @@ function layoutChoices(spec: DiagramSpec): DiagramSpec[] {
   return [spec, { ...spec, layout: 'column' }, { ...spec, layout: 'grid' }];
 }
 
+function drawingContainsItems(spec: Extract<DiagramSpec, { kind: 'drawing' }>) {
+  const rectangles = spec.parts.flatMap(part => {
+    if (part.kind !== 'rect') return [];
+    const [x, y] = part.from;
+    const [right, bottom] = part.to;
+    return [[Math.min(x, right), Math.min(y, bottom), Math.max(x, right), Math.max(y, bottom)]];
+  });
+  return rectangles.some(
+    ([left, top, right, bottom]) =>
+      rectangles.filter(
+        ([x, y, farX, farY]) => x > left && y > top && farX < right && farY < bottom
+      ).length > 1
+  );
+}
+
 function hasBoardRelation(spec: DiagramSpec): boolean {
   if (spec.kind === 'drawing') {
     return (
@@ -411,7 +426,8 @@ function hasBoardRelation(spec: DiagramSpec): boolean {
           'parallel',
           'perpendicular',
         ].includes(part.kind)
-      )
+      ) ||
+      drawingContainsItems(spec)
     );
   }
   if (spec.links.length || spec.beats.some(beat => beat.kind === 'replace')) return true;
