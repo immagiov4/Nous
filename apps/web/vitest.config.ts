@@ -32,7 +32,7 @@ const LOAD_SENSITIVE_TESTS = [
   'apps/backend/tests/workflows/workflowProcessCrash.integration.test.ts',
   'apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts',
   'apps/backend/tests/workflows/lessonPlaybackStart.integration.test.ts',
-  'apps/backend/tests/routes/lessonPlayback.test.ts',
+  'apps/backend/tests/routes/lesson/lessonPlayback.test.ts',
   'scripts/run-eslint-sonar.test.ts',
   'scripts/check-changed.test.ts',
   'scripts/heavy-run.test.ts',

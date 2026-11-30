@@ -6,9 +6,9 @@ The following files were used as context for generating this wiki page:
 - [apps/backend/src/projects/library/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts)
 - [apps/backend/src/projects/library/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts)
 - [apps/backend/tests/projects/library/libraryExport.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/libraryExport.test.ts)
-- [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
-- [apps/backend/src/routes/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
-- [apps/backend/tests/routes/projects.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/projects.test.ts)
+- [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
+- [apps/backend/src/routes/assistant/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
+- [apps/backend/tests/routes/library/projects.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/projects.test.ts)
 
 </details>
 
@@ -118,7 +118,7 @@ The export system's logic regarding library structure is also utilized by the ba
 
 Tools like `getProjectStructures` and `searchLibrary` allow the AI to navigate the same folders and placements used in the export manifest. This ensures that the "Whole Library Scope" mentioned in chat prompts matches the actual content available for export.
 
-Sources: [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts), [apps/backend/src/routes/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
+Sources: [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts), [apps/backend/src/routes/assistant/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
 
 ## Summary
 
@@ -136,7 +136,7 @@ A note or saved playback visual can commit across an unrelated project revision 
 
 ## 👁️ Observability
 
-The [project routes](../../../apps/backend/src/routes/projects.ts) report revision conflicts as HTTP 409 with an error code. `[Nous][ProjectWrite] Revision conflict` records the request correlation and available expected/current revisions without course, note or annotation identifiers. HTTP lifecycle logs use the canonical declared template for aliased routes, preserving the request duration and response size. A request ID links the rejection to that lifecycle event; revisions can be unavailable for a late compare-and-set failure, and these signals do not establish which edit should win. [Library export](../../../apps/backend/src/projects/library/libraryExport.ts) exposes persisted progress and logs checkpoints, completion and failure with the export run, phase and elapsed time. The [database contract tests](../../../apps/backend/tests/projects/library/libraryExportRunStore.integration.test.ts) cover restart persistence and rejection of stale completion. These signals locate a rejected save or interrupted export; they do not explain the semantic differences between competing project edits.
+The [project routes](../../../apps/backend/src/routes/library/projects.ts) report revision conflicts as HTTP 409 with an error code. `[Nous][ProjectWrite] Revision conflict` records the request correlation and available expected/current revisions without course, note or annotation identifiers. HTTP lifecycle logs use the canonical declared template for aliased routes, preserving the request duration and response size. A request ID links the rejection to that lifecycle event; revisions can be unavailable for a late compare-and-set failure, and these signals do not establish which edit should win. [Library export](../../../apps/backend/src/projects/library/libraryExport.ts) exposes persisted progress and logs checkpoints, completion and failure with the export run, phase and elapsed time. The [database contract tests](../../../apps/backend/tests/projects/library/libraryExportRunStore.integration.test.ts) cover restart persistence and rejection of stale completion. These signals locate a rejected save or interrupted export; they do not explain the semantic differences between competing project edits.
 
 Interview startup traces identify preserved drafts and safe failure metadata; abandoned starts suppress stale source warnings. [Controller regressions](../../../apps/web/tests/hooks/workspace/useWorkspaceController.test.ts) verify overlapping opens, Stop and answerability of adopted runs. The [Chromium recovery proof](../../../e2e/nous/tests/interviewRecovery.browser.ts) verifies that a failed startup survives reload with the same objective, sources and project identity. These checks establish recovery behavior; they do not identify the cause of a historical provider failure.
 

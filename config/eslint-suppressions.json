@@ -50,17 +50,17 @@
       "count": 1
     }
   },
-  "apps/backend/src/routes/admin.ts": {
+  "apps/backend/src/routes/account/admin.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
-  "apps/backend/src/routes/libraryChat.ts": {
+  "apps/backend/src/routes/assistant/libraryChat.ts": {
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
-  "apps/backend/src/routes/openRouterProxy.ts": {
+  "apps/backend/src/routes/assistant/openRouterProxy.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
@@ -68,7 +68,7 @@
       "count": 2
     }
   },
-  "apps/backend/src/routes/projects.ts": {
+  "apps/backend/src/routes/library/projects.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
