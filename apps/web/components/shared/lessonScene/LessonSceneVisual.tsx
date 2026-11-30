@@ -5,7 +5,7 @@ import {
   isRetiredLessonScene,
   LESSON_SCENE_RELATION_SYMBOLS,
   type LessonScene,
-} from '@shared/lessonScene';
+} from '@shared/playback/lessonScene';
 import { useContext } from 'react';
 
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';

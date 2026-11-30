@@ -2,14 +2,14 @@ import {
   buildTextSourceIndex,
   flattenOutline,
   parseMarkdownOutline,
-} from '@shared/courseSourceText';
+} from '@shared/source/courseSourceText';
 import { translateUiMessage as t } from '../../i18n/uiMessages';
 
-export { parseMarkdownOutline } from '@shared/courseSourceText';
+export { parseMarkdownOutline } from '@shared/source/courseSourceText';
 
-import { combineCourseSourceIndexes } from '@shared/courseSourceIndex';
-import { buildStableProjectSourceHash } from '@shared/projectSnapshotWire';
-import { clipSourceExcerptText, sliceSourceText } from '@shared/sourceTextSlice';
+import { buildStableProjectSourceHash } from '@shared/project/projectSnapshotWire';
+import { combineCourseSourceIndexes } from '@shared/source/courseSourceIndex';
+import { clipSourceExcerptText, sliceSourceText } from '@shared/source/sourceTextSlice';
 import type {
   CourseSourceDescriptor,
   FileData,

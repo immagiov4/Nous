@@ -1,4 +1,4 @@
-import type { LessonScene } from '@shared/lessonScene';
+import type { LessonScene } from '@shared/playback/lessonScene';
 
 // Authored examples from quick-examples.mjs, with Nous's explicit empty icon/detail slots.
 export const LAB_QUICK_SCENES = [

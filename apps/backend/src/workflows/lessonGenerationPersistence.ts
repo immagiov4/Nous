@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
-import { deriveLegacyLessonContent } from '@shared/lessonContent';
-import { LessonQuizStateSchema } from '@shared/lessonQuizState';
+import { deriveLegacyLessonContent } from '@shared/lesson/lessonContent';
+import { LessonQuizStateSchema } from '@shared/lesson/lessonQuizState';
 import {
   canonicalizeLessonNodeContent,
   ProjectSnapshotWireError,
-} from '@shared/projectSnapshotWire';
+} from '@shared/project/projectSnapshotWire';
 
 import type { Sql } from 'postgres';
 

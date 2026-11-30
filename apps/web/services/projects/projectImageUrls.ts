@@ -2,11 +2,11 @@ import {
   isValidProjectAssetRef,
   normalizeProjectAssetMediaType,
   type ProjectAssetRef,
-} from '@shared/projectAsset';
+} from '@shared/project/projectAsset';
 import {
   collectProjectAssetReferences,
   InvalidProjectBackupAssetError,
-} from '@shared/projectBackupAssets';
+} from '@shared/project/projectBackupAssets';
 import {
   getSupabaseSessionGeneration,
   readSupabaseSession,

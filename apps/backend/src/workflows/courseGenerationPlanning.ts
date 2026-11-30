@@ -1,7 +1,7 @@
 import {
   buildCoursePlanningInstructions,
   COURSE_CONTROL_LESSON_GROUPING_RULE,
-} from '@shared/coursePlanningInstructions';
+} from '@shared/course/coursePlanningInstructions';
 import * as z from 'zod';
 import { generateCourseObject } from './courseGenerationModel.js';
 import {

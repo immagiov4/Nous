@@ -8,7 +8,7 @@ The following files were used as context for generating this wiki page:
 - [apps/backend/tests/workflows/courseGenerationWorkflow.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseGenerationWorkflow.test.ts)
 - [apps/backend/tests/workflows/courseGenerationResearch.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseGenerationResearch.test.ts)
 - [apps/backend/tests/workflows/courseSourceFinalization.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseSourceFinalization.test.ts)
-- [packages/shared-types/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
+- [packages/shared-types/lesson/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
 </details>
 
 # Document-to-Course Pipeline
@@ -102,7 +102,7 @@ The pipeline enforces a "Binding Pedagogical Context" through the `lessonWriting
 3.  **No Metadiscourse:** The teacher agent enters content directly without explaining that it is summarizing or organizing.
 4.  **Math Delimiters:** Notation must use `\(...\)` for inline and `\[...\]` for display math, avoiding dollar signs.
 
-Sources: [packages/shared-types/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
+Sources: [packages/shared-types/lesson/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
 
 ## Persistence and Publication
 

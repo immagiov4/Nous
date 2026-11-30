@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { type LessonPlayback, segmentLessonPlayback } from '@shared/lessonPlayback';
-import type { ProjectAssetRef, ProjectLessonVisual } from '@shared/projectAsset';
+import { type LessonPlayback, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import type { ProjectAssetRef, ProjectLessonVisual } from '@shared/project/projectAsset';
 import {
   createProjectBackupArchive,
   decodeProjectBackupArchive,
@@ -8,8 +8,8 @@ import {
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
   PROJECT_COVER_MAX_BYTES,
-} from '@shared/projectBackupArchive';
-import { collectProjectAssetReferences } from '@shared/projectBackupAssets';
+} from '@shared/project/projectBackupArchive';
+import { collectProjectAssetReferences } from '@shared/project/projectBackupAssets';
 import JSZip from 'jszip';
 import { expect, test, vi } from 'vitest';
 import {

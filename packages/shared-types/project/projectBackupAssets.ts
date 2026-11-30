@@ -3,10 +3,10 @@ import {
   isLearningArtifactKind,
   LEARNING_ARTIFACT_ID_SEPARATOR,
   type LearningArtifactKind,
-} from './learningArtifact';
-import { playbackSceneImageAssets } from './lessonPlayback';
-import { isValidLessonPlayback } from './lessonPlaybackSchema';
-import { isLessonScene } from './lessonScene';
+} from '../lesson/learningArtifact';
+import { playbackSceneImageAssets } from '../playback/lessonPlayback';
+import { isValidLessonPlayback } from '../playback/lessonPlaybackSchema';
+import { isLessonScene } from '../playback/lessonScene';
 import {
   buildProjectAssetPlaceholder,
   isProjectAssetId,

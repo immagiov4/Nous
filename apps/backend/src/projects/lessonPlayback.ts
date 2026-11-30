@@ -5,8 +5,11 @@ import {
   type LessonPlayback,
   type PlaybackContentBlock,
   projectLessonPlayback,
-} from '@shared/lessonPlayback';
-import { buildProjectAssetPlaceholder, type ProjectLessonVisual } from '@shared/projectAsset';
+} from '@shared/playback/lessonPlayback';
+import {
+  buildProjectAssetPlaceholder,
+  type ProjectLessonVisual,
+} from '@shared/project/projectAsset';
 
 import { canonicalJson } from '../workflows/schemaFingerprint.js';
 import { findProjectLessonSection } from './projectLesson.js';

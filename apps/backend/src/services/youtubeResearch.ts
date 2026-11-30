@@ -1,4 +1,7 @@
-import { formatYouTubeTranscript, type YouTubeTranscriptSegment } from '@shared/youtubeTranscript';
+import {
+  formatYouTubeTranscript,
+  type YouTubeTranscriptSegment,
+} from '@shared/source/youtubeTranscript';
 import { APICallError } from 'ai';
 import { readRetryAfterMs } from '../workflows/retryPolicy.js';
 

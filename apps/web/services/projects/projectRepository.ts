@@ -1,6 +1,6 @@
-import type { LibraryExportProgress } from '@shared/libraryExportContract';
-import type { DecodedProjectSnapshotWire } from '@shared/projectSnapshotWire';
-import type { SourcePreparationProgress } from '@shared/sourcePreparation';
+import type { LibraryExportProgress } from '@shared/project/libraryExportContract';
+import type { DecodedProjectSnapshotWire } from '@shared/project/projectSnapshotWire';
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 
 import type {
   FileData,

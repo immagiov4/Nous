@@ -8,7 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import {
   LIBRARY_ARCHIVE_MANIFEST_PATH,
   type LibraryArchiveManifest,
-} from '@shared/libraryExportContract';
+} from '@shared/project/libraryExportContract';
 import JSZip from 'jszip';
 
 import type { LibraryExportProjectCheckpoint } from './libraryExportRunStore.js';

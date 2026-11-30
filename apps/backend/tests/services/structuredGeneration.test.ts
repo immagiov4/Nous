@@ -1,4 +1,4 @@
-import { TRANSCRIBED_SOURCE_RULE } from '@shared/pdfTranscription';
+import { TRANSCRIBED_SOURCE_RULE } from '@shared/pdf/pdfTranscription';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as z from 'zod';
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';

@@ -2,7 +2,7 @@ import katex from 'katex';
 import rehypeRaw from 'rehype-raw';
 import { unified } from 'unified';
 import * as z from 'zod';
-import { cueTimes } from './lessonSceneAnimation';
+import { cueTimes } from '../playback/lessonSceneAnimation';
 
 // Two em preserves every term in the five-symbol card at the 390 px mobile viewport.
 const SPOTLIGHT_MATH_OPTIONS = { maxSize: 2, throwOnError: true } as const;

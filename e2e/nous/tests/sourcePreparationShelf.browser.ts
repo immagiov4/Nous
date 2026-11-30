@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { SourcePreparationProgress } from '@shared/sourcePreparation';
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 import JSZip from 'jszip';
 import { getProjectImportUploadStatus } from '../../../apps/backend/src/projects/projectImportChunks';
 import { unavailableCourseGenerationApi } from '../../../apps/backend/src/workflows/courseGenerationApi';

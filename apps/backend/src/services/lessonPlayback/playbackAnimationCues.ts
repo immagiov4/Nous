@@ -1,5 +1,9 @@
-import { isAnimatedLessonScene, isStudioLessonScene, type LessonScene } from '@shared/lessonScene';
-import { cueTimes, playbackMode } from '@shared/lessonSceneAnimation';
+import {
+  isAnimatedLessonScene,
+  isStudioLessonScene,
+  type LessonScene,
+} from '@shared/playback/lessonScene';
+import { cueTimes, playbackMode } from '@shared/playback/lessonSceneAnimation';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
 import { generateStructuredOutput } from '../structuredGeneration.js';

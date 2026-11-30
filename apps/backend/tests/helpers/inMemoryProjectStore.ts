@@ -8,18 +8,18 @@ import {
   resolveNextPlacementOrder,
   SIBLING_ORDER_STEP,
   type SiblingItem,
-} from '@shared/libraryOrdering';
+} from '@shared/project/libraryOrdering';
 import {
   decodeProjectBackupArchive,
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
-} from '@shared/projectBackupArchive';
+} from '@shared/project/projectBackupArchive';
 import {
   assertValidProjectArtifactScope,
   buildImportedProjectAssetIdentity,
   remapProjectAssetReferences,
-} from '@shared/projectBackupAssets';
+} from '@shared/project/projectBackupAssets';
 import { resolveAvailableFolderName } from '../../src/projects/folderNames.js';
 import { restoreProjectDocumentText } from '../../src/projects/projectDocumentText.js';
 import { buildProjectMeta, normalizeProjectSnapshot } from '../../src/projects/projectMeta.js';

@@ -20,7 +20,7 @@ describe('workflow PostgreSQL contract selection', () => {
     'apps/web/vitest.config.ts',
     'bun.lock',
     'package.json',
-    'packages/shared-types/projectContract.ts',
+    'packages/shared-types/project/projectContract.ts',
     'scripts/run-workflow-postgres-contract.ts',
     'scripts/select-workflow-postgres-contract.ts',
     'supabase/config.toml',

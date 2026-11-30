@@ -1,4 +1,4 @@
-import { resolvePlaybackNarration } from '@shared/lessonPlayback';
+import { resolvePlaybackNarration } from '@shared/playback/lessonPlayback';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ProjectAssetReader } from '../../src/projects/projectAssetReader.js';
 import { createProductionRecordingAlignmentServices } from '../../src/workflows/recordingAlignment.js';

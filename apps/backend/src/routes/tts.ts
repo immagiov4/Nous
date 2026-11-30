@@ -1,6 +1,6 @@
 // Exposes text-to-speech routes for the backend API.
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { LessonPlaybackBlockSchema } from '@shared/playback/lessonPlaybackSchema';
 import { type Request, type Response, Router } from 'express';
 import * as z from 'zod';
 import { getCurrentUser } from '../auth/currentUser.js';

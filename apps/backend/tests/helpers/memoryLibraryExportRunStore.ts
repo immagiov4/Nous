@@ -1,5 +1,5 @@
 import { EventEmitter, once } from 'node:events';
-import type { LibraryExportPhase } from '@shared/libraryExportContract';
+import type { LibraryExportPhase } from '@shared/project/libraryExportContract';
 import type {
   LibraryExportProjectCheckpoint,
   LibraryExportRunRecord,

@@ -9,13 +9,13 @@ import {
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
-} from '@shared/projectBackupArchive';
+} from '@shared/project/projectBackupArchive';
 import {
   type DecodedProjectSnapshotWire,
   decodeProjectSnapshotWire,
   PROJECT_SNAPSHOT_FORMAT_VERSION,
   type ProjectSnapshotWire,
-} from '@shared/projectSnapshotWire';
+} from '@shared/project/projectSnapshotWire';
 import JSZip from 'jszip';
 import { expect, expectTypeOf, test } from 'vitest';
 import {

@@ -1,7 +1,7 @@
 import {
   resolveSourceArchiveSelection,
   SourceArchiveSelectorContractError,
-} from '@shared/sourceArchiveSelectors';
+} from '@shared/source/sourceArchiveSelectors';
 
 import type { ProjectSourceArchiveIndex, ProjectStore } from './types.js';
 

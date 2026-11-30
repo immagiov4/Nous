@@ -2,7 +2,7 @@ import {
   ACCOUNT_PREFERENCE_LIMITS,
   type AccountPreferences,
   AccountPreferencesSchema,
-} from '@shared/accountPreferences';
+} from '@shared/account/accountPreferences';
 import { type SubmitEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {

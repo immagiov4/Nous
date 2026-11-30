@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { PostgresProjectAssetStore } from '../../src/projects/postgresProjectAssetStore.js';

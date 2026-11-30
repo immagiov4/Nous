@@ -1,15 +1,15 @@
-import { MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
-import {
-  findLessonSceneProblems,
-  type GeometryLessonScene,
-  type LessonScene,
-} from '@shared/lessonScene';
-import type { StudioNarrationCue } from '@shared/lessonSceneAnimation';
+import { MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
 import { diagramViewports, renderDiagramFrame } from '@shared/lessonStudios/diagram';
 import { type DiagramSpec, isPlayableDiagram } from '@shared/lessonStudios/diagramSpec';
 import { NEUTRAL_DIAGRAM_ICON } from '@shared/lessonStudios/geometryStudioSpec';
 import { WhiteboardDrawingSpecSchema } from '@shared/lessonStudios/whiteboardDrawingSpec';
 import type { WhiteboardSpec } from '@shared/lessonStudios/whiteboardSpec';
+import {
+  findLessonSceneProblems,
+  type GeometryLessonScene,
+  type LessonScene,
+} from '@shared/playback/lessonScene';
+import type { StudioNarrationCue } from '@shared/playback/lessonSceneAnimation';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
 import { isRecord } from '../../utils/validation.js';

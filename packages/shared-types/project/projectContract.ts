@@ -1,6 +1,6 @@
-import type { LessonInstructionPackId } from './lessonInstructionPacks';
-import type { LessonPlayback } from './lessonPlayback';
-import type { LessonQuizState } from './lessonQuizState';
+import type { LessonInstructionPackId } from '../lesson/lessonInstructionPacks';
+import type { LessonQuizState } from '../lesson/lessonQuizState';
+import type { LessonPlayback } from '../playback/lessonPlayback';
 
 // Contract types shared between the frontend (apps/web) and the backend
 // (apps/backend). These shapes travel over the network and through the

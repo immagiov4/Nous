@@ -1,8 +1,8 @@
-import type { ProjectWriteOptions, SectionPatch } from '@shared/projectContract';
+import type { ProjectWriteOptions, SectionPatch } from '@shared/project/projectContract';
 import {
   buildProjectAnnotationWriteState,
   PROJECT_PATCH_REBASE_MODE,
-} from '@shared/projectContract';
+} from '@shared/project/projectContract';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IMPORT_REFRESH_WARNING, translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {
@@ -1684,7 +1684,7 @@ export const useProjectLibrary = ({
     async (
       projectId: string,
       onSourceProgress?: (
-        progress: import('@shared/sourcePreparation').SourcePreparationProgress
+        progress: import('@shared/source/sourcePreparation').SourcePreparationProgress
       ) => void
     ) => {
       const queuedAt = performance.now();
@@ -1732,7 +1732,7 @@ export const useProjectLibrary = ({
     async (
       projectId: string,
       onSourceProgress?: (
-        progress: import('@shared/sourcePreparation').SourcePreparationProgress
+        progress: import('@shared/source/sourcePreparation').SourcePreparationProgress
       ) => void
     ) => {
       const imageSession = getSupabaseSessionGeneration();

@@ -5,13 +5,13 @@ import {
   isValidProjectAssetRef,
   normalizeProjectAssetMediaType,
   validateProjectAssetHtmlReferences,
-} from '@shared/projectAsset';
+} from '@shared/project/projectAsset';
 import {
   buildImportedProjectAssetIdentity,
   collectProjectAssetReferences,
   InvalidProjectBackupAssetError,
   remapProjectAssetReferences,
-} from '@shared/projectBackupAssets';
+} from '@shared/project/projectBackupAssets';
 import { describe, expect, test } from 'vitest';
 import { imageAnnotateGold } from '../services/lessonScenes/imageAnnotateGold';
 

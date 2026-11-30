@@ -1,4 +1,4 @@
-import { MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
+import { MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
 import { APICallError } from 'ai';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';

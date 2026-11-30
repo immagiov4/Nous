@@ -2,7 +2,7 @@ import {
   createLessonSceneSchema,
   LESSON_SCENE_REGISTRY,
   type LessonSceneSchema,
-} from '@shared/lessonScene';
+} from '@shared/playback/lessonScene';
 import { describe, expect, test } from 'vitest';
 import * as z from 'zod';
 

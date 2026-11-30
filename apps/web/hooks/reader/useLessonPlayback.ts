@@ -1,5 +1,5 @@
-import type { LessonPlaybackBlock } from '@shared/lessonPlayback';
-import type { PlaybackDecision } from '@shared/lessonPlaybackObservations';
+import type { LessonPlaybackBlock } from '@shared/playback/lessonPlayback';
+import type { PlaybackDecision } from '@shared/playback/lessonPlaybackObservations';
 import {
   type RefObject,
   useCallback,

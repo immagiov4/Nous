@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/projectAsset';
+import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/project/projectAsset';
 import type { Sql } from 'postgres';
 
 import type { ProjectAssetWriter } from '../projects/projectAsset.js';

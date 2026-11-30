@@ -1,4 +1,4 @@
-import type { ContextNoteResult } from '@shared/contextNote';
+import type { ContextNoteResult } from '@shared/text/contextNote';
 import type { UIMessage } from 'ai';
 import { MotionConfig } from 'framer-motion';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';

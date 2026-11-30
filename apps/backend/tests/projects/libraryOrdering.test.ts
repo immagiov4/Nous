@@ -1,4 +1,4 @@
-import { insertMovedSiblingItems, type SiblingItem } from '@shared/libraryOrdering';
+import { insertMovedSiblingItems, type SiblingItem } from '@shared/project/libraryOrdering';
 import { describe, expect, test } from 'vitest';
 
 const createSibling = (id: string, kind: SiblingItem['kind'], order: number): SiblingItem =>

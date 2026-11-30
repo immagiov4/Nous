@@ -8,8 +8,8 @@ The following files were used as context for generating this wiki page:
 - [apps/backend/src/workflows/courseGenerationPlanning.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts)
 - [apps/backend/src/services/lessonGenerationPreparation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPreparation.ts)
 - [apps/backend/src/services/lessonGenerationPrompt.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPrompt.ts)
-- [packages/shared-types/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
-- [packages/shared-types/coursePlanningInstructions.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/coursePlanningInstructions.ts)
+- [packages/shared-types/lesson/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
+- [packages/shared-types/course/coursePlanningInstructions.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/coursePlanningInstructions.ts)
 - [apps/backend/src/workflows/courseGenerationWorkflowContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflowContract.ts)
 
 </details>
@@ -18,7 +18,7 @@ The following files were used as context for generating this wiki page:
 
 The Course & Lesson Generation system transforms raw source materials—such as PDFs, web content, and YouTube transcripts—into structured, pedagogical learning paths. It operates through a series of durable workflows that coordinate research, planning, verification, and content authoring. The system uses Professor Nous, a rigorous and accessible teacher persona, to ensure high-quality educational output.
 
-Sources: [README.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/README.md), [packages/shared-types/lessonWritingContract.ts:203](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L203)
+Sources: [README.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/README.md), [packages/shared-types/lesson/lessonWritingContract.ts:203](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L203)
 
 ## System Architecture
 
@@ -74,7 +74,7 @@ The system enforces structural quality through a "Draft-Verify-Refine" loop. Pla
 | **Prerequisites** | Verifies that concepts are taught before they are required. |
 | **Coverage** | Ensures all required topics from source materials are included. |
 
-Sources: [apps/backend/src/workflows/courseGenerationWorkflowContract.ts:311-325](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflowContract.ts#L311-L325), [packages/shared-types/coursePlanningInstructions.ts:63-65](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/coursePlanningInstructions.ts#L63-L65)
+Sources: [apps/backend/src/workflows/courseGenerationWorkflowContract.ts:311-325](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflowContract.ts#L311-L325), [packages/shared-types/course/coursePlanningInstructions.ts:63-65](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/coursePlanningInstructions.ts#L63-L65)
 
 ## Lesson Generation Workflow
 
@@ -115,7 +115,7 @@ The system follows strict writing rules to maintain educational quality:
 - **Technical Notation:** Symbols and formulas must be immediately connected to plain-language explanations.
 - **Markdown Integrity:** Prose must remain discursive; lists and tables are used only when they clarify relationships.
 
-Sources: [packages/shared-types/lessonWritingContract.ts:31-40, 115-120, 140-145](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L31-L40)
+Sources: [packages/shared-types/lesson/lessonWritingContract.ts:31-40, 115-120, 140-145](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L31-L40)
 
 ### Lesson review contract
 
@@ -130,7 +130,7 @@ Lessons are enriched with interactive and visual elements to support diverse lea
 ### Active Pauses
 Content blocks can contain "Active Pauses" (quizzes and exercises). These are placed strategically after the passage that teaches the required concepts. Supported exercise types include multiple-choice questions, reasoning tasks, and application exercises.
 
-Sources: [apps/backend/src/services/lessonGenerationPrompt.ts:184-192](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPrompt.ts#L184-L192), [packages/shared-types/lessonWritingContract.ts:148-155](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L148-L155)
+Sources: [apps/backend/src/services/lessonGenerationPrompt.ts:184-192](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPrompt.ts#L184-L192), [packages/shared-types/lesson/lessonWritingContract.ts:148-155](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L148-L155)
 
 ### Visual Artifacts
 The system plans and renders various visual types:
@@ -139,7 +139,7 @@ The system plans and renders various visual types:
 - **Interactive HTML:** Labs or simulations requiring user interaction.
 - **Formula Spotlight:** LaTeX-based explanations that highlight specific symbols during narration.
 
-Sources: [packages/shared-types/lessonVisualContracts.ts:117-130, 246-250](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts#L117-L130), [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts:145-165](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts#L145-L165)
+Sources: [packages/shared-types/playback/lessonVisualContracts.ts:117-130, 246-250](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts#L117-L130), [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts:145-165](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts#L145-L165)
 
 ## Data Models
 
@@ -151,7 +151,7 @@ Controls allow users to adjust the "weight" of the generated content.
 | **Depth** | much-less, less, auto, more, much-more | Controls the amount of optional elaboration and enrichment. |
 | **Granularity** | much-less, less, auto, more, much-more | Determines lesson size, from "smallest steps" to "broadest results." |
 
-Sources: [packages/shared-types/coursePlanningInstructions.ts:16-55](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/coursePlanningInstructions.ts#L16-L55)
+Sources: [packages/shared-types/course/coursePlanningInstructions.ts:16-55](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/coursePlanningInstructions.ts#L16-L55)
 
 ### Lesson Content Structure
 The final lesson is a structured object containing multiple content types.
@@ -183,7 +183,7 @@ Sources: [YouTube research service](../../../apps/backend/src/services/youtubeRe
 
 Course & Lesson Generation in Nous is a multi-stage process that prioritizes pedagogical rigor and source fidelity. By using durable workflows, the system ensures that research, planning, and authoring are consistent and verifiable. The final output is a rich, interactive learning experience that adapts to user preferences while remaining grounded in authoritative source material.
 
-Sources: [packages/shared-types/lessonWritingContract.ts:203-210](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L203-L210), [apps/backend/src/workflows/courseGenerationPlanning.ts:400-410](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts#L400-L410)
+Sources: [packages/shared-types/lesson/lessonWritingContract.ts:203-210](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L203-L210), [apps/backend/src/workflows/courseGenerationPlanning.ts:400-410](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts#L400-L410)
 
 ## Model targets
 

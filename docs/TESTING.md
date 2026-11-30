@@ -118,7 +118,7 @@ The **Verify persisted application values** step runs on the disposable Supabase
 
 This suite runs in GitHub Actions on the disposable Supabase stack already started by the job. It reconciles feedback and writes the global model configuration, so it requires a database dedicated to that run.
 
-When a write accepts a new closed set for a CHECK, enum, or lookup constraint, declare its runtime tuple in the [persisted value registry](../packages/shared-types/persistedValueSets.ts) and derive the TypeScript type from it. The [writer table](../apps/backend/tests/integration/persistedValues.integration.test.ts) requires a case for every registered set. For database defaults and states produced by lifecycle commands, cover the transition that writes the value.
+When a write accepts a new closed set for a CHECK, enum, or lookup constraint, declare its runtime tuple in the [persisted value registry](../packages/shared-types/account/persistedValueSets.ts) and derive the TypeScript type from it. The [writer table](../apps/backend/tests/integration/persistedValues.integration.test.ts) requires a case for every registered set. For database defaults and states produced by lifecycle commands, cover the transition that writes the value.
 
 ### Migration lock lint
 

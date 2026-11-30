@@ -2,12 +2,12 @@ import {
   type AccountPreferences,
   LEGACY_ACCOUNT_INTERFACE_LOCALE,
   resolveCoursePreferenceDefaults,
-} from '@shared/accountPreferences.js';
+} from '@shared/account/accountPreferences.js';
 import {
   COURSE_INTERVIEW_WORKFLOW_ID,
   type CourseInterviewStartRequest,
-} from '@shared/courseInterviewContract.js';
-import { CoursePlanningPreferencesSchema } from '@shared/coursePlanningControls.js';
+} from '@shared/course/courseInterviewContract.js';
+import { CoursePlanningPreferencesSchema } from '@shared/course/coursePlanningControls.js';
 import type { GlobalModelConfig } from '../config/modelConfig.js';
 import type { WorkflowRegistry } from './definition.js';
 import type { WorkflowRun } from './types.js';

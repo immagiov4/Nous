@@ -4,7 +4,7 @@ import {
   isLessonScene,
   type LessonScene,
   LessonSceneSchema,
-} from '@shared/lessonScene';
+} from '@shared/playback/lessonScene';
 import { describe, expect, test } from 'vitest';
 import { guidedPathScene } from '../../helpers/animatedLessonScenes';
 

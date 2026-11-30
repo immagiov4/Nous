@@ -1,4 +1,4 @@
-import { sliceSourceText } from '@shared/sourceTextSlice';
+import { sliceSourceText } from '@shared/source/sourceTextSlice';
 
 export const clipText = (value: string, maxChars: number, suffix: string): string => {
   if (value.length <= maxChars) {

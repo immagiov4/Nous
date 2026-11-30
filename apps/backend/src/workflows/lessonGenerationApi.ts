@@ -2,7 +2,7 @@ import type {
   LessonWorkflowSnapshot,
   LessonWorkflowStage,
   LessonWorkflowStatus,
-} from '@shared/lessonWorkflowContract.js';
+} from '@shared/lesson/lessonWorkflowContract.js';
 
 import { findProjectLessonSection } from '../projects/projectLesson.js';
 import type { ProjectSnapshot } from '../projects/types.js';

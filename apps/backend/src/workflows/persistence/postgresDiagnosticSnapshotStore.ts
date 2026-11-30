@@ -1,4 +1,4 @@
-import type { DiagnosticSnapshotRef } from '@shared/priorKnowledgePlanning.js';
+import type { DiagnosticSnapshotRef } from '@shared/course/priorKnowledgePlanning.js';
 import type { Sql, TransactionSql } from 'postgres';
 import { toPostgresJson } from '../../projects/projectPersistence.js';
 import {

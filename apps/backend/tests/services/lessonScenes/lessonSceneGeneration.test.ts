@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { createCanvas } from '@napi-rs/canvas';
-import { MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
+import { MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import {
   HistoricalLessonSceneSchemas,
   isLessonScene,
   isRetiredLessonScene,
   LessonSceneSchema,
   STATIC_LESSON_SCENE_TYPES,
-} from '@shared/lessonScene';
-import { studioReaderCues } from '@shared/lessonSceneAnimation';
+} from '@shared/playback/lessonScene';
+import { studioReaderCues } from '@shared/playback/lessonSceneAnimation';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const { chooseIconsMock, generateStructuredOutputMock } = vi.hoisted(() => ({

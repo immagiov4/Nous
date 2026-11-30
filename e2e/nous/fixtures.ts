@@ -13,8 +13,8 @@ import {
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
-} from '../../packages/shared-types/projectBackupArchive';
-import { decodeProjectSnapshotWire } from '../../packages/shared-types/projectSnapshotWire';
+} from '../../packages/shared-types/project/projectBackupArchive';
+import { decodeProjectSnapshotWire } from '../../packages/shared-types/project/projectSnapshotWire';
 import { dataRoot, REPO_ROOT } from './stack';
 
 type ImportStore = Pick<PostgresProjectStore, 'importProjectArchive' | 'importProject'>;

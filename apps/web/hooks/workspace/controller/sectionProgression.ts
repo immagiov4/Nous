@@ -1,4 +1,4 @@
-import type { LessonWorkflowSnapshot } from '@shared/lessonWorkflowContract';
+import type { LessonWorkflowSnapshot } from '@shared/lesson/lessonWorkflowContract';
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';
 import { pushNousDebugTrace } from '../../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../../services/core/errorMessage.ts';

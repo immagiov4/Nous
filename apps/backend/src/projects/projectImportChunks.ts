@@ -12,13 +12,13 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
 import {
   SOURCE_PREPARATION_CANCELLED_MESSAGE,
   SOURCE_PREPARATION_CONFLICT_CODE,
   SOURCE_PREPARATION_CONFLICT_MESSAGE,
   type SourcePreparationProgress,
-} from '@shared/sourcePreparation';
+} from '@shared/source/sourcePreparation';
 import { projectImportConfig } from './projectImportConfig.js';
 import type { SourcePreparationJobContext } from './sourcePreparationContext.js';
 import { assertSourceStagingAvailable } from './sourceStaging.js';

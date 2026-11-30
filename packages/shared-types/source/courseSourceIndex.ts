@@ -1,4 +1,4 @@
-import type { PdfTextIndex } from './pdfTextIndex';
+import type { PdfTextIndex } from '../pdf/pdfTextIndex';
 
 export interface IndexedCourseSource {
   id: string;

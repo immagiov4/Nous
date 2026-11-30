@@ -1,7 +1,7 @@
 import {
   type CoursePreferenceDefaults,
   CoursePreferenceDefaultsSchema,
-} from '@shared/accountPreferences.js';
+} from '@shared/account/accountPreferences.js';
 import {
   COURSE_INTERVIEW_DECISION_SIGNAL,
   COURSE_INTERVIEW_ENDED_EVENT,
@@ -21,15 +21,15 @@ import {
   CourseInterviewResultSchema,
   CourseInterviewStartFieldsSchema,
   CourseInterviewUserAnswerSignalSchema,
-} from '@shared/courseInterviewContract.js';
-import { CoursePlanningPreferencesSchema } from '@shared/coursePlanningControls.js';
+} from '@shared/course/courseInterviewContract.js';
+import { CoursePlanningPreferencesSchema } from '@shared/course/coursePlanningControls.js';
 import {
   DIAGNOSTIC_STAGE_EVENT,
   DIAGNOSTIC_SUBMISSION_SIGNAL,
   DiagnosticStageEventSchema,
   DiagnosticSubmissionSchema,
-} from '@shared/priorKnowledgeDiagnostic.js';
-import { DiagnosticSnapshotRefSchema } from '@shared/priorKnowledgePlanning.js';
+} from '@shared/course/priorKnowledgeDiagnostic.js';
+import { DiagnosticSnapshotRefSchema } from '@shared/course/priorKnowledgePlanning.js';
 import type { TransactionSql } from 'postgres';
 import * as z from 'zod';
 
@@ -60,7 +60,7 @@ import type {
   WorkflowStepExecutionIdentity,
 } from './types.js';
 
-export { COURSE_INTERVIEW_WORKFLOW_ID } from '@shared/courseInterviewContract.js';
+export { COURSE_INTERVIEW_WORKFLOW_ID } from '@shared/course/courseInterviewContract.js';
 
 const PreviousCourseInterviewStartFieldsSchema = z.object({
   hasReliableSourceContext: CourseInterviewStartFieldsSchema.shape.hasReliableSourceContext,

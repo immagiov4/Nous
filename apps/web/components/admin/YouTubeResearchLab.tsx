@@ -1,4 +1,4 @@
-import { formatYouTubeTranscript } from '@shared/youtubeTranscript';
+import { formatYouTubeTranscript } from '@shared/source/youtubeTranscript';
 import {
   ArrowLeft,
   CheckCircle2,

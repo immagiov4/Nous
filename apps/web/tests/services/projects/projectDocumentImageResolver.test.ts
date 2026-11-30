@@ -1,4 +1,4 @@
-import type { ProjectDocumentImageAsset } from '@shared/projectAsset';
+import type { ProjectDocumentImageAsset } from '@shared/project/projectAsset';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { clearSupabaseSession } from '../../../services/auth/supabaseAuth.ts';

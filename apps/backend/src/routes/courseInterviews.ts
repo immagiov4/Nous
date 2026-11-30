@@ -1,4 +1,4 @@
-import { CourseInterviewStartRequestSchema } from '@shared/courseInterviewContract.js';
+import { CourseInterviewStartRequestSchema } from '@shared/course/courseInterviewContract.js';
 import { Router } from 'express';
 import * as z from 'zod';
 

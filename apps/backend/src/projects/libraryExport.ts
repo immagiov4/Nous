@@ -7,15 +7,18 @@ import {
   type LibraryArchiveManifest,
   type LibraryExportPhase,
   type LibraryExportProgress,
-} from '@shared/libraryExportContract';
+} from '@shared/project/libraryExportContract';
 import {
   createProjectBackupArchive,
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
   type ProjectBackupAssetInput,
-} from '@shared/projectBackupArchive';
-import { collectProjectAssetReferences, omitProjectPlayback } from '@shared/projectBackupAssets';
+} from '@shared/project/projectBackupArchive';
+import {
+  collectProjectAssetReferences,
+  omitProjectPlayback,
+} from '@shared/project/projectBackupAssets';
 import { type LibraryExportConfig, readLibraryExportConfig } from './libraryExportConfig.js';
 import { LibraryExportCoordinator } from './libraryExportCoordinator.js';
 import {

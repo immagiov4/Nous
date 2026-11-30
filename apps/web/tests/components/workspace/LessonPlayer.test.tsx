@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/lessonPlayback';
-import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
-import type { LessonScene } from '@shared/lessonScene';
+import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { LessonPlaybackBlockSchema } from '@shared/playback/lessonPlaybackSchema';
+import type { LessonScene } from '@shared/playback/lessonScene';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import mermaid from 'mermaid';

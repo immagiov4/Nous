@@ -2,7 +2,7 @@ import {
   type ContextNoteResult,
   createContextNoteValidationError,
   readContextNoteResult,
-} from '@shared/contextNote';
+} from '@shared/text/contextNote';
 import {
   DefaultChatTransport,
   type HttpChatTransportInitOptions,

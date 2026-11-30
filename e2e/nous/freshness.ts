@@ -24,7 +24,7 @@ import type { Story, Viewport } from '../../packages/playtest/src/types';
 import type {
   LessonWorkflowSnapshot,
   LessonWorkflowWarning,
-} from '../../packages/shared-types/lessonWorkflowContract';
+} from '../../packages/shared-types/lesson/lessonWorkflowContract';
 import { withRunCleanup } from '../../scripts/run-evidence';
 import {
   PREPARATION_TIMEOUT_CODE,

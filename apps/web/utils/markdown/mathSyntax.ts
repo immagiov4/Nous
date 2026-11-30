@@ -1,1 +1,1 @@
-export { getMarkdownMathRangeAt, type MarkdownMathRange } from '@shared/markdownMathSyntax';
+export { getMarkdownMathRangeAt, type MarkdownMathRange } from '@shared/text/markdownMathSyntax';

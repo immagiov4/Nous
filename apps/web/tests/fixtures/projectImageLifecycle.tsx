@@ -1,4 +1,4 @@
-import type { GeometryLessonScene } from '@shared/lessonScene';
+import type { GeometryLessonScene } from '@shared/playback/lessonScene';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import GeneratedVisualFrame from '../../components/shared/GeneratedVisualFrame';

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import type { TransactionSql } from 'postgres';
 import { ProjectSourceStorageError, SupabaseProjectSourceStorage } from './projectSourceStorage.js';
 

@@ -1,4 +1,4 @@
-import { ARTIFACT_DRAFT_SLOT_ID } from '@shared/artifactDraftWorkflowContract';
+import { ARTIFACT_DRAFT_SLOT_ID } from '@shared/lesson/artifactDraftWorkflowContract';
 import * as z from 'zod';
 import type { ProjectAssetWriter } from '../projects/projectAsset.js';
 import {

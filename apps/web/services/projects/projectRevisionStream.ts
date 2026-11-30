@@ -1,4 +1,4 @@
-import { PROJECT_REVISION_RESYNC_EVENT } from '@shared/projectContract';
+import { PROJECT_REVISION_RESYNC_EVENT } from '@shared/project/projectContract';
 
 import type { ProjectRevisionEvent } from '../../types.ts';
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';

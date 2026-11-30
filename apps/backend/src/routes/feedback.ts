@@ -9,8 +9,8 @@ import {
   type FeedbackProductSurface,
   type FeedbackWorkflowSnapshot,
   MAX_FEEDBACK_BREADCRUMB_ENTRIES,
-} from '@shared/feedbackDiagnosticsContract';
-import { PERSISTED_VALUE_SETS } from '@shared/persistedValueSets';
+} from '@shared/account/feedbackDiagnosticsContract';
+import { PERSISTED_VALUE_SETS } from '@shared/account/persistedValueSets';
 import { type NextFunction, type Request, type Response, Router } from 'express';
 
 import { getCurrentUser } from '../auth/currentUser.js';

@@ -1,4 +1,4 @@
-import type { LessonPlayback } from '@shared/lessonPlayback';
+import type { LessonPlayback } from '@shared/playback/lessonPlayback';
 
 // Project storage types shared across backend persistence modules.
 export type {
@@ -11,9 +11,9 @@ export type {
   ProjectWriteOptions,
   SavedProjectMeta,
   SectionPatch,
-} from '@shared/projectContract';
+} from '@shared/project/projectContract';
 
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import type {
   LibraryFolder,
   LibraryPlacement,
@@ -22,9 +22,9 @@ import type {
   ProjectSourceKind,
   ProjectWriteOptions,
   SavedProjectMeta,
-} from '@shared/projectContract';
-import type { ProjectSnapshotFormatVersion } from '@shared/projectSnapshotWire';
-import type { SourceArchivePdfWarningReason } from '@shared/sourceArchiveWarnings';
+} from '@shared/project/projectContract';
+import type { ProjectSnapshotFormatVersion } from '@shared/project/projectSnapshotWire';
+import type { SourceArchivePdfWarningReason } from '@shared/source/sourceArchiveWarnings';
 
 export interface LearningPlanNodeSnapshot {
   playback?: LessonPlayback;
@@ -173,7 +173,7 @@ export interface ProjectSaveOptions extends ProjectWriteOptions {
   sourceFiles?: {
     path: string;
     offset?: number;
-    files: import('@shared/courseSourceUpload').CourseSourceUploadFile[];
+    files: import('@shared/source/courseSourceUpload').CourseSourceUploadFile[];
   };
   importedAssets?: readonly ImportedProjectAssetDescriptor[];
   importedCover?: ProjectCoverFile;

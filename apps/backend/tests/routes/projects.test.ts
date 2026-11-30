@@ -3,14 +3,14 @@ import {
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
-} from '@shared/projectBackupArchive';
+} from '@shared/project/projectBackupArchive';
 import {
   buildProjectAnnotationWriteState,
   PROJECT_API_ERROR_CODE,
   PROJECT_PATCH_REBASE_MODE,
-} from '@shared/projectContract';
-import { PROJECT_IMPORT_BINARY_KIND } from '@shared/projectImportContract';
-import { SOURCE_PREPARATION_CONFLICT_CODE } from '@shared/sourcePreparation';
+} from '@shared/project/projectContract';
+import { PROJECT_IMPORT_BINARY_KIND } from '@shared/project/projectImportContract';
+import { SOURCE_PREPARATION_CONFLICT_CODE } from '@shared/source/sourcePreparation';
 import JSZip from 'jszip';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';

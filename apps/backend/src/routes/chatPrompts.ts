@@ -1,18 +1,18 @@
 // Builds shared chat prompts and tool definitions for backend agents.
 
 import {
+  formatPlaybackQuestionContext,
+  type PlaybackQuestionContext,
+} from '@shared/playback/playbackQuestionContext';
+import {
   CONTEXT_SOURCE_ARCHIVE_TOOL_NAME,
   type ContextSourceReference,
   MAX_CONTEXT_CHAT_FIELD_CHARS,
   sanitizeContextSourceArchivePath,
   sanitizeContextSourceDisplayName,
   sanitizeContextSourcePromptToken,
-} from '@shared/lessonSourceContext';
-import {
-  formatPlaybackQuestionContext,
-  type PlaybackQuestionContext,
-} from '@shared/playbackQuestionContext';
-import { sourceTextStartOffset } from '@shared/sourceTextSlice';
+} from '@shared/source/lessonSourceContext';
+import { sourceTextStartOffset } from '@shared/source/sourceTextSlice';
 import { jsonSchema, tool } from 'ai';
 
 import { requireOpenRouterApiKey } from '../config/chatConfig.js';

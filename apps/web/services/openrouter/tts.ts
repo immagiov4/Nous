@@ -1,4 +1,4 @@
-import type { LessonPlaybackBlock } from '@shared/lessonPlayback';
+import type { LessonPlaybackBlock } from '@shared/playback/lessonPlayback';
 import {
   DEFAULT_TTS_MODEL,
   normalizeVoiceProfileId,

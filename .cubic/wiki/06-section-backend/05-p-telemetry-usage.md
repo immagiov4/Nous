@@ -102,7 +102,7 @@ Errors are transformed into a standardized `WorkflowErrorDiagnostic` format. Thi
 ### Diagnostic Sanitization
 The system proactively removes "puffery," personal AI experiences, and internal technical identifiers (like storage keys or hashes) from user-facing text and diagnostics. Stack frames are sanitized to remove sensitive paths before being included in diagnostics.
 
-Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [apps/backend/src/workflows/workflowErrorDiagnostics.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowErrorDiagnostics.ts), [packages/shared-types/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
+Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [apps/backend/src/workflows/workflowErrorDiagnostics.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowErrorDiagnostics.ts), [packages/shared-types/lesson/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
 
 ## Summary
 

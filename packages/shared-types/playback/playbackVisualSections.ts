@@ -1,6 +1,7 @@
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
+import { projectMarkdownRenderingControls } from '../text/markdownControlCharacters';
 import {
   type LessonPlaybackBlock,
   type PlaybackContentBlock,
@@ -8,7 +9,6 @@ import {
   resolvePlaybackNarration,
 } from './lessonPlayback';
 import { LESSON_SCENE_LIMITS } from './lessonScene';
-import { projectMarkdownRenderingControls } from './markdownControlCharacters';
 
 interface Node {
   type: string;

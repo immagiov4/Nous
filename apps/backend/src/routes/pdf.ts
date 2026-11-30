@@ -1,4 +1,4 @@
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
 // Exposes PDF upload and extraction routes.
 import { Router } from 'express';
 import { extractPdfImages } from '../services/pdfImageExtractor.js';

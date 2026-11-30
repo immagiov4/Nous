@@ -5,13 +5,13 @@ import {
   LIBRARY_ARCHIVE_FORMAT,
   LIBRARY_ARCHIVE_MANIFEST_PATH,
   LIBRARY_ARCHIVE_VERSION,
-} from '@shared/libraryExportContract';
+} from '@shared/project/libraryExportContract';
 import {
   decodeProjectBackupArchive,
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
-} from '@shared/projectBackupArchive';
+} from '@shared/project/projectBackupArchive';
 import JSZip from 'jszip';
 import request from 'supertest';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';

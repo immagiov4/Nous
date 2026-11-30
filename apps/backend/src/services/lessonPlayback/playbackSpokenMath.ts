@@ -3,8 +3,11 @@ import {
   type PlaybackSpokenMath,
   validatePlaybackFencedCode,
   validatePlaybackSpokenMath,
-} from '@shared/lessonPlayback';
-import { PlaybackFencedCodeSchema, PlaybackSpokenMathSchema } from '@shared/lessonPlaybackSchema';
+} from '@shared/playback/lessonPlayback';
+import {
+  PlaybackFencedCodeSchema,
+  PlaybackSpokenMathSchema,
+} from '@shared/playback/lessonPlaybackSchema';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
 import { failPermanently } from '../../workflows/retryPolicy.js';

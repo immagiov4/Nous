@@ -1,4 +1,4 @@
-import { collectProjectAssetReferences } from '@shared/projectBackupAssets';
+import { collectProjectAssetReferences } from '@shared/project/projectBackupAssets';
 import type { TransactionSql } from 'postgres';
 import { measureRequestPhase } from '../workflows/requestObservability.js';
 

@@ -1,4 +1,4 @@
-import { buildLearningArtifactId } from '@shared/learningArtifact';
+import { buildLearningArtifactId } from '@shared/lesson/learningArtifact';
 import { type RefObject, useCallback, useEffect, useRef } from 'react';
 import type {
   ContextLessonMutationTarget,

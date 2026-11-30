@@ -1,15 +1,15 @@
 import {
   CourseInterviewMessageSchema,
   CourseInterviewProposalSchema,
-} from '@shared/courseInterviewContract.js';
-import { CoursePlanningPreferencesSchema } from '@shared/coursePlanningControls.js';
+} from '@shared/course/courseInterviewContract.js';
+import { CoursePlanningPreferencesSchema } from '@shared/course/coursePlanningControls.js';
 import {
   DiagnosticAnswerSchema,
   DiagnosticResponseFormatSchema,
   DiagnosticStageSchema,
   type DiagnosticSubmission,
   DiagnosticSubmissionSchema,
-} from '@shared/priorKnowledgeDiagnostic.js';
+} from '@shared/course/priorKnowledgeDiagnostic.js';
 import * as z from 'zod';
 
 const Text = z.string().min(1);

@@ -6,7 +6,7 @@ import bpy, math, sys, json, os, runpy
 from mathutils import Vector, Matrix
 from pathlib import Path
 from bpy_extras.object_utils import world_to_camera_view
-PALETTES=json.loads((Path(__file__).resolve().parents[2] / 'packages/shared-types/sourceShelfPalettes.json').read_text())
+PALETTES=json.loads((Path(__file__).resolve().parents[2] / 'packages/shared-types/source/sourceShelfPalettes.json').read_text())
 palette=next((name for name in PALETTES if name==sys.argv[-1]), None)
 if palette is None:raise ValueError('Choose a palette from sourceShelfPalettes.json')
 OUT=Path(os.environ.get('SOURCE_SHELF_WORK_DIR', Path(__file__).parent)) / palette; OUT.mkdir(exist_ok=True)

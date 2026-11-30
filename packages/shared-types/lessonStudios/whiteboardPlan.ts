@@ -1,4 +1,4 @@
-import { cueTimes, studioCueStartsWord } from '../lessonSceneAnimation';
+import { cueTimes, studioCueStartsWord } from '../playback/lessonSceneAnimation';
 import {
   citeDiagramRelation,
   citeDiagramText,

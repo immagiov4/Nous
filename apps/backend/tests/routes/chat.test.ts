@@ -1,4 +1,4 @@
-import type { AccountPreferences } from '@shared/accountPreferences.js';
+import type { AccountPreferences } from '@shared/account/accountPreferences.js';
 import request from 'supertest';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { buildLegacySourceFixture } from '../../../web/tests/helpers/legacySourceIndex.ts';

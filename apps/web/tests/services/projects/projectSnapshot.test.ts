@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { formatYouTubeTranscript } from '@shared/youtubeTranscript';
+import { formatYouTubeTranscript } from '@shared/source/youtubeTranscript';
 import { afterEach, expect, test } from 'vitest';
 import { setAccountLocale } from '../../../i18n/uiMessages.ts';
 import {

@@ -1,4 +1,4 @@
-import { PreparedPdfTextSchema } from '@shared/pdfTranscription';
+import { PreparedPdfTextSchema } from '@shared/pdf/pdfTranscription';
 import { isRecord } from '../utils/validation.js';
 import { PDF_SOURCE_EXTRACTION_OPTIONS } from './pdfSourceLimits.js';
 import { type ExtractedPdfText, extractPdfText } from './pdfTextExtractor.js';

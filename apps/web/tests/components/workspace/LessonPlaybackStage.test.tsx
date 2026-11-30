@@ -1,17 +1,21 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
+import { textAt } from '@shared/lessonStudios/chart';
+import { createHoldPainter } from '@shared/lessonStudios/studioBeatSync';
+import { VectorNode } from '@shared/lessonStudios/vectorScene';
 import {
   appendStudioSpeech,
   type LessonPlaybackBlock,
   resolvePlaybackNarration,
   segmentLessonPlayback,
-} from '@shared/lessonPlayback';
-import type { AlgorithmLessonScene, GeometryLessonScene, LessonScene } from '@shared/lessonScene';
-import { textAt } from '@shared/lessonStudios/chart';
-import { createHoldPainter } from '@shared/lessonStudios/studioBeatSync';
-import { VectorNode } from '@shared/lessonStudios/vectorScene';
-import type { PlaybackQuestionContext } from '@shared/playbackQuestionContext';
-import { playbackVisualSections } from '@shared/playbackVisualSections';
+} from '@shared/playback/lessonPlayback';
+import type {
+  AlgorithmLessonScene,
+  GeometryLessonScene,
+  LessonScene,
+} from '@shared/playback/lessonScene';
+import type { PlaybackQuestionContext } from '@shared/playback/playbackQuestionContext';
+import { playbackVisualSections } from '@shared/playback/playbackVisualSections';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createRef, useLayoutEffect } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';

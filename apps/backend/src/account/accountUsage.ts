@@ -1,4 +1,4 @@
-import type { AccountUsageSummary } from '@shared/accountUsage.js';
+import type { AccountUsageSummary } from '@shared/account/accountUsage.js';
 import * as z from 'zod';
 
 export interface AccountUsageGroup {

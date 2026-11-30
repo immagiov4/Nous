@@ -1,5 +1,5 @@
-import { buildLessonInstructionPackBlock } from '@shared/lessonInstructionPacks';
-import { buildUserGenerationNotesBlock } from '@shared/lessonWritingContract';
+import { buildLessonInstructionPackBlock } from '@shared/lesson/lessonInstructionPacks';
+import { buildUserGenerationNotesBlock } from '@shared/lesson/lessonWritingContract';
 import type { GlobalModelConfig } from '../config/modelConfig.js';
 import {
   findProjectLessonSection,

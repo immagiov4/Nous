@@ -1,14 +1,14 @@
-import { CoursePlanningPreferencesSchema } from '@shared/coursePlanningControls';
-import { SOURCE_ARCHIVE_VERSION_HASH_PATTERN } from '@shared/lessonSourceContext';
-import { PreparedPdfTextSchema } from '@shared/pdfTranscription';
+import { CoursePlanningPreferencesSchema } from '@shared/course/coursePlanningControls';
+import { PreparedPdfTextSchema } from '@shared/pdf/pdfTranscription';
 import {
   decodeProjectSnapshotWire,
   encodeProjectSnapshotWire,
   type ProjectSnapshotWire,
   type ProjectSnapshotWireDecodeOptions,
-} from '@shared/projectSnapshotWire';
-import { isSourceArchivePdfWarningReason } from '@shared/sourceArchiveWarnings';
-import { parseYouTubeTranscript } from '@shared/youtubeTranscript';
+} from '@shared/project/projectSnapshotWire';
+import { SOURCE_ARCHIVE_VERSION_HASH_PATTERN } from '@shared/source/lessonSourceContext';
+import { isSourceArchivePdfWarningReason } from '@shared/source/sourceArchiveWarnings';
+import { parseYouTubeTranscript } from '@shared/source/youtubeTranscript';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {
   AppState,

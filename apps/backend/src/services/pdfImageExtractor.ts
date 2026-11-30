@@ -1,6 +1,6 @@
 // Extracts rendered PDF page images for backend processing.
 
-import { sanitizePartialPages } from '@shared/sanitizePartialPages';
+import { sanitizePartialPages } from '@shared/pdf/sanitizePartialPages';
 import { PDFParse } from 'pdf-parse';
 import { buildSha256HexDigest } from '../utils/hash.js';
 import { decodePdfDataUrl } from '../utils/pdfDataUrl.js';

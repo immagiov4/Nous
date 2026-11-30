@@ -2,7 +2,7 @@ import {
   isValidProjectAssetRef,
   normalizeProjectAssetMediaType,
   type ProjectAssetRef,
-} from '@shared/projectAsset';
+} from '@shared/project/projectAsset';
 
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';
 import { getBackendUrl } from '../openrouter/config.ts';

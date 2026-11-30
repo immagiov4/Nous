@@ -2,7 +2,7 @@ import type {
   LessonWorkflowResult,
   LessonWorkflowSnapshot,
   LessonWorkflowStage,
-} from '@shared/lessonWorkflowContract';
+} from '@shared/lesson/lessonWorkflowContract';
 
 import { translateUiMessage as t, type UiMessage } from '../../i18n/uiMessages.ts';
 import type { LessonNode, PdfDocumentAssets, ResearchLessonDossier } from '../../types.ts';

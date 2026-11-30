@@ -1,5 +1,5 @@
-import { PLAYBACK_DECISION_HEADER } from '@shared/lessonPlaybackObservations';
-import type { LessonScene } from '@shared/lessonScene';
+import { PLAYBACK_DECISION_HEADER } from '@shared/playback/lessonPlaybackObservations';
+import type { LessonScene } from '@shared/playback/lessonScene';
 import request from 'supertest';
 import { describe, expect, test, vi } from 'vitest';
 

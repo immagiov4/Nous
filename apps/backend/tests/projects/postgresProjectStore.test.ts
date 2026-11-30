@@ -7,8 +7,8 @@ import {
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
-} from '@shared/projectBackupArchive';
-import { InvalidProjectBackupAssetError } from '@shared/projectBackupAssets';
+} from '@shared/project/projectBackupArchive';
+import { InvalidProjectBackupAssetError } from '@shared/project/projectBackupAssets';
 import JSZip from 'jszip';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 

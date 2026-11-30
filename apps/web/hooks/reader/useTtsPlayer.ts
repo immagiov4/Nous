@@ -3,7 +3,7 @@ import {
   type PlaybackContentBlock,
   resolvePlaybackNarration,
   segmentLessonPlayback,
-} from '@shared/lessonPlayback';
+} from '@shared/playback/lessonPlayback';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {

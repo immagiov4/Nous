@@ -1,4 +1,4 @@
-import { getAmbiguousFencedBlocks } from '@shared/lessonPlayback';
+import { getAmbiguousFencedBlocks } from '@shared/playback/lessonPlayback';
 import * as z from 'zod';
 import type { ReasoningEffort } from '../config/modelConfig.js';
 import { isRecord } from '../utils/validation.js';

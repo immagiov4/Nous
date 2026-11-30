@@ -1,4 +1,4 @@
-import type { SourcePreparationProgress } from '@shared/sourcePreparation';
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 import type { GenerationProgressSnapshot } from '../../../services/openrouter/generationProgress.ts';
 import type {
   ProjectPersistenceOptions,
@@ -128,14 +128,14 @@ export interface WorkspaceProjectLibraryAdapter {
   loadStoredProject: (
     projectId: string,
     onSourceProgress?: (
-      progress: import('@shared/sourcePreparation').SourcePreparationProgress
+      progress: import('@shared/source/sourcePreparation').SourcePreparationProgress
     ) => void
   ) => Promise<ProjectSnapshot | null>;
   loadStoredProjectWithRevision: (projectId: string) => Promise<ProjectSnapshotWithRevision | null>;
   validateStoredProjectForOpen: (
     projectId: string,
     onSourceProgress?: (
-      progress: import('@shared/sourcePreparation').SourcePreparationProgress
+      progress: import('@shared/source/sourcePreparation').SourcePreparationProgress
     ) => void
   ) => Promise<ProjectSnapshotWithRevision | null>;
   loadStoredProjectSource: (projectId: string) => Promise<FileData | null>;
@@ -345,7 +345,7 @@ export interface WorkspaceControllerCommands {
   repairApplicationExercises: () => Promise<{ outcome: 'noop' | 'repaired' }>;
   regenerateActiveSection: () => Promise<OpenSectionOutcome>;
   confirmPlanGeneration: (
-    preferences?: import('@shared/coursePlanningControls').CoursePlanningPreferences
+    preferences?: import('@shared/course/coursePlanningControls').CoursePlanningPreferences
   ) => Promise<{ errorMessage?: string; outcome: 'failed' | 'planned' | 'diagnostic' }>;
   startHomeChat: (args: {
     input: string;

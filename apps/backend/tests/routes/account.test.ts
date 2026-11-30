@@ -1,4 +1,7 @@
-import { type AccountPreferences, EMPTY_ACCOUNT_PREFERENCES } from '@shared/accountPreferences.js';
+import {
+  type AccountPreferences,
+  EMPTY_ACCOUNT_PREFERENCES,
+} from '@shared/account/accountPreferences.js';
 import express from 'express';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';

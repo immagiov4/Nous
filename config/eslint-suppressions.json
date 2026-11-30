@@ -560,22 +560,22 @@
       "count": 2
     }
   },
-  "packages/shared-types/lessonPlayback.ts": {
+  "packages/shared-types/playback/lessonPlayback.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
-  "packages/shared-types/lessonSceneRegistry.ts": {
+  "packages/shared-types/playback/lessonSceneRegistry.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 2
     }
   },
-  "packages/shared-types/lessonSourceContext.ts": {
+  "packages/shared-types/source/lessonSourceContext.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 4
     }
   },
-  "packages/shared-types/projectSnapshotWire.ts": {
+  "packages/shared-types/project/projectSnapshotWire.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
@@ -586,12 +586,12 @@
       "count": 2
     }
   },
-  "packages/shared-types/sourceArchiveIndex.ts": {
+  "packages/shared-types/source/sourceArchiveIndex.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
-  "packages/shared-types/sourceArchiveSelectors.ts": {
+  "packages/shared-types/source/sourceArchiveSelectors.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     },

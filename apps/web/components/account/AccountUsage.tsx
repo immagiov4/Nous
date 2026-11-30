@@ -1,4 +1,4 @@
-import { type AccountUsageSummary, AccountUsageSummarySchema } from '@shared/accountUsage';
+import { type AccountUsageSummary, AccountUsageSummarySchema } from '@shared/account/accountUsage';
 import { useEffect, useState } from 'react';
 import { useAppLocale } from '../../hooks/useAppLocale.ts';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';

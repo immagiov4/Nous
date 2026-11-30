@@ -3,7 +3,7 @@ import {
   type ProjectAssetRef,
   type ProjectLessonVisual,
   validateProjectAssetHtmlReferences,
-} from '@shared/projectAsset';
+} from '@shared/project/projectAsset';
 import type { TransactionSql } from 'postgres';
 import * as z from 'zod';
 

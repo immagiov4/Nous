@@ -1,4 +1,4 @@
-import { type ProjectAssetRef, projectAssetRefsMatch } from '@shared/projectAsset';
+import { type ProjectAssetRef, projectAssetRefsMatch } from '@shared/project/projectAsset';
 import { useEffect, useState } from 'react';
 import { useProjectImageSession } from '../../../../hooks/useProjectImageSession.ts';
 import { resolveProjectImageAsset } from '../../../../services/projects/projectVisualResolver.ts';

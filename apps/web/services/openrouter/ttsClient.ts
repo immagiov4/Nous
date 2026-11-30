@@ -1,4 +1,4 @@
-import type { LessonPlaybackBlock } from '@shared/lessonPlayback';
+import type { LessonPlaybackBlock } from '@shared/playback/lessonPlayback';
 import * as z from 'zod';
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';
 import { getBackendUrl } from './config.ts';

@@ -6,11 +6,11 @@ The following files were used as context for generating this wiki page:
 - [apps/backend/src/services/codexAppServer.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexAppServer.ts)
 - [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
 - [apps/backend/src/routes/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts)
-- [packages/shared-types/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
-- [packages/shared-types/lessonVisualContracts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts)
+- [packages/shared-types/lesson/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
+- [packages/shared-types/playback/lessonVisualContracts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts)
 - [apps/backend/src/services/codexAccess.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexAccess.ts)
 - [apps/backend/src/services/codexChatStream.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexChatStream.ts)
-- [packages/shared-types/aiPromptInstructions.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/aiPromptInstructions.ts)
+- [packages/shared-types/text/aiPromptInstructions.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/aiPromptInstructions.ts)
 </details>
 
 # Codex Access & Prompt Management
@@ -104,7 +104,7 @@ The `lessonWritingContract` defines rules that govern the AI's linguistic behavi
 *   **Propedeutic Order**: Requires that every passage only uses concepts already explained earlier in the lesson.
 *   **Metadiscourse**: Prohibits the AI from talking about the task (e.g., "I will now summarize...").
 
-Sources: `[packages/shared-types/lessonWritingContract.ts]`
+Sources: `[packages/shared-types/lesson/lessonWritingContract.ts]`
 
 ### Visual and Artifact Contracts
 Artifact generation is governed by specialized rendering rules for different formats:
@@ -112,7 +112,7 @@ Artifact generation is governed by specialized rendering rules for different for
 *   **HTML/JS**: Prohibits network access and external scripts, requiring self-contained interactive widgets.
 *   **Mermaid**: Limits diagrams to `erDiagram` or `classDiagram` for structural clarity.
 
-Sources: `[packages/shared-types/lessonVisualContracts.ts]`
+Sources: `[packages/shared-types/playback/lessonVisualContracts.ts]`
 
 ## Chat and Tool Prompting
 

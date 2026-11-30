@@ -1,5 +1,8 @@
-import { AccountPreferencesSchema, EMPTY_ACCOUNT_PREFERENCES } from '@shared/accountPreferences.js';
-import { FinishAccountSetupSchema } from '@shared/accountSetup.js';
+import {
+  AccountPreferencesSchema,
+  EMPTY_ACCOUNT_PREFERENCES,
+} from '@shared/account/accountPreferences.js';
+import { FinishAccountSetupSchema } from '@shared/account/accountSetup.js';
 import { Router } from 'express';
 import { type AccountStore, getAccountStore } from '../account/accountStore.js';
 import {

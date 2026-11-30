@@ -7,7 +7,7 @@ import {
   COURSE_COVER_PROMPT_VERSION,
   type CourseCoverVisualDirection,
   formatCourseCoverVisualDirection,
-} from '@shared/courseCoverPrompt';
+} from '@shared/course/courseCoverPrompt';
 import type { FileData } from '../../types.ts';
 import { optimizeCourseCoverDataUrl } from '../../utils/visuals/courseCoverImage.ts';
 import { callOpenRouter } from '../openrouter/client.ts';

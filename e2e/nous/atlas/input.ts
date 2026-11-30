@@ -13,8 +13,8 @@ import { buildLessonAssetMap } from '../../../apps/web/utils/reader/workspaceRea
 import {
   decodeProjectBackupArchive,
   type ProjectBackupAssetInput,
-} from '../../../packages/shared-types/projectBackupArchive';
-import { decodeProjectSnapshotWire } from '../../../packages/shared-types/projectSnapshotWire';
+} from '../../../packages/shared-types/project/projectBackupArchive';
+import { decodeProjectSnapshotWire } from '../../../packages/shared-types/project/projectSnapshotWire';
 import { syntheticCourse } from '../syntheticCourse';
 import type { AtlasScenario } from './scenario';
 import { syntheticPairwiseCourse } from './synthetic';

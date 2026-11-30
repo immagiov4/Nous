@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SOURCE_TRANSFER_LIMITS } from '@shared/sourceTransfer';
+import { SOURCE_TRANSFER_LIMITS } from '@shared/source/sourceTransfer';
 import { expect, test } from 'vitest';
 import { readSourceUploadMetadata } from '../../src/projects/sourceUploadPayload';
 

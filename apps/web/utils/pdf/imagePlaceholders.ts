@@ -2,7 +2,7 @@ import {
   buildPdfImagePlaceholder,
   normalizePdfImagePlaceholder,
   rewritePdfImagePlaceholders,
-} from '@shared/pdfImagePlaceholder';
+} from '@shared/pdf/pdfImagePlaceholder';
 
 import type {
   LessonImageRef,

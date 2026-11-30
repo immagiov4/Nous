@@ -4,10 +4,10 @@ import {
   type LessonPlaybackBlock,
   playbackSceneImageAssets,
   resolvePlaybackNarration,
-} from '@shared/lessonPlayback';
-import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
-import { hasPreparedVisualSections } from '@shared/playbackVisualSections';
-import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/projectAsset';
+} from '@shared/playback/lessonPlayback';
+import { LessonPlaybackBlockSchema } from '@shared/playback/lessonPlaybackSchema';
+import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
+import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/project/projectAsset';
 import {
   lessonPlaybackContent,
   lessonPlaybackVisuals,

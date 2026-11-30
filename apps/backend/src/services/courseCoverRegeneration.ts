@@ -6,7 +6,7 @@ import {
   COURSE_COVER_PROMPT_VERSION,
   type CourseCoverVisualDirection,
   formatCourseCoverVisualDirection,
-} from '@shared/courseCoverPrompt';
+} from '@shared/course/courseCoverPrompt';
 
 import {
   type AiProvider,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { MAX_CONTEXT_CHAT_FIELD_CHARS } from '@shared/lessonSourceContext';
+import { MAX_CONTEXT_CHAT_FIELD_CHARS } from '@shared/source/lessonSourceContext';
 import { test } from 'vitest';
 import {
   buildCourseSourceDescriptors,

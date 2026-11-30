@@ -1,5 +1,5 @@
-import { EXERCISE_TASK_DISCLOSURE_RULE } from '@shared/lessonGenerationPolicy';
-import { clipSourceExcerptText } from '@shared/sourceTextSlice';
+import { EXERCISE_TASK_DISCLOSURE_RULE } from '@shared/lesson/lessonGenerationPolicy';
+import { clipSourceExcerptText } from '@shared/source/sourceTextSlice';
 import type {
   ApplicationExerciseNode,
   LearningPlan,

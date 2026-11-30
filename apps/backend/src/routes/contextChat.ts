@@ -1,22 +1,22 @@
 // Handles context-aware chat requests for the backend API.
 
-import { ContextNoteEventSchema, ContextNoteResultSchema } from '@shared/contextNote';
-import {
-  ContextNoteCatalogSchema,
-  getContextNotePassageIds,
-  serializeContextNoteView,
-} from '@shared/contextNoteCatalog';
+import { PlaybackQuestionContextSchema } from '@shared/playback/playbackQuestionContext';
 import type {
   ContextSourceArchiveSelector,
   ContextSourceArchiveVersion,
   ContextSourceReference,
-} from '@shared/lessonSourceContext';
+} from '@shared/source/lessonSourceContext';
 import {
   CONTEXT_RETAINED_ARCHIVE_SOURCE_KIND,
   CONTEXT_SOURCE_ARCHIVE_TOOL_NAME,
   SOURCE_ARCHIVE_VERSION_HASH_PATTERN,
-} from '@shared/lessonSourceContext';
-import { PlaybackQuestionContextSchema } from '@shared/playbackQuestionContext';
+} from '@shared/source/lessonSourceContext';
+import { ContextNoteEventSchema, ContextNoteResultSchema } from '@shared/text/contextNote';
+import {
+  ContextNoteCatalogSchema,
+  getContextNotePassageIds,
+  serializeContextNoteView,
+} from '@shared/text/contextNoteCatalog';
 import {
   convertToModelMessages,
   generateId,

@@ -1,6 +1,6 @@
-import { ARTIFACT_DRAFT_SLOT_ID } from '@shared/artifactDraftWorkflowContract';
-import type { LessonScene } from '@shared/lessonScene';
-import type { ProjectLessonVisual } from '@shared/projectAsset';
+import { ARTIFACT_DRAFT_SLOT_ID } from '@shared/lesson/artifactDraftWorkflowContract';
+import type { LessonScene } from '@shared/playback/lessonScene';
+import type { ProjectLessonVisual } from '@shared/project/projectAsset';
 import type {
   LessonGeneratedVisual,
   LessonGeneratedVisualKind,

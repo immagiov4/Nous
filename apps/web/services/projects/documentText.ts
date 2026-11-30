@@ -1,4 +1,4 @@
-import { hasDeferredDocumentText } from '@shared/projectDocumentText';
+import { hasDeferredDocumentText } from '@shared/project/projectDocumentText';
 import type { PdfTextIndex, ProjectSource } from '../../types';
 import { readSupabaseSession } from '../auth/supabaseAuth';
 import { HttpProjectRepository } from './httpProjectRepository';

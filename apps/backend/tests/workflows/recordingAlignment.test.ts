@@ -1,4 +1,4 @@
-import { resolvePlaybackNarration } from '@shared/lessonPlayback';
+import { resolvePlaybackNarration } from '@shared/playback/lessonPlayback';
 import { expect, test, vi } from 'vitest';
 import { applyProjectPatch } from '../../src/projects/projectPatch.js';
 import { createLessonPlaybackApi } from '../../src/workflows/lessonPlaybackApi.js';

@@ -1,4 +1,3 @@
-import { type FormulaSpotlightData, formulaSpotlightCovers } from '@shared/formulaSpotlight';
 import {
   getPlaybackFormulaCard,
   getPlaybackFormulaSources,
@@ -10,21 +9,22 @@ import {
   plannedStudioNarration,
   playbackNonProseVisuals,
   resolvePlaybackNarration,
-} from '@shared/lessonPlayback';
+} from '@shared/playback/lessonPlayback';
 import {
   isAnimatedLessonScene,
   isRetiredLessonScene,
   isStudioLessonScene,
   LESSON_SCENE_DIAGRAM_TYPES,
   type LessonScene,
-} from '@shared/lessonScene';
-import type { PlaybackQuestionContext } from '@shared/playbackQuestionContext';
+} from '@shared/playback/lessonScene';
+import type { PlaybackQuestionContext } from '@shared/playback/playbackQuestionContext';
 import {
   hasPreparedVisualSections,
   playbackVisualSections,
   preparedVisualTimeline,
-} from '@shared/playbackVisualSections';
-import { alignedWordTimes, type PlaybackWordAlignment } from '@shared/playbackWordTiming';
+} from '@shared/playback/playbackVisualSections';
+import { alignedWordTimes, type PlaybackWordAlignment } from '@shared/playback/playbackWordTiming';
+import { type FormulaSpotlightData, formulaSpotlightCovers } from '@shared/text/formulaSpotlight';
 import {
   type CSSProperties,
   Fragment,

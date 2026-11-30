@@ -1,4 +1,3 @@
-import type { FormulaSpotlightData } from '@shared/formulaSpotlight';
 import type {
   AlgorithmLessonScene,
   GeometryLessonScene,
@@ -6,8 +5,9 @@ import type {
   LessonScenePanel,
   LessonSceneType,
   ProportionalLessonScene,
-} from '@shared/lessonScene';
-import { proportionalTotal } from '@shared/lessonSceneAnimation';
+} from '@shared/playback/lessonScene';
+import { proportionalTotal } from '@shared/playback/lessonSceneAnimation';
+import type { FormulaSpotlightData } from '@shared/text/formulaSpotlight';
 import { Fragment, type ReactNode } from 'react';
 import { getAppLocale } from '../../../i18n/uiMessages.ts';
 import { AnimatedScene } from './AnimatedScene.tsx';

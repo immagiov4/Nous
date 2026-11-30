@@ -6,7 +6,7 @@ import {
   type CurriculumArtifactRef,
   type CurriculumRef,
   type CurriculumSupportRef,
-} from '../../../../packages/shared-types/curriculum';
+} from '../../../../packages/shared-types/course/curriculum';
 import { checkUnique, report, sameArtifact, sameCurriculum, sameProject } from './references';
 
 export interface CurriculumValidationContext {

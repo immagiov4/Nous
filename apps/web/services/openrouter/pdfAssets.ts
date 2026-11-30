@@ -1,4 +1,4 @@
-import { assessPdfTextQuality, type PdfTextQualityReport } from '@shared/pdfTextQuality';
+import { assessPdfTextQuality, type PdfTextQualityReport } from '@shared/pdf/pdfTextQuality';
 import type { PdfImageAsset, PdfTextPage, SourceOutlineNode } from '../../types.ts';
 import { timestampIso } from '../../utils/time.ts';
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';
@@ -32,7 +32,7 @@ export interface PdfAssetSession {
   outlineOrigin: 'deterministic' | 'native' | 'none';
 }
 
-export type { PdfTextQualityReport } from '@shared/pdfTextQuality';
+export type { PdfTextQualityReport } from '@shared/pdf/pdfTextQuality';
 
 class PdfTextQualityError extends Error {
   readonly code = 'PDF_TEXT_QUALITY_INSUFFICIENT';

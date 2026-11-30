@@ -1,5 +1,5 @@
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import type { LessonScene } from '@shared/lessonScene';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import type { LessonScene } from '@shared/playback/lessonScene';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { guidedPathScene } from '../../../backend/tests/helpers/animatedLessonScenes';

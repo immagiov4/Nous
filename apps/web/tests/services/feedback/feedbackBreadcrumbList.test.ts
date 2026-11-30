@@ -1,4 +1,4 @@
-import type { FeedbackBreadcrumb } from '@shared/feedbackDiagnosticsContract';
+import type { FeedbackBreadcrumb } from '@shared/account/feedbackDiagnosticsContract';
 import { expect, test } from 'vitest';
 import { createFeedbackBreadcrumbListItems } from '../../../services/feedback/feedbackBreadcrumbList.ts';
 

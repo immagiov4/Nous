@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import {
   ASSESSMENT_SOURCE_ARCHIVE_PREVIEW_BUDGET_CHARS,
   formatSourceArchiveIndex,
-} from '@shared/sourceArchiveIndex';
-import { SOURCE_ARCHIVE_PREVIEW_MAX_CHARS } from '@shared/sourceArchivePreview';
+} from '@shared/source/sourceArchiveIndex';
+import { SOURCE_ARCHIVE_PREVIEW_MAX_CHARS } from '@shared/source/sourceArchivePreview';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ZipFile } from 'yauzl';

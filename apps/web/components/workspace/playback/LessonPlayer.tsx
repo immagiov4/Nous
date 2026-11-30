@@ -4,9 +4,9 @@ import {
   playbackNonProseVisuals,
   resolvePlaybackNarration,
   segmentLessonPlayback,
-} from '@shared/lessonPlayback';
-import { LESSON_SCENE_DIAGRAM_TYPES } from '@shared/lessonScene';
-import type { PlaybackQuestionContext } from '@shared/playbackQuestionContext';
+} from '@shared/playback/lessonPlayback';
+import { LESSON_SCENE_DIAGRAM_TYPES } from '@shared/playback/lessonScene';
+import type { PlaybackQuestionContext } from '@shared/playback/playbackQuestionContext';
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
 import { ArrowLeft, Check, RotateCcw, RotateCw } from 'lucide-react';
 import {

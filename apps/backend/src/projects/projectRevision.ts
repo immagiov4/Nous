@@ -1,4 +1,4 @@
-import { PROJECT_API_ERROR_CODE } from '@shared/projectContract';
+import { PROJECT_API_ERROR_CODE } from '@shared/project/projectContract';
 
 export const PROJECT_REVISION_CONFLICT_MESSAGE =
   "Il progetto è stato modificato in un'altra sessione. Ricaricalo prima di salvare.";

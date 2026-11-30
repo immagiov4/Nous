@@ -1,4 +1,4 @@
-import { decodeProjectSnapshotWire } from '@shared/projectSnapshotWire';
+import { decodeProjectSnapshotWire } from '@shared/project/projectSnapshotWire';
 import { expect, test } from 'vitest';
 
 import { mergeProjectSnapshotRow } from '../../src/projects/projectPersistence.js';

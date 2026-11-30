@@ -1,19 +1,11 @@
 import * as z from 'zod';
-
-import { FormulaSpotlightDataSchema, findFormulaSpotlightProblems } from './formulaSpotlight';
-
-import { cueTimes, playbackMode } from './lessonSceneAnimation';
-import {
-  LESSON_SCENE_CATALOG_SNAPSHOTS,
-  UNLINKED_FORMULA_SCENE_CATALOG_SNAPSHOT,
-} from './lessonSceneCatalogSnapshots';
 import {
   AlgorithmDataSchema,
   AlgorithmStudioSchema,
   FrozenPreTargetsStudioNarrationCueSchema,
   FrozenStudioNarrationCueSchema,
   findAlgorithmProblems,
-} from './lessonStudios/algorithm';
+} from '../lessonStudios/algorithm';
 import {
   findGeometryProblems,
   GeometryDataSchema,
@@ -23,8 +15,14 @@ import {
   PreDiagramGeometryStudioSchema,
   PrePrimGeometryStudioSchema,
   Space3dGeometryStudioSchema,
-} from './lessonStudios/geometry';
-import { GraphSpecSchema } from './lessonStudios/graphSpec';
+} from '../lessonStudios/geometry';
+import { GraphSpecSchema } from '../lessonStudios/graphSpec';
+import { FormulaSpotlightDataSchema, findFormulaSpotlightProblems } from '../text/formulaSpotlight';
+import { cueTimes, playbackMode } from './lessonSceneAnimation';
+import {
+  LESSON_SCENE_CATALOG_SNAPSHOTS,
+  UNLINKED_FORMULA_SCENE_CATALOG_SNAPSHOT,
+} from './lessonSceneCatalogSnapshots';
 
 /** Lesson scene contract: a validated JSON description of one lesson visual, chosen from a fixed catalog of forms. The model fills content; the reader components own geometry and style, so scenes stay legible and can be restyled later without regeneration.
  *

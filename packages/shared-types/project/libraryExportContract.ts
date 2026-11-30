@@ -1,4 +1,4 @@
-import type { PersistedValue } from './persistedValueSets';
+import type { PersistedValue } from '../account/persistedValueSets';
 import type { LibraryFolder, LibraryPlacement } from './projectContract';
 
 export const LIBRARY_ARCHIVE_FORMAT = 'nous-library-archive';

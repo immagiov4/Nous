@@ -1,4 +1,4 @@
-import { COURSE_COVER_PROMPT_VERSION } from '@shared/courseCoverPrompt';
+import { COURSE_COVER_PROMPT_VERSION } from '@shared/course/courseCoverPrompt';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { GlobalModelConfig } from '../../src/config/modelConfig.js';
 import { subscribeToProjectRevisions } from '../../src/projects/projectEvents.js';

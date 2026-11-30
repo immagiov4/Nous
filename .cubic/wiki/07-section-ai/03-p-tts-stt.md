@@ -8,7 +8,7 @@ The following files were used as context for generating this wiki page:
 - [apps/web/tests/hooks/reader/useTtsPlayer.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/hooks/reader/useTtsPlayer.test.tsx)
 - [e2e/nous/tests/playbackAtlas.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/e2e/nous/tests/playbackAtlas.test.ts)
 - [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
-- [packages/shared-types/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
+- [packages/shared-types/lesson/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
 
 </details>
 
@@ -128,6 +128,6 @@ The following table summarizes the key configuration constants and defaults used
 | `Audio Format` | `audio/wav` or `audio/mpeg` | Supported formats for browser playback. |
 | `Math Delimiters` | `\(...\)` or `\[...\]` | Standard notation for formula recognition. |
 
-Sources: [apps/backend/tests/routes/tts.test.ts:25-30](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts#L25-L30), [packages/shared-types/lessonWritingContract.ts:4-8](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L4-L8)
+Sources: [apps/backend/tests/routes/tts.test.ts:25-30](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts#L25-L30), [packages/shared-types/lesson/lessonWritingContract.ts:4-8](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L4-L8)
 
 The TTS and STT integrations ensure that educational content is accessible and engaging. By handling complex transformations like LaTeX-to-speech and format normalization, the system provides a seamless experience across various AI models and device viewports.

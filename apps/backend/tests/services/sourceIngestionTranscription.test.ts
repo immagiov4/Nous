@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SOURCE_PREPARATION_FAILURE_MESSAGES } from '@shared/sourcePreparation';
+import { SOURCE_PREPARATION_FAILURE_MESSAGES } from '@shared/source/sourcePreparation';
 import { afterEach, expect, test, vi } from 'vitest';
 import { prepareSourceCollection } from '../../src/projects/sourceIngestion.js';
 import { PdfScannedPageLimitError } from '../../src/services/pdfTranscriptionPolicy.js';

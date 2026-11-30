@@ -1,4 +1,4 @@
-import { ModelProfileIdSchema, ModelProfilesSchema } from '@shared/modelProfiles';
+import { ModelProfileIdSchema, ModelProfilesSchema } from '@shared/account/modelProfiles';
 import { type NextFunction, type Request, type Response, Router } from 'express';
 
 import { getCurrentUser } from '../auth/currentUser.js';

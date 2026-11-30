@@ -5,8 +5,8 @@ import {
   decodeProjectSnapshotWire,
   encodeProjectSnapshotWire,
   type ProjectSnapshotWireDecodeOptions,
-} from '@shared/projectSnapshotWire';
-import { parseYouTubeTranscript } from '@shared/youtubeTranscript';
+} from '@shared/project/projectSnapshotWire';
+import { parseYouTubeTranscript } from '@shared/source/youtubeTranscript';
 import { createEntityId } from '../utils/ids.js';
 import { timestampIso } from '../utils/time.js';
 import { isRecord } from '../utils/validation.js';

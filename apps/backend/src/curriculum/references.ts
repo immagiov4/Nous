@@ -4,7 +4,7 @@ import type {
   CurriculumArtifactRef,
   CurriculumEntityRef,
   CurriculumRef,
-} from '../../../../packages/shared-types/curriculum';
+} from '../../../../packages/shared-types/course/curriculum';
 
 type ProjectRef = Pick<CurriculumRef, 'userId' | 'projectId' | 'incarnationId'>;
 

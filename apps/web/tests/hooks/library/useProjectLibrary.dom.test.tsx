@@ -3,7 +3,7 @@ import { createHash, webcrypto } from 'node:crypto';
 import {
   buildProjectAnnotationWriteState,
   PROJECT_PATCH_REBASE_MODE,
-} from '@shared/projectContract';
+} from '@shared/project/projectContract';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import JSZip from 'jszip';
 import { useState } from 'react';

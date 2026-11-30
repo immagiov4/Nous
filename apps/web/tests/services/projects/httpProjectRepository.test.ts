@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { PDF_SCANNED_PAGE_LIMIT_MESSAGE } from '@shared/pdfTranscription';
-import { PROJECT_API_ERROR_CODE, PROJECT_PATCH_REBASE_MODE } from '@shared/projectContract';
-import { PROJECT_IMPORT_BINARY_KIND } from '@shared/projectImportContract';
+import { PDF_SCANNED_PAGE_LIMIT_MESSAGE } from '@shared/pdf/pdfTranscription';
+import { PROJECT_API_ERROR_CODE, PROJECT_PATCH_REBASE_MODE } from '@shared/project/projectContract';
+import { PROJECT_IMPORT_BINARY_KIND } from '@shared/project/projectImportContract';
 import {
   SOURCE_PREPARATION_CONFLICT_CODE,
   SOURCE_PREPARATION_CONFLICT_MESSAGE,
-} from '@shared/sourcePreparation';
-import { SOURCE_TRANSFER_LIMITS } from '@shared/sourceTransfer';
+} from '@shared/source/sourcePreparation';
+import { SOURCE_TRANSFER_LIMITS } from '@shared/source/sourceTransfer';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { setRenderingLocaleOverride } from '../../../i18n/uiMessages.ts';
 import { clearSupabaseSession, saveSupabaseSession } from '../../../services/auth/supabaseAuth.ts';

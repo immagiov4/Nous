@@ -1,17 +1,17 @@
 import {
   buildCoursePlanningInstructions,
   COURSE_CONTROL_LESSON_GROUPING_RULE,
-} from '@shared/coursePlanningInstructions';
+} from '@shared/course/coursePlanningInstructions';
 import {
   ASSESSMENT_SOURCE_ARCHIVE_PREVIEW_BUDGET_CHARS,
   formatSourceArchiveIndex,
   SOURCE_ARCHIVE_TOOL_CONTEXT_MAX_BYTES,
   SOURCE_ARCHIVE_TOOL_STEP_LIMIT,
-} from '@shared/sourceArchiveIndex';
+} from '@shared/source/sourceArchiveIndex';
 import {
   resolveSourceArchiveSelection,
   SourceArchiveSelectorContractError,
-} from '@shared/sourceArchiveSelectors';
+} from '@shared/source/sourceArchiveSelectors';
 import * as z from 'zod';
 import type { ProjectSourceArchiveIndex } from '../projects/types.js';
 import type { OpenedCourseArchive } from './courseGenerationArchiveAccess.js';

@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { lstat, mkdtemp, open, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
+import type { PersistedValue } from '@shared/account/persistedValueSets';
 import {
   buildOrderedSiblingItems,
   buildSiblingItemIdentity,
@@ -13,16 +13,16 @@ import {
   resolveNextPlacementOrder,
   SIBLING_ORDER_STEP,
   type SiblingItem,
-} from '@shared/libraryOrdering';
-import type { PersistedValue } from '@shared/persistedValueSets';
+} from '@shared/project/libraryOrdering';
 import {
   decodeProjectBackupArchive,
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
-} from '@shared/projectBackupArchive';
-import { assertValidProjectArtifactScope } from '@shared/projectBackupAssets';
-import type { SourceArchivePdfWarningReason } from '@shared/sourceArchiveWarnings';
+} from '@shared/project/projectBackupArchive';
+import { assertValidProjectArtifactScope } from '@shared/project/projectBackupAssets';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
+import type { SourceArchivePdfWarningReason } from '@shared/source/sourceArchiveWarnings';
 import postgres from 'postgres';
 import { createEntityId } from '../utils/ids.js';
 import { timestampIso } from '../utils/time.js';

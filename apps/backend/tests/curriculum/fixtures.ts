@@ -4,12 +4,12 @@ import type {
   CurriculumArtifactRef,
   CurriculumEntityRef,
   CurriculumRef,
-} from '../../../../packages/shared-types/curriculum';
+} from '../../../../packages/shared-types/course/curriculum';
 import type {
   CrossCourseAlignment,
   DiagnosticCurriculumMapping,
   DiagnosticMappingSource,
-} from '../../../../packages/shared-types/curriculumMapping';
+} from '../../../../packages/shared-types/course/curriculumMapping';
 import type { CurriculumValidationContext } from '../../src/curriculum/validation';
 
 export function curriculumFixture() {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 
-import { motionTargets } from '@shared/lessonPlayback';
+import { motionTargets } from '@shared/playback/lessonPlayback';
 import { render } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 

@@ -3,7 +3,7 @@ import type {
   FeedbackProductSurface,
   FeedbackWorkflowOperation,
   FeedbackWorkflowStatus,
-} from '@shared/feedbackDiagnosticsContract';
+} from '@shared/account/feedbackDiagnosticsContract';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 
 const PRODUCT_SURFACE_LABELS: Record<FeedbackProductSurface, () => string> = {

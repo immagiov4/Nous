@@ -1,7 +1,7 @@
 import {
   type ContextSourceReference,
   MAX_CONTEXT_CHAT_FIELD_CHARS,
-} from '@shared/lessonSourceContext';
+} from '@shared/source/lessonSourceContext';
 import { jsonSchema, tool } from 'ai';
 
 import {

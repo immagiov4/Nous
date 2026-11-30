@@ -2,7 +2,7 @@ import {
   type AccountPreferences,
   AccountPreferencesSchema,
   EMPTY_ACCOUNT_PREFERENCES,
-} from '@shared/accountPreferences';
+} from '@shared/account/accountPreferences';
 
 export const SETUP_STEPS = ['languages', 'preferences'] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];

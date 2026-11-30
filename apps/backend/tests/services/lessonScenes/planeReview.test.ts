@@ -1,4 +1,3 @@
-import type { GeometryLessonScene } from '@shared/lessonScene';
 import {
   buildAlgorithmLayout,
   checkAlgorithmGeometry,
@@ -10,6 +9,7 @@ import { compile, roots, sample } from '@shared/lessonStudios/planeMath';
 import { checkPlaneSpec, PlaneSpecSchema, type Spec } from '@shared/lessonStudios/planeSpec';
 import { isVisible } from '@shared/lessonStudios/vectorBounds';
 import { descendants, VectorNode } from '@shared/lessonStudios/vectorScene';
+import type { GeometryLessonScene } from '@shared/playback/lessonScene';
 import { assert, expect, test, vi } from 'vitest';
 
 function plane(spec: Partial<Spec>, cues = [0], duration = 3000) {

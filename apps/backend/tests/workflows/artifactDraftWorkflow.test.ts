@@ -1,4 +1,4 @@
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import { NoObjectGeneratedError } from 'ai';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
