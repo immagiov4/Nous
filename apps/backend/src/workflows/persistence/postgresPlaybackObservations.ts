@@ -6,25 +6,25 @@ import {
   type PlaybackDecisionObservation,
   type PlaybackObservationStore,
 } from '../playback/lessonPlaybackObservationContract.js';
-import { DEFAULT_WORKFLOW_LEASE_MS } from '../runtime/workflowStepAttempt.js';
+import {
+  DEFAULT_WORKFLOW_LEASE_MS,
+  DEFAULT_WORKFLOW_POLL_INTERVAL_MS,
+} from '../runtime/workflowStepAttempt.js';
 import type { WorkflowStepClaim } from '../shared/types.js';
 import { asPostgresJson } from './postgresWorkflowPersistence.js';
 
-const PLAYBACK_OBSERVATION_BUDGET_MS = 250;
-
-/** Observation contention must stay within the claim or admission transaction's budget. */
+/** Keep optional observations within one normal workflow polling interval. */
 export async function withinPlaybackObservationBudget<T>(
   transaction: TransactionSql,
-  timeout: 'lock_timeout' | 'statement_timeout',
   operation: (transaction: TransactionSql) => Promise<T>
 ): Promise<T> {
   const { result } = await transaction.savepoint(async sql => {
     const [previous] = await sql<{ timeout: string }[]>`
-      select current_setting(${timeout}) as timeout
+      select current_setting('statement_timeout') as timeout
     `;
-    await sql`select set_config(${timeout}, ${String(PLAYBACK_OBSERVATION_BUDGET_MS)}, true)`;
+    await sql`select set_config('statement_timeout', ${String(DEFAULT_WORKFLOW_POLL_INTERVAL_MS)}, true)`;
     const result = await operation(sql);
-    await sql`select set_config(${timeout}, ${previous.timeout}, true)`;
+    await sql`select set_config('statement_timeout', ${previous.timeout}, true)`;
     return { result };
   });
   return result;
@@ -33,10 +33,7 @@ export async function withinPlaybackObservationBudget<T>(
 export const insertPlaybackDecisionDuringAdmission = (
   transaction: TransactionSql,
   input: PlaybackDecisionObservation & { runId: string }
-) =>
-  withinPlaybackObservationBudget(transaction, 'statement_timeout', sql =>
-    insertPlaybackDecision(sql, input)
-  );
+) => withinPlaybackObservationBudget(transaction, sql => insertPlaybackDecision(sql, input));
 
 async function insertPlaybackDecision(
   transaction: TransactionSql,
@@ -54,7 +51,7 @@ async function insertPlaybackDecision(
       ${input.lessonKey}, ${input.blockId}, ${input.runId ?? null},
       ${input.sessionId}, ${input.epoch}, ${input.blockIndex},
       ${input.leadTimeMs}, ${input.horizonSeconds}, ${input.concurrency}, ${input.queueWaitMs},
-      clock_timestamp() - (${admissionElapsedMs}::double precision * interval '1 millisecond')
+      statement_timestamp() - (${admissionElapsedMs}::double precision * interval '1 millisecond')
     from public.projects p
     where p.user_id = ${input.userId} and p.id = ${input.projectId}
     on conflict do nothing

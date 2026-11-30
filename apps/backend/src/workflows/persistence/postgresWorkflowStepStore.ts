@@ -66,12 +66,14 @@ async function selectWithPlaybackDeadlines(
   select: (sql: TransactionSql, includeDeadlines: boolean) => Promise<ClaimCandidateRow[]>
 ): Promise<ClaimCandidateRow[]> {
   try {
-    return await withinPlaybackObservationBudget(sql, 'lock_timeout', transaction =>
-      select(transaction, true)
-    );
+    return await withinPlaybackObservationBudget(sql, transaction => select(transaction, true));
   } catch (error) {
     // A maintenance lock can hide deadlines temporarily. Eligible work can still run.
-    if (error instanceof Error && 'code' in error && error.code === '55P03')
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === '57014' || error.code === '55P03')
+    )
       return select(sql, false);
     throw error;
   }
