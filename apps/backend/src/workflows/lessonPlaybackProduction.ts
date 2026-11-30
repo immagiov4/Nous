@@ -119,7 +119,8 @@ export const createProductionLessonPlaybackServices = (
     useClosedLoopSelection = true,
     allowedGeometryStudios,
     supportsBankGraphForms,
-    prepareStudios = false
+    prepareStudios = false,
+    stackStageLimit
   ) => {
     const { config, input, signal, execution, idempotencyKey, providerEffect } = context;
     const diagnostics = playbackStageDiagnostics(context);
@@ -189,6 +190,7 @@ export const createProductionLessonPlaybackServices = (
       supportsBankGraphForms,
       useOrderedSceneSelection,
       useClosedLoopSelection,
+      stackStageLimit,
       allowedSceneTypes,
       ...(prepareStudios && {
         studioLanguage: readProjectLanguage(project.snapshot),
