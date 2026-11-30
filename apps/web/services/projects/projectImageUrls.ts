@@ -12,7 +12,7 @@ import {
   readSupabaseSession,
   subscribeToSupabaseSession,
 } from '../auth/supabaseAuth.ts';
-import { getBackendUrl } from '../openrouter/config.ts';
+import { getBackendUrl } from '../openrouter/transport/config.ts';
 import { downloadProjectAssetBytes, ProjectAssetDownloadError } from './projectAssetClient.ts';
 
 type ImageResult = { kind: 'ready'; url: string } | { kind: 'failed'; reason: unknown };

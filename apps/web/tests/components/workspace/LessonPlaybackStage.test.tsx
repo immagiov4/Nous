@@ -43,13 +43,13 @@ import {
   visualWindowAtTime,
 } from '../../../components/workspace/playback/stageMotion.ts';
 import type { WorkspaceReaderContentModel } from '../../../components/workspace/shell/types.ts';
-import { prepareLessonPlaybackVisual } from '../../../services/openrouter/lessonPlaybackVisualClient.ts';
+import { prepareLessonPlaybackVisual } from '../../../services/openrouter/lesson/lessonPlaybackVisualClient.ts';
 import { resolveProjectVisual } from '../../../services/projects/projectVisualResolver.ts';
 import { useShouldAnimate } from '../../../utils/motion/useShouldAnimate.ts';
 import { controllerScene } from '../../helpers/playbackQuestion.ts';
 
 vi.mock('../../../utils/motion/useShouldAnimate.ts', () => ({ useShouldAnimate: vi.fn() }));
-vi.mock('../../../services/openrouter/lessonPlaybackVisualClient.ts', () => ({
+vi.mock('../../../services/openrouter/lesson/lessonPlaybackVisualClient.ts', () => ({
   prepareLessonPlaybackVisual: vi.fn(),
 }));
 vi.mock('../../../services/projects/projectVisualResolver.ts', () => ({

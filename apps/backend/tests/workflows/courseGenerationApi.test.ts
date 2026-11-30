@@ -129,7 +129,7 @@ describe('course generation workflow API', () => {
   test('A to B to C Continue waits for failed B cleanup before scheduling C', async () => {
     const auth = await import('../../../web/services/auth/supabaseAuth.ts');
     const { resumeDurableCourse } = await import(
-      '../../../web/services/openrouter/courseGenerationClient.ts'
+      '../../../web/services/openrouter/course/courseGenerationClient.ts'
     );
     vi.useFakeTimers();
     const input = dependencies();

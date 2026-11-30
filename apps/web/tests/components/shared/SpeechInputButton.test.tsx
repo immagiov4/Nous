@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const requestSpeechTranscriptionMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../../../services/openrouter/sttClient.ts', () => ({
+vi.mock('../../../services/openrouter/speech/sttClient.ts', () => ({
   requestSpeechTranscription: requestSpeechTranscriptionMock,
 }));
 

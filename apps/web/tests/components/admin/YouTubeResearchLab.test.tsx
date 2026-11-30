@@ -14,11 +14,11 @@ vi.mock('../../../services/admin/adminApi.ts', () => ({
   runAdminYouTubeResearchLab: runAdminYouTubeResearchLabMock,
 }));
 
-vi.mock('../../../services/openrouter/research.ts', () => ({
+vi.mock('../../../services/openrouter/research/research.ts', () => ({
   evaluateYouTubeResearchLab: evaluateYouTubeResearchLabMock,
 }));
 
-vi.mock('../../../services/openrouter/youtubeSearchQuery.ts', () => ({
+vi.mock('../../../services/openrouter/research/youtubeSearchQuery.ts', () => ({
   planYouTubeSearchQuery: planYouTubeSearchQueryMock,
 }));
 
