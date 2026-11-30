@@ -50,6 +50,7 @@ import {
   toWorkflowErrorDiagnostic,
   type WorkflowErrorDiagnostic,
 } from '../../workflows/workflowErrorDiagnostics.js';
+import { CodexAppServerError } from '../codexAppServer.js';
 import {
   isInvalidLessonVisualStructuredOutput,
   type RenderResolvedLessonVisualInput,
@@ -1879,6 +1880,12 @@ function retainAuthoredCatalogScene(
   return { kind: 'scene' as const, scene };
 }
 
+function isSceneRequestTimeout(error: unknown): boolean {
+  return error instanceof CodexAppServerError
+    ? error.code === 'timeout'
+    : error instanceof Error && error.name === 'TimeoutError';
+}
+
 function studioFallbackReason(parsed: boolean, gateFailed: boolean) {
   if (gateFailed) return 'layout-gate';
   return parsed ? 'invalid-spec-or-cues' : 'invalid-output';
@@ -2044,12 +2051,7 @@ export async function generateLessonScene(
       : request()
   ).then(resolveResponse, error => {
     input.signal.throwIfAborted();
-    if (
-      isWhiteboardHandoff &&
-      catalog.types.includes('concepts') &&
-      error instanceof Error &&
-      error.name === 'TimeoutError'
-    ) {
+    if (isWhiteboardHandoff && catalog.types.includes('concepts') && isSceneRequestTimeout(error)) {
       const phrases = offered?.phrases ?? segmentStudioPhrases(input.studioNarration ?? '');
       return retainAuthoredCatalogScene(input, diagram.decisionId, phrases);
     }

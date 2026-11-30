@@ -31,6 +31,7 @@ import {
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
 } from '../../../src/config/modelConfig.js';
+import { CodexAppServerError } from '../../../src/services/codexAppServer.js';
 import { prepareLessonPlaybackVisuals } from '../../../src/services/lessonPlayback/prepareLessonPlaybackBlock.js';
 import { generateLessonScene } from '../../../src/services/lessonScenes/lessonSceneGeneration.js';
 import {
@@ -490,13 +491,16 @@ test('keeps the narration when there is nothing to sketch and text alone is allo
   expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_whiteboard_extraction']);
 });
 
-test('recovers an authored catalog scene when the whiteboard hands off and the provider times out', async () => {
+test.each([
+  new DOMException('The operation timed out.', 'TimeoutError'),
+  new CodexAppServerError('Turn start timed out.', 'timeout'),
+])('recovers an authored catalog scene when the whiteboard hands off and $name times out', async timeout => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const onValidatedScene = vi.fn();
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
     .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
-    .mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'));
+    .mockRejectedValueOnce(timeout);
 
   const outcome = await generateLessonScene({
     ...whiteboardInput,
