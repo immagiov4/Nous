@@ -98,14 +98,20 @@ function expectRoundedCorners(
   { at: [left, top], width, height }: DiagramPlacement
 ) {
   const radius = Math.min(12, Math.min(width, height) / 4);
-  const path = vectorPath(node);
+  const parts = vectorPath(node).getParts();
   const sampleDistance = 0.5;
-  const samples = Array.from(
-    { length: Math.ceil(path.getTotalLength() / sampleDistance) },
-    (_, index) => path.getPointAtLength(index * sampleDistance)
-  );
-  const distanceToPath = (x: number, y: number) =>
-    Math.min(...samples.map(point => Math.hypot(point.x - x, point.y - y)));
+  const hasNearbyInk = (x: number, y: number, tolerance: number) => {
+    const distance = (point: { x: number; y: number }) => Math.hypot(point.x - x, point.y - y);
+    return parts.some(part => {
+      // Arc length from either endpoint bounds how close a sample can get to the target.
+      const from = Math.max(0, distance(part.start) - tolerance);
+      const to = Math.min(part.length, part.length - distance(part.end) + tolerance);
+      for (let offset = from; offset < to; offset += sampleDistance) {
+        if (distance(part.getPointAtLength(offset)) <= tolerance) return true;
+      }
+      return from <= to && distance(part.getPointAtLength(to)) <= tolerance;
+    });
+  };
   for (const [x, inwardX] of [
     [left, 1],
     [left + width, -1],
@@ -114,12 +120,12 @@ function expectRoundedCorners(
       [top, 1],
       [top + height, -1],
     ]) {
-      expect(distanceToPath(x, y)).toBeGreaterThan(2);
+      expect(hasNearbyInk(x, y, 2)).toBe(false);
       // Interior samples distinguish a circular corner from a cut-off corner.
       for (const angle of [Math.PI / 8, Math.PI / 4, (3 * Math.PI) / 8]) {
         const arcX = x + inwardX * radius * (1 - Math.cos(angle));
         const arcY = y + inwardY * radius * (1 - Math.sin(angle));
-        expect(distanceToPath(arcX, arcY)).toBeLessThan(1);
+        expect(hasNearbyInk(arcX, arcY, 1)).toBe(true);
       }
     }
   }
@@ -133,7 +139,7 @@ test('rounds the stroke and fill of a nested whiteboard consistently at every si
   spec.beats = spec.beats.slice(0, 2);
   for (const viewport of Object.values(diagramViewports)) {
     const placements = layoutWhiteboard(spec, viewport);
-    const draw = () => renderDiagramFrame(spec, viewport, 1, 1);
+    const draw = () => renderDiagramFrame(spec, viewport, 1, 1, undefined, placements);
     const frame = draw();
     expect(frame.problems).toEqual([]);
     expect(frame.surface.children.map(node => node.attrs.d)).toEqual(
