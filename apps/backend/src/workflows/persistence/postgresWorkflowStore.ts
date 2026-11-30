@@ -16,6 +16,7 @@ import {
   type WorkflowLogger,
 } from '../diagnostics/workflowObservability.js';
 import { PostgresLessonGenerationPersistence } from '../lesson/lessonGenerationPersistence.js';
+import type { PlaybackDecisionObservation } from '../playback/lessonPlaybackObservationContract.js';
 import { parseStepFailure } from '../runtime/retryPolicy.js';
 import type { WorkflowRuntimeStore } from '../runtime/workflowRuntimeWorker.js';
 import { canonicalJson } from '../shared/schemaFingerprint.js';
@@ -24,7 +25,11 @@ import { PostgresWorkflowDefinitionReconciliationStore } from '../shared/workflo
 import { PostgresLessonVisualPersistence } from '../visuals/lessonVisualPersistence.js';
 import type { WorkflowStartMaterialization } from './materialization.js';
 import { PostgresDiagnosticSnapshotStore } from './postgresDiagnosticSnapshotStore.js';
-import { createPostgresPlaybackObservations } from './postgresPlaybackObservations.js';
+import {
+  createPostgresPlaybackObservations,
+  insertPlaybackDecision,
+  warnPlaybackDecisionError,
+} from './postgresPlaybackObservations.js';
 import { PostgresProjectRevisionInbox } from './postgresProjectRevisionInbox.js';
 import { PostgresWorkflowCancellationStore } from './postgresWorkflowCancellationStore.js';
 import {
@@ -135,6 +140,7 @@ export interface CreateWorkflowRunInput {
   /** Maps only the immediately previous persisted input shape for a rolling-deploy replay. */
   mapPreviousIdempotencyInput?: (workflowInput: unknown) => JsonValue | undefined;
   materialization: WorkflowStartMaterialization;
+  playbackDecision?: PlaybackDecisionObservation;
   projectId?: string;
   requestKey: string;
   userId: string;
@@ -473,6 +479,15 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
   async createRun(input: CreateWorkflowRunInput): Promise<{ created: boolean; run: WorkflowRun }> {
     const requestFingerprint = workflowRequestFingerprint(input);
     const result = await this.sql.begin(async sql => {
+      const { playbackDecision } = input;
+      const recordPlaybackDeadline = async (runId: string) => {
+        if (!playbackDecision) return;
+        await sql
+          .savepoint(transaction =>
+            insertPlaybackDecision(transaction, { ...playbackDecision, runId })
+          )
+          .catch(error => warnPlaybackDecisionError(error, runId));
+      };
       await lockRunIdentity(sql, input);
 
       const requestRun = await findRunByRequestKey(sql, input);
@@ -484,6 +499,7 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
       const activeDedupeRun = await findActiveRunByDedupeKey(sql, input);
       if (activeDedupeRun) {
         await bindRunRequest(sql, input, activeDedupeRun.id, requestFingerprint);
+        await recordPlaybackDeadline(activeDedupeRun.id);
         return { created: false, run: mapRun(activeDedupeRun) };
       }
 
@@ -531,6 +547,7 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
           `;
         }
         await insertOutboxEvents(sql, created.id, 1n, input.materialization.durableEvents);
+        await recordPlaybackDeadline(created.id);
         if (status === 'queued') await sql`select pg_notify('workflow_ready', ${created.id})`;
         return { created: true, run: mapRun(created) };
       }

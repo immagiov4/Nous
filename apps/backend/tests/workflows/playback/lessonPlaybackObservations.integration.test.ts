@@ -64,7 +64,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
     const start = async (
       { projectId, userId }: typeof context,
       blockIndex: number,
-      leadTimeMs: number
+      leadTimeMs: number | null
     ) => {
       const target = {
         blockId: String(blockIndex),
@@ -82,40 +82,48 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         store,
         userId,
         workflowId: LESSON_PLAYBACK_WORKFLOW_ID,
-      });
-      await store.playbackObservations.recordDecision({
-        ...target,
-        blockIndex,
-        leadTimeMs,
-        sessionId,
-        epoch: 1,
-        queueWaitMs: 0,
-        horizonSeconds: 180,
-        concurrency: 3,
-        runId: run.id,
+        playbackDecision: {
+          ...target,
+          blockIndex,
+          leadTimeMs,
+          sessionId,
+          epoch: 1,
+          queueWaitMs: 0,
+          horizonSeconds: 60,
+          concurrency: 3,
+        },
       });
       return run.id;
     };
+    const claimNext = (playbackStepConcurrency: number) =>
+      store.steps.claimNext({
+        leaseMs: 60_000,
+        playbackStepConcurrency,
+        supportedDefinitions: [definitionBoundary(definition)],
+        workerId: 'playback-scheduler',
+      });
     await setupPostgresWorkflowIntegrationContext(peer);
     try {
       const later = await start(context, 0, 60_000);
       const third = await start(context, 1, 45_000);
       const second = await start(context, 2, 30_000);
       const first = await start(context, 3, 0);
+      await start(context, 4, null);
       const otherAccount = await start(peer, 0, 120_000);
       await start(peer, 1, 150_000);
       const claims = [];
       for (let worker = 0; worker < 5; worker++) {
-        const claim = await store.steps.claimNext({
-          leaseMs: 60_000,
-          playbackStepConcurrency: 4,
-          supportedDefinitions: [definitionBoundary(definition)],
-          workerId: `scheduler-${worker}`,
-        });
+        const claim = await claimNext(4);
         claims.push(claim?.runId);
       }
       expect(claims).toEqual([first, second, third, otherAccount, undefined]);
       expect(claims).not.toContain(later);
+      await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;
+      const warming = await start(context, 5, null);
+      expect((await claimNext(2))?.runId).toBe(warming);
+      const audible = await start(context, 6, 0);
+      expect((await claimNext(2))?.runId).toBe(audible);
+      expect(await claimNext(2)).toBeNull();
     } finally {
       await sql`delete from public.lesson_playback_decisions where session_id = ${sessionId}`;
       await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;

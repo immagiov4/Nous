@@ -125,26 +125,18 @@ export const createLessonPlaybackApi = (dependencies: {
       if (playback.lessonKey !== input.lessonKey) throw new LessonPlaybackStaleError();
       const block = playback.blocks.find(candidate => candidate.id === input.blockId);
       if (!block) throw new LessonPlaybackTargetError();
-      const recordDecision = (runId?: string) => {
-        if (!decision || playback.blocks[decision.blockIndex]?.id !== block.id) return;
-        void dependencies.observations
-          ?.recordDecision({
-            ...decision,
-            userId: input.userId,
-            projectId: input.projectId,
-            sectionId: input.sectionId,
-            incarnationId: project.incarnationId,
-            lessonKey: playback.lessonKey,
-            blockId: block.id,
-            runId,
-          })
-          .catch(error =>
-            console.warn('[lesson-playback] Decision could not be stored.', {
-              runId,
-              diagnostic: toWorkflowErrorDiagnostic(error, { includeContent: false }),
-            })
-          );
-      };
+      const observation =
+        decision && playback.blocks[decision.blockIndex]?.id === block.id
+          ? {
+              ...decision,
+              userId: input.userId,
+              projectId: input.projectId,
+              sectionId: input.sectionId,
+              incarnationId: project.incarnationId,
+              lessonKey: playback.lessonKey,
+              blockId: block.id,
+            }
+          : undefined;
       const models = await dependencies.resolveModels?.(input);
       const model = models?.ttsModel ?? (await dependencies.resolveTtsModel());
       const voice = ttsClient.resolveVoice(model, input.voice);
@@ -153,7 +145,12 @@ export const createLessonPlaybackApi = (dependencies: {
           ? isPlaybackVisualReady(block, sources)
           : isPlaybackBlockReady(block, voice, model)
       ) {
-        recordDecision();
+        if (observation)
+          void dependencies.observations?.recordDecision(observation).catch(error =>
+            console.warn('[lesson-playback] Decision could not be stored.', {
+              diagnostic: toWorkflowErrorDiagnostic(error, { includeContent: false }),
+            })
+          );
         // Playback receives the saved audio immediately; alignment has its own durable run.
         if (!input.visualOnly)
           void dependencies
@@ -181,6 +178,7 @@ export const createLessonPlaybackApi = (dependencies: {
           input.blockId,
         ]),
         projectId: input.projectId,
+        playbackDecision: observation,
         requestKey: randomUUID(),
         userId: input.userId,
         workflowId: LESSON_PLAYBACK_WORKFLOW_ID,
@@ -189,7 +187,6 @@ export const createLessonPlaybackApi = (dependencies: {
         publishTransientEvent: dependencies.publishTransientEvent,
       });
       const active = LessonPlaybackPreparationInputSchema.parse(run.input);
-      recordDecision(run.id);
       return {
         runId: run.id,
         blockId: active.blockId,

@@ -252,17 +252,9 @@ export class PostgresWorkflowStepStore {
       const playbackLimit = input.playbackStepConcurrency ?? 0;
       const schedulePlayback =
         playbackLimit > 0 && supportedDefinitions.workflowIds.includes(LESSON_PLAYBACK_WORKFLOW_ID);
-      // Other workers may claim ordinary steps while an audio admission decision is in progress.
-      const [playbackGate] = schedulePlayback
-        ? await sql<{ locked: boolean }[]>`
-            select pg_try_advisory_xact_lock(hashtextextended('workflow-claim-lesson-playback', 0))
-              as locked
-          `
-        : [];
-      const accountLimit = Math.min(
-        PLAYBACK_PREPARATION_CONCURRENCY,
-        Math.max(1, playbackLimit - 1)
-      );
+      if (schedulePlayback)
+        await sql`select pg_advisory_xact_lock(hashtextextended('workflow-claim-lesson-playback', 0))`;
+      const accountLimit = Math.min(PLAYBACK_PREPARATION_CONCURRENCY, playbackLimit);
       const candidates = await sql<ClaimCandidateRow[]>`
         with active_playback as (
           select active_run.user_id, count(*) as account_steps
@@ -274,6 +266,8 @@ export class PostgresWorkflowStepStore {
             and active_node.lease_expires_at is not null
             and active_node.node_definition_id <> 'queue-alignment'
           group by active_run.user_id
+        ), playback_capacity as (
+          select coalesce(sum(account_steps), 0) as active_steps from active_playback
         )
         select
           node.run_id,
@@ -296,10 +290,11 @@ export class PostgresWorkflowStepStore {
           run.user_id
         from public.workflow_node_runs node
         join public.workflow_runs run on run.id = node.run_id
+        cross join playback_capacity capacity
         left join active_playback on active_playback.user_id = run.user_id
         left join lateral (
           select min(extract(epoch from decision.received_at)::double precision
-                     + greatest(decision.lead_time_ms, 0) / 1000) as deadline
+                     + decision.lead_time_ms / 1000) as deadline
           from public.lesson_playback_decisions decision
           where ${schedulePlayback}
             and run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
@@ -328,9 +323,8 @@ export class PostgresWorkflowStepStore {
             or run.workflow_id <> ${LESSON_PLAYBACK_WORKFLOW_ID}
             or node.node_definition_id = 'queue-alignment'
             or (
-              ${playbackGate?.locked ?? false}
-              and coalesce(active_playback.account_steps, 0) < ${accountLimit}
-              and coalesce((select sum(account_steps) from active_playback), 0) < ${playbackLimit}
+              coalesce(active_playback.account_steps, 0) < ${accountLimit}
+              and capacity.active_steps < ${playbackLimit}
             )
           )
           and exists (
@@ -344,7 +338,17 @@ export class PostgresWorkflowStepStore {
               and supported.definition_hash = run.definition_hash
               and supported.definition_hash_version = run.definition_hash_version
           )
-        order by coalesce(playback.deadline, extract(epoch from node.available_at)),
+        order by
+          case when ${schedulePlayback} and run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
+            and node.node_definition_id <> 'queue-alignment' then
+            case
+              when capacity.active_steps = ${playbackLimit} - 1
+                and coalesce(active_playback.account_steps, 0) > 0 then 2
+              when playback.deadline is null then 1
+              else 0
+            end
+          else 0 end,
+          coalesce(playback.deadline, extract(epoch from node.available_at)),
           node.available_at, node.created_at, node.run_id, node.node_instance_id
         for update of node skip locked
         limit 1

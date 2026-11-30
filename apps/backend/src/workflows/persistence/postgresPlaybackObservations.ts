@@ -1,12 +1,41 @@
 import type { Sql, TransactionSql } from 'postgres';
+import { toWorkflowErrorDiagnostic } from '../diagnostics/workflowErrorDiagnostics.js';
 import type { PlaybackAttemptObservation } from '../diagnostics/workflowSubstageDiagnostics.js';
 import {
   LESSON_PLAYBACK_WORKFLOW_ID,
+  type PlaybackDecisionObservation,
   type PlaybackObservationStore,
 } from '../playback/lessonPlaybackObservationContract.js';
 import { DEFAULT_WORKFLOW_LEASE_MS } from '../runtime/workflowStepAttempt.js';
 import type { WorkflowStepClaim } from '../shared/types.js';
 import { asPostgresJson } from './postgresWorkflowPersistence.js';
+
+export async function insertPlaybackDecision(
+  transaction: TransactionSql,
+  input: PlaybackDecisionObservation & { runId?: string }
+) {
+  await transaction`
+    insert into public.lesson_playback_decisions (
+      user_id, project_id, section_id, incarnation_id, lesson_key, block_id,
+      run_id, session_id, epoch, block_index, lead_time_ms, horizon_seconds, concurrency,
+      queue_wait_ms
+    )
+    select p.user_id, p.id, ${input.sectionId}, ${input.incarnationId},
+      ${input.lessonKey}, ${input.blockId}, ${input.runId ?? null},
+      ${input.sessionId}, ${input.epoch}, ${input.blockIndex},
+      ${input.leadTimeMs}, ${input.horizonSeconds}, ${input.concurrency}, ${input.queueWaitMs}
+    from public.projects p
+    where p.user_id = ${input.userId} and p.id = ${input.projectId}
+    on conflict do nothing
+  `;
+}
+
+export function warnPlaybackDecisionError(error: unknown, runId?: string) {
+  console.warn('[lesson-playback] Decision could not be stored.', {
+    runId,
+    diagnostic: toWorkflowErrorDiagnostic(error, { includeContent: false }),
+  });
+}
 
 // Observation IDs are validated at ingestion. Keeping them as values avoids
 // taking project and run row locks on behalf of a browser observation.
@@ -47,22 +76,7 @@ export const createPostgresPlaybackObservations = (sql: Sql) => {
       });
     },
     async recordDecision(input) {
-      await write(async transaction => {
-        await transaction`
-      insert into public.lesson_playback_decisions (
-        user_id, project_id, section_id, incarnation_id, lesson_key, block_id,
-        run_id, session_id, epoch, block_index, lead_time_ms, horizon_seconds, concurrency,
-        queue_wait_ms
-      )
-      select p.user_id, p.id, ${input.sectionId}, ${input.incarnationId},
-        ${input.lessonKey}, ${input.blockId}, ${input.runId ?? null},
-        ${input.sessionId}, ${input.epoch}, ${input.blockIndex},
-        ${input.leadTimeMs}, ${input.horizonSeconds}, ${input.concurrency}, ${input.queueWaitMs}
-      from public.projects p
-      where p.user_id = ${input.userId} and p.id = ${input.projectId}
-      on conflict do nothing
-      `;
-      });
+      await write(transaction => insertPlaybackDecision(transaction, input));
     },
     async recordStall(input) {
       await write(async transaction => {

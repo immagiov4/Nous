@@ -24,8 +24,8 @@ import {
   type PlaybackRecording,
 } from '../../utils/reader/lessonPlaybackAudio.ts';
 import {
+  PLAYBACK_BUFFER_SECONDS,
   PLAYBACK_PREPARATION_CONCURRENCY,
-  PlaybackPreparationPace,
   PlaybackPreparationQueue,
   playbackBufferIndexes,
   playbackLeadTimeMs,
@@ -46,11 +46,7 @@ type PreparedPlayback = {
 };
 
 type PreparationRun = { runId: string; ownership: 'created' | 'joined' };
-type PreparationRuns = {
-  active?: PreparationRun;
-  lastWaited?: PreparationRun;
-  submittedAt?: number;
-};
+type PreparationRuns = { active?: PreparationRun; lastWaited?: PreparationRun };
 type PreparationProgress = {
   stage: 'queue' | 'server' | 'download-decode' | 'visual-queue' | 'visuals';
   runs?: PreparationRuns;
@@ -142,7 +138,6 @@ async function requestPreparation({
   const result =
     submitted?.result ??
     playbackServerPreparations.run(() => {
-      runs.submittedAt = performance.now();
       onSubmission();
       const result = submitPreparation(target, runs, blockIndex, listener).finally(() =>
         requests.delete(key)
@@ -301,7 +296,6 @@ export function useLessonPlayback({
   const playbackRequest = useRef<{ signal: AbortSignal; pending: Promise<Playback> } | null>(null);
   const latestRecordingTimings = useRef<Playback | null>(null);
   const queue = useRef(new PlaybackPreparationQueue());
-  const pace = useRef(new Map<string, PlaybackPreparationPace>());
   const submitted = useRef(new Map<string, SubmittedPreparation>());
   const pending = useRef(
     new Map<string, { task: Promise<PreparedPlayback | null>; progress: PreparationProgress }>()
@@ -541,14 +535,6 @@ export function useLessonPlayback({
         const target = { projectId, sectionId };
         const requests = submitted.current;
         let playback = playbackRef.current ?? (await loadPlayback(signal));
-        const preparationPace = () => {
-          const key = `${playback.lessonKey}:${requestedVoice}`;
-          const existing = pace.current.get(key);
-          if (existing) return existing;
-          const measured = new PlaybackPreparationPace();
-          pace.current.set(key, measured);
-          return measured;
-        };
         let requestedAt = performance.now();
         const onSubmission = () => {
           if (progress.stage !== 'queue') return;
@@ -560,32 +546,25 @@ export function useLessonPlayback({
           sessionId.current ??= globalThis.crypto?.randomUUID?.();
           if (!sessionId.current) return undefined;
           const stall = stalled.current?.blockIndex === blockIndex ? stalled.current : null;
-          let leadTimeMs = null;
+          let leadTimeMs: number | null = null;
           if (intent.current.playing) {
-            const current = intent.current.index;
-            const duration = timeline?.[current]?.duration;
-            const { offset, relative } = targetPosition.current;
-            const position =
-              getAudio().activePosition ??
-              (duration === undefined
-                ? null
-                : {
-                    index: current,
-                    duration,
-                    time: relative ? duration * offset : offset,
-                  });
             if (stall) leadTimeMs = stall.at - performance.now();
-            else if (blockIndex === current) leadTimeMs = 0;
+            else if (blockIndex === intent.current.index) leadTimeMs = 0;
             else
-              leadTimeMs = playbackLeadTimeMs(position, timeline, blockIndex, latest.current.speed);
+              leadTimeMs = playbackLeadTimeMs(
+                getAudio().activePosition,
+                timeline,
+                blockIndex,
+                latest.current.speed
+              );
           }
           return {
             sessionId: sessionId.current,
             epoch,
             blockIndex,
             leadTimeMs,
-            horizonSeconds: preparationPace().policy(latest.current.speed).horizonSeconds,
-            concurrency: queue.current.concurrencyLimit,
+            horizonSeconds: PLAYBACK_BUFFER_SECONDS,
+            concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
             queueWaitMs: timing.queueMs,
           };
         };
@@ -656,18 +635,7 @@ export function useLessonPlayback({
         signal.throwIfAborted();
         if (!isCurrentLesson(playback)) return null;
         const buffer = await getAudio().decode(bytes);
-        signal.throwIfAborted();
-        if (!isCurrentLesson(playback)) return null;
         timing.downloadDecodeMs = performance.now() - deliveredAt;
-        const submittedAt = progress.runs?.submittedAt;
-        if (submittedAt !== undefined && progress.runs?.lastWaited?.ownership === 'created') {
-          const measured = preparationPace();
-          const speed = latest.current.speed;
-          const previousHorizon = measured.policy(speed).horizonSeconds;
-          measured.record(performance.now() - submittedAt, buffer.duration);
-          const policy = measured.policy(speed);
-          if (policy.horizonSeconds > previousHorizon) void refill.current();
-        }
         return { playback, result, buffer };
       }, signal);
       // Submit drawings in listening order even when later media finishes first.
@@ -808,22 +776,7 @@ export function useLessonPlayback({
         profile?.voice ?? requestedVoice,
         profile?.model
       );
-      const speed = latest.current.speed;
-      const policy = pace.current.get(`${playback.lessonKey}:${requestedVoice}`)?.policy(speed);
-      const bufferedSeconds =
-        bufferedRecordings().reduce((sum, { buffer }) => sum + buffer.duration, 0) -
-        (getAudio().activePosition?.time ?? 0);
-      queue.current.setConcurrency(
-        policy && bufferedSeconds / speed >= policy.horizonSeconds
-          ? policy.concurrency
-          : PLAYBACK_PREPARATION_CONCURRENCY
-      );
-      const indexes = playbackBufferIndexes(
-        timeline,
-        intent.current.index,
-        speed,
-        policy?.horizonSeconds
-      );
+      const indexes = playbackBufferIndexes(timeline, intent.current.index, latest.current.speed);
       await Promise.all(
         indexes.map(async blockIndex => {
           await prepare({ blockIndex, requestedVoice, epoch, signal, timeline });

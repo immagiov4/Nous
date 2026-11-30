@@ -497,62 +497,21 @@ test('starts the current passage while an uncached successor is still preparing'
   ).toHaveLength(1);
 });
 
-test('prepares beyond one minute after observing an 82-second cold block', async () => {
-  const lesson = Array.from({ length: 10 }, (_, index) => ({
-    ...blocks[0],
-    id: String(index),
-  }));
-  vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey: 'a'.repeat(64), blocks: lesson });
-  vi.mocked(prepareLessonPlayback)
-    .mockResolvedValueOnce({ runId: 'cold', blockId: '0', voice: 'Kore', created: true })
-    .mockImplementation(async request => ({
-      block: lesson[Number(request.blockId)],
-      voice: 'Kore',
-      model: 'tts',
-    }));
-  const persisted = deferred<void>();
-  vi.mocked(waitForLessonPlayback).mockReturnValueOnce(persisted.promise);
-  const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
-  try {
-    const { result } = renderHook(() => useLessonPlayback({ ...target, initialBlocks: lesson }));
-    act(() => {
-      void result.current.play();
-    });
-    await waitFor(() => expect(waitForLessonPlayback).toHaveBeenCalledOnce());
-    expect(audio.start).not.toHaveBeenCalled();
-    clock.mockReturnValue(82_000);
-    await act(async () => persisted.resolve());
-    expect(audio.start).toHaveBeenCalledOnce();
-    expect(audio.recordings.map(recording => recording.index)).toContain(9);
-    expect(
-      vi.mocked(prepareLessonPlayback).mock.calls.find(([input]) => input.blockId === '9')?.[0]
-        .decision?.horizonSeconds
-    ).toBe(82);
-  } finally {
-    clock.mockRestore();
-  }
-});
-
-test('keeps slow successors ready even after the first cold preparations were fast', async () => {
+test('keeps slow future preparations ready across a sequence of short passages', async () => {
+  // The real trace had 16–35s clips followed by 51–83s preparations.
   const passageSeconds = 20;
-  const preparationMs = [1000, 1000, 1000, 55_000, 40_000];
+  const preparationMs = [1000, 1000, 35_000, ...Array<number>(6).fill(50_000)];
   const lesson = preparationMs.map((_, index) => ({
     ...blocks[0],
     id: String(index),
     audio: blocks[0].audio.map(recording => ({ ...recording, durationSeconds: passageSeconds })),
   }));
   vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey: 'a'.repeat(64), blocks: lesson });
-  const submitted = new Set<string>();
   vi.mocked(prepareLessonPlayback).mockImplementation(async request => {
-    const blockId = request.blockId;
-    if (submitted.has(blockId))
-      return { block: lesson[Number(blockId)], voice: 'Kore', model: 'tts' };
-    submitted.add(blockId);
-    return { runId: blockId, blockId, voice: 'Kore', created: true };
+    const index = Number(request.blockId);
+    await new Promise(resolve => setTimeout(resolve, preparationMs[index]));
+    return { block: lesson[index], voice: 'Kore', model: 'tts' };
   });
-  vi.mocked(waitForLessonPlayback).mockImplementation(
-    runId => new Promise(resolve => setTimeout(resolve, preparationMs[Number(runId)]))
-  );
   audio.decode.mockResolvedValue({ duration: passageSeconds } as AudioBuffer);
   audio.append.mockImplementation(async recordings => {
     audio.recordings.push(
@@ -561,7 +520,7 @@ test('keeps slow successors ready even after the first cold preparations were fa
       )
     );
   });
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  vi.useFakeTimers();
   const { result, unmount } = renderHook(() =>
     useLessonPlayback({ ...target, initialBlocks: lesson })
   );
@@ -580,7 +539,7 @@ test('keeps slow successors ready even after the first cold preparations were fa
       expect(audio.recordings.map(recording => recording.index)).toContain(index);
       act(() => audio.moveTo(index));
     }
-    expect(prepareLessonPlayback).toHaveBeenCalledTimes(lesson.length * 2);
+    expect(prepareLessonPlayback).toHaveBeenCalledTimes(lesson.length);
     expect(result.current.failed).toBe(false);
   } finally {
     unmount();
