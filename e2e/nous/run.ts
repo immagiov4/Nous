@@ -15,7 +15,7 @@ import {
   type RunEvidenceRecorder,
   withRunCleanup,
   withRunEvidence,
-} from '../../scripts/run-evidence';
+} from '../../scripts/evidence/run-evidence';
 import { withFixtureRun } from './fixtures';
 import {
   type FreshnessEvidence,

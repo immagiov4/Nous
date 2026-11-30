@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 import { createProjectArchiveBlob } from '../../../apps/web/services/projects/projectArchive';
 import { normalizeStoredProject } from '../../../apps/web/services/projects/projectSnapshot';
 import { VIEWPORTS } from '../../../packages/playtest/src/operator/viewports';
-import { withMutedAudio } from '../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../scripts/development/browser-audio';
 import { visualFindings } from '../atlas/checks';
 import { inspectAtlasDom } from '../atlas/dom';
 import { DEFAULT_PLAYBACK_SCENARIO } from '../atlas/scenario';

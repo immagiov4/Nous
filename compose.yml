@@ -164,7 +164,7 @@ services:
     build:
       context: .
       target: tooling
-    command: ["bun", "run", "scripts/bootstrap-admin.ts"]
+    command: ["bun", "run", "scripts/development/bootstrap-admin.ts"]
     environment:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}

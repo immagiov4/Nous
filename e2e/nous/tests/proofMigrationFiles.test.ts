@@ -8,7 +8,7 @@ import {
   checkoutTracksMain,
   proofMigrationSnapshot,
   stageSharedStartup,
-} from '../../../scripts/proof-migrations';
+} from '../../../scripts/evidence/proof-migrations';
 
 const execute = promisify(execFile);
 it('compares real checkout bytes with a frozen main tree and starts with no application SQL', async () => {

@@ -567,6 +567,7 @@ export const createLessonVisualWorkflows = <
         supportsConceptLayout: visualContract.supportsConceptLayout,
         useOrderedSceneSelection: visualContract.useOrderedSceneSelection,
         useClosedLoopSelection: visualContract.useClosedLoopSelection,
+        stackStageLimit: visualContract.stackStageLimit,
         ...(visualContract.supportsImageAnnotate
           ? {
               stageStudioImage: raster =>

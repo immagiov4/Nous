@@ -3176,6 +3176,13 @@ test.each([
 
 test.each([
   { cue: 'a step hidden after fitting', groups: [['item:1']], firstTop: 0, fitDuringCue: true },
+  {
+    type: 'stack' as const,
+    cue: 'a step hidden after fitting',
+    groups: [['item:1']],
+    firstTop: 0,
+    fitDuringCue: true,
+  },
   { cue: 'one step', groups: [['item:1']], firstTop: 0 },
   { cue: 'a group that fits', groups: [['item:0', 'item:1']], firstTop: 215 },
   {
@@ -3184,10 +3191,11 @@ test.each([
     firstTop: 0,
   },
   { cue: 'simultaneous events', groups: [['item:0'], ['item:1']], firstTop: 0 },
-])('a process focus on $cue follows recording and seeks while manual scrolling persists', async ({
+])('ordered playback focus on $cue follows recording and seeks while manual scrolling persists', async ({
   groups,
   firstTop,
   fitDuringCue = false,
+  type: sceneType = 'process' as const,
 }) => {
   vi.mocked(useShouldAnimate).mockReturnValue(false);
   const frames = new Map<number, FrameRequestCallback>();
@@ -3204,7 +3212,7 @@ test.each([
   );
   const sources = [{ type: 'markdown' as const, markdown: 'First sample. Final report.' }];
   const scene: LessonScene = {
-    type: 'process',
+    type: sceneType,
     title: 'Sampling process',
     body: '',
     items: [
@@ -3251,7 +3259,7 @@ test.each([
   const card = container.querySelector<HTMLElement>('[data-ordered-scroll]');
   const firstStep = container.querySelector<HTMLElement>('[data-playback-item="0"]');
   const finalStep = container.querySelector<HTMLElement>('[data-playback-item="1"]');
-  if (!card || !firstStep || !finalStep) throw new Error('The process card must render both steps');
+  if (!card || !firstStep || !finalStep) throw new Error('The ordered card must render both steps');
   const scroll = vi.fn(({ top }: ScrollToOptions) => {
     card.scrollTop = top ?? 0;
   });

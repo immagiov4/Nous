@@ -232,7 +232,9 @@ function PlaybackScene({
     });
     let previousTiming: ReturnType<typeof timing.read> | undefined;
     const scrollport =
-      scene.type === 'process' ? element.closest<HTMLElement>('[data-ordered-scroll]') : null;
+      scene.type === 'process' || scene.type === 'stack'
+        ? element.closest<HTMLElement>('[data-ordered-scroll]')
+        : null;
     let previousFrame = '';
     const render = () => {
       const current = clock.current;
