@@ -140,7 +140,8 @@ function arrowWing([x, y]: Point, from: Point, sign: number): Point {
   return [x + length * Math.cos(angle), y + length * Math.sin(angle)];
 }
 
-function relationMark(part: MarkPart, p: Projection): Point[] | null {
+function relationMark(part: MarkPart, p: Projection): Point[] | null | undefined {
+  if (part.kind === 'tick' && distance(part.arms[0], part.arms[2]) === 0) return undefined;
   const [a, b, c] = part.arms.map(p.point) as [Point, Point, Point];
   const lengthA = distance(a, b),
     lengthB = distance(b, c);
@@ -165,7 +166,8 @@ function relationMark(part: MarkPart, p: Projection): Point[] | null {
     (!part.other || !parallel([part.arms[0], part.arms[2]], part.other))
   )
     return null;
-  const unit: Point = [(c[0] - a[0]) / distance(a, c), (c[1] - a[1]) / distance(a, c)];
+  const endpointDistance = distance(a, c);
+  const unit: Point = [(c[0] - a[0]) / endpointDistance, (c[1] - a[1]) / endpointDistance];
   const tangent: Point = [unit[0], unit[1]];
   const normal: Point = [-unit[1], unit[0]];
   if (part.kind === 'tick') return centeredAlong(b, normal, margin * 1.8);
@@ -332,7 +334,8 @@ function drawRoundPart(part: RoundPart, p: Projection, draw: DrawShape, options:
 
 function drawRelation(part: MarkPart, p: Projection, draw: DrawShape, options: SketchOptions) {
   const points = relationMark(part, p);
-  if (!points) return 'label-association';
+  if (points === null) return 'label-association';
+  if (points === undefined) return;
   if (!p.contains(points)) return 'overlap';
   if (part.kind === 'parallel') {
     const markOptions = { ...options, roughness: 0.7, strokeWidth: 1.8 };
