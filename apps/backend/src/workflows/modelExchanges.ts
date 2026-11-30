@@ -1,8 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+export const WORKFLOW_AI_CALL_ATTRIBUTION_ROLES = [
+  'catalog-fallback',
+  'catalog-repair',
+  'studio-repair',
+  'studio-selection',
+] as const;
+
 export interface WorkflowAiCallAttribution {
   readonly decisionId: string;
-  readonly role: 'studio-selection' | 'studio-repair' | 'catalog-fallback' | 'catalog-repair';
+  readonly role: (typeof WORKFLOW_AI_CALL_ATTRIBUTION_ROLES)[number];
 }
 
 const callAttribution = new AsyncLocalStorage<WorkflowAiCallAttribution>();

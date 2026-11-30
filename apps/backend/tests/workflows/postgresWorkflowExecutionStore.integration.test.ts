@@ -8,6 +8,7 @@ import { ttsClient } from '../../src/services/ttsClient.js';
 import { WorkflowExecutionDefaultsSchema } from '../../src/workflows/config.js';
 import { createWorkflowRegistry, fanOut, step, workflow } from '../../src/workflows/definition.js';
 import { materializeWorkflowStart } from '../../src/workflows/materialization.js';
+import { WORKFLOW_AI_CALL_ATTRIBUTION_ROLES } from '../../src/workflows/modelExchanges.js';
 import { PostgresWorkflowStore } from '../../src/workflows/persistence/postgresWorkflowStore.js';
 import { PostgresProjectRevisionInbox } from '../../src/workflows/postgresProjectRevisionInbox.js';
 import { COURSE_PROJECT_REVISION_EVENT } from '../../src/workflows/projectRevisionNotifications.js';
@@ -744,7 +745,10 @@ describe.skipIf(!context.enabled)('PostgresWorkflowStore execution integration',
     });
   });
 
-  test('persists attributed provider usage once even when the step later loses its lease', async () => {
+  test.each([
+    'catalog-fallback',
+    'studio-repair',
+  ] as const)('persists %s provider usage once even when the step later loses its lease', async role => {
     if (!sql) throw new Error('Workflow integration database is required.');
     const store = createStore(sql);
     const definition = registeredStepWorkflow('metering-lease-loss', 'generate');
@@ -767,7 +771,7 @@ describe.skipIf(!context.enabled)('PostgresWorkflowStore execution integration',
     if (!claim) throw new Error('Expected the metering workflow claim.');
     const usage = {
       attemptNumber: claim.attemptNumber,
-      attribution: { decisionId: randomUUID(), role: 'catalog-fallback' },
+      attribution: { decisionId: randomUUID(), role },
       id: randomUUID(),
       inputTokens: 10,
       model: 'test-model',
@@ -819,6 +823,25 @@ describe.skipIf(!context.enabled)('PostgresWorkflowStore execution integration',
       },
     ]);
     await sql`delete from public.workflow_runs where id = ${created.run.id}`;
+  });
+
+  test('keeps the database attribution roles equal to the application roles', async () => {
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const roleList = [...WORKFLOW_AI_CALL_ATTRIBUTION_ROLES]
+      .sort()
+      .map(role => `'${role}'::text`)
+      .join(', ');
+    const [constraint] = await sql`
+      select convalidated as validated, pg_get_expr(conbin, conrelid) as expression
+      from pg_constraint
+      where conrelid = 'public.workflow_ai_usage'::regclass
+        and conname = 'workflow_ai_usage_decision_attribution_check'
+    `;
+    expect(constraint?.validated).toBe(true);
+    expect(constraint?.expression).toBe(
+      '(((decision_id IS NULL) AND (call_role IS NULL)) OR ' +
+        `((decision_id IS NOT NULL) AND (call_role IS NOT NULL) AND (call_role = ANY (ARRAY[${roleList}]))))`
+    );
   });
 
   test('terminalizes an owned claim whose durable definition is unavailable', async () => {
