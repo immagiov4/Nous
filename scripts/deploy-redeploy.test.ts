@@ -15,6 +15,7 @@ const dockerEnvironmentKeys = new Set([
   'HOME',
   'USERPROFILE',
   'SYSTEMROOT',
+  'PROGRAMFILES',
   'APPDATA',
   'LOCALAPPDATA',
   'TEMP',
