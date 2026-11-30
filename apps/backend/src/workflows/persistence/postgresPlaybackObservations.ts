@@ -10,7 +10,24 @@ import { DEFAULT_WORKFLOW_LEASE_MS } from '../runtime/workflowStepAttempt.js';
 import type { WorkflowStepClaim } from '../shared/types.js';
 import { asPostgresJson } from './postgresWorkflowPersistence.js';
 
-export async function insertPlaybackDecision(
+const PLAYBACK_DECISION_PUBLICATION_BUDGET_MS = 250;
+
+/** Bound the observation write while a new or joined workflow holds its identity lock. */
+export async function insertPlaybackDecisionDuringAdmission(
+  transaction: TransactionSql,
+  input: PlaybackDecisionObservation & { runId: string }
+) {
+  await transaction.savepoint(async sql => {
+    const [previous] = await sql<{ timeout: string }[]>`
+      select current_setting('statement_timeout') as timeout
+    `;
+    await sql`select set_config('statement_timeout', ${String(PLAYBACK_DECISION_PUBLICATION_BUDGET_MS)}, true)`;
+    await insertPlaybackDecision(sql, input);
+    await sql`select set_config('statement_timeout', ${previous.timeout}, true)`;
+  });
+}
+
+async function insertPlaybackDecision(
   transaction: TransactionSql,
   input: PlaybackDecisionObservation & { runId?: string }
 ) {

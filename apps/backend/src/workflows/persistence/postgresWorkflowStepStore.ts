@@ -57,6 +57,19 @@ interface ClaimCandidateRow {
   workflow_id: string;
 }
 
+async function canReadPlaybackDeadlines(sql: TransactionSql): Promise<boolean> {
+  try {
+    await sql.savepoint(async transaction => {
+      await transaction`lock table public.lesson_playback_decisions in access share mode nowait`;
+    });
+    return true;
+  } catch (error) {
+    // A maintenance lock can hide deadlines temporarily. Eligible work can still run.
+    if (error instanceof Error && 'code' in error && error.code === '55P03') return false;
+    throw error;
+  }
+}
+
 interface ClaimedNodeRow {
   attempt_count: number;
   fencing_token: string;
@@ -255,9 +268,25 @@ export class PostgresWorkflowStepStore {
       const playbackLimit = input.playbackStepConcurrency ?? 0;
       const schedulePlayback =
         playbackLimit > 0 && supportedDefinitions.workflowIds.includes(LESSON_PLAYBACK_WORKFLOW_ID);
+      const readDeadlines = schedulePlayback && (await canReadPlaybackDeadlines(sql));
       if (schedulePlayback)
         await sql`select pg_advisory_xact_lock(hashtextextended('workflow-claim-lesson-playback', 0))`;
       const accountLimit = Math.min(PLAYBACK_PREPARATION_CONCURRENCY, playbackLimit);
+      const lastPlaybackSlot = playbackLimit - 1;
+      const deadline = readDeadlines
+        ? sql`(
+            select min(extract(epoch from decision.received_at)::double precision
+                       + decision.lead_time_ms / 1000)
+            from public.lesson_playback_decisions decision
+            where run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
+              and node.node_definition_id <> 'queue-alignment'
+              and decision.user_id = run.user_id
+              and decision.project_id = run.project_id
+              and decision.run_id = run.id
+              and abs(decision.lead_time_ms) <= ${PLAYBACK_BUFFER_SECONDS * 1000}
+              and decision.received_at >= statement_timestamp() - (${PLAYBACK_BUFFER_SECONDS} * interval '1 second')
+          )`
+        : sql`null::double precision`;
       const candidates = await sql<ClaimCandidateRow[]>`
         with active_playback as (
           select active_run.user_id, count(*) as account_steps
@@ -266,7 +295,7 @@ export class PostgresWorkflowStepStore {
           where ${schedulePlayback}
             and active_run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
             and active_node.status = 'running'
-            and active_node.lease_expires_at is not null
+            and active_node.lease_expires_at > statement_timestamp()
             and active_node.node_definition_id <> 'queue-alignment'
           group by active_run.user_id
         ), playback_capacity as (
@@ -295,19 +324,7 @@ export class PostgresWorkflowStepStore {
         join public.workflow_runs run on run.id = node.run_id
         cross join playback_capacity capacity
         left join active_playback on active_playback.user_id = run.user_id
-        left join lateral (
-          select min(extract(epoch from decision.received_at)::double precision
-                     + decision.lead_time_ms / 1000) as deadline
-          from public.lesson_playback_decisions decision
-          where ${schedulePlayback}
-            and run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
-            and node.node_definition_id <> 'queue-alignment'
-            and decision.user_id = run.user_id
-            and decision.project_id = run.project_id
-            and decision.run_id = run.id
-            and abs(decision.lead_time_ms) <= ${PLAYBACK_BUFFER_SECONDS * 1000}
-            and decision.received_at >= statement_timestamp() - (${PLAYBACK_BUFFER_SECONDS} * interval '1 second')
-        ) playback on true
+        cross join lateral (select ${deadline} as deadline) playback
         left join lateral (
           select attempt.attempt_number, attempt.error
           from public.workflow_node_attempts attempt
@@ -343,12 +360,10 @@ export class PostgresWorkflowStepStore {
               and supported.definition_hash_version = run.definition_hash_version
           )
         order by
-          case when ${schedulePlayback} and run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
-            and node.node_definition_id <> 'queue-alignment'
-            and capacity.active_steps = ${playbackLimit} - 1
-            and active_playback.account_steps is null then 0
+          case when playback.deadline is null then 2
+            when capacity.active_steps = ${lastPlaybackSlot}::bigint
+              and active_playback.account_steps is null then 0
             else 1 end,
-          case when playback.deadline is not null then 0 else 1 end,
           coalesce(playback.deadline, extract(epoch from node.available_at)),
           node.available_at, node.created_at, node.run_id, node.node_instance_id
         for update of node, run skip locked
