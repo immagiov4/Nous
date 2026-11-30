@@ -33,10 +33,14 @@ const sha256 = (value: unknown) => createHash('sha256').update(JSON.stringify(va
 
 test('preserves the exact current and historical registry from ed0512d', () => {
   const preceding = workflowSets.find(({ version }) => version === 26);
-  const playback = workflowSets.find(({ version }) => version === 27);
-  if (!preceding || !playback) throw new Error('Missing frozen workflow set');
+  if (!preceding) throw new Error('Missing frozen workflow set');
   const promotions = new Set(
-    [...playback.current, ...candidateDeployments.map(deployment => deployment.current)]
+    [
+      ...workflowSets
+        .filter(({ version }) => version > preceding.version)
+        .flatMap(set => set.current),
+      ...candidateDeployments.map(deployment => deployment.current),
+    ]
       .filter(
         boundary =>
           !preceding.current.some(prior => prior.definitionHash === boundary.definitionHash)

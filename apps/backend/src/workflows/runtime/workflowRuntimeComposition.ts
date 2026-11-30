@@ -190,7 +190,7 @@ const DEFAULT_WORKFLOW_STEP_CONCURRENCY = 4;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 28;
+export const WORKFLOW_SET_VERSION = 29;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -329,8 +329,16 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       schema => !schemasMatch(schema, sceneSchema)
     ),
   ];
-  const [profiledScenes, ...historicalProfiledScenes] = profiledSceneSchemas.map(schema => {
-    const contract = createSceneLessonVisualContractSchemas(schema, true, true);
+  const createProfiledSceneWorkflows = (
+    schema: typeof LessonSceneSchema,
+    requireWhiteboardValue = false
+  ) => {
+    const contract = createSceneLessonVisualContractSchemas(
+      schema,
+      true,
+      true,
+      requireWhiteboardValue
+    );
     return {
       artifact: createArtifactDraftWorkflow(
         visualExecutionDefaults,
@@ -348,7 +356,11 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
         createSceneLessonGenerationDurableSchemaSet(contract)
       ),
     };
-  });
+  };
+  const profiledScenes = createProfiledSceneWorkflows(sceneSchema, true);
+  const historicalProfiledScenes = profiledSceneSchemas.map(schema =>
+    createProfiledSceneWorkflows(schema)
+  );
   // These policies change generation while keeping the saved scene shape.
   const createOrderedSceneWorkflows = (
     schema: typeof LessonSceneSchema,
@@ -786,7 +798,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     ordered = false,
     useClosedLoopSelection = false,
     profiled = false,
-    prepareStudios = false
+    prepareStudios = false,
+    requireWhiteboardValue = false
   ) =>
     createLessonPlaybackWorkflow(
       playbackExecutionDefaults,
@@ -797,14 +810,13 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       ordered,
       useClosedLoopSelection,
       profiled ? ProfiledLessonPlaybackConfigSchema : undefined,
-      prepareStudios
+      prepareStudios,
+      requireWhiteboardValue
     );
   registry.register({
-    current: createTextOnlyPlayback(sceneSchema, true, true, true, true),
+    current: createTextOnlyPlayback(sceneSchema, true, true, true, true, true),
     previous: [
-      ...profiledSceneSchemas
-        .slice(1)
-        .map(schema => createTextOnlyPlayback(schema, true, true, true, true)),
+      ...profiledSceneSchemas.map(schema => createTextOnlyPlayback(schema, true, true, true, true)),
       createTextOnlyPlayback(FrozenPreDiagramStudioSceneSchema, true, true, true),
       createTextOnlyPlayback(FrozenPreDiagramStudioSceneSchema, true, true),
       // Rebuild text-only playback for the published catalogs after new scene fields are added.

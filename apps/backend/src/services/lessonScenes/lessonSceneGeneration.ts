@@ -112,6 +112,7 @@ export type GenerateLessonSceneInput = Omit<RenderResolvedLessonVisualInput, 'pl
   readonly supportsConceptLayout?: boolean;
   readonly useOrderedSceneSelection?: boolean;
   readonly useClosedLoopSelection?: boolean;
+  readonly requireWhiteboardValue?: boolean;
   readonly narration?: string;
   /** Canonical speech of this planned visual's owning playback block during lesson generation. */
   readonly studioNarration?: string;
@@ -1878,7 +1879,7 @@ function sceneDiagnostic(
 }
 
 function diagramSelection(
-  input: GenerateLessonSceneInput,
+  input: GenerateLessonSceneInput & { allowTextFallback?: boolean },
   enabled: Awaited<ReturnType<typeof getResolvedLessonSceneConfig>>['enabledStudios'],
   config: GlobalModelConfig,
   model: StudioModel,
@@ -1903,6 +1904,8 @@ function diagramSelection(
     config,
     model,
     signal: input.signal,
+    requireWhiteboardValue: input.requireWhiteboardValue,
+    allowTextFallback: input.allowTextFallback,
     tryImage: async () => {
       if (!offered?.imageAnnotate) return undefined;
       const result = await tryImageStudio(
@@ -1949,6 +1952,7 @@ export async function generateLessonScene(
     if (bankOutcome) return bankOutcome;
   }
   const diagram = await diagramSelection(input, enabledStudios, config, model, offered, types);
+  if (diagram?.route === 'text') return { kind: 'text' };
   if (diagram?.route === 'scene') {
     input.onValidatedScene?.(diagram.scene);
     return { kind: 'scene', scene: diagram.scene };

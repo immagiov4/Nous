@@ -69,7 +69,8 @@ export interface LessonPlaybackServices {
     useClosedLoopSelection?: boolean,
     allowedGeometryStudios?: readonly GeometryStudioId[],
     supportsBankGraphForms?: boolean,
-    prepareStudios?: boolean
+    prepareStudios?: boolean,
+    requireWhiteboardValue?: boolean
   ) => Promise<LessonPlaybackResult>;
   persistPlayback: (
     context: StepCommitContext<
@@ -90,7 +91,8 @@ export const createLessonPlaybackWorkflow = (
   useOrderedSceneSelection = false,
   useClosedLoopSelection = false,
   configSchema: z.ZodType<PlaybackExecutionConfig> = WorkflowExecutionDefaultsSchema,
-  prepareStudios = false
+  prepareStudios = false,
+  requireWhiteboardValue = false
 ) => {
   const inputSchema = (
     supportsVisualPreparation ? LessonPlaybackPreparationInputSchema : LessonPlaybackInputSchema
@@ -132,7 +134,8 @@ export const createLessonPlaybackWorkflow = (
         useClosedLoopSelection,
         sceneGeometryStudioIds(sceneSchema),
         sceneSupportsBankGraphForms(sceneSchema),
-        prepareStudios
+        prepareStudios,
+        requireWhiteboardValue
       ),
   });
   const persist = step<
@@ -169,12 +172,17 @@ export const createLessonPlaybackWorkflow = (
   const previousPreparationId = useOrderedSceneSelection
     ? 'prepare-lesson-playback-block-v2'
     : 'prepare-lesson-playback-block-v1';
-  const previousCompatibilityId = useClosedLoopSelection
+  const closedLoopCompatibilityId = useClosedLoopSelection
     ? 'prepare-lesson-playback-block-v3'
     : previousPreparationId;
+  const previousCompatibilityId = prepareStudios
+    ? 'prepare-lesson-playback-block-v4'
+    : closedLoopCompatibilityId;
   return workflow({
     id: LESSON_PLAYBACK_WORKFLOW_ID,
-    compatibilityId: prepareStudios ? 'prepare-lesson-playback-block-v4' : previousCompatibilityId,
+    compatibilityId: requireWhiteboardValue
+      ? 'prepare-lesson-playback-block-v5'
+      : previousCompatibilityId,
     configSchema,
     executionDefaults,
     inputSchema,

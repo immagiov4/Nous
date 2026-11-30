@@ -414,13 +414,20 @@ test('only offers the whiteboard when both the workflow and the opt-in enable it
   }
 });
 
-test('renders a paraphrase and a relationship explained across the passage with code-owned cues', async () => {
+test.each([
+  false,
+  true,
+])('renders a paraphrase with code-owned cues (value review: %s)', async requireWhiteboardValue => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none' })
     .mockResolvedValueOnce(compactWhiteboard())
-    .mockResolvedValueOnce({ supported: true });
-  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    .mockResolvedValueOnce(
+      requireWhiteboardValue ? { supported: true, addsMeaning: true } : { supported: true }
+    );
+  await expect(
+    generateLessonScene({ ...whiteboardInput, requireWhiteboardValue })
+  ).resolves.toMatchObject({
     kind: 'scene',
     scene: { title: 'Trasmissione', geometryStudio: { id: 'diagram' } },
   });
@@ -444,6 +451,42 @@ test('falls back when the semantic diagram review contradicts the shown relation
     scene: { type: 'concepts' },
   });
   expect(whiteboardRoles().at(-1)).toBe('lesson_scene');
+});
+
+test('lets a factual but redundant diagram go to the catalog without spending a repair', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce({ supported: true, addsMeaning: false })
+    .mockResolvedValue(sceneDraft(whiteboardSource));
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, requireWhiteboardValue: true })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_source_review',
+    'lesson_scene',
+  ]);
+});
+
+test('keeps the narration when there is nothing to sketch and text alone is allowed', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValue(sceneDraft(whiteboardSource));
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      allowTextFallback: true,
+      requireWhiteboardValue: true,
+    })
+  ).resolves.toEqual({ kind: 'text' });
+  expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_whiteboard_extraction']);
 });
 
 test.each([
