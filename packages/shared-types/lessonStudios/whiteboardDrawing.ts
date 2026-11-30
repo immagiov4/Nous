@@ -141,12 +141,11 @@ function arrowWing([x, y]: Point, from: Point, sign: number): Point {
 }
 
 function relationMark(part: MarkPart, p: Projection): Point[] | null | undefined {
+  if (distance(part.arms[0], part.arms[2]) === 0) return undefined;
   const [a, b, c] = part.arms.map(p.point) as [Point, Point, Point];
   const lengthA = distance(a, b),
     lengthB = distance(b, c);
   if (!lengthA || !lengthB) return null;
-  const endpointDistance = distance(a, c);
-  if (!endpointDistance) return undefined;
   if (part.kind === 'perpendicular') {
     if (!perpendicular([b, a], [b, c])) return null;
     const u = mix(b, a, margin / lengthA),
@@ -167,6 +166,7 @@ function relationMark(part: MarkPart, p: Projection): Point[] | null | undefined
     (!part.other || !parallel([part.arms[0], part.arms[2]], part.other))
   )
     return null;
+  const endpointDistance = distance(a, c);
   const unit: Point = [(c[0] - a[0]) / endpointDistance, (c[1] - a[1]) / endpointDistance];
   const tangent: Point = [unit[0], unit[1]];
   const normal: Point = [-unit[1], unit[0]];
