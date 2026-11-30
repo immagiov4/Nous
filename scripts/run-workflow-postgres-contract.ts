@@ -12,7 +12,7 @@ const STORE_CONTRACT_FILES = [
 const FULL_CONTRACT_FILES = [
   ...STORE_CONTRACT_FILES,
   'apps/backend/tests/workflows/postgresWorkflowUndoStore.integration.test.ts',
-  'apps/backend/tests/projects/projectTransaction.integration.test.ts',
+  'apps/backend/tests/projects/persistence/projectTransaction.integration.test.ts',
 ];
 
 const PROCESS_CRASH_FILE = 'apps/backend/tests/workflows/workflowProcessCrash.integration.test.ts';

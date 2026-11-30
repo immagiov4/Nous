@@ -5,7 +5,7 @@ import { getCurrentUser } from '../auth/currentUser.js';
 import {
   type ProjectAssetReader,
   ProjectAssetReaderUnavailableError,
-} from '../projects/projectAssetReader.js';
+} from '../projects/assets/projectAssetReader.js';
 import { getRequestTimings } from '../workflows/requestObservability.js';
 
 const getRouteParam = (value: string | string[] | undefined): string =>

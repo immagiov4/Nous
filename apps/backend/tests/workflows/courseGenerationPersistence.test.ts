@@ -1,12 +1,12 @@
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
-import { applyProjectPatch } from '../../src/projects/projectPatch.js';
+import { applyProjectPatch } from '../../src/projects/persistence/projectPatch.js';
 import {
   mergeProjectSnapshotRow,
   splitProjectSnapshot,
-} from '../../src/projects/projectPersistence.js';
-import type { ProjectSnapshot } from '../../src/projects/types.js';
+} from '../../src/projects/persistence/projectPersistence.js';
+import type { ProjectSnapshot } from '../../src/projects/persistence/types.js';
 import {
   buildCourseGenerationCommitPatch,
   buildCourseGenerationUndoPatch,

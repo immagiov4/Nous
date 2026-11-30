@@ -2,7 +2,7 @@ import request from 'supertest';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createApp } from '../../src/index.js';
-import type { ProjectAssetReader } from '../../src/projects/projectAssetReader.js';
+import type { ProjectAssetReader } from '../../src/projects/assets/projectAssetReader.js';
 import { recordRequestTiming } from '../../src/workflows/requestObservability.js';
 
 const PROJECT_ID = 'project-1';

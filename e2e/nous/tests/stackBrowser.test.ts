@@ -22,7 +22,7 @@ vi.mock('vite', () => ({
   }),
 }));
 vi.mock('../../../apps/backend/src/index', () => ({ createApp: () => () => {} }));
-vi.mock('../../../apps/backend/src/projects/projectStore', () => ({
+vi.mock('../../../apps/backend/src/projects/persistence/projectStore', () => ({
   setProjectStoreForTesting: resources.setStore,
 }));
 

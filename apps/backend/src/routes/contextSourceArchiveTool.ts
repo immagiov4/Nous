@@ -3,14 +3,13 @@ import {
   MAX_CONTEXT_CHAT_FIELD_CHARS,
 } from '@shared/lessonSourceContext';
 import { jsonSchema, tool } from 'ai';
-
+import type { ProjectSourceArchiveVersion, ProjectStore } from '../projects/persistence/types.js';
 import {
   createProjectSourceArchiveAccess,
   SourceArchiveAccessError,
   type SourceArchiveIndexedEntry,
   type SourceArchiveTextPage,
-} from '../projects/sourceArchiveAccess.js';
-import type { ProjectSourceArchiveVersion, ProjectStore } from '../projects/types.js';
+} from '../projects/sources/sourceArchiveAccess.js';
 import { CHAT_TOOL_STEP_LIMIT } from './chatPrompts.js';
 import {
   decodeContextSourceArchiveSearchCursor,

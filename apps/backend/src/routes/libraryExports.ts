@@ -1,7 +1,7 @@
 import { type NextFunction, type Request, type Response, Router, urlencoded } from 'express';
 
 import { getCurrentUser } from '../auth/currentUser.js';
-import type { LibraryExportApi } from '../projects/libraryExport.js';
+import type { LibraryExportApi } from '../projects/library/libraryExport.js';
 import { createCorrelationId, getCorrelationId } from '../workflows/requestObservability.js';
 
 const EXPORT_START_ERROR = 'Impossibile avviare il backup completo.';

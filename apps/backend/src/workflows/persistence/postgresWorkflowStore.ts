@@ -1,7 +1,7 @@
 import postgres, { type Sql, type TransactionSql } from 'postgres';
-import { PostgresProjectAssetStore } from '../../projects/postgresProjectAssetStore.js';
-import type { ProjectAssetObjectStorage } from '../../projects/projectAsset.js';
-import { PostgresProjectAssetDeletionQueue } from '../../projects/projectAssetDeletionQueue.js';
+import { PostgresProjectAssetStore } from '../../projects/assets/postgresProjectAssetStore.js';
+import type { ProjectAssetObjectStorage } from '../../projects/assets/projectAsset.js';
+import { PostgresProjectAssetDeletionQueue } from '../../projects/assets/projectAssetDeletionQueue.js';
 import { buildSha256HexDigest } from '../../utils/hash.js';
 import { PostgresCourseGenerationPersistence } from '../courseGenerationPersistence.js';
 import { PostgresLessonGenerationPersistence } from '../lessonGenerationPersistence.js';

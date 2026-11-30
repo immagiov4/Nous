@@ -1,5 +1,5 @@
-import { getProjectStore } from '../projects/projectStore.js';
-import type { ProjectStore } from '../projects/types.js';
+import { getProjectStore } from '../projects/persistence/projectStore.js';
+import type { ProjectStore } from '../projects/persistence/types.js';
 import { timestampIso } from '../utils/time.js';
 import { createCourseLessonChunkBatchMapper } from './courseChunkMapping.js';
 import { createCourseExercisePlanningStage } from './courseExercisePlanning.js';

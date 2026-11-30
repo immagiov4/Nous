@@ -45,7 +45,9 @@ const createApp = () =>
     .use(express.json({ limit: '20mb' }))
     .use(resolveCurrentUser)
     .use('/api/projects', projects);
-const { setProjectStoreForTesting } = await import('../../src/projects/projectStore.js');
+const { setProjectStoreForTesting } = await import(
+  '../../src/projects/persistence/projectStore.js'
+);
 const { InMemoryProjectStore } = await import('../helpers/inMemoryProjectStore.js');
 const width = Number(process.env.PROBE_WIDTH || 2500),
   height = Number(process.env.PROBE_HEIGHT || 3500),

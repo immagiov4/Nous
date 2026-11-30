@@ -9,7 +9,7 @@ import {
   buildContextSourceMaterial,
   resolveLessonSourceReferences,
 } from '../../../web/utils/context/sourceMaterial.js';
-import type { ProjectStore } from '../../src/projects/types.js';
+import type { ProjectStore } from '../../src/projects/persistence/types.js';
 import { createSupabaseTestToken } from '../helpers/auth.js';
 
 const aiMocks = vi.hoisted(() => ({
@@ -100,7 +100,9 @@ const { buildLibrarySystemPrompt } = await import('../../src/routes/chatPrompts.
 const { patchGlobalModelConfig, resetModelConfigForTesting } = await import(
   '../../src/config/modelConfig.js'
 );
-const { setProjectStoreForTesting } = await import('../../src/projects/projectStore.js');
+const { setProjectStoreForTesting } = await import(
+  '../../src/projects/persistence/projectStore.js'
+);
 const { createContextSourceArchiveTool } = await import(
   '../../src/routes/contextSourceArchiveTool.js'
 );

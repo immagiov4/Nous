@@ -1,4 +1,4 @@
-import type { ProjectSnapshot } from '../../apps/backend/src/projects/types';
+import type { ProjectSnapshot } from '../../apps/backend/src/projects/persistence/types';
 
 export function syntheticCourse(
   kind: 'synthetic-short' | 'synthetic-law-short' = 'synthetic-short'
