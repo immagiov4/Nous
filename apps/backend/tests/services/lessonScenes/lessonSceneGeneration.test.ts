@@ -276,6 +276,15 @@ test.each([
       { id: 'right', kind: 'rect', from: [8, 2], to: [10, 4] },
     ],
   },
+  {
+    arrangement: 'a circle containing two points',
+    passage: 'Il cerchio contiene due punti.',
+    parts: [
+      { id: 'circle', kind: 'circle', at: [6, 3], rx: 2 },
+      { id: 'left', kind: 'point', at: [5, 3] },
+      { id: 'right', kind: 'point', at: [7, 3] },
+    ],
+  },
 ])('sends drawn containment with $arrangement to source review', async ({ passage, parts }) => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   generateStructuredOutputMock
@@ -284,7 +293,7 @@ test.each([
       route: 'diagram',
       spec: {
         kind: 'drawing',
-        title: 'Scatole e scomparti',
+        title: passage,
         world: [12, 6],
         parts,
         beats: [{ show: parts.map(part => part.id) }],

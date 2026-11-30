@@ -396,46 +396,7 @@ function layoutChoices(spec: DiagramSpec): DiagramSpec[] {
 
 const MIN_CONTAINMENT_RELATIONS = 2;
 
-function drawingContainsItems(spec: Extract<DiagramSpec, { kind: 'drawing' }>) {
-  const rectangles = spec.parts.flatMap(part => {
-    if (part.kind !== 'rect') return [];
-    const [x, y] = part.from;
-    const [right, bottom] = part.to;
-    return [[Math.min(x, right), Math.min(y, bottom), Math.max(x, right), Math.max(y, bottom)]];
-  });
-  return (
-    rectangles.reduce(
-      (count, [left, top, right, bottom]) =>
-        count +
-        rectangles.filter(
-          ([x, y, farX, farY]) => x > left && y > top && farX < right && farY < bottom
-        ).length,
-      0
-    ) >= MIN_CONTAINMENT_RELATIONS
-  );
-}
-
-function hasBoardRelation(spec: DiagramSpec): boolean {
-  if (spec.kind === 'drawing') {
-    return (
-      spec.beats.some(beat => beat.hide?.length) ||
-      spec.parts.some(part =>
-        [
-          'arrow',
-          'arc',
-          'curve',
-          'line',
-          'polyline',
-          'ray',
-          'segment',
-          'angle',
-          'parallel',
-          'perpendicular',
-        ].includes(part.kind)
-      ) ||
-      drawingContainsItems(spec)
-    );
-  }
+function hasBoardRelation(spec: WhiteboardSpec): boolean {
   if (spec.links.length || spec.beats.some(beat => beat.kind === 'replace')) return true;
   return spec.nodes.filter(node => node.parent).length >= MIN_CONTAINMENT_RELATIONS;
 }
@@ -464,7 +425,7 @@ async function compile(
   const { spec } = compiled;
   if (!spec || !isPlayableDiagram(spec))
     return { feedback: { stage: 'geometry', reason: 'Invalid IDs or containment' } };
-  if (!hasBoardRelation(spec))
+  if (spec.kind === 'whiteboard' && !hasBoardRelation(spec))
     return { feedback: { stage: 'structure', reason: 'The board does not show a relation' } };
   const studioCues = narrationCues(input.narration, spec.beats.length);
   if (!studioCues)
