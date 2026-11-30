@@ -1,6 +1,6 @@
 import { resolvePlaybackNarration } from '@shared/lessonPlayback';
 import { expect, test, vi } from 'vitest';
-import { applyProjectPatch } from '../../src/projects/projectPatch.js';
+import { applyProjectPatch } from '../../src/projects/persistence/projectPatch.js';
 import { createLessonPlaybackApi } from '../../src/workflows/lessonPlaybackApi.js';
 import {
   buildRecordingAlignmentPatch,

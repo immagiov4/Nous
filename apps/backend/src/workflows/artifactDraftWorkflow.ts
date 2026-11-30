@@ -1,6 +1,6 @@
 import { ARTIFACT_DRAFT_SLOT_ID } from '@shared/artifactDraftWorkflowContract';
 import * as z from 'zod';
-import type { ProjectAssetWriter } from '../projects/projectAsset.js';
+import type { ProjectAssetWriter } from '../projects/assets/projectAsset.js';
 import {
   isInvalidLessonVisualStructuredOutput,
   type LessonVisualRetryPlan,

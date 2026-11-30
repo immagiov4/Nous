@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import type { SourcePreparationContext } from '../../src/projects/sourcePreparationContext.js';
+import type { SourcePreparationContext } from '../../src/projects/sources/sourcePreparationContext.js';
 import {
   countRetainedScannedPages,
   withPdfTranscriptionCollection,

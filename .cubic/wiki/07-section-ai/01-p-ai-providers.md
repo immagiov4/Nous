@@ -3,12 +3,12 @@
 
 The following files were used as context for generating this wiki page:
 
-- [apps/backend/src/routes/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts)
+- [apps/backend/src/routes/assistant/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts)
 - [apps/backend/src/services/aiSdkTextModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/aiSdkTextModel.ts)
 - [apps/web/services/openrouter/transport/client.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/services/openrouter/client.ts)
 - [scripts/real-workflow-provider-config.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/real-workflow-provider-config.ts)
-- [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
-- [apps/backend/tests/routes/openRouterProxy.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/openRouterProxy.test.ts)
+- [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
+- [apps/backend/tests/routes/assistant/openRouterProxy.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/openRouterProxy.test.ts)
 - [apps/web/tests/components/admin/AdminPanel.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/components/admin/AdminPanel.test.tsx)
 </details>
 
@@ -18,7 +18,7 @@ The OpenRouter and AI Provider Configuration system manages the routing, authent
 
 The system uses a "slot-based" configuration, where specific pedagogical functions—such as lesson generation, artifact creation, or research—are mapped to specific models, providers, and reasoning efforts. This ensures that the most appropriate model is used for each task while maintaining centralized control over API keys and costs.
 
-Sources: [apps/backend/src/routes/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts), [apps/backend/src/services/aiSdkTextModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/aiSdkTextModel.ts)
+Sources: [apps/backend/src/routes/assistant/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts), [apps/backend/src/services/aiSdkTextModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/aiSdkTextModel.ts)
 
 ## Architecture Overview
 
@@ -50,7 +50,7 @@ sequenceDiagram
     
     Proxy-->>UI: Sanitized Response
 ```
-Sources: [apps/backend/src/routes/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts), [apps/web/services/openrouter/transport/client.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/services/openrouter/client.ts)
+Sources: [apps/backend/src/routes/assistant/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts), [apps/web/services/openrouter/transport/client.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/services/openrouter/client.ts)
 
 ## Functional Model Slots
 
@@ -67,7 +67,7 @@ Nous categorizes AI tasks into specific "slots." Each slot has its own configura
 | `progress` | Summarizes learning advancement and history. | `progressModel`, `progressReasoningEffort` |
 | `playbackPreparation` | Prepares content for audio playback. | `playbackPreparationModel`, `playbackPreparationReasoningEffort` |
 
-Sources: [apps/backend/src/routes/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts), [apps/web/tests/components/admin/AdminPanel.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/components/admin/AdminPanel.test.tsx)
+Sources: [apps/backend/src/routes/assistant/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts), [apps/web/tests/components/admin/AdminPanel.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/components/admin/AdminPanel.test.tsx)
 
 ## Provider Resolution Logic
 
@@ -90,7 +90,7 @@ The proxy enforces several rules during resolution:
 2.  **Service Tiers**: For OpenAI models routed through OpenRouter, the proxy automatically requests the `flex` economy service tier.
 3.  **Image Fallback**: If a request contains images but the resolved model is text-only, the proxy strips the image inputs to prevent upstream errors, provided the `X-Nous-Allow-Text-Only-Image-Fallback` header is set to `true`.
 
-Sources: [apps/backend/src/routes/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts), [apps/backend/tests/routes/openRouterProxy.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/openRouterProxy.test.ts)
+Sources: [apps/backend/src/routes/assistant/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts), [apps/backend/tests/routes/assistant/openRouterProxy.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/openRouterProxy.test.ts)
 
 ## Reasoning and Effort Mapping
 
@@ -115,7 +115,7 @@ export const resolveOpenRouterProviderOptions = (
         openrouter: { reasoning: { enabled: true, effort: reasoningEffort } },
       };
 ```
-Sources: [apps/backend/src/services/aiSdkTextModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/aiSdkTextModel.ts), [apps/backend/src/routes/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts)
+Sources: [apps/backend/src/services/aiSdkTextModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/aiSdkTextModel.ts), [apps/backend/src/routes/assistant/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts)
 
 ## Client-Side Implementation
 
@@ -137,7 +137,7 @@ flowchart TD
 ### Web Search Integration
 For the `research` slot, the system integrates OpenRouter's web search tool. The client collects `url_citation` annotations from the model response and appends a "FONTI WEB RESTITUITE DAL PROVIDER" (Web Sources Returned by Provider) appendix to the generated text.
 
-Sources: [apps/web/services/openrouter/transport/client.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/services/openrouter/client.ts), [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
+Sources: [apps/web/services/openrouter/transport/client.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/services/openrouter/client.ts), [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
 
 ## Tool Calling and Context Limits
 

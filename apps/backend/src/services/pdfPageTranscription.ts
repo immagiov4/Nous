@@ -6,7 +6,7 @@ import {
 import { APICallError, generateText, jsonSchema, NoObjectGeneratedError, Output } from 'ai';
 import * as z from 'zod';
 import { type GlobalModelConfig, getResolvedGlobalModelConfig } from '../config/modelConfig.js';
-import type { SourcePreparationContext } from '../projects/sourcePreparationContext.js';
+import type { SourcePreparationContext } from '../projects/sources/sourcePreparationContext.js';
 import { toWorkflowErrorDiagnostic } from '../workflows/workflowErrorDiagnostics.js';
 import { createConfiguredTextModel } from './aiSdkTextModel.js';
 import { runPdfPageTask } from './pdfPageTask.js';

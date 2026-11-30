@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
-import type { ProjectSnapshot, ProjectStore } from '../../src/projects/types.js';
+import type { ProjectSnapshot, ProjectStore } from '../../src/projects/persistence/types.js';
 import {
   type SublessonGenerationInput,
   SublessonPlanStateSchema,
