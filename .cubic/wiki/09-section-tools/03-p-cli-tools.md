@@ -6,7 +6,7 @@ The following files were used as context for generating this wiki page:
 - [PROJECT\_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/PROJECT_RULES.md)
 - [AGENTS.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/AGENTS.md)
 - [apps/backend/src/workflows/validation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/validation.ts)
-- [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
+- [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
 - [apps/backend/tests/workflows/courseGenerationWorkflow.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseGenerationWorkflow.test.ts)
 - [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts)
 </details>
@@ -127,7 +127,7 @@ Agent behavior is governed by active user preferences and explicit instructions.
 - **RequestAddToNotes**: Proposes saving clarifications or rephrasings when they add value to the lesson.
 - **GenerateCurrentLessonArtifact**: Creates visual aids like charts or diagrams proactively if the preference is active.
 
-Sources: [apps/backend/src/routes/chatPrompts.ts:400-550](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts#L400-L550)
+Sources: [apps/backend/src/routes/assistant/chatPrompts.ts:400-550](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts#L400-L550)
 
 ### Context Awareness
 Agents are provided with truncated context blocks to stay within token budgets while maintaining accuracy.
@@ -139,7 +139,7 @@ Agents are provided with truncated context blocks to stay within token budgets w
 | Source | `sourceMaterial` | Aggregate text from original source documents. |
 | Metadata | `sourceReferences` | Untrusted JSON data describing source provenance. |
 
-Sources: [apps/backend/src/routes/chatPrompts.ts:440-490](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts#L440-L490)
+Sources: [apps/backend/src/routes/assistant/chatPrompts.ts:440-490](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts#L440-L490)
 
 ## Code Quality Standards
 

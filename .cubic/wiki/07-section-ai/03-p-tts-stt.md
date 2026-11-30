@@ -3,11 +3,11 @@
 
 The following files were used as context for generating this wiki page:
 
-- [apps/backend/tests/routes/tts.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts)
+- [apps/backend/tests/routes/media/tts.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts)
 - [apps/backend/tests/services/ttsClient.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/ttsClient.test.ts)
 - [apps/web/tests/hooks/reader/useTtsPlayer.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/hooks/reader/useTtsPlayer.test.tsx)
 - [e2e/nous/tests/playbackAtlas.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/e2e/nous/tests/playbackAtlas.test.ts)
-- [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
+- [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
 - [packages/shared-types/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
 
 </details>
@@ -46,7 +46,7 @@ sequenceDiagram
     Web->>Web: createObjectURL & Play
 ```
 
-Sources: [apps/backend/tests/routes/tts.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts), [apps/backend/tests/services/ttsClient.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/ttsClient.test.ts), [apps/web/tests/hooks/reader/useTtsPlayer.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/hooks/reader/useTtsPlayer.test.tsx)
+Sources: [apps/backend/tests/routes/media/tts.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts), [apps/backend/tests/services/ttsClient.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/ttsClient.test.ts), [apps/web/tests/hooks/reader/useTtsPlayer.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/hooks/reader/useTtsPlayer.test.tsx)
 
 ## Backend Implementation
 
@@ -58,7 +58,7 @@ The primary endpoint `POST /api/tts` enforces strict validation rules:
 *   **Length Limits**: Standard requests are capped (e.g., `MAX_TTS_TEXT_CHARS = 10000`).
 *   **Rate Limiting**: The system respects `Retry-After` headers from upstream providers, passing the retry delay back to the client in milliseconds.
 
-Sources: [apps/backend/tests/routes/tts.test.ts:75-90](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts#L75-L90), [apps/backend/tests/services/ttsClient.test.ts:205-220](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/ttsClient.test.ts#L205-L220)
+Sources: [apps/backend/tests/routes/media/tts.test.ts:75-90](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts#L75-L90), [apps/backend/tests/services/ttsClient.test.ts:205-220](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/ttsClient.test.ts#L205-L220)
 
 ### Mathematical Pre-processing
 Before sending text to the TTS engine, the system identifies and transforms LaTeX formulas into spoken language to ensure pedagogical clarity.
@@ -69,7 +69,7 @@ Before sending text to the TTS engine, the system identifies and transforms LaTe
 | `$\sum_{i=1}^{n} i$` | "somma degli i" |
 | `$f: A\to B$` | "effe da a in bi" |
 
-Sources: [apps/backend/tests/routes/tts.test.ts:127-147](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts#L127-L147), [e2e/nous/tests/playbackAtlas.test.ts:140-160](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/e2e/nous/tests/playbackAtlas.test.ts#L140-L160)
+Sources: [apps/backend/tests/routes/media/tts.test.ts:127-147](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts#L127-L147), [e2e/nous/tests/playbackAtlas.test.ts:140-160](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/e2e/nous/tests/playbackAtlas.test.ts#L140-L160)
 
 ### Client and Voice Normalization
 The `ttsClient` normalizes requests across different models to provide a consistent interface for the frontend.
@@ -128,6 +128,6 @@ The following table summarizes the key configuration constants and defaults used
 | `Audio Format` | `audio/wav` or `audio/mpeg` | Supported formats for browser playback. |
 | `Math Delimiters` | `\(...\)` or `\[...\]` | Standard notation for formula recognition. |
 
-Sources: [apps/backend/tests/routes/tts.test.ts:25-30](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts#L25-L30), [packages/shared-types/lessonWritingContract.ts:4-8](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L4-L8)
+Sources: [apps/backend/tests/routes/media/tts.test.ts:25-30](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/tts.test.ts#L25-L30), [packages/shared-types/lessonWritingContract.ts:4-8](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L4-L8)
 
 The TTS and STT integrations ensure that educational content is accessible and engaging. By handling complex transformations like LaTeX-to-speech and format normalization, the system provides a seamless experience across various AI models and device viewports.

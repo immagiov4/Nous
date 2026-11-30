@@ -2042,18 +2042,24 @@
 }
 .lesson-player-stage .lesson-scene tr.motion-target {
   box-shadow: none;
+  border-radius: 0;
+  --motion-row-color: rgb(169 79 52 / var(--motion-emphasis));
 }
 .lesson-player-stage .lesson-scene tr.motion-target > * {
-  border-top: var(--motion-border) solid rgb(169 79 52 / var(--motion-emphasis));
-  border-bottom: var(--motion-border) solid rgb(169 79 52 / var(--motion-emphasis)) !important;
+  box-shadow:
+    inset 0 var(--motion-border) var(--motion-row-color),
+    inset 0 calc(-1 * var(--motion-border)) var(--motion-row-color),
+    inset var(--motion-row-start, 0px) 0 var(--motion-row-color),
+    inset var(--motion-row-end, 0px) 0 var(--motion-row-color);
 }
 .lesson-player-stage .lesson-scene tr.motion-target > :first-child {
-  border-left: var(--motion-border) solid rgb(169 79 52 / var(--motion-emphasis));
-  border-radius: var(--motion-radius) 0 0 var(--motion-radius);
+  --motion-row-start: var(--motion-border);
 }
 .lesson-player-stage .lesson-scene tr.motion-target > :last-child {
-  border-right: var(--motion-border) solid rgb(169 79 52 / var(--motion-emphasis));
-  border-radius: 0 var(--motion-radius) var(--motion-radius) 0;
+  --motion-row-end: calc(-1 * var(--motion-border));
+}
+.lesson-player-stage .lesson-scene .quick-scene .q-stack > .q-layer {
+  padding: var(--motion-padding);
 }
 .lesson-player-stage .lesson-scene g.motion-target {
   box-shadow: none;

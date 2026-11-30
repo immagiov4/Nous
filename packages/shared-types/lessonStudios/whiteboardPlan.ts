@@ -5,6 +5,7 @@ import {
   type DiagramSource,
   normalizeDiagramText,
 } from './diagramEvidence';
+import { NEUTRAL_DIAGRAM_ICON } from './geometryStudioSpec';
 import { type WhiteboardDraft, WhiteboardDraftSchema, type WhiteboardSpec } from './whiteboardSpec';
 
 type Nodes = ReadonlyMap<string, WhiteboardSpec['nodes'][number]>;
@@ -136,8 +137,12 @@ function checkedNodes(
       )
         return undefined;
     }
-    const icon = iconConcept && (resolveIcon(iconConcept) ?? 'point');
-    nodes.push({ ...node, label: normalizeDiagramText(label.value), ...(icon && { icon }) });
+    const icon = iconConcept && resolveIcon(iconConcept);
+    nodes.push({
+      ...node,
+      label: normalizeDiagramText(label.value),
+      ...(icon && icon !== NEUTRAL_DIAGRAM_ICON && { icon }),
+    });
   }
   return nodes;
 }

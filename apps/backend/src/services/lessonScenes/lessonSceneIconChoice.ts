@@ -1,8 +1,11 @@
 import { INTERNAL_FAST_TASK_INSTRUCTION } from '@shared/aiPromptInstructions';
 import type { LessonScene, LessonSceneIconSlot } from '@shared/lessonScene';
+import { NEUTRAL_DIAGRAM_ICON } from '@shared/lessonStudios/geometryStudioSpec';
 import * as z from 'zod';
 
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
+import { currentWorkflowAiCallAttribution } from '../../workflows/modelExchanges.js';
+import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
 import { generateStructuredOutput } from '../structuredGeneration.js';
 import {
   describeTablerIcon,
@@ -19,8 +22,8 @@ import {
  */
 const CANDIDATES_PER_QUERY = 12;
 const MAX_CHOICE_ATTEMPTS = 3;
-// Diagram entries and decorative fallbacks use a neutral glyph when no icon slot can be filled.
-const FALLBACK_ICON = 'point';
+// Catalog visuals have required icon slots in their saved format.
+const FALLBACK_ICON = NEUTRAL_DIAGRAM_ICON;
 
 export interface SceneIconQueries {
   readonly action: string;
@@ -34,9 +37,14 @@ export interface SceneIconEntry {
   readonly text: string;
 }
 
-interface CandidateEntry extends SceneIconEntry {
-  readonly candidates: readonly TablerIcon[];
+interface IconSearchEntry {
   readonly id: string;
+  readonly queries: readonly string[];
+  readonly text: string;
+}
+
+interface CandidateEntry extends IconSearchEntry {
+  readonly candidates: readonly TablerIcon[];
 }
 
 const IconChoicesSchema = z.strictObject({
@@ -85,45 +93,41 @@ const untilAborted = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> =
   });
 };
 
-const retrieveCandidates = async (
-  config: GlobalModelConfig,
-  entries: readonly SceneIconEntry[],
-  signal: AbortSignal
-): Promise<CandidateEntry[]> => {
+const retrieveCandidates = async (input: IconSearch): Promise<CandidateEntry[]> => {
+  const { config, entries, optional, signal } = input;
   // The index build is shared across scenes, so a cancelled scene stops waiting without
   // cancelling the build other scenes may need.
   const index = await untilAborted(loadIconIndex(config.embeddingModel), signal);
-  const queries = entries.flatMap(entry => [
-    entry.queries.object,
-    entry.queries.action,
-    entry.queries.concept,
-    entry.text,
-  ]);
+  const queries = entries.flatMap(entry => entry.queries);
   const vectors = await embedTexts(config.embeddingModel, queries, signal);
-  const queriesPerEntry = queries.length / Math.max(entries.length, 1);
-  return entries.map((entry, entryIndex) => {
-    const own = vectors.slice(entryIndex * queriesPerEntry, (entryIndex + 1) * queriesPerEntry);
+  let offset = 0;
+  return entries.map(entry => {
+    const own = vectors.slice(offset, offset + entry.queries.length);
+    offset += entry.queries.length;
     const candidates = new Map<string, TablerIcon>();
     for (const vector of own) {
       for (const icon of nearestIcons(index, vector, CANDIDATES_PER_QUERY)) {
+        if (optional && icon.name === NEUTRAL_DIAGRAM_ICON) continue;
         candidates.set(icon.name, icon);
       }
     }
-    return { ...entry, candidates: [...candidates.values()], id: slotId(entry.slot) };
+    return { ...entry, candidates: [...candidates.values()] };
   });
 };
 
-const requestChoices = async (input: {
-  config: GlobalModelConfig;
-  entries: readonly CandidateEntry[];
-  feedback: string;
-  scene: LessonScene;
-  signal: AbortSignal;
-}): Promise<IconChoice[]> => {
+const requestChoices = async (
+  input: Omit<IconSearch, 'entries'> & {
+    entries: readonly CandidateEntry[];
+    feedback: string;
+  }
+): Promise<IconChoice[]> => {
+  const abstention = input.optional
+    ? '\nIf no candidate clearly conveys the meaning of a diagram entry, return an empty icon string for it.'
+    : '';
   const response = await generateStructuredOutput<unknown>({
     config: input.config,
     output: { name: 'lesson_scene_icons', schema: ICON_CHOICE_SCHEMA },
-    prompt: `Scene: ${JSON.stringify({ body: input.scene.body, title: input.scene.title, type: input.scene.type })}
+    prompt: `Scene: ${JSON.stringify(input.context)}
 Entries and candidates: ${JSON.stringify(
       input.entries.map(entry => ({
         candidates: entry.candidates.map(describeTablerIcon),
@@ -133,7 +137,7 @@ Entries and candidates: ${JSON.stringify(
     )}${input.feedback}`,
     signal: input.signal,
     slot: 'sceneIcon',
-    system: `${ICON_POLICY}\n\n${INTERNAL_FAST_TASK_INSTRUCTION}`,
+    system: `${ICON_POLICY}${abstention}\n\n${INTERNAL_FAST_TASK_INSTRUCTION}`,
   });
   // A malformed answer chooses nothing, so every entry is reported as missing on the next attempt.
   return IconChoicesSchema.safeParse(response).data?.choices ?? [];
@@ -144,13 +148,15 @@ const normalizedConcept = (choice: IconChoice): string => choice.concept.trim().
 const reusedIcons = (choices: readonly IconChoice[]): string[] => [
   ...new Set(
     choices
-      .filter(choice =>
-        choices.some(
-          other =>
-            other !== choice &&
-            other.icon === choice.icon &&
-            normalizedConcept(other) !== normalizedConcept(choice)
-        )
+      .filter(
+        choice =>
+          choice.icon &&
+          choices.some(
+            other =>
+              other !== choice &&
+              other.icon === choice.icon &&
+              normalizedConcept(other) !== normalizedConcept(choice)
+          )
       )
       .map(choice => choice.icon)
   ),
@@ -158,7 +164,7 @@ const reusedIcons = (choices: readonly IconChoice[]): string[] => [
 
 /**
  * Enforces distinct icons for distinct entries after the last attempt: an icon already given to
- * an earlier entry falls back to the neutral glyph, like a missing choice.
+ * an earlier entry is absent from the result, like a missing choice.
  */
 const withoutReusedIcons = (
   accepted: ReadonlyMap<string, IconChoice>,
@@ -168,7 +174,7 @@ const withoutReusedIcons = (
   const distinct = new Map<string, string>();
   for (const entry of entries) {
     const choice = accepted.get(entry.id);
-    if (!choice) continue;
+    if (!choice?.icon) continue;
     const owner = conceptByIcon.get(choice.icon);
     if (owner !== undefined && owner !== normalizedConcept(choice)) continue;
     conceptByIcon.set(choice.icon, normalizedConcept(choice));
@@ -214,20 +220,44 @@ interface IconChoiceInput {
   readonly signal: AbortSignal;
 }
 
+interface DiagramIconChoiceInput extends Pick<IconChoiceInput, 'config' | 'signal'> {
+  readonly diagram: Pick<LessonScene, 'body' | 'title'>;
+  readonly entries: readonly IconSearchEntry[];
+}
+
+interface IconSearch extends Pick<DiagramIconChoiceInput, 'config' | 'entries' | 'signal'> {
+  readonly context: Pick<LessonScene, 'body' | 'title' | 'type'>;
+  readonly optional: boolean;
+}
+
+function reportIconChoiceFailure(error: unknown) {
+  console.warn('[lesson-scenes] Icon choice failed.', {
+    decisionId: currentWorkflowAiCallAttribution()?.decisionId,
+    cause: toWorkflowErrorDiagnostic(error, { includeContent: false }),
+  });
+}
+
 /**
  * Approved attempt policy (issue #242 review): each attempt scores its missing slots plus icons
  * reused for different meanings; the lowest score wins, and a tie goes to the later attempt.
  */
-const chooseIconsByAttempts = async (input: IconChoiceInput): Promise<Map<string, string>> => {
-  const entries = await retrieveCandidates(input.config, input.entries, input.signal);
+const chooseIconsByAttempts = async (input: IconSearch): Promise<Map<string, string>> => {
+  const entries = await retrieveCandidates(input);
   let feedback = '';
   let best = { accepted: new Map<string, IconChoice>(), score: Number.POSITIVE_INFINITY };
   for (let attempt = 1; attempt <= MAX_CHOICE_ATTEMPTS; attempt += 1) {
-    const choices = await requestChoices({ ...input, entries, feedback });
+    const choices = await requestChoices({ ...input, entries, feedback }).catch(error => {
+      if (!input.optional || !best.accepted.size || input.signal.aborted) throw error;
+      reportIconChoiceFailure(error);
+      return undefined;
+    });
+    if (!choices) break;
     const valid = choices.filter(choice =>
       entries.some(
         entry =>
-          entry.id === choice.slot && entry.candidates.some(icon => icon.name === choice.icon)
+          entry.id === choice.slot &&
+          ((input.optional && choice.icon === '') ||
+            entry.candidates.some(icon => icon.name === choice.icon))
       )
     );
     const accepted = new Map(valid.map(choice => [choice.slot, choice]));
@@ -249,17 +279,44 @@ const chooseIconsByAttempts = async (input: IconChoiceInput): Promise<Map<string
 };
 
 /**
- * Chooses an icon for every item and group entry of a scene. Icons are decorative and the scene is
- * already validated, so when retrieval or choice fails (approved fallback, issue #242 review) the
- * scene keeps the neutral icon in every slot instead of being discarded.
+ * Diagram icons are optional and applied by entity ID. Catalog visuals retain their required
+ * icon slots and the neutral fallback approved in issue #242.
  */
-export const chooseLessonSceneIcons = async (input: IconChoiceInput): Promise<LessonScene> => {
-  if (input.entries.length === 0) return input.scene;
+export function chooseLessonSceneIcons(input: IconChoiceInput): Promise<LessonScene>;
+export function chooseLessonSceneIcons(
+  input: DiagramIconChoiceInput
+): Promise<ReadonlyMap<string, string>>;
+export async function chooseLessonSceneIcons(input: IconChoiceInput | DiagramIconChoiceInput) {
+  if ('diagram' in input) {
+    return resolveIcons({
+      ...input,
+      context: { ...input.diagram, type: 'geometry' },
+      optional: true,
+    });
+  }
+  if (!input.entries.length) return input.scene;
+  const { body, title, type } = input.scene;
+  const entries = input.entries.map(({ queries, slot, text }) => ({
+    id: slotId(slot),
+    queries: [queries.object, queries.action, queries.concept, text],
+    text,
+  }));
+  const icons = await resolveIcons({
+    ...input,
+    context: { body, title, type },
+    entries,
+    optional: false,
+  });
+  return applyIcons(input.scene, icons);
+}
+
+async function resolveIcons(input: IconSearch): Promise<ReadonlyMap<string, string>> {
+  if (!input.entries.length) return new Map();
   try {
-    return applyIcons(input.scene, await chooseIconsByAttempts(input));
+    return await chooseIconsByAttempts(input);
   } catch (error) {
     if (input.signal.aborted) throw error;
-    console.warn('[lesson-scenes] Icon choice failed; using neutral icons.', error);
-    return applyIcons(input.scene, new Map());
+    reportIconChoiceFailure(error);
+    return new Map();
   }
-};
+}

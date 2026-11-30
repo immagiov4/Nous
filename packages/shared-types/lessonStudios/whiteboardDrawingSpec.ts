@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { studioEntityId as id } from './geometryStudioSpec';
+import { studioEntityId as id, NEUTRAL_DIAGRAM_ICON } from './geometryStudioSpec';
 
 const gridLimit = 48;
 const MAX_PARTS = 32;
@@ -104,5 +104,8 @@ export function isPlayableDrawing(spec: WhiteboardDrawingSpec) {
       appeared.add(id);
     }
   }
-  return appeared.size === parts.size;
+  return (
+    appeared.size === parts.size &&
+    spec.parts.some(part => part.kind !== 'icon' || part.keyword !== NEUTRAL_DIAGRAM_ICON)
+  );
 }

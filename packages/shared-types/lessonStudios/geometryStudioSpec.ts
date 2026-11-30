@@ -11,6 +11,9 @@ export const geometryBeatFields = {
 };
 export const studioEntityId = z.string().regex(/^[\w-]+$/u);
 
+/** The legacy icon value marks an absent diagram glyph without changing saved drawing beats. */
+export const NEUTRAL_DIAGRAM_ICON = 'point';
+
 /** Both axes require a finite positive span. */
 export function checkAxisRange([low, high]: [number, number]) {
   if (low >= high || !Number.isFinite(high - low))
