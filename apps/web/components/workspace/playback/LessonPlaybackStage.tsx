@@ -166,7 +166,12 @@ function PlaybackScene({
   const sceneKey = JSON.stringify(sourceScene);
   const scene = useMemo<LessonScene>(() => JSON.parse(sceneKey), [sceneKey]);
   const host = useRef<HTMLDivElement>(null);
-  const followedCue = useRef<{ key: string; seekRevision: number; viewportHeight: number }>(null);
+  const followedCue = useRef<{
+    key: string | null;
+    seekRevision: number;
+    viewportHeight: number;
+    viewportWidth: number;
+  }>(null);
   const { sectionRange, cueRanges } = studio ?? {};
   const anchorRanges = useMemo(
     () => (sectionRange ? cueRanges : (cueRanges ?? studioCaptionRanges(scene, block))),
@@ -261,6 +266,7 @@ function PlaybackScene({
         key,
         seekRevision: current.seekRevision,
         viewportHeight: scrollport.clientHeight,
+        viewportWidth: scrollport.clientWidth,
       };
       if (targetIds.length) {
         revealProcessSteps(
@@ -272,13 +278,18 @@ function PlaybackScene({
         stopProcessScroll(scrollport);
       }
     };
-    // A footer or the initial fit can shrink the visible area during a single spoken cue.
+    // Fitting or reflow can move the cue outside the visible scrollport.
     const viewportObserver =
       scrollport &&
       new ResizeObserver(() => {
-        if (!followedCue.current || followedCue.current.viewportHeight === scrollport.clientHeight)
+        if (
+          !followedCue.current ||
+          (followedCue.current.viewportHeight === scrollport.clientHeight &&
+            followedCue.current.viewportWidth === scrollport.clientWidth)
+        )
           return;
-        followedCue.current = null;
+        // Recheck the cue without treating layout changes as a seek.
+        followedCue.current.key = null;
         previousFrame = '';
         render();
       });
