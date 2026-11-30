@@ -1,25 +1,29 @@
+import type { LessonWorkflowWarning } from '@shared/lesson/lessonWorkflowContract';
+import { LESSON_PDF_IMAGE_EXTRACTION_LIMIT } from '@shared/pdf/pdfImagePolicy';
+import { readPdfTranscribedPages } from '@shared/pdf/pdfTranscription';
 import {
   DEFAULT_LESSON_CONTEXT_CHUNKS,
   MAX_LESSON_COMBINED_SOURCE_CONTEXT_CHARS,
   MAX_LESSON_CONTEXT_CHUNKS,
   MAX_LESSON_SOURCE_CONTEXT_CHARS,
-} from '@shared/lessonSourceContext';
+} from '@shared/source/lessonSourceContext';
 import {
   ORIGINAL_COURSE_ARCHIVE_SOURCE_NOTE,
   ORIGINAL_COURSE_SOURCE_NOTE,
-} from '@shared/lessonSourceContract';
-import type { LessonWorkflowWarning } from '@shared/lessonWorkflowContract';
-import { LESSON_PDF_IMAGE_EXTRACTION_LIMIT } from '@shared/pdfImagePolicy';
-import { readPdfTranscribedPages } from '@shared/pdfTranscription';
-import { SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES } from '@shared/sourceArchiveSelectors';
-import { clipSourceExcerptText, sliceSourceText } from '@shared/sourceTextSlice';
+} from '@shared/source/lessonSourceContract';
+import { SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES } from '@shared/source/sourceArchiveSelectors';
+import { clipSourceExcerptText, sliceSourceText } from '@shared/source/sourceTextSlice';
 import {
   formatYouTubeTranscript,
   parseYouTubeTranscript,
   type YouTubeTranscript,
-} from '@shared/youtubeTranscript';
-import { SourceArchiveAccess } from '../../projects/sourceArchiveAccess.js';
-import type { ProjectSnapshot, ProjectSourceFile, ProjectStore } from '../../projects/types.js';
+} from '@shared/source/youtubeTranscript';
+import type {
+  ProjectSnapshot,
+  ProjectSourceFile,
+  ProjectStore,
+} from '../../projects/persistence/types.js';
+import { SourceArchiveAccess } from '../../projects/sources/sourceArchiveAccess.js';
 import { buildSha256HexDigest } from '../../utils/hash.js';
 import { isRecord } from '../../utils/validation.js';
 import type { ExtractedPdfImage, extractPdfImages } from '../pdf/pdfImageExtractor.js';

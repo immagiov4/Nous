@@ -1,19 +1,10 @@
 import {
-  INTERNAL_FAST_TASK_INSTRUCTION,
-  INTERNAL_REASONING_EFFICIENCY_INSTRUCTION,
-} from '@shared/aiPromptInstructions';
-import {
-  findMissingStaticHtmlElementIds,
-  hasInvalidInlineJavaScript,
-  hasUnsafeHtmlElementDereferences,
-} from '@shared/htmlElementReferences';
-import {
   enforceLessonVisualTypeContract,
   type LessonVisualType,
   MAX_VISUAL_LESSON_CHARS,
   NOUS_ARTIFACT_VISUAL_STYLE_CONTRACT,
   PLANNABLE_LESSON_VISUAL_TYPES,
-} from '@shared/lessonGenerationPolicy';
+} from '@shared/lesson/lessonGenerationPolicy';
 import {
   buildEmbeddedArtifactImagePrompt,
   buildLessonRasterImagePrompt,
@@ -26,13 +17,22 @@ import {
   normalizeHtmlArtifactImageRequests,
   resolveLessonVisualAnchorHeading,
   SVG_ARTIFACT_RENDER_RULES,
-} from '@shared/lessonVisualContracts';
+} from '@shared/playback/lessonVisualContracts';
 import {
   buildProjectAssetPlaceholder,
   type ProjectAssetRef,
   type ProjectVisual,
   validateProjectAssetHtmlReferences,
-} from '@shared/projectAsset';
+} from '@shared/project/projectAsset';
+import {
+  INTERNAL_FAST_TASK_INSTRUCTION,
+  INTERNAL_REASONING_EFFICIENCY_INSTRUCTION,
+} from '@shared/text/aiPromptInstructions';
+import {
+  findMissingStaticHtmlElementIds,
+  hasInvalidInlineJavaScript,
+  hasUnsafeHtmlElementDereferences,
+} from '@shared/text/htmlElementReferences';
 import { APICallError, NoObjectGeneratedError } from 'ai';
 import * as z from 'zod';
 
@@ -43,7 +43,7 @@ import { imageClient } from './imageClient.js';
 import type { LessonVisualModelConfig } from './lessonVisualModelConfig.js';
 import { isParseableMermaid } from './mermaidValidation.js';
 
-export type { LessonVisualType } from '@shared/lessonGenerationPolicy';
+export type { LessonVisualType } from '@shared/lesson/lessonGenerationPolicy';
 
 export interface LessonVisualDraftPlan {
   altText: string;

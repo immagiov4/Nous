@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 root = Path(__file__).resolve().parent.parent
-palette_path = Path('packages/shared-types/sourceShelfPalettes.json')
+palette_path = Path('packages/shared-types/source/sourceShelfPalettes.json')
 
 
 def verify_encoding(script_root, scratch, measure=False):

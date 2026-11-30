@@ -3,7 +3,7 @@ import {
   type ModelProfile,
   type ModelProfileCatalog,
   type TextModelTarget,
-} from '@shared/modelProfiles';
+} from '@shared/account/modelProfiles';
 import {
   ArrowDown,
   ArrowRight,

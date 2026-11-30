@@ -1,4 +1,4 @@
-import type { PlaybackDecision, PlaybackStall } from '@shared/lessonPlaybackObservations';
+import type { PlaybackDecision, PlaybackStall } from '@shared/playback/lessonPlaybackObservations';
 
 export const LESSON_PLAYBACK_WORKFLOW_ID = 'prepare-lesson-playback-block';
 

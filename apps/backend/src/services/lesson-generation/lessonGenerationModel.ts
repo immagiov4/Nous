@@ -2,9 +2,9 @@ import {
   ACTIVE_PAUSE_EXERCISE_PROMPT_GUIDE,
   MAX_GENERATED_VISUALS_PER_LESSON,
   PLANNABLE_LESSON_VISUAL_TYPES,
-} from '@shared/lessonGenerationPolicy';
-import { SYSTEM_INSTRUCTION_TEACHER } from '@shared/lessonWritingContract';
-import { hasTextOutsidePdfImagePlaceholders } from '@shared/pdfImagePlaceholder';
+} from '@shared/lesson/lessonGenerationPolicy';
+import { SYSTEM_INSTRUCTION_TEACHER } from '@shared/lesson/lessonWritingContract';
+import { hasTextOutsidePdfImagePlaceholders } from '@shared/pdf/pdfImagePlaceholder';
 import { type GlobalModelConfig, resolveAiProviderForSlot } from '../../config/modelConfig.js';
 import { firstSanitizedZodIssue, formatValidationPath } from '../../utils/zodDiagnostics.js';
 import { verifyLessonEvidence } from '../lesson-review/lessonEvidenceVerification.js';

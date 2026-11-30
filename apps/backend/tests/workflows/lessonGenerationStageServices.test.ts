@@ -4,7 +4,7 @@ import {
   resolveAiProviderForSlot,
   resolveTextModelConfig,
 } from '../../src/config/modelConfig.js';
-import type { ProjectSnapshot, ProjectStore } from '../../src/projects/types.js';
+import type { ProjectSnapshot, ProjectStore } from '../../src/projects/persistence/types.js';
 import { retryLessonGenerationCorrection } from '../../src/services/lesson-generation/lessonGenerationCorrection.js';
 import { resolveLessonResearchRequest } from '../../src/services/lesson-generation/lessonGenerationModel.js';
 import { resolveLessonSourceMaterials } from '../../src/services/lesson-generation/lessonGenerationPreparation.js';

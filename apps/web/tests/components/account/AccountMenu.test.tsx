@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AccountMenu from '../../../components/account/AccountMenu.tsx';
 import { clearSupabaseSession, saveSupabaseSession } from '../../../services/auth/supabaseAuth.ts';
-import { LibraryArchiveError } from '../../../services/projects/libraryArchive.ts';
-import type { LibraryExportProgressListener } from '../../../services/projects/projectRepository.ts';
+import { LibraryArchiveError } from '../../../services/projects/archive/libraryArchive.ts';
+import type { LibraryExportProgressListener } from '../../../services/projects/repository/projectRepository.ts';
 import { createDeferred } from '../../helpers/deferred.ts';
 
 vi.mock('../../../components/account/AccountUsage.tsx', () => ({ default: () => null }));

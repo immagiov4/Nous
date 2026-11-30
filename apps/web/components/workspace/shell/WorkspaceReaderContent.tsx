@@ -1,7 +1,7 @@
 import {
   ORIGINAL_COURSE_ARCHIVE_SOURCE_NOTE,
   ORIGINAL_COURSE_SOURCE_NOTE,
-} from '@shared/lessonSourceContract';
+} from '@shared/source/lessonSourceContract';
 import { motion } from 'framer-motion';
 import {
   Archive,
@@ -29,8 +29,8 @@ import {
   READER_MOBILE_TOP_FADE_HEIGHT_PX,
 } from '../../../constants/layout.ts';
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';
-import type { GenerationProgressSnapshot } from '../../../services/openrouter/generationProgress.ts';
-import { getYouTubeVideoClipsEnabled } from '../../../services/openrouter/youtubeResearchClient.ts';
+import type { GenerationProgressSnapshot } from '../../../services/openrouter/course/generationProgress.ts';
+import { getYouTubeVideoClipsEnabled } from '../../../services/openrouter/research/youtubeResearchClient.ts';
 import type {
   ApplicationExerciseNode,
   LearningArtifactRenderPayload,

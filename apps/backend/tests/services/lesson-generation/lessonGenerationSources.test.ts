@@ -1,10 +1,10 @@
 import {
   MAX_LESSON_COMBINED_SOURCE_CONTEXT_CHARS,
   MAX_LESSON_SOURCE_CONTEXT_CHARS,
-} from '@shared/lessonSourceContext';
+} from '@shared/source/lessonSourceContext';
 import { expect, test, vi } from 'vitest';
 import { buildLegacySourceFixture } from '../../../../web/tests/helpers/legacySourceIndex.ts';
-import type { ProjectStore } from '../../../src/projects/types.js';
+import type { ProjectStore } from '../../../src/projects/persistence/types.js';
 import { resolveLessonSourceMaterials } from '../../../src/services/lesson-generation/lessonGenerationPreparation.js';
 import {
   buildMappedSourceContext,

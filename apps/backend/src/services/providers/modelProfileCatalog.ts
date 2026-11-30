@@ -3,7 +3,7 @@ import type {
   ModelProfileCatalog,
   ModelProfiles,
   TextModelTarget,
-} from '@shared/modelProfiles';
+} from '@shared/account/modelProfiles';
 import { isRecord } from '../../utils/validation.js';
 import { ttsClient } from '../speech/ttsClient.js';
 import { imageClient } from '../visuals/imageClient.js';

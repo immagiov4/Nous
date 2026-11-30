@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 
-import type { ProjectDocumentImageAsset } from '@shared/projectAsset';
+import type { ProjectDocumentImageAsset } from '@shared/project/projectAsset';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
@@ -10,13 +10,16 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import ChatArtifactRenderer, {
   type ChatArtifactRegenerationStates,
 } from '../../../components/shared/ChatArtifactRenderer.tsx';
-import { resolveProjectDocumentImage } from '../../../services/projects/projectDocumentImageResolver.ts';
+import { resolveProjectDocumentImage } from '../../../services/projects/assets/projectDocumentImageResolver.ts';
 import type { LearningArtifactRenderPayload } from '../../../types.ts';
 
-vi.mock('../../../services/projects/projectDocumentImageResolver.ts', async importOriginal => ({
-  ...(await importOriginal()),
-  resolveProjectDocumentImage: vi.fn(),
-}));
+vi.mock(
+  '../../../services/projects/assets/projectDocumentImageResolver.ts',
+  async importOriginal => ({
+    ...(await importOriginal()),
+    resolveProjectDocumentImage: vi.fn(),
+  })
+);
 
 afterEach(() => {
   vi.restoreAllMocks();

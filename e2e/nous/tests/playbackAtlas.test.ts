@@ -5,18 +5,18 @@ import { join, win32 } from 'node:path';
 import JSZip from 'jszip';
 import type { Page } from 'playwright';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { createLibraryArchiveBlob } from '../../../apps/web/services/projects/libraryArchive';
+import { createLibraryArchiveBlob } from '../../../apps/web/services/projects/archive/libraryArchive';
 import {
   createProjectArchiveBlob,
   inspectProjectArchiveData,
-} from '../../../apps/web/services/projects/projectArchive';
-import { normalizeStoredProject } from '../../../apps/web/services/projects/projectSnapshot';
+} from '../../../apps/web/services/projects/archive/projectArchive';
+import { normalizeStoredProject } from '../../../apps/web/services/projects/repository/projectSnapshot';
 import { parseMarkdownAnalysis } from '../../../apps/web/utils/markdown/codeRanges';
-import { segmentLessonPlayback } from '../../../packages/shared-types/lessonPlayback';
+import { segmentLessonPlayback } from '../../../packages/shared-types/playback/lessonPlayback';
 import {
   findLessonSceneProblems,
   LESSON_SCENE_TYPES,
-} from '../../../packages/shared-types/lessonScene';
+} from '../../../packages/shared-types/playback/lessonScene';
 import { captionFindings, outsideBox, visualFindings } from '../atlas/checks';
 import { atlasCourses, atlasLessons } from '../atlas/input';
 import { pairwiseRows } from '../atlas/pairwise';
@@ -150,7 +150,7 @@ describe('deterministic pairwise synthetic lessons', () => {
         '-e',
         `
       import { syntheticPairwiseCourse } from './e2e/nous/atlas/synthetic.ts';
-      import { findLessonSceneProblems } from './packages/shared-types/lessonScene.ts';
+      import { findLessonSceneProblems } from './packages/shared-types/playback/lessonScene.ts';
       const project = syntheticPairwiseCourse('data:image/png;base64,synthetic');
       const problems = project.learningPlan.modules[0].children.flatMap(lesson =>
         lesson.generatedVisuals.flatMap(visual => visual.render?.kind === 'scene' &&

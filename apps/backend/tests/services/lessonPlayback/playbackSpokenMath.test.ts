@@ -3,8 +3,8 @@ import {
   resolvePlaybackNarration,
   segmentLessonPlayback,
   validatePlaybackSpokenMath,
-} from '@shared/lessonPlayback';
-import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
+} from '@shared/playback/lessonPlayback';
+import { LessonPlaybackBlockSchema } from '@shared/playback/lessonPlaybackSchema';
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
   captionFormat,

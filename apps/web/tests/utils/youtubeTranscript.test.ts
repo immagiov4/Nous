@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { formatYouTubeTranscript, parseYouTubeTranscript } from '@shared/youtubeTranscript';
+import { formatYouTubeTranscript, parseYouTubeTranscript } from '@shared/source/youtubeTranscript';
 import { test } from 'vitest';
 
 test('keeps typed transcript segments as the single canonical representation', () => {

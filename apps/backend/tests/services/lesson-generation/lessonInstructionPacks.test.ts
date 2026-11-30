@@ -1,7 +1,7 @@
 import {
   buildLessonVerificationChecklist,
   VISUAL_LEARNING_REQUIRED_REPRESENTATION_RULE,
-} from '@shared/lessonInstructionPacks';
+} from '@shared/lesson/lessonInstructionPacks';
 import { describe, expect, test } from 'vitest';
 
 describe('lesson instruction packs', () => {

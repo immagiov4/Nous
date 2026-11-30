@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { EMPTY_ACCOUNT_PREFERENCES } from '@shared/accountPreferences.js';
+import { EMPTY_ACCOUNT_PREFERENCES } from '@shared/account/accountPreferences.js';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { PostgresAccountStore } from '../../src/account/accountStore.js';

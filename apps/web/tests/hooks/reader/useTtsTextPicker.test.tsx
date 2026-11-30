@@ -1,4 +1,4 @@
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { RefObject } from 'react';

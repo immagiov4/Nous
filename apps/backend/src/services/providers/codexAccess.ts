@@ -1,4 +1,4 @@
-import { profileProviderSummary } from '@shared/modelProfiles';
+import { profileProviderSummary } from '@shared/account/modelProfiles';
 import type { Request } from 'express';
 
 import { getCurrentUser } from '../../auth/currentUser.js';

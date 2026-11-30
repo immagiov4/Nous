@@ -1,9 +1,15 @@
-import { LEGACY_LESSON_VISUAL_TYPES, LESSON_VISUAL_TYPES } from '@shared/lessonGenerationPolicy';
-import { LESSON_INSTRUCTION_PACK_IDS } from '@shared/lessonInstructionPacks';
-import { LessonSceneSchema, ProjectAssetRefSchema } from '@shared/lessonPlaybackSchema';
-import { sceneGeometryStudioIds, sceneSupportsBankGraphForms } from '@shared/lessonSceneRegistry';
+import {
+  LEGACY_LESSON_VISUAL_TYPES,
+  LESSON_VISUAL_TYPES,
+} from '@shared/lesson/lessonGenerationPolicy';
+import { LESSON_INSTRUCTION_PACK_IDS } from '@shared/lesson/lessonInstructionPacks';
 import { GraphSpecSchema, PreBankGraphSpecSchema } from '@shared/lessonStudios/graphSpec';
-import type { ProjectLessonVisual } from '@shared/projectAsset';
+import { LessonSceneSchema, ProjectAssetRefSchema } from '@shared/playback/lessonPlaybackSchema';
+import {
+  sceneGeometryStudioIds,
+  sceneSupportsBankGraphForms,
+} from '@shared/playback/lessonSceneRegistry';
+import type { ProjectLessonVisual } from '@shared/project/projectAsset';
 import * as z from 'zod';
 
 import {
@@ -11,7 +17,7 @@ import {
   YouTubeCandidateDecisionSchema,
 } from '../services/lesson-generation/lessonResearchContract.js';
 
-export { ProjectAssetRefSchema } from '@shared/lessonPlaybackSchema';
+export { ProjectAssetRefSchema } from '@shared/playback/lessonPlaybackSchema';
 
 export {
   LessonResearchSummarySchema,
@@ -228,12 +234,16 @@ const createLessonVisualContractSchemas = ({
   sceneSchema = LessonSceneSchema,
   useOrderedSceneSelection = false,
   useClosedLoopSelection = false,
+  stackStageLimit,
+  requireWhiteboardValue = false,
 }: {
   includeScene: boolean;
   visualTypes: readonly [string, ...string[]];
   sceneSchema?: typeof LessonSceneSchema;
   useOrderedSceneSelection?: boolean;
   useClosedLoopSelection?: boolean;
+  stackStageLimit?: number;
+  requireWhiteboardValue?: boolean;
 }) => {
   const LessonVisualPlanSchema = z.object({
     altText: z.string(),
@@ -375,6 +385,8 @@ const createLessonVisualContractSchemas = ({
     supportsConceptLayout: 'conceptLayout' in sceneSchema.shape,
     useOrderedSceneSelection,
     useClosedLoopSelection,
+    stackStageLimit,
+    requireWhiteboardValue,
     supportsScenes: includeScene,
   };
 };
@@ -438,7 +450,9 @@ export const toLegacyLessonVisualTypes = <T>(value: T): T => {
 export const createSceneLessonVisualContractSchemas = (
   sceneSchema = LessonSceneSchema,
   useOrderedSceneSelection = false,
-  useClosedLoopSelection = false
+  useClosedLoopSelection = false,
+  stackStageLimit?: number,
+  requireWhiteboardValue = false
 ) =>
   createLessonVisualContractSchemas({
     includeScene: true,
@@ -446,6 +460,8 @@ export const createSceneLessonVisualContractSchemas = (
     sceneSchema,
     useOrderedSceneSelection,
     useClosedLoopSelection,
+    stackStageLimit,
+    requireWhiteboardValue,
   });
 
 export const CurrentLessonVisualContractSchemas = createSceneLessonVisualContractSchemas(

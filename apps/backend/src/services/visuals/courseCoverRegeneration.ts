@@ -6,7 +6,7 @@ import {
   COURSE_COVER_PROMPT_VERSION,
   type CourseCoverVisualDirection,
   formatCourseCoverVisualDirection,
-} from '@shared/courseCoverPrompt';
+} from '@shared/course/courseCoverPrompt';
 
 import {
   type AiProvider,
@@ -16,9 +16,13 @@ import {
   type ModelProviderOverrides,
   resolveImageModelConfig,
 } from '../../config/modelConfig.js';
-import { publishProjectRevision } from '../../projects/projectEvents.js';
-import { getProjectStore } from '../../projects/projectStore.js';
-import type { ProjectCoverFile, ProjectStore, SavedProjectMeta } from '../../projects/types.js';
+import { publishProjectRevision } from '../../projects/persistence/projectEvents.js';
+import { getProjectStore } from '../../projects/persistence/projectStore.js';
+import type {
+  ProjectCoverFile,
+  ProjectStore,
+  SavedProjectMeta,
+} from '../../projects/persistence/types.js';
 import { createEntityId } from '../../utils/ids.js';
 import { timestampIso } from '../../utils/time.js';
 import { CODEX_TURN_TIMEOUT_MS } from '../providers/codexAppServer.js';

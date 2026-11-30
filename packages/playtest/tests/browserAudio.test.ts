@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import { expect, it } from 'vitest';
-import { withMutedAudio } from '../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../scripts/development/browser-audio';
 
 it('mutes the browser process while page audio remains measurable', async () => {
   const browser = await chromium.launch(

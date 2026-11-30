@@ -1,12 +1,12 @@
-import { buildLessonInstructionPackBlock } from '@shared/lessonInstructionPacks';
-import { buildUserGenerationNotesBlock } from '@shared/lessonWritingContract';
+import { buildLessonInstructionPackBlock } from '@shared/lesson/lessonInstructionPacks';
+import { buildUserGenerationNotesBlock } from '@shared/lesson/lessonWritingContract';
 import type { GlobalModelConfig } from '../config/modelConfig.js';
 import {
   findProjectLessonSection,
   findResearchLesson,
   readPreviousLessonTitles,
-} from '../projects/projectLesson.js';
-import type { ProjectSnapshot, ProjectStore } from '../projects/types.js';
+} from '../projects/lessons/projectLesson.js';
+import type { ProjectSnapshot, ProjectStore } from '../projects/persistence/types.js';
 import type { GenerateLessonLearningAidsInput } from '../services/lesson-generation/lessonGenerationAids.js';
 import {
   isLessonStructuredOutputError,

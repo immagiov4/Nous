@@ -1,8 +1,8 @@
 import {
   buildCourseSourceDescriptors,
   createProjectSourceFromDescriptors,
-} from '../../services/projects/courseSources.ts';
-import { encodeTextBase64 } from '../../services/projects/projectSource.ts';
+} from '../../services/projects/sources/courseSources.ts';
+import { encodeTextBase64 } from '../../services/projects/sources/projectSource.ts';
 
 /** Recreate the persisted 8,000-unit text chunks produced before Unicode-safe indexing. */
 export const buildLegacySourceFixture = (text: string) => {

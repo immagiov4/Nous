@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import type { PdfPageProvenance, PdfTranscriptionSummary } from '@shared/pdfTranscription';
+import type { PdfPageProvenance, PdfTranscriptionSummary } from '@shared/pdf/pdfTranscription';
 import { buildSha256HexDigest } from '../../utils/hash.js';
 import { decodePdfDataUrl } from '../../utils/pdfDataUrl.js';
 import { normalizeLineEndings } from '../../utils/text.js';

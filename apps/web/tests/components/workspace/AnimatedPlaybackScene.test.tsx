@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import { isStudioLessonScene, type LessonScene, LessonSceneSchema } from '@shared/lessonScene';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import {
+  isStudioLessonScene,
+  type LessonScene,
+  LessonSceneSchema,
+} from '@shared/playback/lessonScene';
 import { act, render } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import {

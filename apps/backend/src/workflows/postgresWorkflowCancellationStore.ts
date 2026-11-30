@@ -1,4 +1,4 @@
-import type { PlaybackCancellationCause } from '@shared/lessonPlaybackObservations';
+import type { PlaybackCancellationCause } from '@shared/playback/lessonPlaybackObservations';
 import type { Sql, TransactionSql } from 'postgres';
 
 import { LESSON_PLAYBACK_WORKFLOW_ID } from './lessonPlaybackObservationContract.js';

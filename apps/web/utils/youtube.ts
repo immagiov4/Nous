@@ -1,7 +1,7 @@
-import type { YouTubeClipInterval } from '@shared/youtubeTranscript';
+import type { YouTubeClipInterval } from '@shared/source/youtubeTranscript';
 
-export type { YouTubeClipInterval } from '@shared/youtubeTranscript';
-export { isYouTubeClipWithinTranscriptBounds } from '@shared/youtubeTranscript';
+export type { YouTubeClipInterval } from '@shared/source/youtubeTranscript';
+export { isYouTubeClipWithinTranscriptBounds } from '@shared/source/youtubeTranscript';
 
 const YOUTUBE_VIDEO_ID_LENGTH = 11;
 const YOUTUBE_VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;

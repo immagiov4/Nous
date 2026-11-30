@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import type { ProjectSnapshot } from '../../src/projects/types.js';
+import type { ProjectSnapshot } from '../../src/projects/persistence/types.js';
 import { buildLessonPedagogicalContext } from '../../src/services/lesson-generation/lessonGenerationPreparation.js';
 import {
   buildLessonGenerationSourceFingerprint,

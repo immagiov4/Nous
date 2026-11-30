@@ -17,7 +17,10 @@ const youtubePolicyMocks = vi.hoisted(() => ({
   getYouTubeVideoClipsEnabled: vi.fn(async () => true),
 }));
 
-vi.mock('../../../../services/openrouter/youtubeResearchClient.ts', () => youtubePolicyMocks);
+vi.mock(
+  '../../../../services/openrouter/research/youtubeResearchClient.ts',
+  () => youtubePolicyMocks
+);
 
 const buildProps = (
   overrides: Partial<WorkspaceReaderContentModel> = {}

@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
-import { type ProofMigration, reconcileProofMigrations } from '../../../scripts/proof-migrations';
+import {
+  type ProofMigration,
+  reconcileProofMigrations,
+} from '../../../scripts/evidence/proof-migrations';
 
 function entry(version: string, sql = `create table proof_${version} (id int);`): ProofMigration {
   return {

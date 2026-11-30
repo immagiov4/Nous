@@ -1,11 +1,11 @@
-import { projectAssetRefsMatch } from '@shared/projectAsset';
+import { projectAssetRefsMatch } from '@shared/project/projectAsset';
 import { useEffect, useState } from 'react';
 
 import {
   asLegacyProjectDocumentImage,
   type ResolvedProjectDocumentImage,
   resolveProjectDocumentImage,
-} from '../services/projects/projectDocumentImageResolver.ts';
+} from '../services/projects/assets/projectDocumentImageResolver.ts';
 import type { PdfDocumentImageAsset } from '../types.ts';
 import { useProjectImageSession } from './useProjectImageSession.ts';
 

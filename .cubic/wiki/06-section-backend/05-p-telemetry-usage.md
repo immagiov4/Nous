@@ -9,7 +9,7 @@ The following files were used as context for generating this wiki page:
 - [apps/backend/src/workflows/requestObservability.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/requestObservability.ts)
 - [apps/backend/src/workflows/workflowObservability.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowObservability.ts)
 - [apps/web/tests/services/feedback/browserDiagnostics.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/services/feedback/browserDiagnostics.test.ts)
-- [apps/backend/src/services/feedback/githubFeedback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/githubFeedback.ts)
+- [apps/backend/src/services/githubFeedback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/githubFeedback.ts)
 </details>
 
 # Observability & Telemetry
@@ -93,7 +93,7 @@ flowchart TD
 ```
 This flow illustrates how diagnostics move from a client-side error to a developer-facing report.
 
-Sources: [apps/web/tests/services/feedback/browserDiagnostics.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/services/feedback/browserDiagnostics.test.ts), [apps/backend/src/services/feedback/githubFeedback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/githubFeedback.ts)
+Sources: [apps/web/tests/services/feedback/browserDiagnostics.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/services/feedback/browserDiagnostics.test.ts), [apps/backend/src/services/githubFeedback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/githubFeedback.ts)
 
 ## Error Diagnostics Structure
 

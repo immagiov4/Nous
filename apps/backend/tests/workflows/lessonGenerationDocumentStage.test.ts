@@ -1,8 +1,8 @@
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import { describe, expect, test, vi } from 'vitest';
 
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
-import type { ProjectSnapshot } from '../../src/projects/types.js';
+import type { ProjectSnapshot } from '../../src/projects/persistence/types.js';
 import {
   extractStoredPdfImageAssets,
   type LessonPdfImageAsset,

@@ -1,4 +1,4 @@
-import remarkMath from '@shared/remarkPandocMath';
+import remarkMath from '@shared/text/remarkPandocMath';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';

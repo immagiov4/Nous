@@ -1,4 +1,8 @@
-import { cueTimes, type StudioNarrationCue, studioCueOffset } from '../lessonSceneAnimation';
+import {
+  cueTimes,
+  type StudioNarrationCue,
+  studioCueOffset,
+} from '../playback/lessonSceneAnimation';
 
 export function validateStudioCues(
   scene: { narration: string; studioCues: StudioNarrationCue[] },

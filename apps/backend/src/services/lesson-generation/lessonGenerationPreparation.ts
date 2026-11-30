@@ -1,13 +1,13 @@
-import { CoursePlanningPreferencesSchema } from '@shared/coursePlanningControls';
-import { buildCoursePlanningInstructions } from '@shared/coursePlanningInstructions';
-import { normalizeLessonInstructionPacks } from '@shared/lessonInstructionPacks';
+import { CoursePlanningPreferencesSchema } from '@shared/course/coursePlanningControls';
+import { buildCoursePlanningInstructions } from '@shared/course/coursePlanningInstructions';
+import { normalizeLessonInstructionPacks } from '@shared/lesson/lessonInstructionPacks';
 
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
 import {
   readLessonAuthoringContext,
   readPreviousLessonTitles,
-} from '../../projects/projectLesson.js';
-import type { ProjectSnapshot, ProjectStore } from '../../projects/types.js';
+} from '../../projects/lessons/projectLesson.js';
+import type { ProjectSnapshot, ProjectStore } from '../../projects/persistence/types.js';
 import {
   buildArchiveSourceContext,
   buildMappedSourceContext,

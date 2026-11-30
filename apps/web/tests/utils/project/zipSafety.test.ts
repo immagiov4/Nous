@@ -2,7 +2,7 @@ import {
   loadZipSafely,
   readZipEntryBytesWithinLimit,
   ZipEntryTooLargeError,
-} from '@shared/zipSafety';
+} from '@shared/project/zipSafety';
 import JSZip from 'jszip';
 import { describe, expect, test, vi } from 'vitest';
 

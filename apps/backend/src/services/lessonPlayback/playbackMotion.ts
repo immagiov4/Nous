@@ -1,5 +1,9 @@
-import { motionTargets, type PlaybackMotionEvent } from '@shared/lessonPlayback';
-import { isGridLessonScene, type LessonScene, type LessonSceneType } from '@shared/lessonScene';
+import { motionTargets, type PlaybackMotionEvent } from '@shared/playback/lessonPlayback';
+import {
+  isGridLessonScene,
+  type LessonScene,
+  type LessonSceneType,
+} from '@shared/playback/lessonScene';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
 import type { LessonSourceProvenance } from '../lesson-generation/lessonPrimarySourceContext.js';

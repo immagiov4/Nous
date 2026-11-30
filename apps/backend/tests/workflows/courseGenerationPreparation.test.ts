@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import type { ProjectSnapshot } from '../../src/projects/types.js';
+import type { ProjectSnapshot } from '../../src/projects/persistence/types.js';
 import { createCoursePreparationStage } from '../../src/workflows/courseGenerationPreparation.js';
 
 const snapshot = (overrides: Partial<ProjectSnapshot> = {}): ProjectSnapshot => ({

@@ -1,20 +1,20 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { readLibraryArchive } from '../../../apps/web/services/projects/libraryArchive';
+import { readLibraryArchive } from '../../../apps/web/services/projects/archive/libraryArchive';
 import {
   inspectProjectArchiveData,
   PROJECT_ARCHIVE_LIMITS,
   readLegacyProjectImportData,
-} from '../../../apps/web/services/projects/projectArchive';
-import { normalizeStoredProject } from '../../../apps/web/services/projects/projectSnapshot';
+} from '../../../apps/web/services/projects/archive/projectArchive';
+import { normalizeStoredProject } from '../../../apps/web/services/projects/repository/projectSnapshot';
 import type { LessonNode, PdfDocumentImageAsset, ProjectSnapshot } from '../../../apps/web/types';
 import { flattenLessons } from '../../../apps/web/utils/learning/pathNodes';
 import { buildLessonAssetMap } from '../../../apps/web/utils/reader/workspaceReader';
 import {
   decodeProjectBackupArchive,
   type ProjectBackupAssetInput,
-} from '../../../packages/shared-types/projectBackupArchive';
-import { decodeProjectSnapshotWire } from '../../../packages/shared-types/projectSnapshotWire';
+} from '../../../packages/shared-types/project/projectBackupArchive';
+import { decodeProjectSnapshotWire } from '../../../packages/shared-types/project/projectSnapshotWire';
 import { syntheticCourse } from '../syntheticCourse';
 import type { AtlasScenario } from './scenario';
 import { syntheticPairwiseCourse } from './synthetic';

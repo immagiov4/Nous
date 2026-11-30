@@ -1,8 +1,8 @@
 import type {
   FeedbackProductContext,
   FeedbackProductSurface,
-} from '@shared/feedbackDiagnosticsContract';
-import type { LessonQuizState } from '@shared/lessonQuizState';
+} from '@shared/account/feedbackDiagnosticsContract';
+import type { LessonQuizState } from '@shared/lesson/lessonQuizState';
 import { useCallback, useEffect } from 'react';
 import { LibraryScreenContainer } from '../components/library/LibraryScreenContainer.tsx';
 import { getNewHomePageFromPathname } from '../components/newHome/NewHomeView.tsx';

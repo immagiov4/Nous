@@ -1,9 +1,9 @@
-import { renderSpotlightSymbol } from '@shared/formulaSpotlight';
 import type {
   LessonPlaybackBlock,
   PlaybackContentBlock,
   PlaybackRange,
-} from '@shared/lessonPlayback';
+} from '@shared/playback/lessonPlayback';
+import { renderSpotlightSymbol } from '@shared/text/formulaSpotlight';
 import { getAllowedRawHtmlTagRanges } from '../../../utils/markdown/html.ts';
 
 const CAPTION_HIDDEN_TAG_CHARACTER = '\0';

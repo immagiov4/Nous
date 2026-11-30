@@ -1,6 +1,6 @@
-import type { SceneAnimationFrame } from '../lessonSceneAnimation';
-import { type StudioNarrationCue, studioPhraseDuration } from '../lessonSceneAnimation';
-import type { StudioLessonScene } from '../lessonSceneRegistry';
+import type { SceneAnimationFrame } from '../playback/lessonSceneAnimation';
+import { type StudioNarrationCue, studioPhraseDuration } from '../playback/lessonSceneAnimation';
+import type { StudioLessonScene } from '../playback/lessonSceneRegistry';
 import { MAX_STUDIO_CUE_LAG_MS } from './traceTiming';
 import { enclosingBoxes, isLayoutBackdrop, isVisible, vectorOpacity } from './vectorBounds';
 import { absolutePosition, descendants, type VectorNode } from './vectorScene';

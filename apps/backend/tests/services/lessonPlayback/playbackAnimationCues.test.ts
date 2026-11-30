@@ -1,5 +1,5 @@
-import type { LessonScene } from '@shared/lessonScene';
-import { playbackMode } from '@shared/lessonSceneAnimation';
+import type { LessonScene } from '@shared/playback/lessonScene';
+import { playbackMode } from '@shared/playback/lessonSceneAnimation';
 import { expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../../src/config/modelConfig.js';
 import { resolvePlaybackAnimationCues } from '../../../src/services/lessonPlayback/playbackAnimationCues.js';

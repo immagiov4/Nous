@@ -1,8 +1,8 @@
-import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/lessonPlayback';
-import { readLessonPlayback } from '../../projects/lessonPlayback.js';
-import { findProjectLessonSection } from '../../projects/projectLesson.js';
-import { getProjectStore } from '../../projects/projectStore.js';
-import type { ProjectSnapshot } from '../../projects/types.js';
+import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { readLessonPlayback } from '../../projects/lessons/lessonPlayback.js';
+import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
+import { getProjectStore } from '../../projects/persistence/projectStore.js';
+import type { ProjectSnapshot } from '../../projects/persistence/types.js';
 import {
   LessonPlaybackStaleError,
   LessonPlaybackTargetError,

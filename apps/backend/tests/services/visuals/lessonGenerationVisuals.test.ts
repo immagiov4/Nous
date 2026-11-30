@@ -27,7 +27,7 @@ vi.mock('../../../src/services/visuals/mermaidValidation.js', async () => {
   };
 });
 
-import { getLessonRasterImageSubject } from '@shared/lessonVisualContracts';
+import { getLessonRasterImageSubject } from '@shared/playback/lessonVisualContracts';
 import { imageClient } from '../../../src/services/visuals/imageClient.js';
 import {
   generateLessonVisualArtifact,

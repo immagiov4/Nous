@@ -4,11 +4,11 @@ const mocks = vi.hoisted(() => ({ read: vi.fn(), load: vi.fn() }));
 vi.mock('../../../src/services/lesson-review/lessonEvidence.js', () => ({
   readStoredTranscribedSources: mocks.read,
 }));
-vi.mock('../../../src/projects/projectStore.js', () => ({
+vi.mock('../../../src/projects/persistence/projectStore.js', () => ({
   getProjectStore: () => ({ loadProjectWithRevision: mocks.load }),
 }));
 
-import { readLessonPlayback } from '../../../src/projects/lessonPlayback.js';
+import { readLessonPlayback } from '../../../src/projects/lessons/lessonPlayback.js';
 import {
   readLessonSpeechProvenance,
   resolveLessonSpeechSource,

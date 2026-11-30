@@ -5,7 +5,7 @@ import {
   type FeedbackWorkflowOperation,
   type FeedbackWorkflowStatus,
   MAX_FEEDBACK_BREADCRUMB_ENTRIES,
-} from '@shared/feedbackDiagnosticsContract';
+} from '@shared/account/feedbackDiagnosticsContract';
 
 export type FeedbackConsoleLevel = 'debug' | 'error' | 'info' | 'warn';
 

@@ -1,4 +1,4 @@
-import { buildLearningArtifactId } from '@shared/learningArtifact';
+import { buildLearningArtifactId } from '@shared/lesson/learningArtifact';
 
 import { groupSectionsIntoModules } from '../../services/learning/groupSectionsIntoModules.ts';
 import type {

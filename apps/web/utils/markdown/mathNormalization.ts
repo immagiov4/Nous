@@ -1,1 +1,1 @@
-export * from '@shared/markdownMathNormalization';
+export * from '@shared/text/markdownMathNormalization';

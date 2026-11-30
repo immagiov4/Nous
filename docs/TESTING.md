@@ -1,6 +1,6 @@
 # Testing and quality gates
 
-Run fast checks on changed files and targeted tests while editing, then push for full CI verification. Merge only when CI is green on the exact pull-request head, including `test`, `SonarCloud Code Analysis`, and the applicable contract and pull-request-body checks. Each new commit needs its own passing checks. Record CI and SonarCloud status together on one line in the PR body's `## 🧪 Testing` section; `scripts/github-body.mjs` owns the body contract.
+Run fast checks on changed files and targeted tests while editing, then push for full CI verification. Merge only when CI is green on the exact pull-request head, including `test`, `SonarCloud Code Analysis`, and the applicable contract and pull-request-body checks. Each new commit needs its own passing checks. Record CI and SonarCloud status together on one line in the PR body's `## 🧪 Testing` section; `scripts/automation/github-body.mjs` owns the body contract.
 
 Browser tests are always muted; audio is verified inside the page or from files.
 
@@ -36,17 +36,17 @@ bun run lint:types  # When types or interfaces changed
 
 `bun run check:changed` prints a non-blocking directory crowding warning when the working tree grows a directory past 21 direct files and subdirectories, compared with the branch's merge base with `origin/main`. It also warns when a directory already above 21 grows. It skips pure splits into new subdirectories that keep the original filenames, the backend and web test mirrors, migration history and generated source-shelf variants. The threshold is a review cue from the [#682 experiment](https://github.com/immagiov4/Nous/issues/682), informed by [Bergman et al.'s study of personal-file navigation](https://doi.org/10.1002/asi.21415).
 
-Run `bun scripts/inspect-directory-structure.mjs origin/main` to find groups of sibling files with the same first name segment. Omit the revision to scan the Git index. This report helps identify domain groups to investigate before moving files.
+Run `bun scripts/quality/inspect-directory-structure.mjs origin/main` to find groups of sibling files with the same first name segment. Omit the revision to scan the Git index. This report helps identify domain groups to investigate before moving files.
 
 `bun run doctor` checks the local environment. Add `-- --profile local` for Supabase and migration parity, `-- --profile gate` for the existing local Sonar service, or `-- --profile all` for both. All profiles are read-only.
 
-Changed-file checks run without the shared heavy-run lock. CI owns full quality, tests, coverage and SonarCloud. Browser suites and other heavy package scripts queue automatically across worktrees. Use `bun scripts/heavy-run.mjs status` to inspect the queue and wrap additional browser or Docker proofs with `bun scripts/heavy-run.mjs --label "who/what" -- <command...>`.
+Changed-file checks run without the shared heavy-run lock. CI owns full quality, tests, coverage and SonarCloud. Browser suites and other heavy package scripts queue automatically across worktrees. Use `bun scripts/automation/heavy-run.mjs status` to inspect the queue and wrap additional browser or Docker proofs with `bun scripts/automation/heavy-run.mjs --label "who/what" -- <command...>`.
 
 `bun run test:interview-recovery` checks source upload, rejected interview startup and retry from the library after a page reload. Set `NOUS_E2E_DATA` to an external evidence directory. The deterministic browser profile in `e2e/nous/stack.ts` owns startup, authentication and teardown. The full frontend uses real project routes with the existing in-memory store and deterministic workflow responses; external AI calls are intercepted. CI runs this Chromium proof and uploads its screenshots and result as the `interview-recovery` artifact.
 
 ### Heavy command leases
 
-`heavy-run` admits commands in FIFO order, with four slots by default and optional `--weight` and `HEAVY_RUN_SLOTS`. Every entry records its label, PID, command, queue time, command start and last activity. `bun scripts/heavy-run.mjs status` lists held and waiting entries; `bun scripts/heavy-run.mjs release <id>` cancels a waiting entry or stops a running command tree before freeing its slots. Pass credentials through the environment rather than command arguments.
+`heavy-run` admits commands in FIFO order, with four slots by default and optional `--weight` and `HEAVY_RUN_SLOTS`. Every entry records its label, PID, command, queue time, command start and last activity. `bun scripts/automation/heavy-run.mjs status` lists held and waiting entries; `bun scripts/automation/heavy-run.mjs release <id>` cancels a waiting entry or stops a running command tree before freeing its slots. Pass credentials through the environment rather than command arguments.
 
 Windows commands use a named native Job Object through a Bun FFI helper, including Node callers. The root is created suspended and assigned before admission resumes it. The lease stays held while the Job reports active processes, including descendants whose root has exited. Killing its helper closes the Job and terminates its members; supervisor disconnect also terminates it. Release terminates the named Job and waits for zero active members. CI bypasses local admission.
 
@@ -118,7 +118,7 @@ The **Verify persisted application values** step runs on the disposable Supabase
 
 This suite runs in GitHub Actions on the disposable Supabase stack already started by the job. It reconciles feedback and writes the global model configuration, so it requires a database dedicated to that run.
 
-When a write accepts a new closed set for a CHECK, enum, or lookup constraint, declare its runtime tuple in the [persisted value registry](../packages/shared-types/persistedValueSets.ts) and derive the TypeScript type from it. The [writer table](../apps/backend/tests/integration/persistedValues.integration.test.ts) requires a case for every registered set. For database defaults and states produced by lifecycle commands, cover the transition that writes the value.
+When a write accepts a new closed set for a CHECK, enum, or lookup constraint, declare its runtime tuple in the [persisted value registry](../packages/shared-types/account/persistedValueSets.ts) and derive the TypeScript type from it. The [writer table](../apps/backend/tests/integration/persistedValues.integration.test.ts) requires a case for every registered set. For database defaults and states produced by lifecycle commands, cover the transition that writes the value.
 
 ### Migration lock lint
 
@@ -144,7 +144,7 @@ Evidence from three successful `main` runs on 2026-08-15 (Actions runs 319061232
 
 ### Previous production upgrade
 
-The `supabase-contract` job uses `docker compose config` to verify that the redeploy script's SHA resolves to the backend build argument in the self-hosted profile. To run that check locally with Docker Compose installed, set `NOUS_TEST_RELEASE_COMPOSE=1` and run `bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose build argument"`. The existing `docker-dependencies` job verifies that its single backend image build preserves the SHA in the container environment.
+The `supabase-contract` job uses `docker compose config` to verify that the redeploy script's SHA resolves to the backend build argument in the self-hosted profile. To run that check locally with Docker Compose installed, set `NOUS_TEST_RELEASE_COMPOSE=1` and run `bun --bun vitest run --config apps/web/vitest.config.ts scripts/deployment/deploy-redeploy.test.ts -t "production Compose build argument"`. The existing `docker-dependencies` job verifies that its single backend image build preserves the SHA in the container environment.
 
 CI reads the deployed backend commit from [production health](https://nous.giovbox.com/health), checks it out separately, and reconstructs its workflow manifest with `bun run workflow:capture-deployment --local`. The compatibility test checks that the candidate keeps the tracked migration files and all versions previously exported from the production database, including applied versions absent from the released checkout. It also checks that the candidate resolves every workflow definition the release supported. The PostgreSQL contract seeds the manifest through the deployment store and checks that startup reconciliation persists the candidate manifest.
 

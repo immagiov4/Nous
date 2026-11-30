@@ -1,5 +1,5 @@
-import { PreparedPdfTextSchema } from '@shared/pdfTranscription';
-import type { SourcePreparationContext } from '../../projects/sourcePreparationContext.js';
+import { PreparedPdfTextSchema } from '@shared/pdf/pdfTranscription';
+import type { SourcePreparationContext } from '../../projects/sources/sourcePreparationContext.js';
 import { isRecord } from '../../utils/validation.js';
 import { PdfTranscriptionPool } from './pdfTranscriptionPool.js';
 

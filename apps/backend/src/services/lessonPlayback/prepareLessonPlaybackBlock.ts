@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { type FormulaSpotlightData, formulaSpotlightCovers } from '@shared/formulaSpotlight';
-import { MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
+import { MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
+import { usesBankGraphSpec } from '@shared/lessonStudios/graphSpec';
 import {
   getPlaybackFormulaMarkdown,
   getPlaybackFormulaSources,
@@ -9,12 +9,12 @@ import {
   motionTargets,
   type PlaybackContentBlock,
   type PlaybackMotionEvent,
-} from '@shared/lessonPlayback';
+} from '@shared/playback/lessonPlayback';
 import {
   LessonSceneSchema,
   PlaybackAudioSchema,
   PlaybackPreparedSchema,
-} from '@shared/lessonPlaybackSchema';
+} from '@shared/playback/lessonPlaybackSchema';
 import {
   isAnimatedLessonScene,
   isGridLessonScene,
@@ -23,14 +23,14 @@ import {
   type LessonScene,
   type LessonSceneRelationKind,
   type LessonSceneType,
-} from '@shared/lessonScene';
-import { usesBankGraphSpec } from '@shared/lessonStudios/graphSpec';
+} from '@shared/playback/lessonScene';
 import {
   hasPreparedVisualSections,
   type PlaybackVisualSection,
   playbackVisualSections,
-} from '@shared/playbackVisualSections';
-import type { ProjectLessonVisual } from '@shared/projectAsset';
+} from '@shared/playback/playbackVisualSections';
+import type { ProjectLessonVisual } from '@shared/project/projectAsset';
+import { type FormulaSpotlightData, formulaSpotlightCovers } from '@shared/text/formulaSpotlight';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
 import { failPermanently } from '../../workflows/retryPolicy.js';
@@ -72,6 +72,8 @@ interface PrepareLessonPlaybackBlockInput {
   readonly stageStudioImage?: GenerateLessonSceneInput['stageStudioImage'];
   readonly useOrderedSceneSelection?: boolean;
   readonly useClosedLoopSelection?: boolean;
+  readonly stackStageLimit?: number;
+  readonly requireWhiteboardValue?: boolean;
   readonly allowedSceneTypes?: readonly LessonSceneType[];
   readonly providerEffect?: WorkflowProviderEffectExecutor;
   readonly ttsModel?: string;
@@ -239,6 +241,8 @@ const generateNarratedScene = async (
       supportsBankGraphForms: input.supportsBankGraphForms,
       useOrderedSceneSelection: input.useOrderedSceneSelection,
       useClosedLoopSelection: input.useClosedLoopSelection,
+      stackStageLimit: input.stackStageLimit,
+      requireWhiteboardValue: input.requireWhiteboardValue,
       config: resolveLessonVisualModelConfig(config),
       ...(config.liveModelTargets || config.modelProfile ? { models: config } : {}),
       lessonMarkdown,
@@ -494,6 +498,8 @@ const generateSectionScene = async (
       supportsBankGraphForms: input.supportsBankGraphForms,
       useOrderedSceneSelection: input.useOrderedSceneSelection,
       useClosedLoopSelection: input.useClosedLoopSelection,
+      stackStageLimit: input.stackStageLimit,
+      requireWhiteboardValue: input.requireWhiteboardValue,
       lessonMarkdown: speech,
       narration: speech,
       ...playbackStudioContext(input, speech),

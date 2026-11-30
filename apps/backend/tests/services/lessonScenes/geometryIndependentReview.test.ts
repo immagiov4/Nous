@@ -1,4 +1,3 @@
-import type { GeometryLessonScene } from '@shared/lessonScene';
 import {
   buildAlgorithmLayout,
   checkAlgorithmGeometry,
@@ -10,6 +9,7 @@ import { planeCopy } from '@shared/lessonStudios/plane.copy.it';
 import { PlaneSpecSchema } from '@shared/lessonStudios/planeSpec';
 import { isVisible } from '@shared/lessonStudios/vectorBounds';
 import { descendants, VectorNode } from '@shared/lessonStudios/vectorScene';
+import type { GeometryLessonScene } from '@shared/playback/lessonScene';
 import { assert, expect, test } from 'vitest';
 
 function scene(

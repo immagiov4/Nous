@@ -1,4 +1,4 @@
-import { TRANSCRIBED_SOURCE_RULE } from '@shared/pdfTranscription';
+import { TRANSCRIBED_SOURCE_RULE } from '@shared/pdf/pdfTranscription';
 import { generateText, jsonSchema, Output } from 'ai';
 import {
   type AiProvider,

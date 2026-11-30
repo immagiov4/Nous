@@ -1,11 +1,11 @@
-import type { LessonPlaybackBlock } from '@shared/lessonPlayback';
-import type { LessonScene } from '@shared/lessonScene';
+import type { LessonPlaybackBlock } from '@shared/playback/lessonPlayback';
+import type { LessonScene } from '@shared/playback/lessonScene';
 import { createRoot } from 'react-dom/client';
 import playbackImageUrl from '../../../../packages/playtest/tests/fixtures/images/reference.jpg?url';
 import {
   resolvePlaybackNarration,
   segmentLessonPlayback,
-} from '../../../../packages/shared-types/lessonPlayback';
+} from '../../../../packages/shared-types/playback/lessonPlayback';
 import {
   FORMULA_SPOTLIGHT_MARKDOWN,
   formulaSpotlight,

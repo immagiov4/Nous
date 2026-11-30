@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod';
-import { ProjectSourceStorageError } from '../../src/projects/projectSourceStorage.js';
+import { ProjectSourceStorageError } from '../../src/projects/sources/projectSourceStorage.js';
 import { ttsClient } from '../../src/services/speech/ttsClient.js';
 import { WorkflowExecutionDefaultsSchema } from '../../src/workflows/config.js';
 import { createWorkflowRegistry, fanOut, step, workflow } from '../../src/workflows/definition.js';

@@ -1,8 +1,8 @@
 import {
   getRenderedMathSourceRanges,
   normalizeMathMarkdownSegment,
-} from '@shared/markdownMathNormalization';
-import remarkMath from '@shared/remarkPandocMath';
+} from '@shared/text/markdownMathNormalization';
+import remarkMath from '@shared/text/remarkPandocMath';
 import { Fragment, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeKatex from 'rehype-katex';

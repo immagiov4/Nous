@@ -1,4 +1,4 @@
-import { buildLessonSceneDiagramSource, type SceneContentData } from '@shared/lessonScene';
+import { buildLessonSceneDiagramSource, type SceneContentData } from '@shared/playback/lessonScene';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';

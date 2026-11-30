@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/lessonPlayback';
-import type { LessonScene } from '@shared/lessonScene';
+import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import type { LessonScene } from '@shared/playback/lessonScene';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';

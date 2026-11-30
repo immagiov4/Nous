@@ -1,4 +1,4 @@
-import remarkMath from '@shared/remarkPandocMath';
+import remarkMath from '@shared/text/remarkPandocMath';
 import {
   type ComponentPropsWithoutRef,
   type CSSProperties,

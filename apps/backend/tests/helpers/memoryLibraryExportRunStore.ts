@@ -1,10 +1,10 @@
 import { EventEmitter, once } from 'node:events';
-import type { LibraryExportPhase } from '@shared/libraryExportContract';
+import type { LibraryExportPhase } from '@shared/project/libraryExportContract';
 import type {
   LibraryExportProjectCheckpoint,
   LibraryExportRunRecord,
   LibraryExportRunStore,
-} from '../../src/projects/libraryExportRunStore.js';
+} from '../../src/projects/library/libraryExportRunStore.js';
 
 export class MemoryLibraryExportRunStore implements LibraryExportRunStore {
   readonly runs = new Map<string, LibraryExportRunRecord>();

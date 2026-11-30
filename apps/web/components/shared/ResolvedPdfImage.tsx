@@ -9,7 +9,7 @@ import {
 
 import { useResolvedProjectDocumentImage } from '../../hooks/useResolvedProjectDocumentImage.ts';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
-import type { ResolvedProjectDocumentImage } from '../../services/projects/projectDocumentImageResolver.ts';
+import type { ResolvedProjectDocumentImage } from '../../services/projects/assets/projectDocumentImageResolver.ts';
 import type { PdfDocumentImageAsset } from '../../types.ts';
 import './ResolvedPdfImage.css';
 

@@ -1,21 +1,21 @@
-import type { SourceOutlineNode } from '@shared/courseSourceText';
+import type { SourceOutlineNode } from '@shared/source/courseSourceText';
 
-export type { SourceOutlineNode } from '@shared/courseSourceText';
+export type { SourceOutlineNode } from '@shared/source/courseSourceText';
 
-import type { CoursePlanningPreferences } from '@shared/coursePlanningControls';
-import type { LearningArtifactKind } from '@shared/learningArtifact';
-import type { ActivePauseExerciseType } from '@shared/lessonGenerationPolicy';
-import type { LessonPlayback } from '@shared/lessonPlayback';
-import type { LessonQuizState } from '@shared/lessonQuizState';
-import type { LessonScene } from '@shared/lessonScene';
-import type { LessonWorkflowWarning } from '@shared/lessonWorkflowContract';
-import type { ProjectDocumentImageAsset, ProjectLessonVisual } from '@shared/projectAsset';
-import type { SourceArchivePdfWarningReason } from '@shared/sourceArchiveWarnings';
-import type { YouTubeTranscript } from '@shared/youtubeTranscript';
+import type { CoursePlanningPreferences } from '@shared/course/coursePlanningControls';
+import type { LearningArtifactKind } from '@shared/lesson/learningArtifact';
+import type { ActivePauseExerciseType } from '@shared/lesson/lessonGenerationPolicy';
+import type { LessonQuizState } from '@shared/lesson/lessonQuizState';
+import type { LessonWorkflowWarning } from '@shared/lesson/lessonWorkflowContract';
+import type { LessonPlayback } from '@shared/playback/lessonPlayback';
+import type { LessonScene } from '@shared/playback/lessonScene';
+import type { ProjectDocumentImageAsset, ProjectLessonVisual } from '@shared/project/projectAsset';
+import type { SourceArchivePdfWarningReason } from '@shared/source/sourceArchiveWarnings';
+import type { YouTubeTranscript } from '@shared/source/youtubeTranscript';
 import type { LessonInstructionPackId } from './utils/learning/lessonInstructionPacks.ts';
 
-export type { ActivePauseExerciseType } from '@shared/lessonGenerationPolicy';
-export { ACTIVE_PAUSE_EXERCISE_TYPES } from '@shared/lessonGenerationPolicy';
+export type { ActivePauseExerciseType } from '@shared/lesson/lessonGenerationPolicy';
+export { ACTIVE_PAUSE_EXERCISE_TYPES } from '@shared/lesson/lessonGenerationPolicy';
 
 export interface UserProfile extends CoursePlanningPreferences {
   teachingPreferences?: string;
@@ -149,7 +149,7 @@ export interface FileData {
 }
 
 export interface CourseSourceDescriptor {
-  preparedPdfText?: import('@shared/pdfTranscription').PreparedPdfText;
+  preparedPdfText?: import('@shared/pdf/pdfTranscription').PreparedPdfText;
   documentIndex?: PdfTextIndex | null;
   errorMessage?: string;
   errorReason?: SourceArchivePdfWarningReason;
@@ -219,7 +219,7 @@ export interface SourceArchiveSelector {
 }
 
 export interface PdfProjectSource {
-  preparedPdfText?: import('@shared/pdfTranscription').PreparedPdfText;
+  preparedPdfText?: import('@shared/pdf/pdfTranscription').PreparedPdfText;
   kind: 'pdf';
   file: FileData;
   ref?: ProjectSourceRef;
@@ -269,7 +269,7 @@ export type {
   ProjectWriteOptions,
   SavedProjectMeta,
   SectionPatch,
-} from '@shared/projectContract';
+} from '@shared/project/projectContract';
 
 import type {
   LibraryFolder,
@@ -277,7 +277,7 @@ import type {
   ProjectId,
   ProjectSourceKind,
   SavedProjectMeta,
-} from '@shared/projectContract';
+} from '@shared/project/projectContract';
 
 export interface Message {
   role: 'user' | 'model';
@@ -382,7 +382,7 @@ export interface LessonGeneratedVisual {
 
 export type StoredLessonVisual = LessonGeneratedVisual | ProjectLessonVisual;
 
-export type { LearningArtifactKind } from '@shared/learningArtifact';
+export type { LearningArtifactKind } from '@shared/lesson/learningArtifact';
 export type LearningArtifactPreviewMode = 'chip-only' | 'thumbnail';
 
 export interface LearningArtifactSummary {
@@ -423,7 +423,7 @@ export type LearningArtifactRenderPayload =
     };
 
 export interface PdfTextPage {
-  provenance?: import('@shared/pdfTranscription').PdfPageProvenance;
+  provenance?: import('@shared/pdf/pdfTranscription').PdfPageProvenance;
   pageNumber: number;
   text: string;
 }

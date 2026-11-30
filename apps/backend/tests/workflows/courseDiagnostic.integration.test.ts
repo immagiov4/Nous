@@ -3,10 +3,10 @@ import {
   DIAGNOSTIC_STAGE_EVENT,
   DIAGNOSTIC_SUBMISSION_SIGNAL,
   type DiagnosticStage,
-} from '@shared/priorKnowledgeDiagnostic';
+} from '@shared/course/priorKnowledgeDiagnostic';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
-import { PostgresProjectStore } from '../../src/projects/postgresProjectStore.js';
+import { PostgresProjectStore } from '../../src/projects/persistence/postgresProjectStore.js';
 import { projectCourseInterviewEvents } from '../../src/workflows/courseInterviewApi.js';
 import {
   CourseInterviewWorkflowConfigSchema,

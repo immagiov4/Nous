@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { CurriculumEntityRef } from '../../../../packages/shared-types/curriculum';
+import type { CurriculumEntityRef } from '../../../../packages/shared-types/course/curriculum';
 import {
   validateCrossCourseAlignment,
   validateDiagnosticMapping,

@@ -1,7 +1,7 @@
-import { MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import type { LessonNodeModels } from '@shared/modelProfiles';
-import { playbackVisualSections } from '@shared/playbackVisualSections';
+import type { LessonNodeModels } from '@shared/account/modelProfiles';
+import { MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { playbackVisualSections } from '@shared/playback/playbackVisualSections';
 import type { TransactionSql } from 'postgres';
 import * as z from 'zod';
 import {

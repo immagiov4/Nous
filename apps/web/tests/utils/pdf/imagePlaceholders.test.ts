@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { ProjectDocumentImageAsset } from '@shared/projectAsset';
+import type { ProjectDocumentImageAsset } from '@shared/project/projectAsset';
 import { expect, test } from 'vitest';
 import type { LessonImageRef, PdfImageAsset } from '../../../types';
 import {

@@ -1,5 +1,5 @@
-import type { LessonScene } from '@shared/lessonScene';
-import type { PlaybackQuestionContext } from '@shared/playbackQuestionContext';
+import type { LessonScene } from '@shared/playback/lessonScene';
+import type { PlaybackQuestionContext } from '@shared/playback/playbackQuestionContext';
 
 export const controllerScene: LessonScene = {
   type: 'steps',

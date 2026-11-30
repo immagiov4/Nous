@@ -3,15 +3,15 @@
 
 The following files were used as context for generating this wiki page:
 
-- [scripts/run-full-quality-gate.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/run-full-quality-gate.ts)
-- [scripts/run-sonar-scan.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/run-sonar-scan.ts)
+- [scripts/quality/run-full-quality-gate.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/run-full-quality-gate.ts)
+- [scripts/quality/run-sonar-scan.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/run-sonar-scan.ts)
 - [.agents/skills/quality-workflow/SKILL.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/.agents/skills/quality-workflow/SKILL.md)
 - [config/docker-compose.sonarqube.yml](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/config/docker-compose.sonarqube.yml)
 - [PROJECT_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/PROJECT_RULES.md)
 - [package.json](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/package.json)
 - [apps/web/tests/scripts/workflowPostgresCi.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/scripts/workflowPostgresCi.test.ts)
-- [scripts/github-body-workflow.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body-workflow.test.ts)
-- [scripts/github-body.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body.test.ts)
+- [scripts/automation/github-body-workflow.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body-workflow.test.ts)
+- [scripts/automation/github-body.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body.test.ts)
 </details>
 
 # Quality & CI/CD Workflow
@@ -36,7 +36,7 @@ Sources: [PROJECT_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c
 Gates provide a unified entry point for comprehensive verification:
 *   `gate:ci`: The standard CI gate running quality checks, Fallow regression analysis, and Node.js tests with LCOV coverage.
 *   `gate:full`: A sequential gate designed to diagnose environment-specific failures. It runs quality checks, followed by Node.js coverage and a local Sonar scan.
-Sources: [scripts/run-full-quality-gate.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/run-full-quality-gate.ts), [package.json](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/package.json)
+Sources: [scripts/quality/run-full-quality-gate.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/run-full-quality-gate.ts), [package.json](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/package.json)
 
 | Command | Purpose | Tools Included |
 | :--- | :--- | :--- |
@@ -73,7 +73,7 @@ Sources: [apps/web/tests/scripts/workflowPostgresCi.test.ts](https://github.com/
 The CI pipeline executes specific jobs to verify database integrity:
 *   **Supabase Contract:** Runs `bun run test:supabase-contract` to verify Authentication and Row Level Security (RLS) rules.
 *   **Workflow PostgreSQL Contract:** Detects if changes affect the workflow runtime or migrations. If changed, it runs `bun run test:workflow-postgres:critical` (for PRs) or the full suite (for main branch).
-Sources: [apps/web/tests/scripts/workflowPostgresCi.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/scripts/workflowPostgresCi.test.ts), [scripts/select-workflow-postgres-contract.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/select-workflow-postgres-contract.test.ts)
+Sources: [apps/web/tests/scripts/workflowPostgresCi.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/scripts/workflowPostgresCi.test.ts), [scripts/evidence/select-workflow-postgres-contract.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/select-workflow-postgres-contract.test.ts)
 
 ## Static Analysis and Sonar Integration
 
@@ -82,8 +82,8 @@ Nous Reader leverages SonarQube (local) and SonarCloud (CI) for deep static anal
 ### Local Sonar Infrastructure
 For local deep analysis, the project provides a Docker-based SonarQube environment.
 *   **Configuration:** Defined in `config/docker-compose.sonarqube.yml`, using a PostgreSQL 15 backend.
-*   **Execution:** `bun run sonar:up` starts the service, and `scripts/run-sonar-scan.ts` handles the analysis, excluding directories like `node_modules`, `dist`, and `e2e` to ensure performance.
-Sources: [config/docker-compose.sonarqube.yml](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/config/docker-compose.sonarqube.yml), [scripts/run-sonar-scan.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/run-sonar-scan.ts)
+*   **Execution:** `bun run sonar:up` starts the service, and `scripts/quality/run-sonar-scan.ts` handles the analysis, excluding directories like `node_modules`, `dist`, and `e2e` to ensure performance.
+Sources: [config/docker-compose.sonarqube.yml](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/config/docker-compose.sonarqube.yml), [scripts/quality/run-sonar-scan.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/run-sonar-scan.ts)
 
 ### Rules and Complexity
 *   **Cognitive Complexity:** The project targets a maximum cognitive complexity of 15 per function.
@@ -95,10 +95,10 @@ Sources: [PROJECT_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c
 Every Pull Request must follow a strict structural contract to maintain a clear project history.
 
 ### Body Validation
-The `scripts/github-body.mjs` utility validates that PR descriptions include specific sections: **Problem**, **Approach**, and **Result**. 
+The `scripts/automation/github-body.mjs` utility validates that PR descriptions include specific sections: **Problem**, **Approach**, and **Result**.
 *   **Testing Section:** A mandatory `## Testing` section must summarize CI and SonarCloud status.
 *   **Format Rules:** The script rejects single-line bodies, empty bodies, and improper spacing around headings or lists.
-Sources: [scripts/github-body.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body.test.ts), [scripts/github-body-workflow.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body-workflow.test.ts)
+Sources: [scripts/automation/github-body.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body.test.ts), [scripts/automation/github-body-workflow.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body-workflow.test.ts)
 
 ```mermaid
 sequenceDiagram
@@ -117,7 +117,7 @@ sequenceDiagram
     end
 ```
 The sequence diagram details the interaction between the GitHub environment and the validation script to ensure PR documentation standards.
-Sources: [scripts/github-body.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body.test.ts), [scripts/github-body-workflow.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body-workflow.test.ts)
+Sources: [scripts/automation/github-body.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body.test.ts), [scripts/automation/github-body-workflow.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/github-body-workflow.test.ts)
 
 ## Testing Standards
 

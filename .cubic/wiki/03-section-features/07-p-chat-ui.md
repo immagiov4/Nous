@@ -6,7 +6,7 @@ The following files were used as context for generating this wiki page:
 - [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
 - [apps/backend/src/routes/contextChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/contextChat.ts)
 - [apps/backend/src/routes/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
-- [apps/backend/src/services/providers/codexChatStream.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexChatStream.ts)
+- [apps/backend/src/services/codexChatStream.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexChatStream.ts)
 - [packages/shared-types/lessonVisualContracts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts)
 - [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts)
 - [PROJECT_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/PROJECT_RULES.md)
@@ -43,7 +43,7 @@ graph TD
     Pipe -->|JSON Text/Artifacts| User
 ```
 The diagram shows the flow from user input through context-aware prompt building to the AI provider and back to the interface.
-Sources: [apps/backend/src/routes/contextChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/contextChat.ts), [apps/backend/src/services/providers/codexChatStream.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexChatStream.ts)
+Sources: [apps/backend/src/routes/contextChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/contextChat.ts), [apps/backend/src/services/codexChatStream.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexChatStream.ts)
 
 ## Chat Scopes and Prompts
 
@@ -148,7 +148,7 @@ The authenticated `/api/chat/context/note-events` collector accepts strict, sani
 
 The real-SDK [correction tests](../../../apps/web/tests/components/workspace/shell/ContextAnswerPanel.noteCorrection.test.tsx) exercise bounded continuation, refreshed context, consent, interruption and draft recovery. [Save tests](../../../apps/web/tests/components/workspace/shell/ContextAnswerPanel.noteSave.test.tsx) retain terminal save failures. [Diagnostic tests](../../../apps/web/tests/services/context/contextNoteDiagnostics.test.ts) and the context route tests check opaque correlation and reject extra fields before logging. Diagnostics describe the client boundary and collector; they do not prove production persistence or the model's unrecorded reasoning.
 
-The [context route](../../../apps/backend/src/routes/contextChat.ts) logs caught request errors. Its [route tests](../../../apps/backend/tests/routes/chat.test.ts) inspect the playback snapshot delivered to the provider and exercise scoped archive retrieval and safe tool failures. [Response-control tests](../../../apps/web/tests/hooks/chat/useChatResponseControl.test.tsx) cover stale tool calls after Stop, a newer response or unmount. These checks provide reproducible boundary evidence; the error log alone cannot reconstruct a successful conversation's context or prove that an answer is grounded in the intended passage.
+The [context route](../../../apps/backend/src/routes/assistant/contextChat.ts) logs caught request errors. Its [route tests](../../../apps/backend/tests/routes/assistant/chat.test.ts) inspect the playback snapshot delivered to the provider and exercise scoped archive retrieval and safe tool failures. [Response-control tests](../../../apps/web/tests/hooks/chat/useChatResponseControl.test.tsx) cover stale tool calls after Stop, a newer response or unmount. These checks provide reproducible boundary evidence; the error log alone cannot reconstruct a successful conversation's context or prove that an answer is grounded in the intended passage.
 
 The shared search owner emits one `web_search` completion event with the request correlation ID, provider/model, outcome, stage/code and duration; failed upstream responses include status, and exceptions retain only bounded technical cause fields. These events omit queries, lesson/note text, response bodies and citations. Join the correlation ID to the HTTP request log: HTTP 200 confirms streaming transport, while the search event describes tool execution. Failed searches return a stable error with no usable summary or references. Codex request counts come from observed native completion events; its structured source list remains empty rather than synthesizing verified references from prose. The route and Codex protocol tests cover controlled success, upstream rejection, unusable results, exceptions and native completion counting. These diagnostics establish execution, not independent verification of every statement or source.
 

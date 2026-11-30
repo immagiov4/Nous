@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { PersistedValue } from '@shared/persistedValueSets';
+import type { PersistedValue } from '@shared/account/persistedValueSets';
 import type { ZodType } from 'zod';
 
 import { assertWorkflowExecutionDefaults, resolveWorkflowStepConfig } from './config.js';

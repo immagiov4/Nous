@@ -1,15 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { createCanvas } from '@napi-rs/canvas';
-import { MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
+import { MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import {
   HistoricalLessonSceneSchemas,
   isLessonScene,
   isRetiredLessonScene,
   LessonSceneSchema,
+  STACK_SCENE_MAX_STAGES_V29,
   STATIC_LESSON_SCENE_TYPES,
-} from '@shared/lessonScene';
-import { studioReaderCues } from '@shared/lessonSceneAnimation';
+} from '@shared/playback/lessonScene';
+import { studioReaderCues } from '@shared/playback/lessonSceneAnimation';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const { chooseIconsMock, generateStructuredOutputMock } = vi.hoisted(() => ({
@@ -37,6 +38,7 @@ import {
   decodeStudioDraft,
   segmentStudioPhrases,
 } from '../../../src/services/lessonScenes/lessonStudioSelection.js';
+import { CodexAppServerError } from '../../../src/services/providers/codexAppServer.js';
 import { resolveLessonVisualModelConfig } from '../../../src/services/visuals/lessonVisualModelConfig.js';
 import type { LessonPlaybackServices } from '../../../src/workflows/lessonPlaybackWorkflow.js';
 import { currentWorkflowAiCallAttribution } from '../../../src/workflows/modelExchanges.js';
@@ -414,13 +416,20 @@ test('only offers the whiteboard when both the workflow and the opt-in enable it
   }
 });
 
-test('renders a paraphrase and a relationship explained across the passage with code-owned cues', async () => {
+test.each([
+  false,
+  true,
+])('renders a paraphrase with code-owned cues (value review: %s)', async requireWhiteboardValue => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none' })
     .mockResolvedValueOnce(compactWhiteboard())
-    .mockResolvedValueOnce({ supported: true });
-  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    .mockResolvedValueOnce(
+      requireWhiteboardValue ? { supported: true, addsMeaning: true } : { supported: true }
+    );
+  await expect(
+    generateLessonScene({ ...whiteboardInput, requireWhiteboardValue })
+  ).resolves.toMatchObject({
     kind: 'scene',
     scene: { title: 'Trasmissione', geometryStudio: { id: 'diagram' } },
   });
@@ -444,6 +453,126 @@ test('falls back when the semantic diagram review contradicts the shown relation
     scene: { type: 'concepts' },
   });
   expect(whiteboardRoles().at(-1)).toBe('lesson_scene');
+});
+
+test('lets a factual but redundant diagram go to the catalog without spending a repair', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'graph,diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce({ supported: true, addsMeaning: false })
+    .mockResolvedValue(sceneDraft(whiteboardSource));
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, requireWhiteboardValue: true })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_source_review',
+    'lesson_scene',
+  ]);
+  const [specialistRequest] = generateStructuredOutputMock.mock.calls[0];
+  const [catalogRequest] = generateStructuredOutputMock.mock.calls[3];
+  expect(catalogRequest.model).toEqual(specialistRequest.model);
+});
+
+test('keeps the narration when there is nothing to sketch and text alone is allowed', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'no-visual-value' })
+    .mockResolvedValue(sceneDraft(whiteboardSource));
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      allowTextFallback: true,
+      requireWhiteboardValue: true,
+    })
+  ).resolves.toEqual({ kind: 'text' });
+  expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_whiteboard_extraction']);
+});
+
+test.each([
+  {
+    name: 'transport',
+    timeout: new DOMException('The operation timed out.', 'TimeoutError'),
+    narration: whiteboardSource,
+  },
+  {
+    name: 'Codex with short narration',
+    timeout: new CodexAppServerError('Turn start timed out.', 'timeout'),
+    narration: 'Ada invia moduli.',
+  },
+  {
+    name: 'transport with oversized identifiers',
+    timeout: new DOMException('The operation timed out.', 'TimeoutError'),
+    narration: `${'a'.repeat(650)} respinge ${'b'.repeat(650)} accetta.`,
+  },
+])('recovers an authored catalog scene when the whiteboard hands off and the request times out ($name)', async ({
+  timeout,
+  narration,
+}) => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const onValidatedScene = vi.fn();
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockRejectedValueOnce(timeout);
+
+  const outcome = await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: narration,
+    studioNarration: narration,
+    sectionTitle: '',
+    sectionDescription: '',
+    requireWhiteboardValue: true,
+    onValidatedScene,
+  });
+  expect(outcome).toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  if (outcome.kind !== 'scene' || outcome.scene.type !== 'concepts')
+    throw new Error('Expected the authored catalog scene.');
+  expect(outcome.scene.items.every(item => narration.includes(item.label))).toBe(true);
+  expect(onValidatedScene).toHaveBeenCalledExactlyOnceWith(outcome.scene);
+});
+
+test('returns an invalid draft for correction when the whiteboard hands off to the catalog', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const onValidatedScene = vi.fn();
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce({});
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, requireWhiteboardValue: true, onValidatedScene })
+  ).resolves.toMatchObject({ kind: 'invalid' });
+  expect(onValidatedScene).not.toHaveBeenCalled();
+});
+
+test.each([
+  false,
+  true,
+])('offers the catalog when the board cannot represent the passage (after a draft: %s)', async afterDraft => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock.mockResolvedValueOnce({ studio: 'none', imageFit: false });
+  if (afterDraft) {
+    generateStructuredOutputMock
+      .mockResolvedValueOnce(compactWhiteboard())
+      .mockResolvedValueOnce({ supported: false, addsMeaning: true });
+  }
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce(sceneDraft(whiteboardSource));
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      allowTextFallback: true,
+      requireWhiteboardValue: true,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
 });
 
 test.each([
@@ -2331,15 +2460,17 @@ test.each([
 });
 
 test(
-  'a v24 run keeps the same model requests as the bank-disabled current run',
+  'a v24 run keeps the same model requests as the bank-disabled v28 run',
   async () => {
     const registry = readProductionRegistry();
     const workflowId = 'lesson-generation';
-    const previous = workflowContracts
-      .find(set => set.version === 24)
-      ?.current.find(entry => entry.workflowId === workflowId);
-    if (!previous) throw new Error('Expected the v24 lesson workflow');
-    const current = registry.current(workflowId);
+    const [previous, bankDisabled] = [24, 28].map(version => {
+      const boundary = workflowContracts
+        .find(set => set.version === version)
+        ?.current.find(entry => entry.workflowId === workflowId);
+      if (!boundary) throw new Error(`Expected the v${version} lesson workflow`);
+      return boundary;
+    });
     const checkpointStep = vi.fn<WorkflowStepRunnerStore['checkpointStep']>(async () => ({
       status: 'checkpointed',
       transientEvents: [],
@@ -2430,7 +2561,7 @@ test(
         JSON.stringify({ output, prompt, system })
       );
     }
-    const disabled = await capture('images,graph', current.definitionHash);
+    const disabled = await capture('images,graph', bankDisabled.definitionHash);
     expect(disabled).toHaveLength(2);
     expect(disabled[0]).toContain('lesson_image_subject');
     expect(disabled[0]).not.toContain('rejecting cycles in Kruskal');
@@ -4573,22 +4704,23 @@ test.each([false, true])(
       relation: { kind: 'tradeoff', label: 'Tradeoff', evidence: source },
     };
     const comparisonChoices: boolean[] = [];
-    generateStructuredOutputMock.mockImplementation(async ({ output }) => {
+    generateStructuredOutputMock.mockImplementation(async ({ output, system }) => {
       const schema = z.fromJSONSchema(output.schema);
       comparisonChoices.push(schema.safeParse(comparisonDraft).success);
+      if (system.includes('Use numbered cards for')) return { ...process, type: 'stack' };
       return schema.safeParse(journey).success ? journey : process;
     });
     const registry = readProductionRegistry();
     const workflowId = captioned ? 'prepare-lesson-playback-block' : 'lesson-generation';
-    const deployments = [12, 13, 14].map(version => {
+    const deployments = [12, 13, 14, 28].map(version => {
       const frozen = workflowContracts
         .find(entry => entry.version === version)
         ?.current.find(boundary => boundary.workflowId === workflowId);
       if (!frozen) throw new Error(`Expected deployed scene contract v${version}`);
       return {
         definition: registry.resolve(workflowId, frozen.definitionHash),
-        type: 'journey',
-        comparison: version === 14,
+        type: version === 28 ? 'process' : 'journey',
+        comparison: version >= 14,
       };
     });
     const playbackTarget = {
@@ -4612,7 +4744,12 @@ test.each([false, true])(
       _textOnly,
       supportsConceptLayout,
       allowedSceneRelationKinds,
-      useOrderedSceneSelection
+      useOrderedSceneSelection,
+      _useClosedLoopSelection,
+      _allowedGeometryStudios,
+      _supportsBankGraphForms,
+      _prepareStudios,
+      stackStageLimit
     ) => {
       const request = {
         ...unplannedInput(source),
@@ -4622,6 +4759,7 @@ test.each([false, true])(
         allowedSceneRelationKinds,
         supportsConceptLayout,
         useOrderedSceneSelection,
+        stackStageLimit,
       };
       const result = await generateLessonScene(request);
       if (result.kind !== 'scene') throw new Error('Expected a captioned scene');
@@ -4674,7 +4812,7 @@ test.each([false, true])(
     };
     for (const { definition, type, comparison } of [
       ...deployments,
-      { definition: registry.current(workflowId), type: 'process', comparison: true },
+      { definition: registry.current(workflowId), type: 'stack', comparison: true },
     ]) {
       if (!definition) throw new Error('Expected the registered workflow definition');
       const nodeId = [...indexWorkflowNodes(definition)].find(
@@ -4951,9 +5089,77 @@ test('a long scene uses the process card while generation keeps the compact-list
   });
 });
 
+test('prefers cards for a short ordered list and keeps deployed process generation valid', async () => {
+  const draft = orderedDraft(2);
+  const input = unplannedInput(draft.evidence);
+  generateStructuredOutputMock.mockResolvedValueOnce(draft);
+  await expect(
+    generateLessonScene({ ...input, stackStageLimit: STACK_SCENE_MAX_STAGES_V29 })
+  ).resolves.toMatchObject({ kind: 'invalid' });
+
+  generateStructuredOutputMock.mockResolvedValueOnce({ ...draft, type: 'stack' });
+  await expect(
+    generateLessonScene({ ...input, stackStageLimit: STACK_SCENE_MAX_STAGES_V29 })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: {
+      type: 'stack',
+      items: draft.items.map(({ label, detail }) => expect.objectContaining({ label, detail })),
+    },
+  });
+
+  generateStructuredOutputMock.mockResolvedValueOnce(draft);
+  await expect(generateLessonScene(input)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { type: 'process' },
+  });
+});
+
+test('agrees on ordered stack stages across the v29 provider prompt and preserves v28 guidance', async () => {
+  const draft = { ...orderedDraft(2), type: 'stack' };
+  const input = unplannedInput(draft.evidence);
+  const describeStack = async (stackStageLimit?: number) => {
+    generateStructuredOutputMock.mockResolvedValueOnce(draft);
+    await expect(generateLessonScene({ ...input, stackStageLimit })).resolves.toMatchObject({
+      kind: 'scene',
+      scene: { type: 'stack' },
+    });
+    const system = generateStructuredOutputMock.mock.lastCall?.[0].system;
+    if (typeof system !== 'string') throw new Error('Expected a provider system prompt');
+    return system
+      .split('\nCATALOG\n')
+      .map(section => section.split('\n').find(line => line.startsWith('- stack: ')));
+  };
+
+  const [rule, entry] = await describeStack(STACK_SCENE_MAX_STAGES_V29);
+  expect(rule).toContain(`2–${STACK_SCENE_MAX_STAGES_V29} ordered stages or levels`);
+  expect(entry).toBe(rule);
+  await expect(describeStack()).resolves.toEqual([
+    '- stack: 2–6 ordered levels, without implying that one level leads to the next or contains it.',
+    '- stack: Livelli separati e ordinati, senza implicare contenimento.',
+  ]);
+});
+
+test('keeps every stage of an ordered list that is too long for stack', async () => {
+  const draft = orderedDraft(STACK_SCENE_MAX_STAGES_V29 + 1);
+  const input = { ...unplannedInput(draft.evidence), stackStageLimit: STACK_SCENE_MAX_STAGES_V29 };
+  generateStructuredOutputMock.mockResolvedValueOnce({ ...draft, type: 'stack' });
+  await expect(generateLessonScene(input)).resolves.toMatchObject({ kind: 'invalid' });
+
+  generateStructuredOutputMock.mockResolvedValueOnce(draft);
+  await expect(generateLessonScene(input)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: {
+      type: 'process',
+      items: draft.items.map(({ label, detail }) => expect.objectContaining({ label, detail })),
+    },
+  });
+});
+
 test.each([
   'process',
   'steps',
+  'stack',
 ])('requests a correction when a new %s would drop timed stages', async type => {
   const draft = {
     ...orderedDraft(2),
@@ -4961,10 +5167,50 @@ test.each([
     autoplay: true,
     steps: guidedPathScene.steps,
   };
+  const input = unplannedInput(draft.evidence);
   generateStructuredOutputMock.mockResolvedValueOnce(draft);
-  expect(await generateLessonScene(unplannedInput(draft.evidence))).toMatchObject({
+  expect(
+    await generateLessonScene(
+      type === 'stack' ? { ...input, stackStageLimit: STACK_SCENE_MAX_STAGES_V29 } : input
+    )
+  ).toMatchObject({
     kind: 'invalid',
     problems: [expect.stringContaining('guided-path')],
+    diagnostic: { errorStage: 'domain' },
+  });
+});
+
+test('requests a correction when a v29 stack would drop a visible connection', async () => {
+  const stageDraft = orderedDraft(2);
+  const draft = {
+    ...stageDraft,
+    type: 'stack',
+    diagram: {
+      nodes: stageDraft.items.map(({ label }, index) => ({
+        id: `step-${index}`,
+        kind: 'step',
+        label,
+      })),
+      edges: [
+        {
+          from: 'step-0',
+          to: 'step-1',
+          label: 'Then',
+          kind: 'event',
+          evidence: stageDraft.evidence,
+        },
+      ],
+    },
+  };
+  generateStructuredOutputMock.mockResolvedValueOnce(draft);
+  await expect(
+    generateLessonScene({
+      ...unplannedInput(draft.evidence),
+      stackStageLimit: STACK_SCENE_MAX_STAGES_V29,
+    })
+  ).resolves.toMatchObject({
+    kind: 'invalid',
+    problems: [expect.stringContaining('visible connections')],
     diagnostic: { errorStage: 'domain' },
   });
 });

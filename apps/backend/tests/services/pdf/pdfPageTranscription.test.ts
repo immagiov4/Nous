@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { formatPdfTranscriptionMarker } from '@shared/pdfTranscription';
+import { formatPdfTranscriptionMarker } from '@shared/pdf/pdfTranscription';
 import { APICallError } from 'ai';
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { SourcePreparationContext } from '../../../src/projects/sourcePreparationContext.js';
+import type { SourcePreparationContext } from '../../../src/projects/sources/sourcePreparationContext.js';
 import * as pdfTasks from '../../../src/services/pdf/pdfPageTask.js';
 import { extractPdfTextLayer } from '../../../src/services/pdf/pdfTextExtractor.js';
 import {

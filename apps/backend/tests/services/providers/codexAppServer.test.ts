@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { type RunManifest, withRunEvidence } from '../../../../../scripts/run-evidence.js';
+import { type RunManifest, withRunEvidence } from '../../../../../scripts/evidence/run-evidence.js';
 import {
   buildCodexAppServerCommand,
   buildCodexAppServerEnvironment,
@@ -27,7 +27,7 @@ import {
 } from '../../../src/workflows/workflowAiMetering.js';
 import { toWorkflowErrorDiagnostic } from '../../../src/workflows/workflowErrorDiagnostics.js';
 
-vi.mock('../../../../../scripts/git-identity.js', () => ({
+vi.mock('../../../../../scripts/development/git-identity.js', () => ({
   readGitIdentity: () => ({ commitSha: 'fixture-commit', dirty: false }),
 }));
 

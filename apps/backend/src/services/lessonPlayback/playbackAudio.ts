@@ -1,4 +1,4 @@
-import type { PlaybackAudio } from '@shared/lessonPlayback';
+import type { PlaybackAudio } from '@shared/playback/lessonPlayback';
 
 import { getResolvedGlobalModelConfig } from '../../config/modelConfig.js';
 import { failPermanently } from '../../workflows/retryPolicy.js';

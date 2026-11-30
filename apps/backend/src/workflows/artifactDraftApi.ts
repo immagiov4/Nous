@@ -2,10 +2,10 @@ import type {
   ArtifactDraftWorkflowSnapshot,
   ArtifactDraftWorkflowStage,
   ArtifactDraftWorkflowStatus,
-} from '@shared/artifactDraftWorkflowContract.js';
+} from '@shared/lesson/artifactDraftWorkflowContract.js';
 
-import { findProjectLessonSection } from '../projects/projectLesson.js';
-import type { ProjectSnapshot } from '../projects/types.js';
+import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
+import type { ProjectSnapshot } from '../projects/persistence/types.js';
 import type { LessonVisualModelConfig } from '../services/visuals/lessonVisualModelConfig.js';
 import {
   ARTIFACT_DRAFT_SLOT_ID,

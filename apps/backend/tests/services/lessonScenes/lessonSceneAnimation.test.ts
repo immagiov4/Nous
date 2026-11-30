@@ -1,5 +1,5 @@
-import { LessonSceneSchema } from '@shared/lessonPlaybackSchema';
-import { findLessonSceneProblems } from '@shared/lessonScene';
+import { LessonSceneSchema } from '@shared/playback/lessonPlaybackSchema';
+import { findLessonSceneProblems } from '@shared/playback/lessonScene';
 import {
   automaticDuration,
   automaticQuantity,
@@ -8,7 +8,7 @@ import {
   playbackMode,
   proportionalResult,
   textFrame,
-} from '@shared/lessonSceneAnimation';
+} from '@shared/playback/lessonSceneAnimation';
 import { expect, test } from 'vitest';
 import { ProjectVisualSchema } from '../../../src/workflows/lessonGenerationWorkflowSchemas';
 import { guidedPathScene, proportionalScene } from '../../helpers/animatedLessonScenes';

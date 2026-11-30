@@ -1,5 +1,5 @@
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import { findLessonSceneProblems } from '@shared/lessonScene';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { findLessonSceneProblems } from '@shared/playback/lessonScene';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const { generateText, chooseIcons } = vi.hoisted(() => ({

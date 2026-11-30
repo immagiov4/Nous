@@ -1,4 +1,4 @@
-import { type ContextNoteResult, createContextNoteValidationError } from '@shared/contextNote';
+import { type ContextNoteResult, createContextNoteValidationError } from '@shared/text/contextNote';
 import type { UIMessage } from 'ai';
 import { expect, test } from 'vitest';
 import {

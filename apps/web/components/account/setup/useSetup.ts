@@ -1,5 +1,5 @@
-import type { AccountPreferences } from '@shared/accountPreferences';
-import type { FinishAccountSetup } from '@shared/accountSetup';
+import type { AccountPreferences } from '@shared/account/accountPreferences';
+import type { FinishAccountSetup } from '@shared/account/accountSetup';
 import { useEffect, useReducer, useRef } from 'react';
 import { initialSetupState, setupReducer } from './setupState.ts';
 

@@ -1,7 +1,10 @@
-import { type AccountPreferences, AccountPreferencesSchema } from '@shared/accountPreferences';
+import {
+  type AccountPreferences,
+  AccountPreferencesSchema,
+} from '@shared/account/accountPreferences';
 import { setAccountLocale } from '../../i18n/uiMessages.ts';
 import { fetchWithSupabaseAuth, readSupabaseSession } from '../auth/supabaseAuth.ts';
-import { getBackendUrl } from '../openrouter/config.ts';
+import { getBackendUrl } from '../openrouter/transport/config.ts';
 
 let preferenceMutationVersion = 0;
 

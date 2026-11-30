@@ -1,11 +1,3 @@
-import {
-  type AlgorithmLessonScene,
-  findLessonSceneProblems,
-  type GeometryLessonScene,
-  type LessonSceneType,
-  type StudioLessonScene,
-} from '@shared/lessonScene';
-import { type StudioNarrationCue, studioCueOffset } from '@shared/lessonSceneAnimation';
 import { AlgorithmStudioSchema, algorithmStudioTitle } from '@shared/lessonStudios/algorithm';
 import {
   checkAlgorithmGeometry,
@@ -29,6 +21,14 @@ import { planeModelGuide } from '@shared/lessonStudios/plane';
 import { space3dModelGuide } from '@shared/lessonStudios/space3dSpec';
 import { namesLabel } from '@shared/lessonStudios/studioBeatSync';
 import { trajectoriesModelGuide } from '@shared/lessonStudios/trajectories';
+import {
+  type AlgorithmLessonScene,
+  findLessonSceneProblems,
+  type GeometryLessonScene,
+  type LessonSceneType,
+  type StudioLessonScene,
+} from '@shared/playback/lessonScene';
+import { type StudioNarrationCue, studioCueOffset } from '@shared/playback/lessonSceneAnimation';
 import * as z from 'zod';
 import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
 import {

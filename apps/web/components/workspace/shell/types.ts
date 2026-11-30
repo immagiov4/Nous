@@ -1,4 +1,4 @@
-import type { PlaybackQuestionContext } from '@shared/playbackQuestionContext';
+import type { PlaybackQuestionContext } from '@shared/playback/playbackQuestionContext';
 import type { UIMessage } from 'ai';
 import type {
   MouseEvent as ReactMouseEvent,
@@ -6,7 +6,7 @@ import type {
   RefObject,
 } from 'react';
 import type { LibraryAssistantDataSource } from '../../../services/library/toolExecutor.ts';
-import type { GenerationProgressSnapshot } from '../../../services/openrouter/generationProgress.ts';
+import type { GenerationProgressSnapshot } from '../../../services/openrouter/course/generationProgress.ts';
 import type {
   ApplicationExerciseNode,
   AudioPanelTab,
@@ -82,7 +82,10 @@ export interface SaveConversationNoteInput extends ConversationSelectionAnchor {
 }
 
 export interface SaveConversationNoteResult {
-  code?: Extract<import('@shared/contextNote').ContextNoteResult, { status: 'save_error' }>['code'];
+  code?: Extract<
+    import('@shared/text/contextNote').ContextNoteResult,
+    { status: 'save_error' }
+  >['code'];
   annotationId?: string;
   error?: string;
   merged: boolean;

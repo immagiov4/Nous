@@ -1,6 +1,6 @@
-import { AccountSetupStatusSchema, type FinishAccountSetup } from '@shared/accountSetup';
+import { AccountSetupStatusSchema, type FinishAccountSetup } from '@shared/account/accountSetup';
 import { fetchWithSupabaseAuth, readSupabaseSession } from '../auth/supabaseAuth.ts';
-import { getBackendUrl } from '../openrouter/config.ts';
+import { getBackendUrl } from '../openrouter/transport/config.ts';
 
 export const ACCOUNT_SETUP_PATH = '/preferences/setup';
 export const ACCOUNT_SETUP_DEMO_PATH = '/dev/first-run';

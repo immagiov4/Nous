@@ -2,8 +2,8 @@
 
 import '@testing-library/jest-dom/vitest';
 
-import { deriveLegacyLessonContent } from '@shared/lessonContent';
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
+import { deriveLegacyLessonContent } from '@shared/lesson/lessonContent';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { UIMessage } from 'ai';
@@ -117,7 +117,7 @@ vi.mock('../../../../components/workspace/chat/ChatTextComposer.tsx', () => ({
   },
 }));
 
-vi.mock('../../../../services/openrouter/config.ts', () => ({
+vi.mock('../../../../services/openrouter/transport/config.ts', () => ({
   getBackendUrl: () => 'http://localhost:3301',
 }));
 
@@ -125,7 +125,7 @@ vi.mock('../../../../services/auth/supabaseAuth.ts', () => ({
   fetchWithSupabaseAuth: vi.fn(),
 }));
 
-vi.mock('../../../../services/openrouter/artifactDrafts.ts', () => ({
+vi.mock('../../../../services/openrouter/artifacts/artifactDrafts.ts', () => ({
   generateLessonArtifactDraft: generateLessonArtifactDraftMock,
 }));
 

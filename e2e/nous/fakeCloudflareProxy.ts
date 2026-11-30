@@ -2,7 +2,7 @@ import { createServer, request } from 'node:http';
 import {
   SOURCE_TRANSFER_LIMITS,
   type SourceTransferLimitModel,
-} from '../../packages/shared-types/sourceTransfer';
+} from '../../packages/shared-types/source/sourceTransfer';
 
 /** Streams HTTP in both directions while enforcing the same effective proxy contract as ingestion. */
 export const createFakeCloudflareProxy = ({

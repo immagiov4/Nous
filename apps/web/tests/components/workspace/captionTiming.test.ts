@@ -1,4 +1,4 @@
-import { alignedWordTimes, narrationWords } from '@shared/playbackWordTiming';
+import { alignedWordTimes, narrationWords } from '@shared/playback/playbackWordTiming';
 import { expect, test } from 'vitest';
 import {
   type CaptionTimingClock,

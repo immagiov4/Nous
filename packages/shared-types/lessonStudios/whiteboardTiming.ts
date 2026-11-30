@@ -1,4 +1,4 @@
-import type { SceneAnimationFrame, StudioNarrationCue } from '../lessonSceneAnimation';
+import type { SceneAnimationFrame, StudioNarrationCue } from '../playback/lessonSceneAnimation';
 import type { DiagramSpec } from './diagramSpec';
 import { hasDeadStage, MAX_UNCOVERED_STAGE_MS, type StudioActiveWindow } from './layoutValidation';
 import { MOVE } from './motionTiming';

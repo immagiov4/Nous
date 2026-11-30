@@ -1,4 +1,4 @@
-import type { DiagnosticStage as PublicStage } from '@shared/priorKnowledgeDiagnostic';
+import type { DiagnosticStage as PublicStage } from '@shared/course/priorKnowledgeDiagnostic';
 import type { DiagnosticStage, DiagnosticTopic } from './diagnosticFlow.ts';
 
 /** Reconstructs the display tree from the durable ordered adjacency list. */

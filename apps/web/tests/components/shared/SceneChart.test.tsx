@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { LessonScene } from '@shared/lessonScene';
+import type { LessonScene } from '@shared/playback/lessonScene';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 

@@ -2,12 +2,12 @@ import type * as z from 'zod';
 import type {
   CourseCurriculum,
   CurriculumEntityRef,
-} from '../../../../packages/shared-types/curriculum';
+} from '../../../../packages/shared-types/course/curriculum';
 import {
   CrossCourseAlignmentSchema,
   DiagnosticCurriculumMappingSchema,
   type DiagnosticMappingSource,
-} from '../../../../packages/shared-types/curriculumMapping';
+} from '../../../../packages/shared-types/course/curriculumMapping';
 import {
   checkEntity,
   checkUnique,

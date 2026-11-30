@@ -1,6 +1,6 @@
-import { INTERNAL_FAST_TASK_INSTRUCTION } from '@shared/aiPromptInstructions';
-import type { LessonScene, LessonSceneIconSlot } from '@shared/lessonScene';
 import { NEUTRAL_DIAGRAM_ICON } from '@shared/lessonStudios/geometryStudioSpec';
+import type { LessonScene, LessonSceneIconSlot } from '@shared/playback/lessonScene';
+import { INTERNAL_FAST_TASK_INSTRUCTION } from '@shared/text/aiPromptInstructions';
 import * as z from 'zod';
 
 import type { GlobalModelConfig } from '../../config/modelConfig.js';

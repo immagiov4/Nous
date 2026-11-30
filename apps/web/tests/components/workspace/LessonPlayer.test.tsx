@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/lessonPlayback';
-import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
-import type { LessonScene } from '@shared/lessonScene';
+import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { LessonPlaybackBlockSchema } from '@shared/playback/lessonPlaybackSchema';
+import type { LessonScene } from '@shared/playback/lessonScene';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import mermaid from 'mermaid';
@@ -15,7 +15,7 @@ import type {
 } from '../../../components/workspace/shell/types.ts';
 import { useLessonPlayback } from '../../../hooks/reader/useLessonPlayback.ts';
 import { setAccountLocale } from '../../../i18n/uiMessages.ts';
-import { requestSpeechTranscription } from '../../../services/openrouter/sttClient.ts';
+import { requestSpeechTranscription } from '../../../services/openrouter/speech/sttClient.ts';
 import { playbackHeardSentence } from '../../../utils/reader/lessonPlayback.ts';
 import { playbackQuestion } from '../../helpers/playbackQuestion.ts';
 
@@ -56,7 +56,7 @@ vi.mock('../../../components/workspace/playback/LessonPlaybackStage.tsx', () => 
     return <div className="lesson-player-stage" data-testid="playback-stage" />;
   },
 }));
-vi.mock('../../../services/openrouter/sttClient.ts', () => ({
+vi.mock('../../../services/openrouter/speech/sttClient.ts', () => ({
   requestSpeechTranscription: vi.fn(),
 }));
 vi.mock('../../../components/workspace/shell/ContextAnswerPanel.tsx', () => ({

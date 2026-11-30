@@ -1,4 +1,3 @@
-import { type FormulaSpotlightData, formulaSpotlightCovers } from '@shared/formulaSpotlight';
 import {
   getPlaybackFormulaCard,
   getPlaybackFormulaSources,
@@ -10,21 +9,22 @@ import {
   plannedStudioNarration,
   playbackNonProseVisuals,
   resolvePlaybackNarration,
-} from '@shared/lessonPlayback';
+} from '@shared/playback/lessonPlayback';
 import {
   isAnimatedLessonScene,
   isRetiredLessonScene,
   isStudioLessonScene,
   LESSON_SCENE_DIAGRAM_TYPES,
   type LessonScene,
-} from '@shared/lessonScene';
-import type { PlaybackQuestionContext } from '@shared/playbackQuestionContext';
+} from '@shared/playback/lessonScene';
+import type { PlaybackQuestionContext } from '@shared/playback/playbackQuestionContext';
 import {
   hasPreparedVisualSections,
   playbackVisualSections,
   preparedVisualTimeline,
-} from '@shared/playbackVisualSections';
-import { alignedWordTimes, type PlaybackWordAlignment } from '@shared/playbackWordTiming';
+} from '@shared/playback/playbackVisualSections';
+import { alignedWordTimes, type PlaybackWordAlignment } from '@shared/playback/playbackWordTiming';
+import { type FormulaSpotlightData, formulaSpotlightCovers } from '@shared/text/formulaSpotlight';
 import {
   type CSSProperties,
   Fragment,
@@ -166,7 +166,12 @@ function PlaybackScene({
   const sceneKey = JSON.stringify(sourceScene);
   const scene = useMemo<LessonScene>(() => JSON.parse(sceneKey), [sceneKey]);
   const host = useRef<HTMLDivElement>(null);
-  const followedCue = useRef<{ key: string; seekRevision: number; viewportHeight: number }>(null);
+  const followedCue = useRef<{
+    key: string | null;
+    seekRevision: number;
+    viewportHeight: number;
+    viewportWidth: number;
+  }>(null);
   const { sectionRange, cueRanges } = studio ?? {};
   const anchorRanges = useMemo(
     () => (sectionRange ? cueRanges : (cueRanges ?? studioCaptionRanges(scene, block))),
@@ -232,7 +237,9 @@ function PlaybackScene({
     });
     let previousTiming: ReturnType<typeof timing.read> | undefined;
     const scrollport =
-      scene.type === 'process' ? element.closest<HTMLElement>('[data-ordered-scroll]') : null;
+      scene.type === 'process' || scene.type === 'stack'
+        ? element.closest<HTMLElement>('[data-ordered-scroll]')
+        : null;
     let previousFrame = '';
     const render = () => {
       const current = clock.current;
@@ -259,6 +266,7 @@ function PlaybackScene({
         key,
         seekRevision: current.seekRevision,
         viewportHeight: scrollport.clientHeight,
+        viewportWidth: scrollport.clientWidth,
       };
       if (targetIds.length) {
         revealProcessSteps(
@@ -270,13 +278,18 @@ function PlaybackScene({
         stopProcessScroll(scrollport);
       }
     };
-    // A footer or the initial fit can shrink the visible area during a single spoken cue.
+    // Fitting or reflow can move the cue outside the visible scrollport.
     const viewportObserver =
       scrollport &&
       new ResizeObserver(() => {
-        if (!followedCue.current || followedCue.current.viewportHeight === scrollport.clientHeight)
+        if (
+          !followedCue.current ||
+          (followedCue.current.viewportHeight === scrollport.clientHeight &&
+            followedCue.current.viewportWidth === scrollport.clientWidth)
+        )
           return;
-        followedCue.current = null;
+        // Recheck the cue without treating layout changes as a seek.
+        followedCue.current.key = null;
         previousFrame = '';
         render();
       });
@@ -718,7 +731,7 @@ function PlaybackPassage({
     if (!needsVisual || !projectId || !sectionId) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void import('../../../services/openrouter/lessonPlaybackVisualClient.ts')
+    void import('../../../services/openrouter/lesson/lessonPlaybackVisualClient.ts')
       .then(({ prepareLessonPlaybackVisual }) =>
         prepareLessonPlaybackVisual({ projectId, sectionId, block, lessonKey }, signal)
       )

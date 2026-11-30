@@ -1,5 +1,5 @@
-import type { SourcePreparationProgress } from '@shared/sourcePreparation';
-import sourceShelfPalettes from '@shared/sourceShelfPalettes.json';
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
+import sourceShelfPalettes from '@shared/source/sourceShelfPalettes.json';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pushNousDebugTrace } from '../../services/core/debugTrace.ts';
 import { useShouldAnimate } from '../../utils/motion/index.ts';

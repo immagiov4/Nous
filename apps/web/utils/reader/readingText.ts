@@ -1,4 +1,4 @@
-import type { LessonPlaybackBlock, PlaybackContentBlock } from '@shared/lessonPlayback';
+import type { LessonPlaybackBlock, PlaybackContentBlock } from '@shared/playback/lessonPlayback';
 import { buildVisibleProjection } from '../markdown/textProjection.ts';
 
 const isInlineWhitespace = (character: string): boolean => character === ' ' || character === '\t';

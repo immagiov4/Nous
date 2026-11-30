@@ -1,4 +1,4 @@
-import { TRANSCRIBED_SOURCE_RULE } from '@shared/pdfTranscription';
+import { TRANSCRIBED_SOURCE_RULE } from '@shared/pdf/pdfTranscription';
 
 /** Shared grounding policy for lesson authors and factual reviewers. */
 export const LESSON_FACTUAL_SUPPORT_RULE = `${TRANSCRIBED_SOURCE_RULE}

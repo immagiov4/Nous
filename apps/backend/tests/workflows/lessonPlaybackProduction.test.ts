@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { getPlaybackFormulaMarkdown } from '@shared/lessonPlayback';
-import { type LessonScene, STATIC_LESSON_SCENE_TYPES } from '@shared/lessonScene';
+import { getPlaybackFormulaMarkdown } from '@shared/playback/lessonPlayback';
+import { type LessonScene, STATIC_LESSON_SCENE_TYPES } from '@shared/playback/lessonScene';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const { prepare, prepareVisuals, structured } = vi.hoisted(() => ({

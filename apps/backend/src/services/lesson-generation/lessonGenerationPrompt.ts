@@ -8,9 +8,8 @@ import {
   EXERCISE_TASK_DISCLOSURE_RULE,
   MAX_LESSON_QUIZ_QUESTIONS,
   ORIGINAL_IMAGE_USAGE_RULES,
-} from '@shared/lessonGenerationPolicy';
-import { buildLessonInstructionPackBlock } from '@shared/lessonInstructionPacks';
-import { LESSON_VISUAL_PLANNING_RULES } from '@shared/lessonVisualContracts';
+} from '@shared/lesson/lessonGenerationPolicy';
+import { buildLessonInstructionPackBlock } from '@shared/lesson/lessonInstructionPacks';
 import {
   buildLessonContinuityRule,
   buildLessonNoRepetitionRule,
@@ -32,7 +31,8 @@ import {
   LESSON_SHARED_WRITING_RULES,
   LESSON_SOURCE_PRECEDENCE_RULE,
   YOUTUBE_CLIP_PEDAGOGY_RULES,
-} from '@shared/lessonWritingContract';
+} from '@shared/lesson/lessonWritingContract';
+import { LESSON_VISUAL_PLANNING_RULES } from '@shared/playback/lessonVisualContracts';
 import {
   formatLessonEvidence,
   type LessonEvidencePacket,

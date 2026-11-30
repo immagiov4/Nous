@@ -11,14 +11,14 @@ import * as z from 'zod';
 import type { CreateAppOptions } from '../../apps/backend/src/index';
 import type { InMemoryProjectStore } from '../../apps/backend/tests/helpers/inMemoryProjectStore';
 import { recordDiagnostic } from '../../packages/playtest/src/diagnostics';
-import { withMutedAudio } from '../../scripts/browser-audio';
+import { withMutedAudio } from '../../scripts/development/browser-audio';
 import {
   ensureSharedSupabase,
   releaseSharedSupabase,
   STACK_READINESS_POLL_INTERVAL_MS,
   sharedSupabaseEnvironment,
   sharedSupabaseStatus,
-} from '../../scripts/shared-supabase';
+} from '../../scripts/evidence/shared-supabase';
 import { processIdentity as readProcessIdentity } from './processIdentity';
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -26,10 +26,10 @@ export const APP_URL = 'http://127.0.0.1:5173';
 export const BACKEND_URL = 'http://127.0.0.1:3301';
 export const STACK_STAGE_READINESS_LIMIT_MS = 180_000;
 export const STACK_SHUTDOWN_GRACE_MS = 10_000;
-export type { SharedSupabaseStatus as StackStatus } from '../../scripts/shared-supabase';
-export { STACK_READINESS_POLL_INTERVAL_MS } from '../../scripts/shared-supabase';
+export type { SharedSupabaseStatus as StackStatus } from '../../scripts/evidence/shared-supabase';
+export { STACK_READINESS_POLL_INTERVAL_MS } from '../../scripts/evidence/shared-supabase';
 
-import type { SharedSupabaseStatus as StackStatus } from '../../scripts/shared-supabase';
+import type { SharedSupabaseStatus as StackStatus } from '../../scripts/evidence/shared-supabase';
 
 type StackClock = {
   now: () => number;
@@ -152,7 +152,7 @@ export function dataRoot(): string {
   return root;
 }
 
-export { assertLocalProofStatus as assertIsolatedStatus } from '../../scripts/shared-supabase';
+export { assertLocalProofStatus as assertIsolatedStatus } from '../../scripts/evidence/shared-supabase';
 
 function terminateChild(child: { pid?: number; kill(): unknown }, detached = false): void {
   if (process.platform === 'win32' && child.pid) {
@@ -475,7 +475,7 @@ export async function withMemoryProjectBrowserStack<T>(
     '../../apps/backend/tests/helpers/inMemoryProjectStore'
   );
   const { setProjectStoreForTesting } = await import(
-    '../../apps/backend/src/projects/projectStore'
+    '../../apps/backend/src/projects/persistence/projectStore'
   );
   const store = new InMemoryProjectStore();
   setProjectStoreForTesting(store);

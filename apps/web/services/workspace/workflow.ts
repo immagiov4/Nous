@@ -1,4 +1,4 @@
-import type { SourcePreparationProgress } from '@shared/sourcePreparation';
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 
 export const WORKSPACE_WORKFLOW_IDS = [
   'openProject',
@@ -135,4 +135,4 @@ export const selectBlockingProgress = (
 export const selectIsContextBusy = (workflowState: WorkspaceWorkflowState): boolean =>
   workflowState.createLesson.status === 'pending';
 
-import type { GenerationProgressSnapshot } from '../openrouter/generationProgress.ts';
+import type { GenerationProgressSnapshot } from '../openrouter/course/generationProgress.ts';

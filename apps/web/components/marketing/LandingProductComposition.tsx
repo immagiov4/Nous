@@ -1,4 +1,4 @@
-import type { ContextNoteResult } from '@shared/contextNote';
+import type { ContextNoteResult } from '@shared/text/contextNote';
 import type { UIMessage } from 'ai';
 import { MotionConfig } from 'framer-motion';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -16,7 +16,7 @@ import {
   setRenderingLocaleOverride,
   translateUiMessage as t,
 } from '../../i18n/uiMessages.ts';
-import type { GenerationProgressSnapshot } from '../../services/openrouter/generationProgress.ts';
+import type { GenerationProgressSnapshot } from '../../services/openrouter/course/generationProgress.ts';
 import {
   type AudioPanelTab,
   DEFAULT_AUDIO_PANEL_TAB,

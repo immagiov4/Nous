@@ -6,8 +6,8 @@ The following files were used as context for generating this wiki page:
 - [apps/backend/src/workflows/courseGenerationWorkflow.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflow.ts)
 - [apps/backend/src/workflows/lessonGenerationWorkflow.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/lessonGenerationWorkflow.ts)
 - [apps/backend/src/workflows/courseGenerationPlanning.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts)
-- [apps/backend/src/services/lesson-generation/lessonGenerationPreparation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPreparation.ts)
-- [apps/backend/src/services/lesson-generation/lessonGenerationPrompt.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPrompt.ts)
+- [apps/backend/src/services/lessonGenerationPreparation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPreparation.ts)
+- [apps/backend/src/services/lessonGenerationPrompt.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPrompt.ts)
 - [packages/shared-types/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
 - [packages/shared-types/coursePlanningInstructions.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/coursePlanningInstructions.ts)
 - [apps/backend/src/workflows/courseGenerationWorkflowContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflowContract.ts)
@@ -106,7 +106,7 @@ Every lesson is generated within a "Binding Pedagogical Context." This context i
 - **Course Planning Instructions:** Explicit controls for depth and granularity.
 - **Parent Context:** Content from previous lessons to ensure continuity.
 
-Sources: [apps/backend/src/services/lesson-generation/lessonGenerationPreparation.ts:25-50](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPreparation.ts#L25-L50), [apps/backend/src/services/lesson-generation/lessonGenerationPrompt.ts:116-130](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPrompt.ts#L116-L130)
+Sources: [apps/backend/src/services/lessonGenerationPreparation.ts:25-50](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPreparation.ts#L25-L50), [apps/backend/src/services/lessonGenerationPrompt.ts:116-130](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPrompt.ts#L116-L130)
 
 ### Content Authoring Rules
 The system follows strict writing rules to maintain educational quality:
@@ -119,9 +119,9 @@ Sources: [packages/shared-types/lessonWritingContract.ts:31-40, 115-120, 140-145
 
 ### Lesson review contract
 
-[Lesson review](../../../apps/backend/src/services/lesson-review/lessonGenerationVerification.ts) returns a corrected candidate, an integrity assessment and a report keyed by the required check IDs. Each check's output schema permits only its allowed statuses. Local validation also requires a judgment for relevant artifacts present in either the original or corrected candidate.
+[Lesson review](../../../apps/backend/src/services/lessonGenerationVerification.ts) returns a corrected candidate, an integrity assessment and a report keyed by the required check IDs. Each check's output schema permits only its allowed statuses. Local validation also requires a judgment for relevant artifacts present in either the original or corrected candidate.
 
-After those checks pass, the [fence classifier](../../../apps/backend/src/services/lesson-generation/lessonFenceClassification.ts) enumerates the corrected candidate's remaining text/plaintext or unlabelled fences with the shared Markdown parser. Only candidates with ambiguous fences incur a classification request. The request has one required key per server-issued fence ID; missing/unknown decisions and prose classifications reject the same review attempt before checkpoint acceptance. Retry limits, provider selection and cancellation remain owned by the enclosing review operation.
+After those checks pass, the [fence classifier](../../../apps/backend/src/services/lessonFenceClassification.ts) enumerates the corrected candidate's remaining text/plaintext or unlabelled fences with the shared Markdown parser. Only candidates with ambiguous fences incur a classification request. The request has one required key per server-issued fence ID; missing/unknown decisions and prose classifications reject the same review attempt before checkpoint acceptance. Retry limits, provider selection and cancellation remain owned by the enclosing review operation.
 
 ## Learning Aids & Visuals
 
@@ -130,7 +130,7 @@ Lessons are enriched with interactive and visual elements to support diverse lea
 ### Active Pauses
 Content blocks can contain "Active Pauses" (quizzes and exercises). These are placed strategically after the passage that teaches the required concepts. Supported exercise types include multiple-choice questions, reasoning tasks, and application exercises.
 
-Sources: [apps/backend/src/services/lesson-generation/lessonGenerationPrompt.ts:184-192](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPrompt.ts#L184-L192), [packages/shared-types/lessonWritingContract.ts:148-155](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L148-L155)
+Sources: [apps/backend/src/services/lessonGenerationPrompt.ts:184-192](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPrompt.ts#L184-L192), [packages/shared-types/lessonWritingContract.ts:148-155](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L148-L155)
 
 ### Visual Artifacts
 The system plans and renders various visual types:
@@ -171,13 +171,13 @@ classDiagram
     }
     LessonContent "1" *-- "many" ContentBlock
 ```
-Sources: [apps/backend/src/workflows/lessonGenerationWorkflowContract.ts:153-178](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/lessonGenerationWorkflowContract.ts#L153-L178), [apps/backend/src/services/lesson-generation/lessonGenerationNormalization.ts:15-30](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationNormalization.ts#L15-L30)
+Sources: [apps/backend/src/workflows/lessonGenerationWorkflowContract.ts:153-178](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/lessonGenerationWorkflowContract.ts#L153-L178), [apps/backend/src/services/lessonGenerationNormalization.ts:15-30](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationNormalization.ts#L15-L30)
 
 ## YouTube research
 
 YouTube research uses the Apify Actor `tubetext/youtube-transcript-fast`, authenticated by the server-only `APIFY_TOKEN`. One run per query supplies up to six videos in relevance order, timed captions, views and likes. Nous requests the lesson's language first and English as a fallback. For English lessons, it requests English alone. It prefers manual captions and uses existing captions in the requested languages. The segments support lesson sources and bounded video clips. Keyword searches return videos. Comment counts, channel verification and playlist previews are unavailable from this integration.
 
-Sources: [YouTube research service](../../../apps/backend/src/services/sources/youtubeResearch.ts), [YouTube research routes](../../../apps/backend/src/routes/youtube.ts), [provider trial](https://github.com/immagiov4/Nous/issues/508).
+Sources: [YouTube research service](../../../apps/backend/src/services/youtubeResearch.ts), [YouTube research routes](../../../apps/backend/src/routes/media/youtube.ts), [provider trial](https://github.com/immagiov4/Nous/issues/508).
 
 ## Summary
 
@@ -191,7 +191,7 @@ The lesson starter resolves the learner's model profile before creating a run. `
 
 ## 👁️ Observability
 
-[Workflow state](../../../apps/backend/src/routes/workflows.ts) exposes the lesson run's node statuses and failures; [attempt logs](../../../apps/backend/src/workflows/workflowObservability.ts) distinguish retries, checkpoint replay and completion by run and node. The [persistence tests](../../../apps/backend/tests/workflows/lessonGenerationPersistence.test.ts) cover atomic adoption, replacement of learner state and compensation. A completed run proves that content was committed, while the explanation's factual and teaching quality still requires the [testing and quality guidance](../09-section-tools/02-p-testing-quality.md).
+[Workflow state](../../../apps/backend/src/routes/workflow/workflows.ts) exposes the lesson run's node statuses and failures; [attempt logs](../../../apps/backend/src/workflows/workflowObservability.ts) distinguish retries, checkpoint replay and completion by run and node. The [persistence tests](../../../apps/backend/tests/workflows/lessonGenerationPersistence.test.ts) cover atomic adoption, replacement of learner state and compensation. A completed run proves that content was committed, while the explanation's factual and teaching quality still requires the [testing and quality guidance](../09-section-tools/02-p-testing-quality.md).
 
 Failed document-source attempts retain `error.details.substages` with elapsed milliseconds and outcomes for project loading, PDF extraction, asset staging, captioning and provider-result persistence. The same diagnostic reaches the failed node and terminal run through the existing workflow failure records. A deadline snapshot includes interrupted work even when a dependency ignores cancellation; substage diagnostics contain technical error fields rather than source text, filenames, image bytes or captions. These observations identify the failing boundary without establishing the cause of an earlier run that lacks them.
 

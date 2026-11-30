@@ -1,6 +1,12 @@
-import { resolvePlaybackNarration, segmentLessonPlayback } from '@shared/lessonPlayback';
-import { isValidLessonPlayback, LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
-import { hasPreparedVisualSections, playbackVisualSections } from '@shared/playbackVisualSections';
+import { resolvePlaybackNarration, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import {
+  isValidLessonPlayback,
+  LessonPlaybackBlockSchema,
+} from '@shared/playback/lessonPlaybackSchema';
+import {
+  hasPreparedVisualSections,
+  playbackVisualSections,
+} from '@shared/playback/playbackVisualSections';
 import { expect, test } from 'vitest';
 
 test.each([

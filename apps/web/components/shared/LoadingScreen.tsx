@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import logoUrl from '../../assets/logo.svg';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
-import type { GenerationProgressSnapshot } from '../../services/openrouter/generationProgress.ts';
+import type { GenerationProgressSnapshot } from '../../services/openrouter/course/generationProgress.ts';
 import GenerationProgress from './GenerationProgress.tsx';
 import ThinkingStream from './ThinkingStream.tsx';
 

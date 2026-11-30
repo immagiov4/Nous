@@ -1,11 +1,11 @@
-import { PDF_SCANNED_PAGE_LIMIT_MESSAGE } from '@shared/pdfTranscription';
+import { PDF_SCANNED_PAGE_LIMIT_MESSAGE } from '@shared/pdf/pdfTranscription';
 import {
   SOURCE_INGESTION_REQUIRED_MESSAGE,
   SOURCE_PREPARATION_CANCELLED_MESSAGE,
   SOURCE_PREPARATION_INTERRUPTED_MESSAGE,
   SOURCE_PREPARATION_UNUSABLE_MESSAGE,
   SOURCE_STAGING_UNAVAILABLE_MESSAGE,
-} from '@shared/sourcePreparation';
+} from '@shared/source/sourcePreparation';
 import { COURSE_PLANNING_MESSAGES } from './coursePlanningMessages';
 import { MODEL_PROFILE_MESSAGES } from './modelProfileMessages';
 

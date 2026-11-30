@@ -1,6 +1,6 @@
-import { type FormulaSpotlightData, resolveFormulaReferences } from '@shared/formulaSpotlight';
-import type { PlaybackMotionEvent, PlaybackRange } from '@shared/lessonPlayback';
-import type { alignedWordTimes } from '@shared/playbackWordTiming';
+import type { PlaybackMotionEvent, PlaybackRange } from '@shared/playback/lessonPlayback';
+import type { alignedWordTimes } from '@shared/playback/playbackWordTiming';
+import { type FormulaSpotlightData, resolveFormulaReferences } from '@shared/text/formulaSpotlight';
 import {
   type CaptionRun,
   captionAnchorSpan,

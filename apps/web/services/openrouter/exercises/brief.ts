@@ -1,5 +1,5 @@
-import { EXERCISE_TASK_DISCLOSURE_RULE } from '@shared/lessonGenerationPolicy';
-import { clipSourceExcerptText } from '@shared/sourceTextSlice';
+import { EXERCISE_TASK_DISCLOSURE_RULE } from '@shared/lesson/lessonGenerationPolicy';
+import { clipSourceExcerptText } from '@shared/source/sourceTextSlice';
 import type {
   ApplicationExerciseNode,
   LearningPlan,
@@ -13,8 +13,12 @@ import { flattenPathNodes } from '../../../utils/learning/pathNodes.ts';
 import { readCompleteMarkdownPlaceholderRange } from '../../../utils/markdown/codeRanges.ts';
 import { stripInlineQuizMarkers } from '../../../utils/reader/inlineQuiz.ts';
 import { clipText } from '../../../utils/text.ts';
-import { MEDIUM_REASONING_CONFIG, MODEL_REASONING, teacherInstruction } from '../config.ts';
-import { callOpenRouter, parseCleanJson, retryWithBackoff } from '../shared.ts';
+import {
+  MEDIUM_REASONING_CONFIG,
+  MODEL_REASONING,
+  teacherInstruction,
+} from '../transport/config.ts';
+import { callOpenRouter, parseCleanJson, retryWithBackoff } from '../transport/shared.ts';
 
 interface ExerciseBriefDraft {
   briefMarkdown?: unknown;

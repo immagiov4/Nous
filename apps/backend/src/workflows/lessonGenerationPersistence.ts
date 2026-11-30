@@ -1,24 +1,24 @@
 import { isDeepStrictEqual } from 'node:util';
-import { deriveLegacyLessonContent } from '@shared/lessonContent';
-import { LessonQuizStateSchema } from '@shared/lessonQuizState';
+import { deriveLegacyLessonContent } from '@shared/lesson/lessonContent';
+import { LessonQuizStateSchema } from '@shared/lesson/lessonQuizState';
 import {
   canonicalizeLessonNodeContent,
   ProjectSnapshotWireError,
-} from '@shared/projectSnapshotWire';
+} from '@shared/project/projectSnapshotWire';
 
 import type { Sql } from 'postgres';
 
-import type { ProjectAssetWriter } from '../projects/projectAsset.js';
-import { findProjectLessonSection } from '../projects/projectLesson.js';
-import { applyProjectPatch } from '../projects/projectPatch.js';
-import { patchProjectInTransaction } from '../projects/projectTransaction.js';
+import type { ProjectAssetWriter } from '../projects/assets/projectAsset.js';
+import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
+import { applyProjectPatch } from '../projects/persistence/projectPatch.js';
+import { patchProjectInTransaction } from '../projects/persistence/projectTransaction.js';
 import type {
   LearningPlanNodeSnapshot,
   LearningPlanSnapshot,
   ProjectPatch,
   ProjectSnapshot,
   ProjectStore,
-} from '../projects/types.js';
+} from '../projects/persistence/types.js';
 import { buildResearchDossier } from '../services/lesson-generation/lessonGenerationResearch.js';
 import { mergeProjectDocumentAssets } from '../services/lesson-generation/lessonGenerationSources.js';
 import { timestampIso } from '../utils/time.js';

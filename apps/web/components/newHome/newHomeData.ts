@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
-import { ensureProjectCover } from '../../services/projects/courseCover.ts';
-import { getCourseSourceDescriptors } from '../../services/projects/courseSources.ts';
+import { ensureProjectCover } from '../../services/projects/assets/courseCover.ts';
 import {
   getProjectStorageErrorDiagnostic,
   ProjectStorageError,
-} from '../../services/projects/projectRepository.ts';
+} from '../../services/projects/repository/projectRepository.ts';
+import { getCourseSourceDescriptors } from '../../services/projects/sources/courseSources.ts';
 import type {
   CourseSourceDescriptor,
   FileData,
