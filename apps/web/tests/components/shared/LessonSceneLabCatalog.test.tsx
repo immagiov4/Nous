@@ -55,6 +55,18 @@ describe('lab catalog rendering', () => {
     expect(container.querySelectorAll('.q-branches-out')).toHaveLength(1);
   });
 
+  test('exposes the numbered stack as an ordered list in both reader variants', () => {
+    const scene = example('stack');
+    const { getByRole, getAllByRole, rerender } = render(<LessonSceneVisual scene={scene} />);
+    for (const variant of ['default', 'bare'] as const) {
+      if (variant === 'bare') rerender(<LessonSceneVisual scene={scene} variant="bare" />);
+      expect(getByRole('list').tagName).toBe('OL');
+      const rows = getAllByRole('listitem');
+      expect(rows).toHaveLength(scene.items.length);
+      scene.items.forEach(({ label }, index) => expect(rows[index]).toHaveTextContent(label));
+    }
+  });
+
   test('preserves the funnel common scale including partial cells', () => {
     const { container } = render(<LessonSceneVisual scene={example('funnel')} />);
     expect(container.querySelectorAll('.q-funnel-cell')).toHaveLength(30);

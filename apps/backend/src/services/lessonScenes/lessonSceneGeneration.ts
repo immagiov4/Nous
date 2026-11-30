@@ -1062,9 +1062,13 @@ const checkBarScale = async (
 
 const findOrderedDraftProblems = (
   draft: SceneDraft,
-  useOrderedSceneSelection: boolean
+  {
+    useOrderedSceneSelection = true,
+    stackStageLimit,
+  }: Pick<GenerateLessonSceneInput, 'useOrderedSceneSelection' | 'stackStageLimit'>
 ): string[] => {
-  if (draft.type !== 'steps' && draft.type !== 'process') return [];
+  const usesStageCards = draft.type === 'stack' && stackStageLimit !== undefined;
+  if (draft.type !== 'steps' && draft.type !== 'process' && !usesStageCards) return [];
   if (!useOrderedSceneSelection && draft.type === 'process') {
     return draft.items.length > LESSON_SCENE_LIMITS.items
       ? [`The process card takes at most ${LESSON_SCENE_LIMITS.items} entries.`]
@@ -1143,7 +1147,7 @@ const findDraftProblems = (
   input: Pick<GenerateLessonSceneInput, 'narration' | keyof SceneSelection>
 ): string[] => [
   ...findMatrixDraftProblems(scene),
-  ...findOrderedDraftProblems(draft, input.useOrderedSceneSelection ?? true),
+  ...findOrderedDraftProblems(draft, input),
   ...(draft.type === 'process' &&
   input.stackStageLimit !== undefined &&
   draft.items.length <= input.stackStageLimit

@@ -5006,6 +5006,7 @@ test('keeps every stage of an ordered list that is too long for stack', async ()
 test.each([
   'process',
   'steps',
+  'stack',
 ])('requests a correction when a new %s would drop timed stages', async type => {
   const draft = {
     ...orderedDraft(2),
@@ -5013,10 +5014,50 @@ test.each([
     autoplay: true,
     steps: guidedPathScene.steps,
   };
+  const input = unplannedInput(draft.evidence);
   generateStructuredOutputMock.mockResolvedValueOnce(draft);
-  expect(await generateLessonScene(unplannedInput(draft.evidence))).toMatchObject({
+  expect(
+    await generateLessonScene(
+      type === 'stack' ? { ...input, stackStageLimit: STACK_SCENE_MAX_STAGES_V29 } : input
+    )
+  ).toMatchObject({
     kind: 'invalid',
     problems: [expect.stringContaining('guided-path')],
+    diagnostic: { errorStage: 'domain' },
+  });
+});
+
+test('requests a correction when a v29 stack would drop a visible connection', async () => {
+  const stageDraft = orderedDraft(2);
+  const draft = {
+    ...stageDraft,
+    type: 'stack',
+    diagram: {
+      nodes: stageDraft.items.map(({ label }, index) => ({
+        id: `step-${index}`,
+        kind: 'step',
+        label,
+      })),
+      edges: [
+        {
+          from: 'step-0',
+          to: 'step-1',
+          label: 'Then',
+          kind: 'event',
+          evidence: stageDraft.evidence,
+        },
+      ],
+    },
+  };
+  generateStructuredOutputMock.mockResolvedValueOnce(draft);
+  await expect(
+    generateLessonScene({
+      ...unplannedInput(draft.evidence),
+      stackStageLimit: STACK_SCENE_MAX_STAGES_V29,
+    })
+  ).resolves.toMatchObject({
+    kind: 'invalid',
+    problems: [expect.stringContaining('visible connections')],
     diagnostic: { errorStage: 'domain' },
   });
 });
