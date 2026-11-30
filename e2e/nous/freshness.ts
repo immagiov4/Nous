@@ -25,7 +25,7 @@ import type {
   LessonWorkflowSnapshot,
   LessonWorkflowWarning,
 } from '../../packages/shared-types/lessonWorkflowContract';
-import { withRunCleanup } from '../../scripts/run-evidence';
+import { withRunCleanup } from '../../scripts/evidence/run-evidence';
 import {
   PREPARATION_TIMEOUT_CODE,
   PreparationDeadline,

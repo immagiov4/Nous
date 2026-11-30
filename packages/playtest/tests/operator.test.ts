@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { withMutedAudio } from '../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../scripts/development/browser-audio';
 import { groundingFailure } from '../src/inspector/grounding';
 import { SCREENSHOT_PRIVACY_MASK } from '../src/operator/observe';
 import {

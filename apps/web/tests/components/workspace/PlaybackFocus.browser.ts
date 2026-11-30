@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium, firefox, type Page } from 'playwright';
 import { build, loadConfigFromFile, preview } from 'vite';
-import { withMutedAudio } from '../../../../../scripts/browser-audio.ts';
+import { withMutedAudio } from '../../../../../scripts/development/browser-audio.ts';
 
 function focusOutline(element: Element) {
   const style = getComputedStyle(element);

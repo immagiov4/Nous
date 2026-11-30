@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { parse } from 'smol-toml';
 import { expect, it } from 'vitest';
 import * as z from 'zod';
-import { prepareIsolatedProof } from '../../../scripts/isolated-proof-supabase';
+import { prepareIsolatedProof } from '../../../scripts/evidence/isolated-proof-supabase';
 
 it('builds a dedicated UUID project with distinct OS-selected ports and the checkout SQL', async () => {
   const root = await mkdtemp(join(tmpdir(), 'nous-isolated-proof-'));

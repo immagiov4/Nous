@@ -49,7 +49,7 @@ Sources: [AGENTS.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54
 The development process follows a strict sequence of requirement mapping, implementation, and rigorous verification before a pull request (PR) can be merged.
 
 ### PR Selection and Body Contract
-The [Nous PR contract](../../../.agents/skills/write-pr/SKILL.md#nous-contract) defines the body structure. `scripts/github-body.mjs` validates the unconditional format.
+The [Nous PR contract](../../../.agents/skills/write-pr/SKILL.md#nous-contract) defines the body structure. `scripts/automation/github-body.mjs` validates the unconditional format.
 
 - **Problem**: Defines the issue or requirement.
 - **Approach**: Explains the technical solution and architectural choices.
@@ -57,7 +57,7 @@ The [Nous PR contract](../../../.agents/skills/write-pr/SKILL.md#nous-contract) 
 - **👁️ Inspectability** explains how to inspect normal operation and diagnose failures for new or changed behavior.
 - **Testing**: Summarizes CI status and SonarCloud results.
 
-Sources: [PROJECT_RULES.md](../../../PROJECT_RULES.md), [AGENTS.md](../../../AGENTS.md), [scripts/github-body.test.ts](../../../scripts/github-body.test.ts)
+Sources: [PROJECT_RULES.md](../../../PROJECT_RULES.md), [AGENTS.md](../../../AGENTS.md), [scripts/automation/github-body.test.ts](../../../scripts/automation/github-body.test.ts)
 
 ### Verification and Evidence
 Developers and agents must provide observable evidence for every change.
