@@ -35,6 +35,10 @@ export class PlaybackPreparationQueue {
   private concurrency = PLAYBACK_PREPARATION_CONCURRENCY;
   private readonly waiting: (() => void)[] = [];
 
+  get concurrencyLimit() {
+    return this.concurrency;
+  }
+
   setConcurrency(concurrency: number) {
     this.concurrency = concurrency;
     this.drain();

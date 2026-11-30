@@ -74,12 +74,10 @@ export const prepareLessonPlaybackVisual = async (
     };
     let result = await submit();
     while ('runId' in result) {
-      await waitForLessonPlayback(
-        result.runId,
-        target.projectId,
-        new AbortController().signal,
-        result.created === false && !result.visualOnly
-      );
+      await waitForLessonPlayback(result.runId, target.projectId, new AbortController().signal, {
+        optionalPreparation: result.created === false && !result.visualOnly,
+        allowEarlyPersistence: result.created === true,
+      });
       result = await submit();
     }
     const prepared = result.block.prepared;

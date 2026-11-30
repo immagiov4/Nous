@@ -46,7 +46,11 @@ type PreparedPlayback = {
 };
 
 type PreparationRun = { runId: string; ownership: 'created' | 'joined' };
-type PreparationRuns = { active?: PreparationRun; lastWaited?: PreparationRun };
+type PreparationRuns = {
+  active?: PreparationRun;
+  lastWaited?: PreparationRun;
+  submittedAt?: number;
+};
 type PreparationProgress = {
   stage: 'queue' | 'server' | 'download-decode' | 'visual-queue' | 'visuals';
   runs?: PreparationRuns;
@@ -138,6 +142,7 @@ async function requestPreparation({
   const result =
     submitted?.result ??
     playbackServerPreparations.run(() => {
+      runs.submittedAt = performance.now();
       onSubmission();
       const result = submitPreparation(target, runs, blockIndex, listener).finally(() =>
         requests.delete(key)
@@ -195,12 +200,10 @@ async function observePreparation({
   runs.lastWaited = run;
   const attachedAt = performance.now();
   try {
-    await waitForLessonPlayback(
-      response.runId,
-      target.projectId,
-      signal,
-      response.voice !== target.voice ? true : response.visualOnly
-    );
+    await waitForLessonPlayback(response.runId, target.projectId, signal, {
+      optionalPreparation: response.voice !== target.voice || response.visualOnly,
+      allowEarlyPersistence: response.created === true,
+    });
     tracePlayback('preparation', blockIndex, attachedAt, {
       stage: 'server',
       ...run,
@@ -581,7 +584,8 @@ export function useLessonPlayback({
             epoch,
             blockIndex,
             leadTimeMs,
-            ...preparationPace().policy(latest.current.speed),
+            horizonSeconds: preparationPace().policy(latest.current.speed).horizonSeconds,
+            concurrency: queue.current.concurrencyLimit,
             queueWaitMs: timing.queueMs,
           };
         };
@@ -652,14 +656,16 @@ export function useLessonPlayback({
         signal.throwIfAborted();
         if (!isCurrentLesson(playback)) return null;
         const buffer = await getAudio().decode(bytes);
+        signal.throwIfAborted();
+        if (!isCurrentLesson(playback)) return null;
         timing.downloadDecodeMs = performance.now() - deliveredAt;
-        if (progress.runs?.lastWaited?.ownership === 'created') {
+        const submittedAt = progress.runs?.submittedAt;
+        if (submittedAt !== undefined && progress.runs?.lastWaited?.ownership === 'created') {
           const measured = preparationPace();
           const speed = latest.current.speed;
           const previousHorizon = measured.policy(speed).horizonSeconds;
-          measured.record(timing.serverMs + timing.downloadDecodeMs, buffer.duration);
+          measured.record(performance.now() - submittedAt, buffer.duration);
           const policy = measured.policy(speed);
-          queue.current.setConcurrency(policy.concurrency);
           if (policy.horizonSeconds > previousHorizon) void refill.current();
         }
         return { playback, result, buffer };
@@ -804,7 +810,14 @@ export function useLessonPlayback({
       );
       const speed = latest.current.speed;
       const policy = pace.current.get(`${playback.lessonKey}:${requestedVoice}`)?.policy(speed);
-      queue.current.setConcurrency(policy?.concurrency ?? PLAYBACK_PREPARATION_CONCURRENCY);
+      const bufferedSeconds =
+        bufferedRecordings().reduce((sum, { buffer }) => sum + buffer.duration, 0) -
+        (getAudio().activePosition?.time ?? 0);
+      queue.current.setConcurrency(
+        policy && bufferedSeconds / speed >= policy.horizonSeconds
+          ? policy.concurrency
+          : PLAYBACK_PREPARATION_CONCURRENCY
+      );
       const indexes = playbackBufferIndexes(
         timeline,
         intent.current.index,

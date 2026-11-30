@@ -120,12 +120,9 @@ test.each([
   const failed = await completed().json();
   failed.state.run.status = 'failed';
   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(failed)));
-  const waiting = waitForLessonPlayback(
-    'run',
-    'project',
-    new AbortController().signal,
-    optionalVisual
-  );
+  const waiting = waitForLessonPlayback('run', 'project', new AbortController().signal, {
+    optionalPreparation: optionalVisual,
+  });
   if (optionalVisual) await expect(waiting).resolves.toBeUndefined();
   else await expect(waiting).rejects.toThrow();
 });
@@ -133,7 +130,9 @@ test.each([
 test('an optional visual still propagates a polling permission failure', async () => {
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 403 }));
   await expect(
-    waitForLessonPlayback('run', 'project', new AbortController().signal, true)
+    waitForLessonPlayback('run', 'project', new AbortController().signal, {
+      optionalPreparation: true,
+    })
   ).rejects.toThrow();
 });
 
@@ -152,6 +151,25 @@ test('plays the saved block while alignment is still queued', async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+test('a joined preparation can wait for the block key to be released', async () => {
+  const saved = await completed().json();
+  saved.state.run.status = 'running';
+  saved.state.nodes = [{ definitionId: 'persist-block', status: 'completed' }];
+  fetchMock
+    .mockResolvedValueOnce(new Response(JSON.stringify(saved)))
+    .mockResolvedValueOnce(completed());
+  const waiting = waitForLessonPlayback('run', 'project', new AbortController().signal, {
+    allowEarlyPersistence: false,
+  });
+  const elapsed = vi.advanceTimersByTimeAsync(0).then(() => 'waiting for release');
+  await expect(Promise.race([waiting.then(() => 'released'), elapsed])).resolves.toBe(
+    'waiting for release'
+  );
+  streamListener.current?.();
+  await expect(waiting).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
 test('an optional visual releases audio only after terminal cleanup', async () => {
   const cleaning = await completed().json();
   cleaning.state.run.status = 'failed';
@@ -162,11 +180,11 @@ test('an optional visual releases audio only after terminal cleanup', async () =
     .mockResolvedValueOnce(new Response(JSON.stringify(cleaning)))
     .mockResolvedValueOnce(new Response(JSON.stringify(cleaned)));
   let settled = false;
-  const pending = waitForLessonPlayback('run', 'project', new AbortController().signal, true).then(
-    () => {
-      settled = true;
-    }
-  );
+  const pending = waitForLessonPlayback('run', 'project', new AbortController().signal, {
+    optionalPreparation: true,
+  }).then(() => {
+    settled = true;
+  });
   await vi.advanceTimersByTimeAsync(0);
   expect(settled).toBe(false);
   streamListener.current?.();

@@ -117,7 +117,10 @@ export const waitForLessonPlayback = async (
   runId: string,
   projectId: string,
   signal: AbortSignal,
-  optionalPreparation = false
+  {
+    optionalPreparation = false,
+    allowEarlyPersistence = true,
+  }: { optionalPreparation?: boolean; allowEarlyPersistence?: boolean } = {}
 ) => {
   let changed = false;
   let wake: (() => void) | undefined;
@@ -139,6 +142,7 @@ export const waitForLessonPlayback = async (
       } = PlaybackRunSchema.parse(await readWorkflowPollJson(response, PLAYBACK_ERROR));
       if (run.id !== runId || run.projectId !== projectId) throw new Error(PLAYBACK_ERROR);
       const persisted =
+        allowEarlyPersistence &&
         !optionalPreparation &&
         nodes?.some(node => node.definitionId === 'persist-block' && node.status === 'completed');
       return { ...run, persisted };

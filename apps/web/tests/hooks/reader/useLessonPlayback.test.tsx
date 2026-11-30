@@ -172,7 +172,7 @@ test('continues audio preparation after a joined optional visual releases its ru
     'visual-run',
     target.projectId,
     expect.any(AbortSignal),
-    true
+    { optionalPreparation: true, allowEarlyPersistence: false }
   );
   expect(
     vi.mocked(prepareLessonPlayback).mock.calls.filter(([input]) => input.blockId === '0')
@@ -533,21 +533,26 @@ test('prepares beyond one minute after observing an 82-second cold block', async
   }
 });
 
-test('keeps slow future preparations ready across a sequence of short passages', async () => {
-  // The real trace had 16–35s clips followed by 51–83s preparations.
+test('keeps slow successors ready even after the first cold preparations were fast', async () => {
   const passageSeconds = 20;
-  const preparationMs = [1000, 1000, 35_000, ...Array<number>(6).fill(50_000)];
+  const preparationMs = [1000, 1000, 1000, 55_000, 40_000];
   const lesson = preparationMs.map((_, index) => ({
     ...blocks[0],
     id: String(index),
     audio: blocks[0].audio.map(recording => ({ ...recording, durationSeconds: passageSeconds })),
   }));
   vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey: 'a'.repeat(64), blocks: lesson });
+  const submitted = new Set<string>();
   vi.mocked(prepareLessonPlayback).mockImplementation(async request => {
-    const index = Number(request.blockId);
-    await new Promise(resolve => setTimeout(resolve, preparationMs[index]));
-    return { block: lesson[index], voice: 'Kore', model: 'tts' };
+    const blockId = request.blockId;
+    if (submitted.has(blockId))
+      return { block: lesson[Number(blockId)], voice: 'Kore', model: 'tts' };
+    submitted.add(blockId);
+    return { runId: blockId, blockId, voice: 'Kore', created: true };
   });
+  vi.mocked(waitForLessonPlayback).mockImplementation(
+    runId => new Promise(resolve => setTimeout(resolve, preparationMs[Number(runId)]))
+  );
   audio.decode.mockResolvedValue({ duration: passageSeconds } as AudioBuffer);
   audio.append.mockImplementation(async recordings => {
     audio.recordings.push(
@@ -556,7 +561,7 @@ test('keeps slow future preparations ready across a sequence of short passages',
       )
     );
   });
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   const { result, unmount } = renderHook(() =>
     useLessonPlayback({ ...target, initialBlocks: lesson })
   );
@@ -575,7 +580,7 @@ test('keeps slow future preparations ready across a sequence of short passages',
       expect(audio.recordings.map(recording => recording.index)).toContain(index);
       act(() => audio.moveTo(index));
     }
-    expect(prepareLessonPlayback).toHaveBeenCalledTimes(lesson.length);
+    expect(prepareLessonPlayback).toHaveBeenCalledTimes(lesson.length * 2);
     expect(result.current.failed).toBe(false);
   } finally {
     unmount();
