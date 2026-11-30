@@ -1993,9 +1993,8 @@ export async function generateLessonScene(
     const imageOutcome = await tryImageStudio(offered, types, input, model);
     if (imageOutcome) return imageOutcome;
   }
-  const whiteboardHandoff =
-    input.requireWhiteboardValue && diagram?.route === 'catalog' ? diagram : undefined;
-  const catalog = whiteboardHandoff
+  const isWhiteboardHandoff = input.requireWhiteboardValue && diagram?.route === 'catalog';
+  const catalog = isWhiteboardHandoff
     ? catalogSelection({ ...input, studioNarration: undefined }, enabledStudios)
     : selection;
   const { outputSchema, traceStudio: studio, system } = catalog;
@@ -2046,13 +2045,13 @@ export async function generateLessonScene(
   ).then(resolveResponse, error => {
     input.signal.throwIfAborted();
     if (
-      whiteboardHandoff &&
+      isWhiteboardHandoff &&
       catalog.types.includes('concepts') &&
       error instanceof Error &&
       error.name === 'TimeoutError'
     ) {
       const phrases = offered?.phrases ?? segmentStudioPhrases(input.studioNarration ?? '');
-      return retainAuthoredCatalogScene(input, whiteboardHandoff.decisionId, phrases);
+      return retainAuthoredCatalogScene(input, diagram.decisionId, phrases);
     }
     if (!studio && !isInvalidLessonVisualStructuredOutput(error)) throw error;
     if (studio && !isInvalidLessonVisualStructuredOutput(error))
