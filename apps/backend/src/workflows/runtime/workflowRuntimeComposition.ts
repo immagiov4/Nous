@@ -863,21 +863,25 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     ...createTextOnlyPlayback(schema, true, true, true, true, STACK_SCENE_MAX_STAGES_V29),
     compatibilityId: 'prepare-lesson-playback-block-v5',
   });
-  const createWhiteboardPlayback = (schema: typeof LessonSceneSchema) =>
-    createTextOnlyPlayback(schema, true, true, true, true, STACK_SCENE_MAX_STAGES_V29, true);
-  registry.register({
-    current: createTextOnlyPlayback(
-      sceneSchema,
+  const createWhiteboardPlayback = (schema: typeof LessonSceneSchema, audioFirst = false) =>
+    createTextOnlyPlayback(
+      schema,
       true,
       true,
       true,
       true,
       STACK_SCENE_MAX_STAGES_V29,
       true,
-      true
-    ),
+      audioFirst
+    );
+  const [audioFirstPlayback, ...previousAudioFirstPlayback] = stackSceneSchemas.map(schema =>
+    createWhiteboardPlayback(schema, true)
+  );
+  registry.register({
+    current: audioFirstPlayback,
     previous: [
-      ...stackSceneSchemas.map(createWhiteboardPlayback),
+      ...previousAudioFirstPlayback,
+      ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema)),
       ...stackSceneSchemas.map(createStackPlayback),
       ...profiledSceneSchemas.map(schema => createTextOnlyPlayback(schema, true, true, true, true)),
       createTextOnlyPlayback(FrozenPreDiagramStudioSceneSchema, true, true, true),

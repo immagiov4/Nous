@@ -46,36 +46,36 @@ export const prepareLessonPlaybackVisual = async (
   const listener: VisualListener = { signal, submitted: false };
   const serverSignal = new AbortController().signal;
   const queuedAt = performance.now();
+  const sessionId = globalThis.crypto?.randomUUID?.();
+  const submit = () =>
+    playbackServerPreparations.run(
+      () => {
+        listener.signal.throwIfAborted();
+        listener.submitted = true;
+        const request = {
+          projectId: target.projectId,
+          sectionId: target.sectionId,
+          lessonKey: playback.lessonKey,
+          blockId: block.id,
+          voice: DEFAULT_TTS_VOICE,
+          visualOnly: true,
+          decision: sessionId
+            ? {
+                sessionId,
+                epoch: 0,
+                blockIndex: playback.blocks.indexOf(block),
+                leadTimeMs: null,
+                horizonSeconds: 0,
+                concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
+                queueWaitMs: performance.now() - queuedAt,
+              }
+            : undefined,
+        };
+        return prepareLessonPlayback(request, undefined, () => listener.signal.throwIfAborted());
+      },
+      listener.submitted ? serverSignal : listener.signal
+    );
   const prepare = async () => {
-    const sessionId = globalThis.crypto?.randomUUID?.();
-    const submit = () =>
-      playbackServerPreparations.run(
-        () => {
-          listener.signal.throwIfAborted();
-          listener.submitted = true;
-          const request = {
-            projectId: target.projectId,
-            sectionId: target.sectionId,
-            lessonKey: playback.lessonKey,
-            blockId: block.id,
-            voice: DEFAULT_TTS_VOICE,
-            visualOnly: true,
-            decision: sessionId
-              ? {
-                  sessionId,
-                  epoch: 0,
-                  blockIndex: playback.blocks.indexOf(block),
-                  leadTimeMs: null,
-                  horizonSeconds: 0,
-                  concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
-                  queueWaitMs: performance.now() - queuedAt,
-                }
-              : undefined,
-          };
-          return prepareLessonPlayback(request, undefined, () => listener.signal.throwIfAborted());
-        },
-        listener.submitted ? serverSignal : listener.signal
-      );
     let result = await submit();
     while ('runId' in result) {
       await waitForLessonPlayback(result.runId, target.projectId, serverSignal, {
