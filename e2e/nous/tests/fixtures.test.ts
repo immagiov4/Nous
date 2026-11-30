@@ -9,8 +9,8 @@ import { PostgresAccountStore } from '../../../apps/backend/src/account/accountS
 import { PostgresProjectStore } from '../../../apps/backend/src/projects/postgresProjectStore';
 import { PostgresProjectAssetImporter } from '../../../apps/backend/src/projects/projectAssetImport';
 import { buildProjectMeta } from '../../../apps/backend/src/projects/projectMeta';
-import { createLibraryArchiveBlob } from '../../../apps/web/services/projects/libraryArchive';
-import { createProjectArchiveBlob } from '../../../apps/web/services/projects/projectArchive';
+import { createLibraryArchiveBlob } from '../../../apps/web/services/projects/archive/libraryArchive';
+import { createProjectArchiveBlob } from '../../../apps/web/services/projects/archive/projectArchive';
 import type { ProjectSnapshot } from '../../../apps/web/types';
 import type { Story } from '../../../packages/playtest/src/types';
 import { CourseFixtures, importFixture, withFixtureRun } from '../fixtures';

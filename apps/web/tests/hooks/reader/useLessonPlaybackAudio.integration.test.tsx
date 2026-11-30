@@ -14,7 +14,7 @@ import {
   getLessonPlayback,
   prepareLessonPlayback,
 } from '../../../services/openrouter/lessonPlaybackClient.ts';
-import { downloadProjectAssetBytes } from '../../../services/projects/projectAssetClient.ts';
+import { downloadProjectAssetBytes } from '../../../services/projects/assets/projectAssetClient.ts';
 import { LessonPlaybackAudio } from '../../../utils/reader/lessonPlaybackAudio.ts';
 import workletUrl from '../../../utils/reader/signalsmithWorklet?worker&url';
 
@@ -25,7 +25,7 @@ vi.mock('../../../services/openrouter/lessonPlaybackClient.ts', async importOrig
   getLessonPlayback: vi.fn(),
   prepareLessonPlayback: vi.fn(),
 }));
-vi.mock('../../../services/projects/projectAssetClient.ts', () => ({
+vi.mock('../../../services/projects/assets/projectAssetClient.ts', () => ({
   downloadProjectAssetBytes: vi.fn(),
 }));
 

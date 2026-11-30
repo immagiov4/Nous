@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { createApp } from '../../../apps/backend/src/index';
 import { setProjectStoreForTesting } from '../../../apps/backend/src/projects/projectStore';
 import { InMemoryProjectStore } from '../../../apps/backend/tests/helpers/inMemoryProjectStore';
-import { HttpProjectRepository } from '../../../apps/web/services/projects/httpProjectRepository';
+import { HttpProjectRepository } from '../../../apps/web/services/projects/repository/httpProjectRepository';
 import { AppState, type ProjectSnapshot } from '../../../apps/web/types';
 import { SOURCE_TRANSFER_LIMITS } from '../../../packages/shared-types/sourceTransfer';
 import { createFakeCloudflareProxy } from '../fakeCloudflareProxy';

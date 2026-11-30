@@ -4,7 +4,7 @@ import {
   prepareUploadedCourseSource,
   readSourceFileData,
 } from '../../../../hooks/workspace/controller/controllerContext.ts';
-import { decodeTextBase64 } from '../../../../services/projects/projectSource.ts';
+import { decodeTextBase64 } from '../../../../services/projects/sources/projectSource.ts';
 
 test('readSourceFileData accepts markdown uploads with missing mime type', async () => {
   const file = new File(['# Titolo\n\nContenuto'], 'notes.md');

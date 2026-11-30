@@ -44,7 +44,7 @@ import {
 } from '../../../components/workspace/playback/stageMotion.ts';
 import type { WorkspaceReaderContentModel } from '../../../components/workspace/shell/types.ts';
 import { prepareLessonPlaybackVisual } from '../../../services/openrouter/lessonPlaybackVisualClient.ts';
-import { resolveProjectVisual } from '../../../services/projects/projectVisualResolver.ts';
+import { resolveProjectVisual } from '../../../services/projects/assets/projectVisualResolver.ts';
 import { useShouldAnimate } from '../../../utils/motion/useShouldAnimate.ts';
 import { controllerScene } from '../../helpers/playbackQuestion.ts';
 
@@ -52,7 +52,7 @@ vi.mock('../../../utils/motion/useShouldAnimate.ts', () => ({ useShouldAnimate: 
 vi.mock('../../../services/openrouter/lessonPlaybackVisualClient.ts', () => ({
   prepareLessonPlaybackVisual: vi.fn(),
 }));
-vi.mock('../../../services/projects/projectVisualResolver.ts', () => ({
+vi.mock('../../../services/projects/assets/projectVisualResolver.ts', () => ({
   resolveProjectVisual: vi.fn(),
 }));
 

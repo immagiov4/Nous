@@ -445,12 +445,12 @@
       "count": 3
     }
   },
-  "apps/web/services/projects/courseSources.ts": {
+  "apps/web/services/projects/sources/courseSources.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
-  "apps/web/services/projects/legacyAnnotationRecovery.ts": {
+  "apps/web/services/projects/repository/legacyAnnotationRecovery.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
@@ -458,12 +458,12 @@
       "count": 1
     }
   },
-  "apps/web/services/projects/libraryArchive.ts": {
+  "apps/web/services/projects/archive/libraryArchive.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 3
     }
   },
-  "apps/web/services/projects/projectSnapshot.ts": {
+  "apps/web/services/projects/repository/projectSnapshot.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 2
     },
@@ -471,12 +471,12 @@
       "count": 1
     }
   },
-  "apps/web/services/projects/projectSource.ts": {
+  "apps/web/services/projects/sources/projectSource.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
-  "apps/web/services/projects/sourceWarningSummary.ts": {
+  "apps/web/services/projects/sources/sourceWarningSummary.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }

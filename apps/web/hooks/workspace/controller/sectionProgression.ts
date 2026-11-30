@@ -24,7 +24,10 @@ import {
   LESSON_SOURCE_UNAVAILABLE_MESSAGE,
   LessonSourceUnavailableError,
 } from '../../../services/openrouter/lessonGenerationClient.ts';
-import { loadDocumentText, releaseDocumentText } from '../../../services/projects/documentText';
+import {
+  loadDocumentText,
+  releaseDocumentText,
+} from '../../../services/projects/sources/documentText';
 import {
   selectIsBlocking,
   type WorkspaceWorkflowId,

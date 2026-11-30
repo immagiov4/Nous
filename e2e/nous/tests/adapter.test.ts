@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostgresAccountStore } from '../../../apps/backend/src/account/accountStore';
 import { PostgresProjectStore } from '../../../apps/backend/src/projects/postgresProjectStore';
 import { buildProjectMeta } from '../../../apps/backend/src/projects/projectMeta';
-import { createProjectArchiveBlob } from '../../../apps/web/services/projects/projectArchive';
+import { createProjectArchiveBlob } from '../../../apps/web/services/projects/archive/projectArchive';
 import { openOperatorSession } from '../../../packages/playtest/src/operator/session';
 import { runPlaytest } from '../../../packages/playtest/src/runner';
 import { loadPersonas, loadStories } from '../../../packages/playtest/src/stories';

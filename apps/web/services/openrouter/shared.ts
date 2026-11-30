@@ -5,7 +5,7 @@ import {
   decodeTextBase64,
   detectStoredSourceFileKind,
   isPdfFileData,
-} from '../projects/projectSource.ts';
+} from '../projects/sources/projectSource.ts';
 import { isOpenRouterBase64MediaInlineSafe } from './payloadLimits.ts';
 import type { FileData } from './types.ts';
 

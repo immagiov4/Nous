@@ -1,7 +1,7 @@
 import { FileArchive, FileText, Folder } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';
-import { createFileObjectUrl } from '../../../services/projects/projectSource.ts';
+import { createFileObjectUrl } from '../../../services/projects/sources/projectSource.ts';
 import type { FileData } from '../../../types.ts';
 import type { ResolvedLessonSourceReference } from '../../../utils/context/sourceMaterial.ts';
 

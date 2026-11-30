@@ -4,7 +4,7 @@ import {
   acknowledgeSectionPatch,
   buildAutosaveSignature,
   buildPersistenceSignature,
-} from '../../../services/projects/persistenceSignature.ts';
+} from '../../../services/projects/repository/persistenceSignature.ts';
 import { createEmptyWorkspaceDomainState } from '../../../services/workspace/domain.ts';
 import type { WorkspaceDomainState } from '../../../types.ts';
 import { updateLessons } from '../../../utils/learning/pathNodes.ts';

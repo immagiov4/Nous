@@ -70,7 +70,7 @@ Sources: [apps/backend/src/projects/sourceIngestion.ts:24-150](https://github.co
 3. **Collision Handling**: It assigns collision-free identities to sources with the same name.
 4. **Failure Reporting**: If every file in a collection is unusable, the system throws a `SourcePreparationUnusableError` with specific reasons (e.g., `no-usable-text`, `parser-failed`).
 
-Sources: [apps/backend/src/projects/sourceIngestion.ts:160-200](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts#L160-L200), [apps/web/tests/services/projects/courseSources.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/services/projects/courseSources.test.ts)
+Sources: [apps/backend/src/projects/sourceIngestion.ts:160-200](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts#L160-L200), [apps/web/tests/services/projects/sources/courseSources.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/services/projects/courseSources.test.ts)
 
 ## Document Extraction
 

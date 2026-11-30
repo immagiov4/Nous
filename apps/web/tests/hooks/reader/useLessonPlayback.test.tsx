@@ -16,7 +16,7 @@ import {
   subscribeToPlaybackChanges,
   waitForLessonPlayback,
 } from '../../../services/openrouter/lessonPlaybackClient.ts';
-import { downloadProjectAssetBytes } from '../../../services/projects/projectAssetClient.ts';
+import { downloadProjectAssetBytes } from '../../../services/projects/assets/projectAssetClient.ts';
 import type { LessonPlaybackAudio } from '../../../utils/reader/lessonPlaybackAudio.ts';
 import { loadSceneIconNodes } from '../../../utils/visuals/sceneIconNodes.ts';
 
@@ -37,7 +37,7 @@ vi.mock('../../../services/openrouter/lessonPlaybackClient.ts', async importOrig
   waitForLessonPlayback: vi.fn(),
   subscribeToPlaybackChanges: vi.fn(() => () => {}),
 }));
-vi.mock('../../../services/projects/projectAssetClient.ts', () => ({
+vi.mock('../../../services/projects/assets/projectAssetClient.ts', () => ({
   downloadProjectAssetBytes: vi.fn(),
 }));
 

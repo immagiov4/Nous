@@ -8,7 +8,7 @@ import { createEntityId } from '../../utils/ids.ts';
 import { isBinaryFile } from '../../utils/project/codebaseBundle.ts';
 import { normalizeLineEndings } from '../../utils/text.ts';
 import { timestampIso } from '../../utils/time.ts';
-import { decodeBase64Bytes, encodeBytesBase64 } from '../projects/projectSource.ts';
+import { decodeBase64Bytes, encodeBytesBase64 } from '../projects/sources/projectSource.ts';
 import {
   EXERCISE_MAX_ENTRIES,
   EXERCISE_MAX_ENTRY_CHARS,

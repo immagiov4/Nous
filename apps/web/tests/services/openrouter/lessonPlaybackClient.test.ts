@@ -6,7 +6,7 @@ const { fetchMock, subscribe, streamListener } = vi.hoisted(() => ({
   subscribe: vi.fn(),
   streamListener: { current: null as null | (() => void) },
 }));
-vi.mock('../../../services/projects/projectRevisionStream.ts', () => ({
+vi.mock('../../../services/projects/repository/projectRevisionStream.ts', () => ({
   subscribeToProjectRevisionStream: subscribe,
 }));
 vi.mock('../../../services/auth/supabaseAuth.ts', () => ({ fetchWithSupabaseAuth: fetchMock }));

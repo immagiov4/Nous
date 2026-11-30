@@ -1,4 +1,4 @@
-import * as documentTextService from '../../../services/projects/documentText';
+import * as documentTextService from '../../../services/projects/sources/documentText';
 import { buildConversationNoteCatalog } from '../../../utils/context/conversationNoteCatalog.ts';
 import { createDeferred } from '../../helpers/deferred';
 // @vitest-environment jsdom

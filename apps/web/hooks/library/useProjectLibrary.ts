@@ -11,32 +11,31 @@ import {
 } from '../../services/auth/supabaseAuth.ts';
 import { pushNousDebugTrace } from '../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../services/core/errorMessage.ts';
-import { ensureProjectCover } from '../../services/projects/courseCover.ts';
-import { releaseDocumentText } from '../../services/projects/documentText';
-import {
-  getProjectRequestId,
-  HttpProjectRepository,
-} from '../../services/projects/httpProjectRepository.ts';
-import { recoverLegacyAnnotations } from '../../services/projects/legacyAnnotationRecovery.ts';
-import { LibraryArchivePartialImportError } from '../../services/projects/libraryArchive.ts';
-import { warnImportRefreshFailed } from '../../services/projects/libraryArchiveDiagnostics.ts';
+import { LibraryArchivePartialImportError } from '../../services/projects/archive/libraryArchive.ts';
+import { warnImportRefreshFailed } from '../../services/projects/archive/libraryArchiveDiagnostics.ts';
 import {
   importLibraryArchive,
   type LibraryBackupImportResult,
-} from '../../services/projects/libraryArchiveImport.ts';
-import {
-  acknowledgeSectionPatch,
-  buildAutosaveSignature,
-} from '../../services/projects/persistenceSignature';
+} from '../../services/projects/archive/libraryArchiveImport.ts';
 import {
   createProjectArchiveBlob,
   getProjectArchiveExtension,
-} from '../../services/projects/projectArchive.ts';
-import { downloadProjectAssetBytes } from '../../services/projects/projectAssetClient.ts';
+} from '../../services/projects/archive/projectArchive.ts';
+import { ensureProjectCover } from '../../services/projects/assets/courseCover.ts';
+import { downloadProjectAssetBytes } from '../../services/projects/assets/projectAssetClient.ts';
 import {
   invalidateProjectImageUrls,
   reconcileProjectImageUrls,
-} from '../../services/projects/projectImageUrls.ts';
+} from '../../services/projects/assets/projectImageUrls.ts';
+import {
+  getProjectRequestId,
+  HttpProjectRepository,
+} from '../../services/projects/repository/httpProjectRepository.ts';
+import { recoverLegacyAnnotations } from '../../services/projects/repository/legacyAnnotationRecovery.ts';
+import {
+  acknowledgeSectionPatch,
+  buildAutosaveSignature,
+} from '../../services/projects/repository/persistenceSignature';
 import {
   type LibraryExportProgressListener,
   type ProjectPersistenceOptions,
@@ -44,12 +43,17 @@ import {
   type ProjectSnapshotWithRevision,
   ProjectStorageError,
   REMOTE_PROJECT_DELETED_MESSAGE,
-} from '../../services/projects/projectRepository';
+} from '../../services/projects/repository/projectRepository';
 import {
   createProjectSnapshot,
   normalizeStoredProject,
-} from '../../services/projects/projectSnapshot';
-import { markSyncError, markSyncSaved, markSyncSaving } from '../../services/projects/syncState.ts';
+} from '../../services/projects/repository/projectSnapshot';
+import {
+  markSyncError,
+  markSyncSaved,
+  markSyncSaving,
+} from '../../services/projects/repository/syncState.ts';
+import { releaseDocumentText } from '../../services/projects/sources/documentText';
 import { prepareSnapshotForHydration } from '../../services/workspace/controller/snapshotHydration.ts';
 import { resolvePersistedAppState } from '../../services/workspace/persistence';
 import type {
