@@ -3,7 +3,7 @@ import {
   createGeneratedVisualRetryCoordinator,
   loadStoredDocumentSourceFile,
 } from '../../app/useReaderShellProps.ts';
-import { ProjectStorageError } from '../../services/projects/projectRepository.ts';
+import { ProjectStorageError } from '../../services/projects/repository/projectRepository.ts';
 import type { LessonGeneratedVisualBlock, LessonNode, LessonVisualRetryPlan } from '../../types.ts';
 
 const buildPlan = (slotId: string): LessonVisualRetryPlan => ({

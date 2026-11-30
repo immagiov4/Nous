@@ -15,10 +15,10 @@ import { clearSupabaseSession, saveSupabaseSession } from '../../../services/aut
 import {
   resolveProjectImageAsset,
   resolveProjectVisual,
-} from '../../../services/projects/projectVisualResolver.ts';
+} from '../../../services/projects/assets/projectVisualResolver.ts';
 import { createDeferred } from '../../helpers/deferred.ts';
 
-vi.mock('../../../services/projects/projectVisualResolver.ts', () => ({
+vi.mock('../../../services/projects/assets/projectVisualResolver.ts', () => ({
   resolveProjectVisual: vi.fn(),
   resolveProjectImageAsset: vi.fn(),
 }));

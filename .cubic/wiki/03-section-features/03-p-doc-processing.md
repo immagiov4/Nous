@@ -3,10 +3,10 @@
 
 The following files were used as context for generating this wiki page:
 
-- [apps/backend/src/projects/sources/sourceIngestion.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts)
+- [apps/backend/src/projects/sourceIngestion.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts)
 - [apps/backend/src/services/lessonGenerationSources.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationSources.ts)
-- [apps/backend/src/projects/persistence/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts)
-- [apps/backend/src/projects/sources/sourceArchive.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceArchive.ts)
+- [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts)
+- [apps/backend/src/projects/sourceArchive.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceArchive.ts)
 - [apps/backend/src/services/pdfTextExtractor.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/pdfTextExtractor.ts)
 - [apps/backend/src/services/youtubeResearch.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/youtubeResearch.ts)
 
@@ -18,7 +18,7 @@ Source Ingestion & Processing manages the lifecycle of transforming raw user upl
 
 The pipeline ensures high availability and consistency by using asynchronous preparation for large files, collision-resistant storage, and transactional metadata updates. It supports various source kinds, including standalone documents, YouTube transcripts, and codebase archives.
 
-Sources: [apps/backend/src/projects/sources/sourceIngestion.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts), [apps/backend/src/services/lessonGenerationSources.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationSources.ts)
+Sources: [apps/backend/src/projects/sourceIngestion.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts), [apps/backend/src/services/lessonGenerationSources.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationSources.ts)
 
 ## System Architecture
 
@@ -46,7 +46,7 @@ flowchart TD
 
 This flow ensures that large-scale processing, such as OCR or deep archive indexing, does not block the primary application database.
 
-Sources: [apps/backend/src/projects/persistence/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/src/projects/sources/sourceIngestion.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts)
+Sources: [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/src/projects/sourceIngestion.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts)
 
 ## Source Ingestion Pipeline
 
@@ -61,7 +61,7 @@ The ingestion pipeline validates and prepares collections of sources for a proje
 | `documentIndex` | A structured map of chunks, sequences, and heading paths used for retrieval. |
 | `sourceHash` | Ensures that a prepared source is only reprocessed if the underlying bytes change. |
 
-Sources: [apps/backend/src/projects/sources/sourceIngestion.ts:24-150](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts#L24-L150), [apps/backend/tests/services/sourceIngestion.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/sourceIngestion.test.ts)
+Sources: [apps/backend/src/projects/sourceIngestion.ts:24-150](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts#L24-L150), [apps/backend/tests/services/sourceIngestion.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/sourceIngestion.test.ts)
 
 ### Processing Logic
 
@@ -70,7 +70,7 @@ Sources: [apps/backend/src/projects/sources/sourceIngestion.ts:24-150](https://g
 3. **Collision Handling**: It assigns collision-free identities to sources with the same name.
 4. **Failure Reporting**: If every file in a collection is unusable, the system throws a `SourcePreparationUnusableError` with specific reasons (e.g., `no-usable-text`, `parser-failed`).
 
-Sources: [apps/backend/src/projects/sources/sourceIngestion.ts:160-200](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts#L160-L200), [apps/web/tests/services/projects/courseSources.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/services/projects/courseSources.test.ts)
+Sources: [apps/backend/src/projects/sourceIngestion.ts:160-200](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceIngestion.ts#L160-L200), [apps/web/tests/services/projects/courseSources.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/services/projects/courseSources.test.ts)
 
 ## Document Extraction
 
@@ -111,7 +111,7 @@ Archives (ZIP files) are treated as codebase sources. The `indexSourceArchive` f
 * **Size Limits**: Enforces limits on entry count, per-file bytes, and total expanded bytes.
 * **Metadata**: Generates a `representationHash` for the prepared index independently of the original ZIP hash.
 
-Sources: [apps/backend/src/projects/sources/sourceArchive.ts:50-250](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceArchive.ts#L50-L250), [apps/backend/tests/projects/sources/sourceArchive.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/sourceArchive.test.ts)
+Sources: [apps/backend/src/projects/sourceArchive.ts:50-250](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/sourceArchive.ts#L50-L250), [apps/backend/tests/projects/sourceArchive.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/sourceArchive.test.ts)
 
 ## Storage and Persistence
 
@@ -125,7 +125,7 @@ When a project is saved, the store uses a single transaction to:
 3. Save the `project_snapshots`.
 4. Queue orphaned source objects for deletion if the transaction fails or if they are replaced.
 
-Sources: [apps/backend/src/projects/persistence/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/tests/projects/persistence/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
+Sources: [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/tests/projects/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
 
 ## Summary
 

@@ -17,19 +17,22 @@ import { getErrorMessage } from '../../../services/core/errorMessage.ts';
 import { recordFeedbackWorkflowSnapshot } from '../../../services/feedback/browserDiagnostics.ts';
 import type { CourseInterviewSnapshot } from '../../../services/openrouter/course/courseInterviewClient.ts';
 import { createGenerationProgressBridge } from '../../../services/openrouter/course/generationProgress.ts';
-import { sortSourceFiles } from '../../../services/projects/courseSources.ts';
-import { loadDocumentText } from '../../../services/projects/documentText';
-import { ProjectStorageError } from '../../../services/projects/projectRepository.ts';
+import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
 import {
   COURSE_INTERVIEW_INITIAL_MESSAGE_KEY,
   createProjectId,
   createProjectSnapshot,
-} from '../../../services/projects/projectSnapshot.ts';
-import { getProjectSourceName, isZipFileData } from '../../../services/projects/projectSource.ts';
+} from '../../../services/projects/repository/projectSnapshot.ts';
+import { sortSourceFiles } from '../../../services/projects/sources/courseSources.ts';
+import { loadDocumentText } from '../../../services/projects/sources/documentText';
+import {
+  getProjectSourceName,
+  isZipFileData,
+} from '../../../services/projects/sources/projectSource.ts';
 import {
   ASSESSMENT_SOURCE_ARCHIVE_PREVIEW_BUDGET_CHARS,
   formatSourceArchiveIndex,
-} from '../../../services/projects/sourceArchive.ts';
+} from '../../../services/projects/sources/sourceArchive.ts';
 import {
   AppState,
   type FileData,

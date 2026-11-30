@@ -1,7 +1,7 @@
 import type { CourseSourceDescriptor } from '../../../types.ts';
 import { clipText, normalizeLineEndings } from '../../../utils/text.ts';
-import { formatCourseSourceSetContext } from '../../projects/courseSources.ts';
-import { decodeTextBase64Preview } from '../../projects/projectSource.ts';
+import { formatCourseSourceSetContext } from '../../projects/sources/courseSources.ts';
+import { decodeTextBase64Preview } from '../../projects/sources/projectSource.ts';
 import { getPdfTextSession } from '../artifacts/pdfAssets.ts';
 import { type FileData, isPdfFile } from '../transport/shared.ts';
 

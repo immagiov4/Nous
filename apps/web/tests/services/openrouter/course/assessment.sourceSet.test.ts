@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { buildAssessmentDocumentContextFromSourceSet } from '../../../../services/openrouter/course/assessment.ts';
-import { buildCourseSourceDescriptors } from '../../../../services/projects/courseSources.ts';
-import { encodeTextBase64 } from '../../../../services/projects/projectSource.ts';
+import { buildCourseSourceDescriptors } from '../../../../services/projects/sources/courseSources.ts';
+import { encodeTextBase64 } from '../../../../services/projects/sources/projectSource.ts';
 
 test('multi-source assessment context preserves every independent source index', () => {
   const sources = buildCourseSourceDescriptors([

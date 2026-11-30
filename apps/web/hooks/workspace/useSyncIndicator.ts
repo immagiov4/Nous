@@ -3,7 +3,7 @@ import {
   getSyncState,
   onSyncStateChange,
   type SyncState,
-} from '../../services/projects/syncState.ts';
+} from '../../services/projects/repository/syncState.ts';
 
 export interface SyncIndicatorState {
   syncState: SyncState;

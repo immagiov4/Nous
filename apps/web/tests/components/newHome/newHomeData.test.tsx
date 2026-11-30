@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { ProjectStorageError } from '../../../services/projects/projectRepository.ts';
+import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
 import type { SavedProjectMeta } from '../../../types.ts';
 
 const ensureProjectCoverMock = vi.hoisted(() => vi.fn());
 
-vi.mock('../../../services/projects/courseCover.ts', () => ({
+vi.mock('../../../services/projects/assets/courseCover.ts', () => ({
   ensureProjectCover: ensureProjectCoverMock,
 }));
 

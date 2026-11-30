@@ -10,7 +10,10 @@ import {
   LESSON_SOURCE_UNAVAILABLE_MESSAGE,
   LessonSourceUnavailableError,
 } from '../../services/openrouter/lesson/lessonGenerationClient.ts';
-import { documentTextSourceIdentity, loadDocumentText } from '../../services/projects/documentText';
+import {
+  documentTextSourceIdentity,
+  loadDocumentText,
+} from '../../services/projects/sources/documentText';
 import type {
   ApplicationExerciseNode,
   ContextMenuState,

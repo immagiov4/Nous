@@ -5,12 +5,12 @@ import { join, win32 } from 'node:path';
 import JSZip from 'jszip';
 import type { Page } from 'playwright';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { createLibraryArchiveBlob } from '../../../apps/web/services/projects/libraryArchive';
+import { createLibraryArchiveBlob } from '../../../apps/web/services/projects/archive/libraryArchive';
 import {
   createProjectArchiveBlob,
   inspectProjectArchiveData,
-} from '../../../apps/web/services/projects/projectArchive';
-import { normalizeStoredProject } from '../../../apps/web/services/projects/projectSnapshot';
+} from '../../../apps/web/services/projects/archive/projectArchive';
+import { normalizeStoredProject } from '../../../apps/web/services/projects/repository/projectSnapshot';
 import { parseMarkdownAnalysis } from '../../../apps/web/utils/markdown/codeRanges';
 import { segmentLessonPlayback } from '../../../packages/shared-types/lessonPlayback';
 import {

@@ -4,7 +4,7 @@ import { test } from 'vitest';
 import {
   buildCourseSourceDescriptors,
   createProjectSourceFromDescriptors,
-} from '../../../services/projects/courseSources.ts';
+} from '../../../services/projects/sources/courseSources.ts';
 import type { LessonNode, PdfTextIndex, ProjectSource } from '../../../types.ts';
 import {
   buildContextSourceMaterial,

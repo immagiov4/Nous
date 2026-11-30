@@ -25,16 +25,16 @@ import {
   LessonGenerationBusyError,
   LessonSourceUnavailableError,
 } from '../../../services/openrouter/lesson/lessonGenerationClient.ts';
+import { createProjectArchiveBlob } from '../../../services/projects/archive/projectArchive.ts';
+import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
+import { createProjectSnapshot } from '../../../services/projects/repository/projectSnapshot.ts';
 import {
   buildCourseSourceDescriptors,
   createProjectSourceFromDescriptors,
   formatCourseSourceSetContext,
-} from '../../../services/projects/courseSources';
-import * as documentText from '../../../services/projects/documentText.ts';
-import { createProjectArchiveBlob } from '../../../services/projects/projectArchive.ts';
-import { ProjectStorageError } from '../../../services/projects/projectRepository.ts';
-import { createProjectSnapshot } from '../../../services/projects/projectSnapshot.ts';
-import { createProjectSourceFromFile } from '../../../services/projects/projectSource.ts';
+} from '../../../services/projects/sources/courseSources';
+import * as documentText from '../../../services/projects/sources/documentText.ts';
+import { createProjectSourceFromFile } from '../../../services/projects/sources/projectSource.ts';
 import {
   createWorkspaceWorkflowState,
   invalidateWorkspaceWorkflows,

@@ -3,7 +3,7 @@ import { pushNousDebugTrace } from '../../services/core/debugTrace.ts';
 import {
   getProjectSourceFile,
   getProjectSourceName,
-} from '../../services/projects/projectSource.ts';
+} from '../../services/projects/sources/projectSource.ts';
 import {
   createEmptyWorkspaceDomainState,
   selectActiveSection,

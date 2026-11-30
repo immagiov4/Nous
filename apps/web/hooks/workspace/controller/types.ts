@@ -4,7 +4,7 @@ import type {
   ProjectPersistenceOptions,
   ProjectSaveResult,
   ProjectSnapshotWithRevision,
-} from '../../../services/projects/projectRepository.ts';
+} from '../../../services/projects/repository/projectRepository.ts';
 import type {
   WorkspaceWorkflowId,
   WorkspaceWorkflowState,

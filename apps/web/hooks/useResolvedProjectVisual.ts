@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   type ResolvedProjectVisual,
   resolveProjectVisual,
-} from '../services/projects/projectVisualResolver.ts';
+} from '../services/projects/assets/projectVisualResolver.ts';
 import type { StoredLessonVisual } from '../types.ts';
 import {
   asLegacyLessonVisual,

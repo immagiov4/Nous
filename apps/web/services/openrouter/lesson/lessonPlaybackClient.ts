@@ -9,7 +9,7 @@ import {
 } from '@shared/lessonPlaybackSchema';
 import * as z from 'zod';
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';
-import { subscribeToProjectRevisionStream } from '../../projects/projectRevisionStream.ts';
+import { subscribeToProjectRevisionStream } from '../../projects/repository/projectRevisionStream.ts';
 import { getBackendUrl } from '../transport/config.ts';
 import {
   assertWorkflowPollResponse,

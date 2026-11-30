@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import type { ContextAnswerState } from '../../components/workspace/shell/types.ts';
-import { createProjectId } from '../../services/projects/projectSnapshot.ts';
+import { createProjectId } from '../../services/projects/repository/projectSnapshot.ts';
 import type {
   ContextMenuPlacement,
   ContextMenuState,

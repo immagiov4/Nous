@@ -9,7 +9,7 @@ import { useWorkspaceFileActions } from '../../../hooks/workspace/useWorkspaceFi
 import { setAccountLocale } from '../../../i18n/uiMessages.ts';
 import type { LibraryTree, ProjectSnapshot, SavedProjectMeta } from '../../../types.ts';
 
-vi.mock('../../../services/projects/courseCover.ts', () => ({
+vi.mock('../../../services/projects/assets/courseCover.ts', () => ({
   ensureProjectCover: vi.fn(async () => 'data:image/png;base64,cG5n'),
 }));
 

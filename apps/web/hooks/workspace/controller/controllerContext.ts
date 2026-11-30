@@ -1,4 +1,4 @@
-export { getProjectSourceWarnings } from '../../../services/projects/courseSources.ts';
+export { getProjectSourceWarnings } from '../../../services/projects/sources/courseSources.ts';
 
 import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
 import type { SourcePreparationProgress } from '@shared/sourcePreparation';
@@ -8,12 +8,12 @@ import {
   buildCourseSourceDescriptors,
   createProjectSourceFromDescriptors,
   sortSourceFiles,
-} from '../../../services/projects/courseSources.ts';
+} from '../../../services/projects/sources/courseSources.ts';
 import {
   detectSourceFileKind,
   encodeBytesBase64,
   normalizeSourceFileMimeType,
-} from '../../../services/projects/projectSource.ts';
+} from '../../../services/projects/sources/projectSource.ts';
 import { resolveScreenStateForSnapshot } from '../../../services/workspace/controller/snapshotHydration.ts';
 import type { CourseSourceDescriptor, FileData, ProjectSource } from '../../../types.ts';
 import type { CreateWorkspaceControllerArgs, WorkspaceControllerContext } from './types.ts';

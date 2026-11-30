@@ -140,7 +140,7 @@ describe('Sonar ESLint test classification', () => {
   test('classifies test configuration and atlas fixtures while retaining application checks', async () => {
     const eslint = new ESLint({ overrideConfigFile: 'config/eslint.sonar.config.mjs' });
     const application = await eslint.calculateConfigForFile(
-      'apps/web/services/projects/projectArchive.ts'
+      'apps/web/services/projects/archive/projectArchive.ts'
     );
     const rules = Object.keys(application.rules).filter(rule => application.rules[rule][0] === 2);
     expect(rules.length).toBeGreaterThan(0);

@@ -4,7 +4,7 @@ import { buildDocumentInputContent } from '../../../../services/openrouter/trans
 import {
   encodeBytesBase64,
   encodeTextBase64,
-} from '../../../../services/projects/projectSource.ts';
+} from '../../../../services/projects/sources/projectSource.ts';
 
 test('buildDocumentInputContent serializes markdown and structured text files as plain text source', () => {
   const markdownContent = buildDocumentInputContent(
