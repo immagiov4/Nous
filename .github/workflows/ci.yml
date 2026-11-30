@@ -407,6 +407,23 @@ jobs:
 
       - *setup-node
       - *setup-bun
+
+      - name: Lint changed Supabase migrations
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_SHA: ${{ github.sha }}
+        run: |
+          git diff --name-only --no-renames --diff-filter=AMT -z \
+            "$BASE_SHA" "$MERGE_SHA" -- ':(glob)supabase/migrations/*.sql' > "$RUNNER_TEMP/squawk-migrations"
+          mapfile -d '' -t migrations < "$RUNNER_TEMP/squawk-migrations"
+          if (( ${#migrations[@]} == 0 )); then
+            echo "No added or changed Supabase migrations."
+            exit 0
+          fi
+          bunx --package squawk-cli@2.74.0 squawk --config supabase/.squawk.toml -- "${migrations[@]}"
+
       - *install-dependencies
 
       - name: Prepare previous-production baseline
