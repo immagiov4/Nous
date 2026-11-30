@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { PROJECT_IMPORT_BINARY_KIND } from '@shared/projectImportContract';
 import request from 'supertest';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { withMutedAudio } from '../../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../../scripts/development/browser-audio';
 import { buildPdfPageFixture } from '../fixtures/pdfText.js';
 import { InMemoryProjectStore } from '../helpers/inMemoryProjectStore.js';
 

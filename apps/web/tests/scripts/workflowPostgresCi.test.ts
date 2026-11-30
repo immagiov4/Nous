@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { parse } from 'yaml';
-import { probePackageScripts } from '../../../../scripts/package-script-probe';
+import { probePackageScripts } from '../../../../scripts/automation/package-script-probe';
 
 type WorkflowStep = {
   env?: Record<string, string>;
@@ -169,7 +169,7 @@ describe('workflow PostgreSQL CI contract', () => {
       ].join('\n'),
       'bun run test:caption-rows',
       'bun --tsconfig-override e2e/nous/tsconfig.json apps/web/tests/components/shared/GuidedStepAlignment.browser.tsx',
-      'bun scripts/heavy-run.mjs --label playback-bar -- node apps/web/tests/components/workspace/PlaybackBarLayout.browser.ts',
+      'bun scripts/automation/heavy-run.mjs --label playback-bar -- node apps/web/tests/components/workspace/PlaybackBarLayout.browser.ts',
       'node apps/web/tests/components/workspace/PlaybackFocus.browser.ts',
       'node node_modules/vitest/vitest.mjs run --config apps/web/vitest.config.ts apps/web/tests/components/workspace/ProjectImageLifecycle.test.ts',
       'bun run test:interview-recovery',
@@ -327,7 +327,7 @@ describe('workflow PostgreSQL CI contract', () => {
     ]);
     expect(requireStep('Verify production Compose release configuration')).toMatchObject({
       env: { NOUS_TEST_RELEASE_COMPOSE: '1' },
-      run: 'bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose build argument"',
+      run: 'bun --bun vitest run --config apps/web/vitest.config.ts scripts/deployment/deploy-redeploy.test.ts -t "production Compose build argument"',
     });
   });
 
@@ -379,7 +379,7 @@ describe('workflow PostgreSQL CI contract', () => {
       [
         'set -o pipefail',
         'git diff --name-only --no-renames -z "$BASE_SHA" "$HEAD_SHA" | \\',
-        '  bun run scripts/select-workflow-postgres-contract.ts',
+        '  bun run scripts/evidence/select-workflow-postgres-contract.ts',
         '',
       ].join('\n')
     );

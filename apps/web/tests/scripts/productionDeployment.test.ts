@@ -7,13 +7,13 @@ import { parse } from 'yaml';
 
 import { buildSelfHostedUpdates, validateDeploymentConfig } from '../../../../deploy/config.mjs';
 import { checkHealthEndpoints } from '../../../../deploy/health-smoke.mjs';
-import { bootstrapAdmin } from '../../../../scripts/bootstrap-admin.ts';
 import {
   buildRuntimeConfigScript,
   cacheFrontendAssets,
   getFrontendApiMisrouteResponse,
   resolveStaticFilePath,
-} from '../../../../scripts/serve-production-frontend.ts';
+} from '../../../../scripts/deployment/serve-production-frontend.ts';
+import { bootstrapAdmin } from '../../../../scripts/development/bootstrap-admin.ts';
 
 const DEPLOYMENT_ENV = {
   ADMIN_EMAIL: 'admin@example.com',
@@ -293,6 +293,56 @@ describe('production deployment boundaries', () => {
       success: false,
       error: 'API requests must use the configured backend URL.',
     });
+  });
+
+  test('creates a confirmed admin when the account does not exist', async () => {
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ id: 'new-admin' }, { status: 201 }));
+
+    await expect(bootstrapAdmin(DEPLOYMENT_ENV, request)).resolves.toBe('created');
+    expect(request).toHaveBeenLastCalledWith(
+      'https://auth-internal.example.com/auth/v1/admin/users',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          app_metadata: { role: 'admin' },
+          email: 'admin@example.com',
+          email_confirm: true,
+          password: 'deployment-secret',
+        }),
+      })
+    );
+  });
+
+  test('requires an admin password before contacting the service', async () => {
+    const request = vi.fn<typeof fetch>();
+    await expect(
+      bootstrapAdmin({ ...DEPLOYMENT_ENV, ADMIN_PASSWORD: ' ' }, request)
+    ).rejects.toThrow('ADMIN_PASSWORD is required.');
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  test('stops before writing if the admin account lookup fails', async () => {
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ message: 'Lookup denied' }, { status: 403 }));
+
+    await expect(bootstrapAdmin(DEPLOYMENT_ENV, request)).rejects.toThrow('Lookup denied');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  test('reports a non-JSON create failure without declaring success', async () => {
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ users: [{ id: 'without-email' }] }))
+      .mockResolvedValueOnce(new Response('upstream unavailable', { status: 503 }));
+
+    await expect(bootstrapAdmin(DEPLOYMENT_ENV, request)).rejects.toThrow(
+      'Supabase Admin API returned 503.'
+    );
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   test('promotes an existing account without discarding its app metadata', async () => {
