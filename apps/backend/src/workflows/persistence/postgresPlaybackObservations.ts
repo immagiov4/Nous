@@ -18,12 +18,13 @@ export async function insertPlaybackDecision(
     insert into public.lesson_playback_decisions (
       user_id, project_id, section_id, incarnation_id, lesson_key, block_id,
       run_id, session_id, epoch, block_index, lead_time_ms, horizon_seconds, concurrency,
-      queue_wait_ms
+      queue_wait_ms, received_at
     )
     select p.user_id, p.id, ${input.sectionId}, ${input.incarnationId},
       ${input.lessonKey}, ${input.blockId}, ${input.runId ?? null},
       ${input.sessionId}, ${input.epoch}, ${input.blockIndex},
-      ${input.leadTimeMs}, ${input.horizonSeconds}, ${input.concurrency}, ${input.queueWaitMs}
+      ${input.leadTimeMs}, ${input.horizonSeconds}, ${input.concurrency}, ${input.queueWaitMs},
+      coalesce(${input.receivedAt ?? null}::timestamptz, clock_timestamp())
     from public.projects p
     where p.user_id = ${input.userId} and p.id = ${input.projectId}
     on conflict do nothing

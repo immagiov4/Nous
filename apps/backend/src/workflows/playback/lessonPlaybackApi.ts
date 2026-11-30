@@ -118,6 +118,7 @@ export const createLessonPlaybackApi = (dependencies: {
       return { lessonKey: playback.lessonKey, blocks: playback.blocks };
     },
     prepare: async ({ decision, ...input }) => {
+      const receivedAt = new Date().toISOString();
       if (!ttsClient.getVoiceProfiles().some(profile => profile.id === input.voice)) {
         throw new LessonPlaybackVoiceError();
       }
@@ -129,6 +130,7 @@ export const createLessonPlaybackApi = (dependencies: {
         decision && playback.blocks[decision.blockIndex]?.id === block.id
           ? {
               ...decision,
+              receivedAt,
               userId: input.userId,
               projectId: input.projectId,
               sectionId: input.sectionId,

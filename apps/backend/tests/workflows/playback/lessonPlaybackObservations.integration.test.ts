@@ -109,8 +109,9 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       const second = await start(context, 2, 30_000);
       const first = await start(context, 3, 0);
       await start(context, 4, null);
-      const otherAccount = await start(peer, 0, 120_000);
-      await start(peer, 1, 150_000);
+      await start(context, 8, -900_000);
+      const otherAccount = await start(peer, 0, 55_000);
+      await start(peer, 1, 58_000);
       const claims = [];
       for (let worker = 0; worker < 5; worker++) {
         const claim = await claimNext(4);
@@ -121,9 +122,26 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;
       const warming = await start(context, 5, null);
       expect((await claimNext(2))?.runId).toBe(warming);
-      const audible = await start(context, 6, 0);
+      await start(context, 6, null);
+      const audible = await start(context, 7, 0);
       expect((await claimNext(2))?.runId).toBe(audible);
       expect(await claimNext(2)).toBeNull();
+      await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;
+      const locked = await start(context, 9, 0);
+      const independent = await start(peer, 10, 10_000);
+      await sql.begin(async transaction => {
+        await transaction`select id from public.workflow_runs where id = ${locked} for update`;
+        expect((await claimNext(2))?.runId).toBe(independent);
+      });
+      expect((await claimNext(2))?.runId).toBe(locked);
+
+      await sql.begin(async transaction => {
+        await transaction`lock table public.lesson_playback_decisions in share mode`;
+        const published = await start(context, 11, 0);
+        const [run] =
+          await transaction`select status from public.workflow_runs where id = ${published}`;
+        expect(run?.status).toBe('queued');
+      });
     } finally {
       await sql`delete from public.lesson_playback_decisions where session_id = ${sessionId}`;
       await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;

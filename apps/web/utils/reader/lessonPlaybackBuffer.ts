@@ -1,9 +1,9 @@
-import { PLAYBACK_PREPARATION_CONCURRENCY } from '@shared/playback/lessonPlaybackObservations';
+import {
+  PLAYBACK_BUFFER_SECONDS,
+  PLAYBACK_PREPARATION_CONCURRENCY,
+} from '@shared/playback/lessonPlaybackObservations';
 
-export { PLAYBACK_PREPARATION_CONCURRENCY };
-
-/** Upcoming listening time requested by the lesson player, in wall-clock seconds. */
-export const PLAYBACK_BUFFER_SECONDS = 60;
+export { PLAYBACK_BUFFER_SECONDS, PLAYBACK_PREPARATION_CONCURRENCY };
 
 /** A cancellable FIFO shared by foreground and prefetched preparations. */
 export class PlaybackPreparationQueue {

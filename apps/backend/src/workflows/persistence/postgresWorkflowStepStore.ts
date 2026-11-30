@@ -1,4 +1,7 @@
-import { PLAYBACK_PREPARATION_CONCURRENCY } from '@shared/playback/lessonPlaybackObservations';
+import {
+  PLAYBACK_BUFFER_SECONDS,
+  PLAYBACK_PREPARATION_CONCURRENCY,
+} from '@shared/playback/lessonPlaybackObservations';
 import type { Sql, TransactionSql } from 'postgres';
 import type { WorkflowAiUsageRecord } from '../diagnostics/workflowAiMetering.js';
 import { WorkflowLeaseLostError } from '../diagnostics/workflowErrors.js';
@@ -302,7 +305,8 @@ export class PostgresWorkflowStepStore {
             and decision.user_id = run.user_id
             and decision.project_id = run.project_id
             and decision.run_id = run.id
-            and decision.lead_time_ms is not null
+            and abs(decision.lead_time_ms) <= ${PLAYBACK_BUFFER_SECONDS * 1000}
+            and decision.received_at >= statement_timestamp() - (${PLAYBACK_BUFFER_SECONDS} * interval '1 second')
         ) playback on true
         left join lateral (
           select attempt.attempt_number, attempt.error
@@ -340,17 +344,14 @@ export class PostgresWorkflowStepStore {
           )
         order by
           case when ${schedulePlayback} and run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
-            and node.node_definition_id <> 'queue-alignment' then
-            case
-              when capacity.active_steps = ${playbackLimit} - 1
-                and coalesce(active_playback.account_steps, 0) > 0 then 2
-              when playback.deadline is null then 1
-              else 0
-            end
-          else 0 end,
+            and node.node_definition_id <> 'queue-alignment'
+            and capacity.active_steps = ${playbackLimit} - 1
+            and active_playback.account_steps is null then 0
+            else 1 end,
+          case when playback.deadline is not null then 0 else 1 end,
           coalesce(playback.deadline, extract(epoch from node.available_at)),
           node.available_at, node.created_at, node.run_id, node.node_instance_id
-        for update of node skip locked
+        for update of node, run skip locked
         limit 1
       `;
       const candidate = candidates[0];
