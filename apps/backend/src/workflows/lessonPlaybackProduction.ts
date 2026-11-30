@@ -120,7 +120,8 @@ export const createProductionLessonPlaybackServices = (
     allowedGeometryStudios,
     supportsBankGraphForms,
     prepareStudios = false,
-    stackStageLimit
+    stackStageLimit,
+    requireWhiteboardValue = false
   ) => {
     const { config, input, signal, execution, idempotencyKey, providerEffect } = context;
     const diagnostics = playbackStageDiagnostics(context);
@@ -191,6 +192,7 @@ export const createProductionLessonPlaybackServices = (
       useOrderedSceneSelection,
       useClosedLoopSelection,
       stackStageLimit,
+      requireWhiteboardValue,
       allowedSceneTypes,
       ...(prepareStudios && {
         studioLanguage: readProjectLanguage(project.snapshot),

@@ -568,6 +568,7 @@ export const createLessonVisualWorkflows = <
         useOrderedSceneSelection: visualContract.useOrderedSceneSelection,
         useClosedLoopSelection: visualContract.useClosedLoopSelection,
         stackStageLimit: visualContract.stackStageLimit,
+        requireWhiteboardValue: visualContract.requireWhiteboardValue,
         ...(visualContract.supportsImageAnnotate
           ? {
               stageStudioImage: raster =>
@@ -632,12 +633,15 @@ export const createLessonVisualWorkflows = <
         select: input => (input.plan.visualType === 'illustrative_image' ? 'raster' : 'artifact'),
       });
 
-  const previousRenderId = visualContract.useOrderedSceneSelection
+  const orderedRenderId = visualContract.useOrderedSceneSelection
     ? 'render-lesson-visual-v2'
     : 'render-lesson-visual-v1';
+  const previousRenderId = visualContract.useClosedLoopSelection
+    ? 'render-lesson-visual-v3'
+    : orderedRenderId;
   const renderWorkflow = workflow({
-    compatibilityId: visualContract.useClosedLoopSelection
-      ? 'render-lesson-visual-v3'
+    compatibilityId: visualContract.requireWhiteboardValue
+      ? 'render-lesson-visual-v4'
       : previousRenderId,
     configSchema,
     executionDefaults,

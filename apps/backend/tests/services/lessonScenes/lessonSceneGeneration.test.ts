@@ -31,6 +31,7 @@ import {
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
 } from '../../../src/config/modelConfig.js';
+import { CodexAppServerError } from '../../../src/services/codexAppServer.js';
 import { prepareLessonPlaybackVisuals } from '../../../src/services/lessonPlayback/prepareLessonPlaybackBlock.js';
 import { generateLessonScene } from '../../../src/services/lessonScenes/lessonSceneGeneration.js';
 import {
@@ -415,13 +416,20 @@ test('only offers the whiteboard when both the workflow and the opt-in enable it
   }
 });
 
-test('renders a paraphrase and a relationship explained across the passage with code-owned cues', async () => {
+test.each([
+  false,
+  true,
+])('renders a paraphrase with code-owned cues (value review: %s)', async requireWhiteboardValue => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none' })
     .mockResolvedValueOnce(compactWhiteboard())
-    .mockResolvedValueOnce({ supported: true });
-  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    .mockResolvedValueOnce(
+      requireWhiteboardValue ? { supported: true, addsMeaning: true } : { supported: true }
+    );
+  await expect(
+    generateLessonScene({ ...whiteboardInput, requireWhiteboardValue })
+  ).resolves.toMatchObject({
     kind: 'scene',
     scene: { title: 'Trasmissione', geometryStudio: { id: 'diagram' } },
   });
@@ -445,6 +453,126 @@ test('falls back when the semantic diagram review contradicts the shown relation
     scene: { type: 'concepts' },
   });
   expect(whiteboardRoles().at(-1)).toBe('lesson_scene');
+});
+
+test('lets a factual but redundant diagram go to the catalog without spending a repair', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'graph,diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce({ supported: true, addsMeaning: false })
+    .mockResolvedValue(sceneDraft(whiteboardSource));
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, requireWhiteboardValue: true })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_source_review',
+    'lesson_scene',
+  ]);
+  const [specialistRequest] = generateStructuredOutputMock.mock.calls[0];
+  const [catalogRequest] = generateStructuredOutputMock.mock.calls[3];
+  expect(catalogRequest.model).toEqual(specialistRequest.model);
+});
+
+test('keeps the narration when there is nothing to sketch and text alone is allowed', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'no-visual-value' })
+    .mockResolvedValue(sceneDraft(whiteboardSource));
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      allowTextFallback: true,
+      requireWhiteboardValue: true,
+    })
+  ).resolves.toEqual({ kind: 'text' });
+  expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_whiteboard_extraction']);
+});
+
+test.each([
+  {
+    name: 'transport',
+    timeout: new DOMException('The operation timed out.', 'TimeoutError'),
+    narration: whiteboardSource,
+  },
+  {
+    name: 'Codex with short narration',
+    timeout: new CodexAppServerError('Turn start timed out.', 'timeout'),
+    narration: 'Ada invia moduli.',
+  },
+  {
+    name: 'transport with oversized identifiers',
+    timeout: new DOMException('The operation timed out.', 'TimeoutError'),
+    narration: `${'a'.repeat(650)} respinge ${'b'.repeat(650)} accetta.`,
+  },
+])('recovers an authored catalog scene when the whiteboard hands off and the request times out ($name)', async ({
+  timeout,
+  narration,
+}) => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const onValidatedScene = vi.fn();
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockRejectedValueOnce(timeout);
+
+  const outcome = await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: narration,
+    studioNarration: narration,
+    sectionTitle: '',
+    sectionDescription: '',
+    requireWhiteboardValue: true,
+    onValidatedScene,
+  });
+  expect(outcome).toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  if (outcome.kind !== 'scene' || outcome.scene.type !== 'concepts')
+    throw new Error('Expected the authored catalog scene.');
+  expect(outcome.scene.items.every(item => narration.includes(item.label))).toBe(true);
+  expect(onValidatedScene).toHaveBeenCalledExactlyOnceWith(outcome.scene);
+});
+
+test('returns an invalid draft for correction when the whiteboard hands off to the catalog', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const onValidatedScene = vi.fn();
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce({});
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, requireWhiteboardValue: true, onValidatedScene })
+  ).resolves.toMatchObject({ kind: 'invalid' });
+  expect(onValidatedScene).not.toHaveBeenCalled();
+});
+
+test.each([
+  false,
+  true,
+])('offers the catalog when the board cannot represent the passage (after a draft: %s)', async afterDraft => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock.mockResolvedValueOnce({ studio: 'none', imageFit: false });
+  if (afterDraft) {
+    generateStructuredOutputMock
+      .mockResolvedValueOnce(compactWhiteboard())
+      .mockResolvedValueOnce({ supported: false, addsMeaning: true });
+  }
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce(sceneDraft(whiteboardSource));
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      allowTextFallback: true,
+      requireWhiteboardValue: true,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
 });
 
 test.each([

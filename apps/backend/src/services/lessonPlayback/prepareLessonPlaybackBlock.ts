@@ -73,6 +73,7 @@ interface PrepareLessonPlaybackBlockInput {
   readonly useOrderedSceneSelection?: boolean;
   readonly useClosedLoopSelection?: boolean;
   readonly stackStageLimit?: number;
+  readonly requireWhiteboardValue?: boolean;
   readonly allowedSceneTypes?: readonly LessonSceneType[];
   readonly providerEffect?: WorkflowProviderEffectExecutor;
   readonly ttsModel?: string;
@@ -241,6 +242,7 @@ const generateNarratedScene = async (
       useOrderedSceneSelection: input.useOrderedSceneSelection,
       useClosedLoopSelection: input.useClosedLoopSelection,
       stackStageLimit: input.stackStageLimit,
+      requireWhiteboardValue: input.requireWhiteboardValue,
       config: resolveLessonVisualModelConfig(config),
       ...(config.liveModelTargets || config.modelProfile ? { models: config } : {}),
       lessonMarkdown,
@@ -497,6 +499,7 @@ const generateSectionScene = async (
       useOrderedSceneSelection: input.useOrderedSceneSelection,
       useClosedLoopSelection: input.useClosedLoopSelection,
       stackStageLimit: input.stackStageLimit,
+      requireWhiteboardValue: input.requireWhiteboardValue,
       lessonMarkdown: speech,
       narration: speech,
       ...playbackStudioContext(input, speech),

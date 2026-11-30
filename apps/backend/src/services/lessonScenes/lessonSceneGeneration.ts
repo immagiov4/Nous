@@ -50,6 +50,7 @@ import {
   toWorkflowErrorDiagnostic,
   type WorkflowErrorDiagnostic,
 } from '../../workflows/workflowErrorDiagnostics.js';
+import { CodexAppServerError } from '../codexAppServer.js';
 import {
   isInvalidLessonVisualStructuredOutput,
   type RenderResolvedLessonVisualInput,
@@ -113,6 +114,7 @@ export type GenerateLessonSceneInput = Omit<RenderResolvedLessonVisualInput, 'pl
   readonly useOrderedSceneSelection?: boolean;
   readonly useClosedLoopSelection?: boolean;
   readonly stackStageLimit?: number;
+  readonly requireWhiteboardValue?: boolean;
   readonly narration?: string;
   /** Canonical speech of this planned visual's owning playback block during lesson generation. */
   readonly studioNarration?: string;
@@ -1834,7 +1836,7 @@ async function finishStudioSelection(
 
 async function recoverStudioCatalog(
   input: GenerateLessonSceneInput & { readonly allowTextFallback?: boolean },
-  { decisionId, phrases }: NonNullable<ReturnType<typeof studioSelection>>,
+  { decisionId, phrases }: StudioSelection,
   types: readonly LessonSceneType[],
   fallback: LessonSceneType | undefined
 ): ReturnType<ResolveCatalog> {
@@ -1864,10 +1866,25 @@ async function recoverStudioCatalog(
     if (outcome?.kind === 'text') return outcome;
   }
 
-  const scene = authoredCatalogScene(input, phrases);
+  return retainAuthoredCatalogScene(input, decisionId, phrases);
+}
+
+function retainAuthoredCatalogScene(
+  input: GenerateLessonSceneInput,
+  decisionId: string,
+  phrases: readonly string[],
+  fallbackNarration?: string
+) {
+  const scene = authoredCatalogScene(input, phrases, fallbackNarration);
   console.info('[lesson-studio] authored catalog scene retained', { decisionId });
-  onValidatedScene?.(scene);
-  return { kind: 'scene', scene };
+  input.onValidatedScene?.(scene);
+  return { kind: 'scene' as const, scene };
+}
+
+function isSceneRequestTimeout(error: unknown): boolean {
+  return error instanceof CodexAppServerError
+    ? error.code === 'timeout'
+    : error instanceof Error && error.name === 'TimeoutError';
 }
 
 function studioFallbackReason(parsed: boolean, gateFailed: boolean) {
@@ -1900,7 +1917,7 @@ function sceneDiagnostic(
 }
 
 function diagramSelection(
-  input: GenerateLessonSceneInput,
+  input: GenerateLessonSceneInput & { allowTextFallback?: boolean },
   enabled: Awaited<ReturnType<typeof getResolvedLessonSceneConfig>>['enabledStudios'],
   config: GlobalModelConfig,
   model: StudioModel,
@@ -1925,6 +1942,8 @@ function diagramSelection(
     config,
     model,
     signal: input.signal,
+    requireWhiteboardValue: input.requireWhiteboardValue,
+    allowTextFallback: input.allowTextFallback,
     tryImage: async () => {
       if (!offered?.imageAnnotate) return undefined;
       const result = await tryImageStudio(
@@ -1963,22 +1982,30 @@ export async function generateLessonScene(
     input.config.artifact.provider,
     input.models
   );
-  const catalog = catalogSelection(input, enabledStudios);
-  const { outputSchema, types, studio: offered, traceStudio: studio, system } = catalog;
+  const selection = catalogSelection(input, enabledStudios);
+  const { types, studio: offered } = selection;
   const model = resolveStudioSelectionModel(config);
   if (offered?.bankGraphForms) {
     const bankOutcome = await tryBankGraph(offered, input, model);
     if (bankOutcome) return bankOutcome;
   }
   const diagram = await diagramSelection(input, enabledStudios, config, model, offered, types);
-  if (diagram?.route === 'scene') {
-    input.onValidatedScene?.(diagram.scene);
-    return { kind: 'scene', scene: diagram.scene };
+  switch (diagram?.route) {
+    case 'text':
+      return { kind: 'text' };
+    case 'scene':
+      input.onValidatedScene?.(diagram.scene);
+      return { kind: 'scene', scene: diagram.scene };
   }
   if (offered?.imageAnnotate && !diagram) {
     const imageOutcome = await tryImageStudio(offered, types, input, model);
     if (imageOutcome) return imageOutcome;
   }
+  const isWhiteboardHandoff = input.requireWhiteboardValue && diagram?.route === 'catalog';
+  const catalog = isWhiteboardHandoff
+    ? catalogSelection({ ...input, studioNarration: undefined }, enabledStudios)
+    : selection;
+  const { outputSchema, traceStudio: studio, system } = catalog;
   if (!outputSchema) return { kind: 'invalid', problems: [MALFORMED_ANSWER_PROBLEM] };
   // Malformed output surfaces either as an error or as JSON of the wrong shape; both become
   // corrective feedback for the next attempt.
@@ -1992,7 +2019,7 @@ export async function generateLessonScene(
       onOutputPath: path => {
         outputPath = path;
       },
-      ...(studio ? { model } : { config, slot: 'scene' }),
+      ...(selection.traceStudio ? { model } : { config, slot: 'scene' }),
       output: {
         name: studio ? 'lesson_studio_selection' : 'lesson_scene',
         schema: outputSchema,
@@ -2004,19 +2031,6 @@ export async function generateLessonScene(
           ? `Prefer the ${diagram.studio} specialist for this passage when offered. Use the catalog if the available specialist cannot express the source.\n\n${system}`
           : system,
     });
-  const response = await (offered
-    ? runWithWorkflowAiCallAttribution(
-        { decisionId: offered.decisionId, role: studio ? 'studio-selection' : 'catalog-fallback' },
-        request
-      )
-    : request()
-  ).catch(error => {
-    input.signal.throwIfAborted();
-    if (!studio && !isInvalidLessonVisualStructuredOutput(error)) throw error;
-    if (studio && !isInvalidLessonVisualStructuredOutput(error))
-      console.info('[lesson-studio] selection request failed', { decisionId: studio.decisionId });
-    return null;
-  });
   const resolveCatalog: ResolveCatalog = draft =>
     resolveCatalogScene(
       draft,
@@ -2024,7 +2038,30 @@ export async function generateLessonScene(
       { source: excerpt, config, input },
       sceneDiagnostic(input, excerpt, () => outputPath)
     );
-  return resolveSceneResult(response, catalog, input, { request, resolveCatalog });
+  const resolveResponse = (response: unknown) =>
+    resolveSceneResult(response, catalog, input, { request, resolveCatalog });
+  return (
+    offered
+      ? runWithWorkflowAiCallAttribution(
+          {
+            decisionId: offered.decisionId,
+            role: studio ? 'studio-selection' : 'catalog-fallback',
+          },
+          request
+        )
+      : request()
+  ).then(resolveResponse, error => {
+    input.signal.throwIfAborted();
+    if (isWhiteboardHandoff && catalog.types.includes('concepts') && isSceneRequestTimeout(error)) {
+      const narration = input.studioNarration ?? '';
+      const phrases = offered?.phrases ?? segmentStudioPhrases(narration);
+      return retainAuthoredCatalogScene(input, diagram.decisionId, phrases, narration);
+    }
+    if (!studio && !isInvalidLessonVisualStructuredOutput(error)) throw error;
+    if (studio && !isInvalidLessonVisualStructuredOutput(error))
+      console.info('[lesson-studio] selection request failed', { decisionId: studio.decisionId });
+    return resolveResponse(null);
+  });
 }
 
 async function resolveSceneResult(
