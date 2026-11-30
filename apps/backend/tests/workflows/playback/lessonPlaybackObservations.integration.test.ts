@@ -155,7 +155,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       expect(duringMaintenance.beforeUnlock?.runId).toBe(queued);
 
       await sql`update public.workflow_node_runs set lease_expires_at = now() - interval '1 second'
-        where run_id = ${queued}`;
+        where run_id = ${queued} and status = 'running'`;
       const canProceed = await start(peer, 13, 0);
       expect((await claimNext(1))?.runId).toBe(canProceed);
 
