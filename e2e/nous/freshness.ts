@@ -19,7 +19,7 @@ import {
   pollWorkflow,
   readWorkflowPollJson,
   resolveWorkflowRequestByKey,
-} from '../../apps/web/services/openrouter/workflowClientTransport';
+} from '../../apps/web/services/openrouter/transport/workflowClientTransport';
 import type { Story, Viewport } from '../../packages/playtest/src/types';
 import type {
   LessonWorkflowSnapshot,

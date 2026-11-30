@@ -2,8 +2,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { DEFAULT_VOICE_OPTIONS } from '../../../services/audio/voiceProfile.ts';
-import { getTTSModels, getTTSVoices } from '../../../services/openrouter/tts.ts';
-import { TtsRequestError } from '../../../services/openrouter/ttsClient.ts';
+import { getTTSModels, getTTSVoices } from '../../../services/openrouter/speech/tts.ts';
+import { TtsRequestError } from '../../../services/openrouter/speech/ttsClient.ts';
 import { createDeferred } from '../../helpers/deferred.ts';
 
 const openRouterMocks = vi.hoisted(() => ({
@@ -19,8 +19,8 @@ vi.mock('../../../services/auth/supabaseAuth.ts', () => ({
   fetchWithSupabaseAuth: openRouterMocks.fetchWithSupabaseAuth,
 }));
 
-vi.mock('../../../services/openrouter/ttsClient.ts', async original => ({
-  ...(await original<typeof import('../../../services/openrouter/ttsClient.ts')>()),
+vi.mock('../../../services/openrouter/speech/ttsClient.ts', async original => ({
+  ...(await original<typeof import('../../../services/openrouter/speech/ttsClient.ts')>()),
   requestTtsModels: openRouterMocks.requestTtsModels,
 }));
 

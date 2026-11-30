@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';
-import { getBackendUrl } from '../openrouter/config.ts';
+import { getBackendUrl } from '../openrouter/transport/config.ts';
 import type { FeedbackDiagnosticsSnapshot } from './browserDiagnostics.ts';
 
 export type FeedbackCategory = 'bug' | 'enhancement';

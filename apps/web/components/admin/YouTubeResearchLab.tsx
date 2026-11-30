@@ -19,8 +19,8 @@ import { readSupabaseAccessRole, readSupabaseSession } from '../../services/auth
 import {
   evaluateYouTubeResearchLab,
   type YouTubeResearchLabEvaluation,
-} from '../../services/openrouter/research.ts';
-import { planYouTubeSearchQuery } from '../../services/openrouter/youtubeSearchQuery.ts';
+} from '../../services/openrouter/research/research.ts';
+import { planYouTubeSearchQuery } from '../../services/openrouter/research/youtubeSearchQuery.ts';
 import { buildYouTubeClipEmbedUrl, extractYouTubeVideoId } from '../../utils/youtube.ts';
 
 interface LabRun {

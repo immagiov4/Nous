@@ -43,10 +43,10 @@ vi.mock('../apps/web/services/auth/supabaseAuth.ts', async importOriginal => ({
   ...(await importOriginal<typeof import('../apps/web/services/auth/supabaseAuth.ts')>()),
   fetchWithSupabaseAuth: fetchWithSupabaseAuthMock,
 }));
-vi.mock('../apps/web/services/openrouter/config.ts', () => ({
+vi.mock('../apps/web/services/openrouter/transport/config.ts', () => ({
   getBackendUrl: () => 'http://localhost:3301',
 }));
-vi.mock('../apps/web/services/openrouter/artifactDrafts.ts', () => ({
+vi.mock('../apps/web/services/openrouter/artifacts/artifactDrafts.ts', () => ({
   generateLessonArtifactDraft: vi.fn(),
 }));
 vi.mock('../apps/web/hooks/useMobileKeyboardOffset.ts', () => ({
@@ -54,7 +54,7 @@ vi.mock('../apps/web/hooks/useMobileKeyboardOffset.ts', () => ({
 }));
 
 const { generateDurableLesson } = await import(
-  '../apps/web/services/openrouter/lessonGenerationClient.ts'
+  '../apps/web/services/openrouter/lesson/lessonGenerationClient.ts'
 );
 const { default: ContextAnswerPanel } = await import(
   '../apps/web/components/workspace/shell/ContextAnswerPanel.tsx'
@@ -327,7 +327,7 @@ describe('generated feature-map journey observations', () => {
         'The workflow API is deterministic and injected; worker execution and PostgreSQL persistence remain unresolved.',
       ],
       modules: [
-        'apps/web/services/openrouter/lessonGenerationClient.ts',
+        'apps/web/services/openrouter/lesson/lessonGenerationClient.ts',
         'apps/backend/src/routes/lessonWorkflows.ts',
         'apps/backend/src/workflows/lessonGenerationApi.ts',
       ],

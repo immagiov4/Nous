@@ -1,14 +1,15 @@
+export { getPdfTextSession, validatePdfTextSource } from './artifacts/pdfAssets.ts';
 export {
   buildAssessmentDocumentContextFromSourceSet,
   buildAssessmentDocumentContextFromTextSource,
   buildAssessmentDocumentPrompt,
-} from './assessment.ts';
+} from './course/assessment.ts';
 export {
   generateDurableCourse,
   repairDurablePdfMapping,
   resumeActiveDurableCourse,
   resumeDurableCourse,
-} from './courseGenerationClient.ts';
+} from './course/courseGenerationClient.ts';
 export {
   cancelCourseInterview,
   getActiveCourseInterview,
@@ -17,7 +18,12 @@ export {
   sendCourseInterviewAnswer,
   sendCourseInterviewDecision,
   startCourseInterview,
-} from './courseInterviewClient.ts';
+} from './course/courseInterviewClient.ts';
+export type {
+  GenerationProgressSnapshot,
+  GenerationStatusReporter,
+} from './course/generationProgress.ts';
+export { createGenerationProgressObserver } from './course/generationProgress.ts';
 export { buildPdfTextIndex } from './documentIndex/index.ts';
 export {
   generateApplicationExerciseBrief,
@@ -25,12 +31,7 @@ export {
 } from './exercises/brief.ts';
 export { generateApplicationExerciseFeedback } from './exercises/evaluation.ts';
 export { generateApplicationExercisePlacements } from './exercises/placement.ts';
-export type {
-  GenerationProgressSnapshot,
-  GenerationStatusReporter,
-} from './generationProgress.ts';
-export { createGenerationProgressObserver } from './generationProgress.ts';
-export type { DurableLessonRecovery } from './lessonGenerationClient.ts';
+export type { DurableLessonRecovery } from './lesson/lessonGenerationClient.ts';
 export {
   clearDurableLessonForceRegenerationIntent,
   clearDurableLessonRequestsForProject,
@@ -43,8 +44,8 @@ export {
   resolveDurableSublessonRequestForParent,
   resolveDurableSublessonRequestForSection,
   retainDurableLessonForceRegenerationIntent,
-} from './lessonGenerationClient.ts';
-export { getPdfTextSession, validatePdfTextSource } from './pdfAssets.ts';
+} from './lesson/lessonGenerationClient.ts';
+export { checkTTSStatus, generateSpeech, getTTSModels, getTTSVoices } from './speech/tts.ts';
 export {
   MODEL_ASSESSMENT,
   MODEL_CONTEXT,
@@ -52,5 +53,4 @@ export {
   MODEL_REASONING,
   MODEL_RESEARCH_DOSSIER,
   MODEL_RESEARCH_PLANNER,
-} from './shared.ts';
-export { checkTTSStatus, generateSpeech, getTTSModels, getTTSVoices } from './tts.ts';
+} from './transport/shared.ts';
