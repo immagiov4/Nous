@@ -1,0 +1,40 @@
+name: Migration lock lint
+
+on:
+  pull_request:
+    # Retargeting changes the migration diff without pushing a new commit.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  supabase-migration-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout merge candidate
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Lint changed Supabase migrations
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_SHA: ${{ github.sha }}
+        run: |
+          # Squawk accepts glob patterns. Escape metacharacters in the changed filenames.
+          git diff --name-only --no-renames --diff-filter=AMT -z \
+            "$BASE_SHA" "$MERGE_SHA" -- ':(glob)supabase/migrations/*.sql' |
+            sed -z 's/[][?*]/[&]/g' > "$RUNNER_TEMP/squawk-migrations"
+          mapfile -d '' -t migrations < "$RUNNER_TEMP/squawk-migrations"
+          if (( ${#migrations[@]} == 0 )); then
+            echo "No added or changed Supabase migrations."
+            exit 0
+          fi
+          npx --yes --package=squawk-cli@2.74.0 -- squawk --config supabase/.squawk.toml -- "${migrations[@]}"
