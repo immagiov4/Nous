@@ -720,6 +720,47 @@ test.each([
   expect(frame.surface.children.some(child => child.tag !== 'title')).toBe(true);
 });
 
+test('skips a tick with coincident endpoints and renders the rest of the drawing', () => {
+  const arrow = {
+    kind: 'arrow',
+    id: 'arrow',
+    points: [
+      [2, 3],
+      [10, 3],
+    ],
+  };
+  const tick = {
+    kind: 'tick',
+    id: 'tick',
+    arms: [
+      [2, 3],
+      [6, 3],
+      [2, 3],
+    ],
+  };
+  const drawing = { kind: 'drawing', title: 'Diagram', world: [12, 6] };
+  const arrowOnly = DiagramSpecSchema.parse({
+    ...drawing,
+    parts: [arrow],
+    beats: [{ show: ['arrow'] }],
+  });
+  const arrowAndTick = DiagramSpecSchema.parse({
+    ...drawing,
+    parts: [tick, arrow],
+    beats: [{ show: ['tick', 'arrow'] }],
+  });
+  expect(Object.values(diagramViewportChecks(arrowAndTick))).toEqual(
+    Object.values(diagramViewports).map(() => [])
+  );
+  const renderedPaths = (spec: DiagramSpec) =>
+    renderDiagramFrame(spec, phone, 0, 1)
+      .surface.children.filter(child => child.tag === 'path')
+      .map(child => child.attrs.d);
+  const arrowPaths = renderedPaths(arrowOnly);
+  expect(arrowPaths.length).toBeGreaterThan(0);
+  expect(renderedPaths(arrowAndTick)).toEqual(arrowPaths);
+});
+
 test('rejects a pair of perpendicular marks over nonperpendicular arms', () => {
   const spec = DiagramSpecSchema.parse({
     kind: 'drawing',
