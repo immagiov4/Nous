@@ -1,6 +1,6 @@
 import type { ZodType } from 'zod';
 import { isUnsetConfigValue } from './config.js';
-import { snapshotDurableJson } from './jsonSnapshot.js';
+import { freezeOwnedJson, snapshotDurableJson } from './jsonSnapshot.js';
 import type {
   EmitDefinition,
   ErasedRegisteredWorkflow,
@@ -20,7 +20,6 @@ import type {
   WorkflowDefinitionBoundary,
   WorkflowDefinitionDeployment,
   WorkflowExecutionDefaults,
-  WorkflowManifest,
   WorkflowNode,
   WorkflowNodeReference,
   WorkflowRegistration,
@@ -444,7 +443,7 @@ const registerDefinition = (
 ): ErasedRegisteredWorkflow => {
   validateWorkflowDefinition(definition);
   const snapshot = snapshotDefinition(definition);
-  const manifest = freezeConfigValue(validateWorkflowDefinition(snapshot)) as WorkflowManifest;
+  const manifest = freezeOwnedJson(validateWorkflowDefinition(snapshot));
   const definitionHash = hashRegisteredWorkflowManifest(manifest, hashMode);
   return attestRegisteredWorkflow(
     Object.freeze({

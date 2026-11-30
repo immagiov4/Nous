@@ -82,6 +82,47 @@ const setup = (section = playbackSection()) => {
   };
 };
 
+test.each([
+  'succeeded',
+  'failed',
+  'interrupted',
+] as const)('logs numeric memory samples around a %s preparation stage', async outcome => {
+  const { assets, context, section, snapshot } = setup();
+  const controller = new AbortController();
+  const loadError = new Error('Fixture project load failure');
+  const services = createProductionLessonPlaybackServices(assets, {
+    loadProjectWithRevision: async () => {
+      if (outcome === 'interrupted') controller.abort(loadError);
+      if (outcome !== 'succeeded') throw loadError;
+      return { snapshot, incarnationId: 'incarnation-1', revision: 1 };
+    },
+  });
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+
+  try {
+    const preparation = services.preparePlayback({ ...context, signal: controller.signal });
+    if (outcome === 'succeeded') {
+      await expect(preparation).resolves.toMatchObject({ target: playbackResult(section).target });
+    } else {
+      await expect(preparation).rejects.toBe(loadError);
+    }
+    expect(info).toHaveBeenCalledWith('[lesson-playback] Preparation stage', {
+      ...context.execution,
+      attemptNumber: 1,
+      stage: 'load-project',
+      startedAt: expect.any(Number),
+      durationMs: expect.any(Number),
+      outcome,
+      rssBytesBefore: expect.any(Number),
+      heapUsedBytesBefore: expect.any(Number),
+      rssBytesAfter: expect.any(Number),
+      heapUsedBytesAfter: expect.any(Number),
+    });
+  } finally {
+    info.mockRestore();
+  }
+});
+
 test('reuses a block completed between the API cache read and the run starting', async () => {
   const { assets, services, context } = setup();
   const result = await services.preparePlayback(context);
