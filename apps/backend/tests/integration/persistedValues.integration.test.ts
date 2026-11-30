@@ -37,8 +37,15 @@ import {
   teardownPostgresWorkflowIntegrationContext,
 } from '../workflows/postgresWorkflowStore.integration.fixture.js';
 
-const context = createPostgresWorkflowIntegrationContext();
+const isCi = process.env.GITHUB_ACTIONS === 'true';
+const isIsolatedProof = !isCi && Boolean(process.env.NOUS_PROOF_SUPABASE_WORKDIR);
+const databaseEndpoint = isIsolatedProof
+  ? process.env.DATABASE_URL
+  : process.env.WORKFLOW_INTEGRATION_DATABASE_URL;
+const context = createPostgresWorkflowIntegrationContext(databaseEndpoint);
 const issueUrlPrefix = `https://example.invalid/persisted-values/${context.userId}/`;
+const pendingModelConfigWrites = new Set<ReturnType<typeof patchAndPersistGlobalModelConfig>>();
+let modelConfigWriteStarted = false;
 let nextIssueNumber = 1;
 
 function database() {
@@ -369,9 +376,13 @@ async function writeModelConfig(patch: GlobalModelConfigPatch, columns: Record<s
   const directRest = vi
     .spyOn(globalThis, 'fetch')
     .mockImplementation((input, init) => request(input, { ...init, redirect: 'error' }));
+  modelConfigWriteStarted = true;
+  const write = patchAndPersistGlobalModelConfig(patch);
+  pendingModelConfigWrites.add(write);
   try {
-    await patchAndPersistGlobalModelConfig(patch);
+    await write;
   } finally {
+    pendingModelConfigWrites.delete(write);
     directRest.mockRestore();
   }
   const [row] = await database()`select * from public.model_config where id = 'global'`;
@@ -555,7 +566,12 @@ describe.skipIf(!context.enabled)('Persisted application values', () => {
   let fixtureStarted = false;
 
   beforeAll(async () => {
-    const databaseUrl = localProofUrl(process.env.WORKFLOW_INTEGRATION_DATABASE_URL);
+    if (!isIsolatedProof && !isCi) {
+      throw new Error(
+        'Run bun run test:persisted-values to start a dedicated local Supabase stack.'
+      );
+    }
+    const databaseUrl = localProofUrl(databaseEndpoint);
     const apiUrl = localProofUrl(process.env.SUPABASE_URL);
     if (!['http:', 'https:'].includes(apiUrl.protocol) || apiUrl.href !== `${apiUrl.origin}/`) {
       throw new Error('Use the disposable Supabase API origin without a path, query, or fragment.');
@@ -598,7 +614,8 @@ describe.skipIf(!context.enabled)('Persisted application values', () => {
       return;
     }
     try {
-      if (baselineModelConfig !== undefined) {
+      await Promise.allSettled(pendingModelConfigWrites);
+      if (modelConfigWriteStarted && baselineModelConfig !== undefined) {
         const config = baselineModelConfig;
         await sql.begin(async transaction => {
           await transaction`delete from public.model_config where id = 'global'`;
