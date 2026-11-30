@@ -278,7 +278,9 @@ export class PostgresWorkflowStepStore {
       if (schedulePlayback) await lockPlaybackCapacity(sql);
       const accountLimit = Math.min(PLAYBACK_PREPARATION_CONCURRENCY, playbackLimit);
       const lastPlaybackSlot = playbackLimit - 1;
-      const deadline = sql`(
+      const selectCandidates = (transaction: TransactionSql, readDeadlines: boolean) => {
+        const deadline = readDeadlines
+          ? transaction`(
             select min(extract(epoch from decision.received_at)::double precision
                        + decision.lead_time_ms / 1000)
             from public.lesson_playback_decisions decision
@@ -289,9 +291,9 @@ export class PostgresWorkflowStepStore {
               and decision.run_id = run.id
               and abs(decision.lead_time_ms) <= ${PLAYBACK_BUFFER_SECONDS * 1000}
               and decision.received_at >= statement_timestamp() - (${PLAYBACK_BUFFER_SECONDS} * interval '1 second')
-          )`;
-      const selectCandidates = (transaction: TransactionSql, readDeadlines: boolean) =>
-        transaction<ClaimCandidateRow[]>`
+          )`
+          : null;
+        return transaction<ClaimCandidateRow[]>`
         with active_playback as (
           select active_run.user_id, count(*) as account_steps
           from public.workflow_node_runs active_node
@@ -328,7 +330,7 @@ export class PostgresWorkflowStepStore {
         join public.workflow_runs run on run.id = node.run_id
         cross join playback_capacity capacity
         left join active_playback on active_playback.user_id = run.user_id
-        cross join lateral (select ${readDeadlines ? deadline : transaction`null::double precision`} as deadline) playback
+        cross join lateral (select ${deadline}::double precision as deadline) playback
         left join lateral (
           select attempt.attempt_number, attempt.error
           from public.workflow_node_attempts attempt
@@ -373,6 +375,7 @@ export class PostgresWorkflowStepStore {
         for update of node, run skip locked
         limit 1
       `;
+      };
       const candidates = schedulePlayback
         ? await selectWithPlaybackDeadlines(sql, selectCandidates)
         : await selectCandidates(sql, false);
@@ -487,7 +490,13 @@ export class PostgresWorkflowStepStore {
         ]);
         if (authorized.length !== 1) return { status: 'lost' as const };
       }
-      if (input.claim.workflowId === LESSON_PLAYBACK_WORKFLOW_ID) await lockPlaybackCapacity(sql);
+      if (input.claim.workflowId === LESSON_PLAYBACK_WORKFLOW_ID) {
+        // A busy lease row may delay its heartbeat, but must not block other claims.
+        await sql`select run_id from public.workflow_node_runs
+          where run_id = ${input.claim.runId} and node_instance_id = ${input.claim.nodeInstanceId}
+          for update`;
+        await lockPlaybackCapacity(sql);
+      }
       const rows = await sql<HeartbeatRow[]>`
         with renewed as (
           update public.workflow_node_runs node

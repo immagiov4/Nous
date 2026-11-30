@@ -169,6 +169,27 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       await indexMaintenance.claim;
       expect(indexMaintenance.beforeUnlock?.runId).toBe(duringReindex);
 
+      const active = indexMaintenance.beforeUnlock;
+      if (!active) throw new Error('Expected the playback claim during index maintenance');
+      const unblocked = await start(peer, 16, 0);
+      const duringRenewal = await sql.begin(async transaction => {
+        await transaction`select run_id from public.workflow_node_runs
+          where run_id = ${active.runId} and node_instance_id = ${active.nodeInstanceId} for update`;
+        const renewal = store.steps.heartbeat({ claim: active, leaseMs: 60_000 });
+        await vi.waitFor(async () => {
+          const [state] = await transaction`select exists (
+            select 1 from pg_stat_activity
+            where pg_backend_pid() = any(pg_blocking_pids(pid))
+          ) as waiting`;
+          expect(state.waiting).toBe(true);
+        });
+        const claim = claimNext(4);
+        const beforeUnlock = await Promise.race([claim, Bun.sleep(1000).then(() => null)]);
+        return { renewal, claim, beforeUnlock };
+      });
+      await Promise.all([duringRenewal.renewal, duringRenewal.claim]);
+      expect(duringRenewal.beforeUnlock?.runId).toBe(unblocked);
+
       const joining = await start(context, 14, 0);
       await sql.begin(async transaction => {
         await transaction`delete from public.lesson_playback_decisions where run_id = ${joining}`;
