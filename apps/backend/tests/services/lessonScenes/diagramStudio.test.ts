@@ -15,9 +15,10 @@ import {
   isPlayableDiagram,
 } from '@shared/lessonStudios/diagramSpec';
 import { findGeometryProblems, GeometryDataSchema } from '@shared/lessonStudios/geometry';
-import { descendants } from '@shared/lessonStudios/vectorScene';
+import { vectorPath } from '@shared/lessonStudios/vectorPath';
+import { descendants, type VectorNode } from '@shared/lessonStudios/vectorScene';
 import { midpointArea } from '@shared/lessonStudios/whiteboard';
-import { layoutWhiteboard } from '@shared/lessonStudios/whiteboardLayout';
+import { type DiagramPlacement, layoutWhiteboard } from '@shared/lessonStudios/whiteboardLayout';
 import { expect, test } from 'vitest';
 
 const cite = (value: string, quote: string = value) => ({
@@ -89,6 +90,74 @@ test('fills the available stage and pads a saved nested whiteboard', () => {
       Math.max(outer.width / viewport.width, outer.height / viewport.height)
     ).toBeGreaterThanOrEqual(0.8);
     expect(renderDiagramFrame(spec, viewport, 1, 1).problems).toEqual([]);
+  }
+});
+
+function expectRoundedCorners(
+  node: VectorNode,
+  { at: [left, top], width, height }: DiagramPlacement
+) {
+  const radius = Math.min(12, Math.min(width, height) / 4);
+  const parts = vectorPath(node).getParts();
+  const sampleDistance = 0.5;
+  const hasNearbyInk = (x: number, y: number, tolerance: number) => {
+    const distance = (point: { x: number; y: number }) => Math.hypot(point.x - x, point.y - y);
+    return parts.some(part => {
+      // Arc length from either endpoint bounds how close a sample can get to the target.
+      const from = Math.max(0, distance(part.start) - tolerance);
+      const to = Math.min(part.length, part.length - distance(part.end) + tolerance);
+      for (let offset = from; offset < to; offset += sampleDistance) {
+        if (distance(part.getPointAtLength(offset)) <= tolerance) return true;
+      }
+      return from <= to && distance(part.getPointAtLength(to)) <= tolerance;
+    });
+  };
+  for (const [x, inwardX] of [
+    [left, 1],
+    [left + width, -1],
+  ]) {
+    for (const [y, inwardY] of [
+      [top, 1],
+      [top + height, -1],
+    ]) {
+      expect(hasNearbyInk(x, y, 2)).toBe(false);
+      // Interior samples distinguish a circular corner from a cut-off corner.
+      for (const angle of [Math.PI / 8, Math.PI / 4, (3 * Math.PI) / 8]) {
+        const arcX = x + inwardX * radius * (1 - Math.cos(angle));
+        const arcY = y + inwardY * radius * (1 - Math.sin(angle));
+        expect(hasNearbyInk(arcX, arcY, 1)).toBe(true);
+      }
+    }
+  }
+}
+
+test('rounds the stroke and fill of a nested whiteboard consistently at every size', () => {
+  const spec = getBoard();
+  spec.nodes[0].shape = 'region';
+  spec.nodes[1].parent = 'ada';
+  spec.links = [];
+  spec.beats = spec.beats.slice(0, 2);
+  for (const viewport of Object.values(diagramViewports)) {
+    const placements = layoutWhiteboard(spec, viewport);
+    const draw = () => renderDiagramFrame(spec, viewport, 1, 1, undefined, placements);
+    const frame = draw();
+    expect(frame.problems).toEqual([]);
+    expect(frame.surface.children.map(node => node.attrs.d)).toEqual(
+      draw().surface.children.map(node => node.attrs.d)
+    );
+    for (const [id, fill] of [
+      ['ada', 'var(--diagram-region-a)'],
+      ['bruno', 'var(--diagram-paper)'],
+    ]) {
+      const placement = placements.get(id);
+      const fillIndex = frame.surface.children.findIndex(node => node.attrs.fill === fill);
+      const silhouette = frame.surface.children[fillIndex];
+      const outline = frame.surface.children[fillIndex + 1];
+      if (!placement || !silhouette || outline?.attrs.stroke !== 'var(--diagram-ink)')
+        throw new Error(`Expected the fill and stroke for ${id}`);
+      expectRoundedCorners(silhouette, placement);
+      expectRoundedCorners(outline, placement);
+    }
   }
 });
 
