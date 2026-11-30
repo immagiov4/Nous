@@ -599,11 +599,11 @@ function declineDiagram(
   input: DiagramRequest,
   reason: z.infer<(typeof valueProposal.options)[1]>['reason'] | 'attempts-exhausted',
   initialDecision = false
-): { route: 'text' | 'catalog' } {
+): { route: 'text' | 'catalog'; decisionId: string } {
   const route =
     initialDecision && input.allowTextFallback && reason === 'no-visual-value' ? 'text' : 'catalog';
   diagramDiagnostic(input, 'other', { reason, route });
-  return { route };
+  return { route, decisionId: input.decisionId };
 }
 
 async function extractLessonDiagram(

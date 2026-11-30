@@ -1813,7 +1813,7 @@ async function finishStudioSelection(
 
 async function recoverStudioCatalog(
   input: GenerateLessonSceneInput & { readonly allowTextFallback?: boolean },
-  { decisionId, phrases }: NonNullable<ReturnType<typeof studioSelection>>,
+  { decisionId, phrases }: StudioSelection,
   types: readonly LessonSceneType[],
   fallback: LessonSceneType | undefined
 ): ReturnType<ResolveCatalog> {
@@ -1843,10 +1843,18 @@ async function recoverStudioCatalog(
     if (outcome?.kind === 'text') return outcome;
   }
 
+  return retainAuthoredCatalogScene(input, decisionId, phrases);
+}
+
+function retainAuthoredCatalogScene(
+  input: GenerateLessonSceneInput,
+  decisionId: string,
+  phrases: readonly string[]
+) {
   const scene = authoredCatalogScene(input, phrases);
   console.info('[lesson-studio] authored catalog scene retained', { decisionId });
-  onValidatedScene?.(scene);
-  return { kind: 'scene', scene };
+  input.onValidatedScene?.(scene);
+  return { kind: 'scene' as const, scene };
 }
 
 function studioFallbackReason(parsed: boolean, gateFailed: boolean) {
@@ -1963,10 +1971,11 @@ export async function generateLessonScene(
     const imageOutcome = await tryImageStudio(offered, types, input, model);
     if (imageOutcome) return imageOutcome;
   }
-  const catalog =
-    input.requireWhiteboardValue && diagram?.route === 'catalog'
-      ? catalogSelection({ ...input, studioNarration: undefined }, enabledStudios)
-      : selection;
+  const whiteboardHandoff =
+    input.requireWhiteboardValue && diagram?.route === 'catalog' ? diagram : undefined;
+  const catalog = whiteboardHandoff
+    ? catalogSelection({ ...input, studioNarration: undefined }, enabledStudios)
+    : selection;
   const { outputSchema, traceStudio: studio, system } = catalog;
   if (!outputSchema) return { kind: 'invalid', problems: [MALFORMED_ANSWER_PROBLEM] };
   // Malformed output surfaces either as an error or as JSON of the wrong shape; both become
@@ -1993,19 +2002,6 @@ export async function generateLessonScene(
           ? `Prefer the ${diagram.studio} specialist for this passage when offered. Use the catalog if the available specialist cannot express the source.\n\n${system}`
           : system,
     });
-  const response = await (offered
-    ? runWithWorkflowAiCallAttribution(
-        { decisionId: offered.decisionId, role: studio ? 'studio-selection' : 'catalog-fallback' },
-        request
-      )
-    : request()
-  ).catch(error => {
-    input.signal.throwIfAborted();
-    if (!studio && !isInvalidLessonVisualStructuredOutput(error)) throw error;
-    if (studio && !isInvalidLessonVisualStructuredOutput(error))
-      console.info('[lesson-studio] selection request failed', { decisionId: studio.decisionId });
-    return null;
-  });
   const resolveCatalog: ResolveCatalog = draft =>
     resolveCatalogScene(
       draft,
@@ -2013,7 +2009,30 @@ export async function generateLessonScene(
       { source: excerpt, config, input },
       sceneDiagnostic(input, excerpt, () => outputPath)
     );
-  return resolveSceneResult(response, catalog, input, { request, resolveCatalog });
+  const resolveResponse = (response: unknown) =>
+    resolveSceneResult(response, catalog, input, { request, resolveCatalog });
+  return (offered
+    ? runWithWorkflowAiCallAttribution(
+        { decisionId: offered.decisionId, role: studio ? 'studio-selection' : 'catalog-fallback' },
+        request
+      )
+    : request()
+  ).then(resolveResponse, error => {
+    input.signal.throwIfAborted();
+    if (
+      whiteboardHandoff &&
+      catalog.types.includes('concepts') &&
+      error instanceof Error &&
+      error.name === 'TimeoutError'
+    ) {
+      const phrases = offered?.phrases ?? segmentStudioPhrases(input.studioNarration ?? '');
+      return retainAuthoredCatalogScene(input, whiteboardHandoff.decisionId, phrases);
+    }
+    if (!studio && !isInvalidLessonVisualStructuredOutput(error)) throw error;
+    if (studio && !isInvalidLessonVisualStructuredOutput(error))
+      console.info('[lesson-studio] selection request failed', { decisionId: studio.decisionId });
+    return resolveResponse(null);
+  });
 }
 
 async function resolveSceneResult(

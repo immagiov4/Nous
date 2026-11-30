@@ -489,6 +489,40 @@ test('keeps the narration when there is nothing to sketch and text alone is allo
   expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_whiteboard_extraction']);
 });
 
+test('recovers an authored catalog scene when the whiteboard hands off and the provider times out', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const onValidatedScene = vi.fn();
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'));
+
+  const outcome = await generateLessonScene({
+    ...whiteboardInput,
+    requireWhiteboardValue: true,
+    onValidatedScene,
+  });
+  expect(outcome).toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  if (outcome.kind !== 'scene' || outcome.scene.type !== 'concepts')
+    throw new Error('Expected the authored catalog scene.');
+  expect(outcome.scene.items.some(item => whiteboardSource.includes(item.label))).toBe(true);
+  expect(onValidatedScene).toHaveBeenCalledExactlyOnceWith(outcome.scene);
+});
+
+test('returns an invalid draft for correction when the whiteboard hands off to the catalog', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const onValidatedScene = vi.fn();
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce({});
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, requireWhiteboardValue: true, onValidatedScene })
+  ).resolves.toMatchObject({ kind: 'invalid' });
+  expect(onValidatedScene).not.toHaveBeenCalled();
+});
+
 test.each([
   false,
   true,
