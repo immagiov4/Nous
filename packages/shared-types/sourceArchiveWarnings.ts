@@ -1,9 +1,7 @@
-const SOURCE_ARCHIVE_PDF_WARNING_REASONS = [
-  'no-usable-text',
-  'parser-failed',
-  'safety-limit',
-  'timeout',
-] as const;
+import { PERSISTED_VALUE_SETS } from './persistedValueSets';
+
+const SOURCE_ARCHIVE_PDF_WARNING_REASONS =
+  PERSISTED_VALUE_SETS['project_source_entries.warning_reason'];
 
 export type SourceArchivePdfWarningReason = (typeof SOURCE_ARCHIVE_PDF_WARNING_REASONS)[number];
 

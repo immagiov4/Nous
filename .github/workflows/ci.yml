@@ -423,6 +423,14 @@ jobs:
           SUPABASE_AUTH_SMTP_PASS: ci-placeholder-not-used
         run: bunx supabase start
 
+      - name: Verify persisted application values
+        id: persisted-values
+        continue-on-error: true
+        run: |
+          eval "$(bunx supabase status -o env)"
+          WORKFLOW_INTEGRATION_DATABASE_URL="$DB_URL" SUPABASE_URL="$API_URL" \
+            SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY" bun run test:persisted-values
+
       - name: Run Canonical Auth/RLS Contract
         run: bun run test:supabase-contract
 
@@ -448,6 +456,10 @@ jobs:
         run: |
           eval "$(bunx supabase status -o env)"
           WORKFLOW_INTEGRATION_DATABASE_URL="$DB_URL" bun run test:workflow-postgres
+
+      - name: Require persisted application values to pass
+        if: ${{ !cancelled() && steps.persisted-values.outcome == 'failure' }}
+        run: exit 1
 
       - name: Stop Local Supabase
         if: always()

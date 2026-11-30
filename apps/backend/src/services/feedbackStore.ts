@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { FeedbackProductContext } from '@shared/feedbackDiagnosticsContract';
+import type { PersistedValue } from '@shared/persistedValueSets';
 import postgres from 'postgres';
 
 type PostgresSql = ReturnType<typeof postgres>;
@@ -10,10 +11,11 @@ const DUPLICATE_WINDOW_HOURS = 24;
 const MAX_DELIVERY_ATTEMPTS = 8;
 const STALE_DELIVERY_MINUTES = 10;
 
-export type FeedbackCategory = 'bug' | 'enhancement' | 'other';
-export type FeedbackStatus = 'failed' | 'pending' | 'processing' | 'submitted';
-export type FeedbackSource = 'app' | 'github';
-export type GithubIssueState = 'closed' | 'missing' | 'open';
+export type AppFeedbackCategory = PersistedValue<'feedback_reports.category (app)'>;
+export type FeedbackCategory = PersistedValue<'feedback_reports.category (GitHub)'>;
+export type FeedbackStatus = PersistedValue<'feedback_reports.status'>;
+export type FeedbackSource = PersistedValue<'feedback_reports.source'>;
+export type GithubIssueState = PersistedValue<'feedback_reports.github_issue_state'>;
 
 export interface GithubIssueSnapshot {
   body: string;
@@ -45,11 +47,11 @@ export interface FeedbackDiagnostics {
 
 export interface FeedbackScreenshot {
   bytes: Buffer;
-  mimeType: 'image/jpeg' | 'image/webp';
+  mimeType: PersistedValue<'feedback_reports.screenshot_mime_type'>;
 }
 
 export interface NewFeedbackReport {
-  category: FeedbackCategory;
+  category: AppFeedbackCategory;
   clientRequestId?: string;
   contentHash: string;
   description: string;

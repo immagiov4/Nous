@@ -112,6 +112,14 @@ Both names run the canonical local Auth/RLS contract. See [Deployment](DEPLOYMEN
 
 Pull requests run this contract against the disposable local Supabase stack. CI exposes managed staging credentials only to the trusted `main` revision after merge.
 
+### Persisted application values
+
+The **Verify persisted application values** step runs on the disposable Supabase stack for every pull request. Each case names a column and application value, calls the repository that writes it, and checks the saved value. A rejected write identifies the failing case in the Actions log. The same step reports the added CI wall time.
+
+To run it locally, point `WORKFLOW_INTEGRATION_DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` at the same disposable stack with all migrations applied, then run `bun run test:persisted-values`. The suite checks that SQL and REST use the same local stack and requires an empty feedback table before reconciling synthetic issues.
+
+When a write accepts a new closed set for a CHECK, enum, or lookup constraint, declare its runtime tuple in the [persisted value registry](../packages/shared-types/persistedValueSets.ts) and derive the TypeScript type from it. The [writer table](../apps/backend/tests/integration/persistedValues.integration.test.ts) requires a case for every registered set. For database defaults and states produced by lifecycle commands, cover the transition that writes the value.
+
 ## Durable workflow PostgreSQL contract
 
 Run the real persistence, claim, fencing, recovery, signal, fan-out, outbox, undo, and abrupt worker-process recovery contract against an isolated migrated PostgreSQL database:
