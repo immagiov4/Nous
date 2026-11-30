@@ -761,6 +761,29 @@ test('skips a tick with coincident endpoints and renders the rest of the drawing
   expect(renderedPaths(arrowAndTick)).toEqual(arrowPaths);
 });
 
+test('rejects a perpendicular mark with coincident endpoints', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Diagram',
+    world: [12, 6],
+    parts: [
+      {
+        id: 'mark',
+        kind: 'perpendicular',
+        arms: [
+          [2, 3],
+          [5, 3],
+          [2, 3],
+        ],
+      },
+    ],
+    beats: [{ show: ['mark'] }],
+  });
+  expect(Object.values(diagramViewportChecks(spec))).toEqual(
+    Object.values(diagramViewports).map(() => ['label-association'])
+  );
+});
+
 test('rejects a pair of perpendicular marks over nonperpendicular arms', () => {
   const spec = DiagramSpecSchema.parse({
     kind: 'drawing',

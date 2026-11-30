@@ -141,7 +141,7 @@ function arrowWing([x, y]: Point, from: Point, sign: number): Point {
 }
 
 function relationMark(part: MarkPart, p: Projection): Point[] | null | undefined {
-  if (distance(part.arms[0], part.arms[2]) === 0) return undefined;
+  if (part.kind === 'tick' && distance(part.arms[0], part.arms[2]) === 0) return undefined;
   const [a, b, c] = part.arms.map(p.point) as [Point, Point, Point];
   const lengthA = distance(a, b),
     lengthB = distance(b, c);
