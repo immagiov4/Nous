@@ -2,8 +2,17 @@
 set -euo pipefail
 
 health_url=https://nous.giovbox.com/health
+warn_fallback() {
+  local warning="$1 Using the committed compatibility baseline."
+  printf '::warning::%s\n' "$warning"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf '\n> [!WARNING]\n> %s\n' "$warning" >> "$GITHUB_STEP_SUMMARY" ||
+      echo '::warning::Could not write the fallback warning to the job summary.'
+  fi
+}
+
 if ! health=$(curl --fail --silent --show-error --max-time 120 "$health_url"); then
-  echo '::warning::Production health is unavailable. Using the committed compatibility baseline.'
+  warn_fallback 'Production health is unavailable.'
   exit 0
 fi
 
@@ -16,7 +25,7 @@ commit=$(printf '%s' "$health" | node -e '
   }
 ')
 if [[ -z "$commit" ]]; then
-  echo '::warning::Production health has no valid commit. Using the committed compatibility baseline.'
+  warn_fallback 'Production health has no valid commit.'
   exit 0
 fi
 
