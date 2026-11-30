@@ -16,6 +16,7 @@ import {
 } from '@shared/lessonStudios/diagramSpec';
 import { findGeometryProblems, GeometryDataSchema } from '@shared/lessonStudios/geometry';
 import { descendants } from '@shared/lessonStudios/vectorScene';
+import { midpointArea } from '@shared/lessonStudios/whiteboard';
 import { layoutWhiteboard } from '@shared/lessonStudios/whiteboardLayout';
 import { expect, test } from 'vitest';
 import { resolveTablerOutlineConcepts } from '../../../src/services/lessonScenes/lessonSceneIcons.js';
@@ -438,6 +439,25 @@ test('accepts timely cues and a short settling interval', () => {
       phone
     )
   ).toEqual([]);
+});
+
+test('leaves the connector caption without an anchor when its route is empty', () => {
+  expect(midpointArea([])).toBeUndefined();
+});
+
+test('anchors a connector caption at the midpoint of the longest segment', () => {
+  expect(
+    midpointArea([
+      [0, 0],
+      [2, 0],
+      [2, 8],
+    ])
+  ).toEqual({
+    left: 2,
+    top: 4,
+    right: 2,
+    bottom: 4,
+  });
 });
 
 test('counts crossing connectors at a bend and allows shared terminal points', () => {

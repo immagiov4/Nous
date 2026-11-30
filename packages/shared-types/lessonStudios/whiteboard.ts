@@ -253,16 +253,22 @@ function putCallout(
   return target;
 }
 
-function midpointArea(path: Route): LayoutBounds {
+/** Returns the caption anchor for a route with at least one segment. */
+export function midpointArea(path: readonly Point[]): LayoutBounds | undefined {
   const segments = path.slice(1).map((end, index) => ({
     start: path[index],
     end,
     length: Math.hypot(end[0] - path[index][0], end[1] - path[index][1]),
   }));
+  const longest = segments.reduce<(typeof segments)[number] | undefined>(
+    (best, segment) => (!best || segment.length > best.length ? segment : best),
+    undefined
+  );
+  if (!longest) return undefined;
   const {
     start: [left, top],
     end: next,
-  } = segments.reduce((longest, segment) => (segment.length > longest.length ? segment : longest));
+  } = longest;
   return {
     left: (left + next[0]) / 2,
     top: (top + next[1]) / 2,
@@ -357,13 +363,13 @@ function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
         paint.labels.map(label => label.bounds),
         routes
       );
-    if (!path) {
+    const area = path && midpointArea(path);
+    if (!path || !area) {
       problems.add('label-placement');
       continue;
     }
     routes.push(path);
     paint.connector(path, link.arrow, state.active?.target === link.id);
-    const area = midpointArea(path);
     anchors.set(link.id, area);
     if (
       link.label &&
