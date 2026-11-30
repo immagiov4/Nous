@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,7 +8,6 @@ const isWindows = process.platform === 'win32';
 const shell = isWindows
   ? join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git/bin/bash.exe')
   : 'sh';
-const releaseContainerTimeoutMs = 600_000;
 const dockerEnvironmentKeys = new Set([
   'PATH',
   'HOME',
@@ -297,90 +295,61 @@ test('self-hosted redeploy preserves the release SHA when the checkout contains 
   );
 });
 
-test.skipIf(process.env.NOUS_TEST_RELEASE_CONTAINER !== '1')(
-  'the production Compose profile carries the wrapper SHA into the backend container',
+test.skipIf(process.env.NOUS_TEST_RELEASE_COMPOSE !== '1')(
+  'the production Compose build argument uses the wrapper SHA',
   () => {
-    const deadline = performance.now() + releaseContainerTimeoutMs;
     const redeployed = redeploy('', 'operator-file', 'self-hosted');
     expect(redeployed.status, redeployed.stderr).toBe(0);
     const checkout = join(directory, 'release-source');
     const commit = git(checkout, 'rev-parse', 'HEAD');
-    const project = `nous-release-test-${randomUUID()}`;
-    const override = join(directory, 'compose.test.yml');
-    writeFileSync(
-      override,
-      `services:
-  backend:
-    build:
-      context: "\${NOUS_RELEASE_TEST_CONTEXT}"
-networks:
-  supabase:
-    external: false
-    name: ${project}-supabase
-`
+    const config = spawnSync(
+      'docker',
+      [
+        'compose',
+        '-f',
+        join(checkout, 'compose.yml'),
+        '-f',
+        join(checkout, 'deploy/compose.self-hosted.yml'),
+        'config',
+        '--format',
+        'json',
+      ],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+        env: {
+          ...Object.fromEntries(
+            Object.entries(process.env).filter(
+              ([name]) =>
+                name.startsWith('DOCKER_') || dockerEnvironmentKeys.has(name.toUpperCase())
+            )
+          ),
+          SUPABASE_DEPLOYMENT: 'self-hosted',
+          DATABASE_URL: 'postgresql://fixture:fixture@db/fixture',
+          SUPABASE_SERVICE_ROLE_KEY: 'fixture',
+          SUPABASE_URL: 'http://kong:8000',
+          CORS_ALLOWED_ORIGINS: 'https://reader.example.invalid',
+          OPENROUTER_API_KEY: 'fixture',
+          NOUS_PUBLIC_URL: 'https://reader.example.invalid',
+          NOUS_BACKEND_PUBLIC_URL: 'https://reader.example.invalid',
+          NOUS_SUPABASE_ANON_KEY: 'fixture',
+          NOUS_SUPABASE_PUBLIC_URL: 'https://reader.example.invalid',
+          NOUS_RELEASE_COMMIT: readFileSync(join(directory, 'build-release'), 'utf8'),
+        },
+      }
     );
-    const compose = (...args: string[]) =>
-      spawnSync(
-        'docker',
-        [
-          'compose',
-          '--project-name',
-          project,
-          '-f',
-          join(checkout, 'compose.yml'),
-          '-f',
-          join(checkout, 'deploy/compose.self-hosted.yml'),
-          '-f',
-          override,
-          ...args,
-        ],
-        {
-          encoding: 'utf8',
-          timeout: Math.max(1, Math.ceil(deadline - performance.now())),
-          killSignal: 'SIGKILL',
-          windowsHide: true,
-          env: {
-            ...Object.fromEntries(
-              Object.entries(process.env).filter(
-                ([name]) =>
-                  name.startsWith('DOCKER_') || dockerEnvironmentKeys.has(name.toUpperCase())
-              )
-            ),
-            NOUS_RELEASE_TEST_CONTEXT: resolve('.'),
-            SUPABASE_DEPLOYMENT: 'self-hosted',
-            DATABASE_URL: 'postgresql://fixture:fixture@db/fixture',
-            SUPABASE_SERVICE_ROLE_KEY: 'fixture',
-            SUPABASE_URL: 'http://kong:8000',
-            CORS_ALLOWED_ORIGINS: 'https://reader.example.invalid',
-            OPENROUTER_API_KEY: 'fixture',
-            NOUS_PUBLIC_URL: 'https://reader.example.invalid',
-            NOUS_BACKEND_PUBLIC_URL: 'https://reader.example.invalid',
-            NOUS_SUPABASE_ANON_KEY: 'fixture',
-            NOUS_SUPABASE_PUBLIC_URL: 'https://reader.example.invalid',
-            NOUS_RELEASE_COMMIT: readFileSync(join(directory, 'build-release'), 'utf8'),
-          },
-        }
-      );
-    try {
-      const build = compose('build', 'backend');
-      expect(build.status, build.stderr).toBe(0);
-      const backend = compose(
-        'run',
-        '--rm',
-        '--no-deps',
-        '-T',
-        'backend',
-        'printenv',
-        'NOUS_RELEASE_COMMIT'
-      );
-      expect(backend.status, backend.stderr).toBe(0);
-      expect(backend.stdout.trim()).toBe(commit);
-    } finally {
-      const cleanup = compose('down', '--volumes', '--rmi', 'local');
-      expect.soft(cleanup.status, cleanup.stderr).toBe(0);
-    }
-  },
-  releaseContainerTimeoutMs
+    expect(config.status, config.stderr).toBe(0);
+    const resolved: unknown = JSON.parse(config.stdout);
+    expect(resolved).toMatchObject({
+      services: {
+        backend: {
+          build: { target: 'backend', args: { NOUS_RELEASE_COMMIT: commit } },
+          environment: { SUPABASE_DEPLOYMENT: 'self-hosted' },
+        },
+      },
+    });
+    expect(resolved).toHaveProperty('services.backend.networks.supabase');
+  }
 );
 
 test.each([

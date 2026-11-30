@@ -128,7 +128,7 @@ Evidence from three successful `main` runs on 2026-08-15 (Actions runs 319061232
 
 ### Previous production upgrade
 
-The `docker-dependencies` job verifies the release SHA inside a backend container built with the self-hosted Compose profile. To run that test locally with Docker running, set `NOUS_TEST_RELEASE_CONTAINER=1` and run `bun scripts/heavy-run.mjs --label release-container -- bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose profile"`. The test uses an isolated Compose project and synthetic configuration.
+The `supabase-contract` job uses `docker compose config` to verify that the redeploy script's SHA resolves to the backend build argument in the self-hosted profile. To run that check locally with Docker Compose installed, set `NOUS_TEST_RELEASE_COMPOSE=1` and run `bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose build argument"`. The existing `docker-dependencies` job verifies that its single backend image build preserves the SHA in the container environment.
 
 CI reads the deployed backend commit from [production health](https://nous.giovbox.com/health), checks it out separately, and reconstructs its workflow manifest with `bun run workflow:capture-deployment --local`. The compatibility test checks that the candidate keeps the tracked migration files and all versions previously exported from the production database, including applied versions absent from the released checkout. It also checks that the candidate resolves every workflow definition the release supported. The PostgreSQL contract seeds the manifest through the deployment store and checks that startup reconciliation persists the candidate manifest.
 

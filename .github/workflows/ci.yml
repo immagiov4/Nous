@@ -24,17 +24,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-      - uses: oven-sh/setup-bun@v2
-
       - name: Build production backend and verify its release commit
-        env:
-          NOUS_TEST_RELEASE_CONTAINER: '1'
         run: |
-          bun install --frozen-lockfile
-          bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose profile"
+          commit=$(git rev-parse HEAD)
+          docker build --target backend --build-arg "NOUS_RELEASE_COMMIT=$commit" --tag nous-backend-ci .
+          actual=$(docker run --rm --entrypoint printenv nous-backend-ci NOUS_RELEASE_COMMIT)
+          test "$actual" = "$commit"
 
   test:
     runs-on: ubuntu-latest
@@ -419,6 +414,11 @@ jobs:
 
       - name: Compare candidate with previous production
         run: bun --bun vitest run --config apps/web/vitest.config.ts apps/backend/tests/workflows/productionRegistryCompatibility.test.ts
+
+      - name: Verify production Compose release configuration
+        env:
+          NOUS_TEST_RELEASE_COMPOSE: '1'
+        run: bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose build argument"
 
       - name: Authenticate Supabase image pulls
         uses: docker/login-action@v3
