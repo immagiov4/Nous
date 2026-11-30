@@ -138,13 +138,21 @@ export function algorithmRenderer(
       fail();
     }
   }
-  function diagramTimelineAccepted(timeline: WhiteboardTimeline | undefined) {
+  function diagramTimelineAccepted(
+    timeline: WhiteboardTimeline | undefined,
+    allowPartial: boolean
+  ) {
     if (!diagramSpec) return true;
     const key = JSON.stringify(timeline ?? null);
     if (diagramTiming?.key === key) return diagramTiming.accepted;
     const accepted =
       !timeline ||
-      !whiteboardHasDeadStage({ ...timeline, spec: diagramSpec, cues: scene.studioCues });
+      !whiteboardHasDeadStage({
+        ...timeline,
+        spec: diagramSpec,
+        cues: scene.studioCues,
+        allowPartial,
+      });
     diagramTiming = { key, accepted };
     previousTime = undefined;
     if (accepted) setCatalogFallback(false);
@@ -154,11 +162,11 @@ export function algorithmRenderer(
 
   function paintFrame(frame: SceneAnimationFrame) {
     if (!layout || !paint) return;
-    const timeline = diagramSpec && whiteboardTimeline(frame, layout.cues);
+    const timeline = diagramSpec && whiteboardTimeline(frame);
     const estimated = frame.cueTimes
       ? undefined
       : { starts: layout.cues, durationMs: layout.durationMs };
-    if (!diagramTimelineAccepted(timeline ?? estimated)) return;
+    if (!diagramTimelineAccepted(timeline ?? estimated, timeline !== undefined)) return;
     const mapped = timeline ? undefined : layoutClock(frame, layout.cues, layout.durationMs);
     const firstCue = frame.cueTimes?.[0];
     const inLeadIn = diagramSpec && firstCue !== undefined && frame.elapsedMs < firstCue;

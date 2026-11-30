@@ -6,6 +6,8 @@ export type StudioCheck =
   | 'overlap'
   | 'min-text'
   | 'min-gap'
+  | 'inner-padding'
+  | 'stage-coverage'
   | 'label-placement'
   | 'plot-resolution'
   | 'label-association'

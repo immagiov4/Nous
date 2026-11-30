@@ -83,20 +83,23 @@ export function diagramInk(surface: VectorNode) {
       data = false,
       part,
       owner,
+      fontPx = MIN_TEXT_PX,
     }: {
       anchor?: StudioAnchor;
       data?: boolean;
       part?: string;
       owner?: string;
+      fontPx?: number;
     } = {}
   ) {
     const [x, y] = point;
     const node = textAt(surface, x, y, value, anchor, data ? 'diagram-data' : 'diagram-label');
+    if (node.label) node.label.size = fontPx;
     if (part) node.data.diagramPart = part;
     labels.push({
       id: `text-${labels.length}`,
       bounds: shiftBounds(node.glyphs().bounds, point),
-      label: { fontPx: MIN_TEXT_PX },
+      label: { fontPx },
       containerId: owner,
     });
     return node;

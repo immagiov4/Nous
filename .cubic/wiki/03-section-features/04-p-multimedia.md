@@ -175,7 +175,9 @@ Sources: [packages/shared-types/lessonPlaybackSchema.ts:127-160](https://github.
 
 ## 👁️ Observability
 
-The general diagram reader checks each narrated pose at the supported viewport sizes. Circle, curve, ray and arrow geometry comes from its stored specification. Crossings are counted separately from text collisions and clipping. A connector can share an endpoint with another connector. Playback uses the saved cues and the existing catalog fallback when the board cannot fit. The plane and whiteboard forms are opt-in and use the same versioned diagram contract.
+The general diagram reader checks each narrated pose at the supported viewport sizes. Circle, curve, ray and arrow geometry comes from its stored specification. Drawings count crossings in stage coordinates and reject off-stage geometry before sampling strokes. Structured boards check 8 px of inner padding and require the board to span at least 80% of one stage dimension. Playback uses the saved cues and the existing catalog fallback when the board cannot fit. A clipped playback window shows earlier cues in their settled state and starts each remaining stroke at its cue. The plane and whiteboard forms are opt-in and use the same versioned diagram contract.
+
+New whiteboard proposals need a relation in their drawing or structured board. Selection logs `stage: structure` with the decision ID for a board that fails this check, such as a container with a single item and no other relation. Layout rejections record the first failing viewport. Proposals that pass both checks reach source review.
 
 The lesson scene response schema exposes the selectable forms for the workflow version. A completed playback block records `scene.conceptLayout` for an explicit list layout. Scene generation diagnostics distinguish schema rejection from invalid content.
 

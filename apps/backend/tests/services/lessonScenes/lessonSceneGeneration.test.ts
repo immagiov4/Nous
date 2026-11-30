@@ -164,6 +164,24 @@ const compactWhiteboard = () => ({
   },
 });
 
+test('falls back to the catalog when a whiteboard contains just one nested item', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const board = compactWhiteboard();
+  board.spec.relations = [{ kind: 'contains', from: 'ada', to: 'bruno', label: undefined }];
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(board)
+    .mockResolvedValueOnce({ route: 'other', reason: 'No relation to draw' })
+    .mockResolvedValue(sceneDraft(whiteboardSource));
+
+  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { type: 'concepts' },
+  });
+  expect(whiteboardRoles()).toContain('lesson_whiteboard_repair');
+  expect(whiteboardRoles()).not.toContain('lesson_whiteboard_source_review');
+});
+
 test('keeps a specialised passage out of the whiteboard even when its engine is disabled', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage = 'La densità è f(x) = 3/4 sul tratto da −1 a 1.';
@@ -175,6 +193,33 @@ test('keeps a specialised passage out of the whiteboard even when its engine is 
     studioNarration: passage,
   });
   expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_scene']);
+});
+
+test('sends a straight path drawn as a segment to source review', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'Percorso. Un corridoio diritto collega le due stanze.';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({
+      route: 'diagram',
+      spec: {
+        kind: 'drawing',
+        title: 'Percorso',
+        world: [12, 6],
+        parts: [{ id: 'corridor', kind: 'segment', from: [3, 3], to: [9, 3] }],
+        beats: [{ show: ['corridor'] }],
+      },
+    })
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { geometryStudio: { id: 'diagram' } } });
+  expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
 });
 
 test('offers an enabled specialist before Commons when both are eligible', async () => {
@@ -511,7 +556,7 @@ test('repairs the recorded incomplete identifier in a title before display', asy
 test('keeps a sourced containment caption on the staged board', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage =
-    'La domanda resta nella coda di revisione per 3 giorni. La coda la contiene fino alla decisione.';
+    'La coda di revisione riceve le domande. La domanda resta in coda per 3 giorni. Anche il modulo entra in coda. Entrambi restano fino alla decisione.';
   const draft = {
     route: 'diagram',
     spec: {
@@ -520,8 +565,12 @@ test('keeps a sourced containment caption on the staged board', async () => {
       entities: [
         { id: 'queue', label: 'Coda' },
         { id: 'request', label: 'Domanda' },
+        { id: 'form', label: 'Modulo' },
       ],
-      relations: [{ kind: 'contains', from: 'queue', to: 'request', label: '3 giorni' }],
+      relations: [
+        { kind: 'contains', from: 'queue', to: 'request', label: '3 giorni' },
+        { kind: 'contains', from: 'queue', to: 'form' },
+      ],
     },
   };
   generateStructuredOutputMock

@@ -111,7 +111,7 @@ export function buildDiagram(
       remind = true,
     }: { timeline?: WhiteboardTimeline; remind?: boolean } = {}
   ) {
-    const { starts, durationMs: end } = timeline;
+    const { starts, durationMs: end, pastCueCount = 0 } = timeline;
     const next = starts.findIndex(start => start / 1000 > seconds);
     const index = (next < 0 ? starts.length : next) - 1;
     const frame = frames[index];
@@ -133,7 +133,7 @@ export function buildDiagram(
     const motion = whiteboardMotionDuration(start, nextStart);
     const elapsedMs = seconds * 1000;
     const progress = motion > 0 ? Math.min(Math.max((elapsedMs - start) / motion, 0), 1) : 1;
-    frame.pose(reduced ? 1 : 1 - (1 - progress) ** 3);
+    frame.pose(reduced || index < pastCueCount ? 1 : 1 - (1 - progress) ** 3);
     pulseFocus(
       index,
       remind && !reduced ? whiteboardFocusOpacity(elapsedMs, start + motion, nextStart) : 1
