@@ -15,10 +15,8 @@ import {
 } from './lessonPlaybackClient.ts';
 
 type PreparedVisual = NonNullable<LessonPlaybackBlock['prepared']>;
-const pending = new Map<
-  string,
-  { listener: { signal: AbortSignal }; result: Promise<PreparedVisual> }
->();
+type VisualListener = { signal: AbortSignal; submitted: boolean };
+const pending = new Map<string, { listener: VisualListener; result: Promise<PreparedVisual> }>();
 
 /** The durable block preparation owns paid work and persistence, independently of the mounted stage. */
 export const prepareLessonPlaybackVisual = async (
@@ -41,40 +39,46 @@ export const prepareLessonPlaybackVisual = async (
     throw new Error('Playback visual source changed.');
   const key = JSON.stringify([target.projectId, target.sectionId, playback.lessonKey, block.id]);
   const existing = pending.get(key);
-  if (existing) {
+  if (existing && (existing.listener.submitted || !existing.listener.signal.aborted)) {
     existing.listener.signal = signal;
     return existing.result;
   }
-  const listener = { signal };
+  const listener: VisualListener = { signal, submitted: false };
+  const serverSignal = new AbortController().signal;
   const queuedAt = performance.now();
   const prepare = async () => {
     const sessionId = globalThis.crypto?.randomUUID?.();
-    const request = {
-      projectId: target.projectId,
-      sectionId: target.sectionId,
-      lessonKey: playback.lessonKey,
-      blockId: block.id,
-      voice: DEFAULT_TTS_VOICE,
-      visualOnly: true,
-      decision: sessionId
-        ? {
-            sessionId,
-            epoch: 0,
-            blockIndex: playback.blocks.indexOf(block),
-            leadTimeMs: null,
-            horizonSeconds: 0,
-            concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
-            queueWaitMs: performance.now() - queuedAt,
-          }
-        : undefined,
-    };
-    const submit = () => {
-      listener.signal.throwIfAborted();
-      return prepareLessonPlayback(request, undefined, () => listener.signal.throwIfAborted());
-    };
+    const submit = () =>
+      playbackServerPreparations.run(
+        () => {
+          listener.signal.throwIfAborted();
+          listener.submitted = true;
+          const request = {
+            projectId: target.projectId,
+            sectionId: target.sectionId,
+            lessonKey: playback.lessonKey,
+            blockId: block.id,
+            voice: DEFAULT_TTS_VOICE,
+            visualOnly: true,
+            decision: sessionId
+              ? {
+                  sessionId,
+                  epoch: 0,
+                  blockIndex: playback.blocks.indexOf(block),
+                  leadTimeMs: null,
+                  horizonSeconds: 0,
+                  concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
+                  queueWaitMs: performance.now() - queuedAt,
+                }
+              : undefined,
+          };
+          return prepareLessonPlayback(request, undefined, () => listener.signal.throwIfAborted());
+        },
+        listener.submitted ? serverSignal : listener.signal
+      );
     let result = await submit();
     while ('runId' in result) {
-      await waitForLessonPlayback(result.runId, target.projectId, new AbortController().signal, {
+      await waitForLessonPlayback(result.runId, target.projectId, serverSignal, {
         optionalPreparation: result.created === false && !result.visualOnly,
         allowEarlyPersistence: false,
       });
@@ -89,14 +93,10 @@ export const prepareLessonPlaybackVisual = async (
       throw new Error('Playback visual unavailable.');
     return prepared;
   };
-  return playbackServerPreparations.run(() => {
-    const active = pending.get(key);
-    if (active) {
-      active.listener.signal = signal;
-      return active.result;
-    }
-    const result = prepare().finally(() => pending.delete(key));
-    pending.set(key, { listener, result });
-    return result;
-  }, signal);
+  // Only HTTP admission uses a page slot. Visual polling continues on its own.
+  const result = prepare().finally(() => {
+    if (pending.get(key)?.listener === listener) pending.delete(key);
+  });
+  pending.set(key, { listener, result });
+  return result;
 };

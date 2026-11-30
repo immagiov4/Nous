@@ -279,11 +279,6 @@ const generateNarratedScene = async (
   return {};
 };
 
-/** Determine whether the authored visuals already cover the passage. */
-export const retainsAuthoredPlaybackVisuals = (input: PrepareLessonPlaybackBlockInput) =>
-  !getPlaybackFormulaMarkdown(input.block, input.lesson.sources) &&
-  Boolean(existingScenes(input).length || hasNonSceneSourceVisual(input));
-
 const prepareScene = async (
   input: PrepareLessonPlaybackBlockInput,
   onValidatedScene?: (scene: LessonScene) => void

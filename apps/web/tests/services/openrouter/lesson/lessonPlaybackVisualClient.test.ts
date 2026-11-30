@@ -191,3 +191,31 @@ test('an obsolete visual request cannot bypass three occupied server slots', asy
     await Promise.all(occupied);
   }
 });
+
+test('audio can be submitted while three admitted visual requests wait for their scenes', async () => {
+  let releaseVisuals = () => {};
+  const held = new Promise<void>(resolve => {
+    releaseVisuals = resolve;
+  });
+  let ready = false;
+  prepare.mockImplementation(async () =>
+    ready ? { block: { ...block, prepared } } : { runId: 'visual-run', created: true }
+  );
+  wait.mockReturnValue(held);
+  const scenes = Array.from({ length: PLAYBACK_PREPARATION_CONCURRENCY }, (_, index) =>
+    prepareLessonPlaybackVisual({ ...target, projectId: `visual-${index}` })
+  );
+  try {
+    await vi.waitFor(() => expect(wait).toHaveBeenCalledTimes(PLAYBACK_PREPARATION_CONCURRENCY));
+    const narration = playbackServerPreparations.run(
+      async () => 'audio',
+      new AbortController().signal
+    );
+    const blocked = new Promise(resolve => setTimeout(() => resolve('blocked'), 200));
+    await expect(Promise.race([narration, blocked])).resolves.toBe('audio');
+  } finally {
+    ready = true;
+    releaseVisuals();
+    await Promise.all(scenes);
+  }
+});

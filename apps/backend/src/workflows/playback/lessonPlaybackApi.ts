@@ -82,7 +82,7 @@ function preparationKeySuffix(
   const { block, model, voice } = recording;
   // A visual request can join existing cold narration once its audio is safe to use.
   if (visualOnly) return block.audio.length ? [] : ['visuals'];
-  return block.prepared ? [model, voice] : [];
+  return block.audio.length && block.prepared ? [model, voice] : [];
 }
 
 function pendingPlayback(

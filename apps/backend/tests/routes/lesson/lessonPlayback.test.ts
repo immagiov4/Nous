@@ -309,6 +309,21 @@ describe('lesson playback routes', () => {
     expect(response.status).toBe(409);
     expect(createRun).not.toHaveBeenCalled();
   });
+  test('voices share the initial narration key when only visuals have been saved', async () => {
+    const { app, section, createRun } = setup();
+    const visualOnly = preparedPlayback(section);
+    section.playback = {
+      ...visualOnly,
+      blocks: visualOnly.blocks.map(block => ({ ...block, audio: [] })),
+    };
+    for (const voice of ['Kore', 'Zephyr']) {
+      const response = await request(app)
+        .post(`${url}/blocks/0/prepare`)
+        .send({ lessonKey: visualOnly.lessonKey, voice });
+      expect(response.status).toBe(202);
+    }
+    expect(createRun.mock.calls[0][0].dedupeKey).toEqual(createRun.mock.calls[1][0].dedupeKey);
+  });
   test('returns 404 for another owner on both routes', async () => {
     const { app, section, createRun, projectReader } = setup(false, 'other-user');
     expect((await request(app).get(url)).status).toBe(404);

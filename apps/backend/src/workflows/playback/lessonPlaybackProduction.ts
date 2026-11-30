@@ -21,7 +21,6 @@ import { readProjectLanguage } from '../../services/lesson-generation/lessonGene
 import {
   prepareLessonPlaybackBlock,
   prepareLessonPlaybackVisuals,
-  retainsAuthoredPlaybackVisuals,
   validatePlaybackSceneTypes,
 } from '../../services/lessonPlayback/prepareLessonPlaybackBlock.js';
 import { readLessonSpeechProvenance } from '../../services/speech/lessonSpeechSource.js';
@@ -271,14 +270,14 @@ export const createProductionLessonPlaybackServices = (
           },
           true
         );
-        if (
-          !visualReady({ ...block, prepared }) &&
-          !(phase === 'visual-followup' && retainsAuthoredPlaybackVisuals(preparationInput))
-        )
+        if (!visualReady({ ...block, prepared })) {
+          if (phase === 'visual-followup')
+            return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
           throw failPermanently({
             code: 'lesson_playback_scene_invalid',
             message: 'No usable passage visual was prepared.',
           });
+        }
         const imageAssetIds = newPlaybackImageAssetIds(block, prepared, lesson.generatedVisuals);
         return {
           target: input,

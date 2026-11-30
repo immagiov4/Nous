@@ -1540,6 +1540,45 @@ test('retains an alignment notification received while the recording is decoding
   expect(audio.start).toHaveBeenCalledOnce();
 });
 
+test('a visual revision cannot replace the narration used in a newer recording', async () => {
+  const [unrecorded] = segmentLessonPlayback([{ type: 'markdown', markdown: 'Il valore è $x$.' }]);
+  const spokenMath = [{ formula: '$x$', spoken: 'ics' }];
+  const recording = {
+    ...unrecorded,
+    audio: blocks[0].audio,
+    prepared: { motion: [], spokenMath },
+  };
+  vi.mocked(getLessonPlayback).mockResolvedValue({
+    lessonKey: 'a'.repeat(64),
+    blocks: [unrecorded],
+  });
+  vi.mocked(prepareLessonPlayback).mockResolvedValue({
+    block: recording,
+    voice: 'Kore',
+    model: 'tts',
+  });
+  const decoded = deferred<AudioBuffer>();
+  audio.decode.mockImplementationOnce(() => decoded.promise);
+  const { result } = renderHook(() =>
+    useLessonPlayback({ ...target, initialBlocks: [unrecorded] })
+  );
+  act(() => {
+    void result.current.play();
+  });
+  await waitFor(() => expect(audio.decode).toHaveBeenCalled());
+  vi.mocked(getLessonPlayback).mockResolvedValueOnce({
+    lessonKey: 'a'.repeat(64),
+    blocks: [{ ...unrecorded, prepared: sceneBlocks[0].prepared }],
+  });
+  const notify = vi.mocked(subscribeToPlaybackChanges).mock.calls.at(-1)?.[1];
+  if (!notify) throw new Error('Playback revision listener is required');
+  await act(async () => notify());
+  await act(async () => decoded.resolve({ duration: 10 } as AudioBuffer));
+  expect(result.current.blocks[0].prepared?.spokenMath).toEqual(spokenMath);
+  expect(result.current.blocks[0].prepared?.scene).toBeUndefined();
+  expect(audio.start).toHaveBeenCalledOnce();
+});
+
 test('skips a visual that arrives during its passage and adopts it for a later passage', async () => {
   const { result } = renderHook(() => useLessonPlayback(target));
   await act(async () => result.current.play());

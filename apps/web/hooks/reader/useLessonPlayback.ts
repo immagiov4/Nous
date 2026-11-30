@@ -1,4 +1,7 @@
-import type { LessonPlaybackBlock } from '@shared/playback/lessonPlayback';
+import {
+  type LessonPlaybackBlock,
+  resolvePlaybackNarration,
+} from '@shared/playback/lessonPlayback';
 import type { PlaybackDecision } from '@shared/playback/lessonPlaybackObservations';
 import {
   type RefObject,
@@ -94,10 +97,17 @@ function recordingTimingUpdate(incoming: Playback, activeBlockId?: string) {
     const aligned = mergeRecordingAlignment(block, saved);
     if (block.id === activeBlockId) return aligned;
     const prepared = saved?.prepared;
-    const hasSavedVisual = prepared?.scene || prepared?.textOnlyRanges?.length;
-    return hasSavedVisual && JSON.stringify(block.prepared) !== JSON.stringify(prepared)
-      ? { ...aligned, prepared }
-      : aligned;
+    if (!saved || !(prepared?.scene || prepared?.textOnlyRanges?.length)) return aligned;
+    if (resolvePlaybackNarration(block).speech !== resolvePlaybackNarration(saved).speech)
+      return aligned;
+    const updated = {
+      ...prepared,
+      spokenMath: block.prepared?.spokenMath,
+      fencedCode: block.prepared?.fencedCode,
+    };
+    return JSON.stringify(block.prepared) === JSON.stringify(updated)
+      ? aligned
+      : { ...aligned, prepared: updated };
   };
   return {
     merge,

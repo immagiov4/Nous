@@ -22,6 +22,7 @@ import {
   LESSON_PROJECT_REVISION_EVENT,
 } from '../runtime/projectRevisionNotifications.js';
 import { failPermanently } from '../runtime/retryPolicy.js';
+import { canonicalJson } from '../shared/schemaFingerprint.js';
 import type { LessonPlaybackResult, LessonPlaybackServices } from './lessonPlaybackWorkflow.js';
 
 export const buildLessonPlaybackCommitPatch = (
@@ -32,12 +33,15 @@ export const buildLessonPlaybackCommitPatch = (
   const { target, block } = result;
   const section = findProjectLessonSection(project.snapshot, target.sectionId);
   const playback = section && readLessonPlayback(section);
+  const savedBlock = playback?.blocks.find(
+    saved => saved.id === block.id && saved.speech === block.speech
+  );
   if (
     !section ||
     project.incarnationId !== target.incarnationId ||
     project.snapshot.id !== target.projectId ||
     playback?.lessonKey !== target.lessonKey ||
-    !playback.blocks.some(saved => saved.id === block.id && saved.speech === block.speech)
+    !savedBlock
   ) {
     throw failPermanently({
       code: 'lesson_playback_stale',
@@ -50,6 +54,19 @@ export const buildLessonPlaybackCommitPatch = (
   if (visualOnly && !block.prepared)
     throw new Error('A visual preparation must contain prepared scene data.');
   const preparedVisual = block.prepared;
+  const narrationChanged = preserveCanonicalNarration && hasDifferentNarration(savedBlock, block);
+  if (
+    preserveCanonicalNarration &&
+    visualOnly &&
+    (narrationChanged ||
+      canonicalJson(savedBlock.prepared ?? null) === canonicalJson(preparedVisual))
+  )
+    return null;
+  if (narrationChanged && savedBlock.audio.length)
+    throw failPermanently({
+      code: 'lesson_playback_stale',
+      message: 'The saved narration changed during playback preparation.',
+    });
   return {
     section: {
       sectionId: target.sectionId,
@@ -57,16 +74,7 @@ export const buildLessonPlaybackCommitPatch = (
         ...playback,
         blocks: playback.blocks.map(saved => {
           if (saved.id !== block.id) return saved;
-          if (preserveCanonicalNarration && visualOnly && hasDifferentNarration(saved, block))
-            return saved;
-          if (preserveCanonicalNarration && !visualOnly && hasDifferentNarration(saved, block)) {
-            if (saved.audio.length)
-              throw failPermanently({
-                code: 'lesson_playback_stale',
-                message: 'The saved narration changed during playback preparation.',
-              });
-            return { ...saved, prepared: block.prepared, audio: block.audio };
-          }
+          if (narrationChanged) return { ...saved, prepared: block.prepared, audio: block.audio };
           let prepared = saved.prepared ?? block.prepared;
           const needsSections =
             preparedVisual?.sections &&
