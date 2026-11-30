@@ -6,7 +6,7 @@ vi.mock('../../../services/auth/supabaseAuth.ts', () => ({
   fetchWithSupabaseAuth: fetchWithSupabaseAuthMock,
 }));
 
-vi.mock('../../../services/openrouter/config.ts', () => ({
+vi.mock('../../../services/openrouter/transport/config.ts', () => ({
   getBackendUrl: () => 'http://localhost:3301',
 }));
 

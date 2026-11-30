@@ -1,9 +1,9 @@
 import type { ChangeEvent } from 'react';
 import { useCallback, useId, useRef, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
-import { getProjectStorageErrorDiagnostic } from '../../services/projects/projectRepository.ts';
-import { inspectSourceSelection } from '../../services/projects/sourceFileSelection.ts';
-import { formatSourceWarningSummary } from '../../services/projects/sourceWarningSummary.ts';
+import { getProjectStorageErrorDiagnostic } from '../../services/projects/repository/projectRepository.ts';
+import { inspectSourceSelection } from '../../services/projects/sources/sourceFileSelection.ts';
+import { formatSourceWarningSummary } from '../../services/projects/sources/sourceWarningSummary.ts';
 import type { ProjectSourceWarning, SavedProjectMeta } from '../../types.ts';
 
 type UploadMode = 'new-project' | 'reattach-source';

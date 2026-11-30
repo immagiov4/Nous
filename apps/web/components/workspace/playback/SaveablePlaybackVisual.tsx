@@ -62,7 +62,8 @@ export function SaveablePlaybackVisual({
   const present = useIsPresent();
   const animate = useShouldAnimate();
   const studioCard = isStudioLessonScene(scene);
-  const orderedCard = scene?.type === 'process' || scene?.type === 'guided-path';
+  const orderedCard =
+    scene?.type === 'process' || scene?.type === 'stack' || scene?.type === 'guided-path';
   const [orderedCardOverflows, setOrderedCardOverflows] = useState(false);
   const fittedCardRef = usePlaybackVisualFit(
     present,

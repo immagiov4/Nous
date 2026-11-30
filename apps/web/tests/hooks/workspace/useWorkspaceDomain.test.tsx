@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { useWorkspaceDomain } from '../../../hooks/workspace/useWorkspaceDomain.ts';
-import { createProjectSnapshot } from '../../../services/projects/projectSnapshot.ts';
+import { createProjectSnapshot } from '../../../services/projects/repository/projectSnapshot.ts';
 import { buildTestLearningPlan, buildTestLesson } from '../../helpers/learningPlan.ts';
 
 test('exposes reducer updates synchronously to controller commands', () => {

@@ -6,7 +6,7 @@ import { unavailableCourseGenerationApi } from '../../../apps/backend/src/workfl
 import { dataRoot, withMemoryProjectBrowserStack } from '../stack';
 
 // Synthetic files exercise real home attachment actions; artifacts stay outside Git.
-// NOUS_E2E_DATA=<external> bun scripts/heavy-run.mjs --label source-shelf -- bun e2e/nous/tests/sourceShelf.browser.ts
+// NOUS_E2E_DATA=<external> bun scripts/automation/heavy-run.mjs --label source-shelf -- bun e2e/nous/tests/sourceShelf.browser.ts
 const evidence = join(dataRoot(), 'source-shelf');
 await mkdir(evidence, { recursive: true });
 const sourceTitles = [

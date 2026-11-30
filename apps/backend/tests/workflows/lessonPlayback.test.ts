@@ -4,7 +4,7 @@ import { collectProjectAssetReferences } from '@shared/project/projectBackupAsse
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
-import { applyProjectPatch } from '../../src/projects/projectPatch.js';
+import { applyProjectPatch } from '../../src/projects/persistence/projectPatch.js';
 import {
   buildLessonPlaybackCommitPatch,
   createLessonPlaybackPersistence,

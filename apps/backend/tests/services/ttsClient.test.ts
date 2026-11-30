@@ -8,7 +8,7 @@ vi.mock('../../src/config/chatConfig.js', () => ({
 
 const { DEFAULT_TTS_MODEL, ttsClient } = await import('../../src/services/ttsClient.js');
 const { resolveCurrentUser } = await import('../../src/auth/currentUser.js');
-const { default: ttsRouter } = await import('../../src/routes/tts.js');
+const { default: ttsRouter } = await import('../../src/routes/media/tts.js');
 const { patchGlobalModelConfig, resetModelConfigForTesting } = await import(
   '../../src/config/modelConfig.js'
 );

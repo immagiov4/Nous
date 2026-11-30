@@ -3,11 +3,11 @@
 
 The following files were used as context for generating this wiki page:
 
-- [packages/shared-types/playback/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts)
+- [packages/shared-types/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts)
 - [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts)
 - [apps/web/tests/components/workspace/LessonPlaybackStage.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/components/workspace/LessonPlaybackStage.test.tsx)
 - [apps/web/tests/components/shared/LessonSceneLabCatalog.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/components/shared/LessonSceneLabCatalog.test.tsx)
-- [packages/shared-types/playback/lessonVisualContracts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts)
+- [packages/shared-types/lessonVisualContracts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts)
 - [e2e/nous/atlas/synthetic.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/e2e/nous/atlas/synthetic.ts)
 </details>
 
@@ -35,7 +35,7 @@ graph TD
     D -- Fail --> B
     E --> F[SVG/HTML Visual]
 ```
-Sources: [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts), [packages/shared-types/playback/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts)
+Sources: [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts), [packages/shared-types/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts)
 
 ### The Rendering Pipeline
 
@@ -47,7 +47,7 @@ The renderer selects a component based on the `type` field in the scene data. Th
 3.  **Geometry Computation:** The renderer calculates positions, such as the trig-based coordinates for `radar` charts or the tree levels for `tree` diagrams.
 4.  **Scaling:** The `LessonPlaybackStage` uses a `ResizeObserver` to fit the scene within the viewport, applying CSS scales to maintain aspect ratios.
 
-Sources: [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts), [apps/web/tests/components/workspace/LessonPlaybackStage.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/components/workspace/LessonPlaybackStage.test.tsx), [packages/shared-types/playback/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts)
+Sources: [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts), [apps/web/tests/components/workspace/LessonPlaybackStage.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/components/workspace/LessonPlaybackStage.test.tsx), [packages/shared-types/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts)
 
 ## Core Renderer Types
 
@@ -64,7 +64,7 @@ Static renderers display fixed relationships. They support up to 12 items and 6 
 | `venn` | Shows set intersections. | Exactly 3 regions; short labels (max 24 chars). |
 | `matrix` | Compares items across multiple criteria. | Max 5 columns and 8 rows. |
 
-Sources: [packages/shared-types/playback/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts)
+Sources: [packages/shared-types/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts)
 
 ### Animated and Quantitative Renderers
 These renderers support `autoplay` and time-based progression.
@@ -73,7 +73,7 @@ These renderers support `autoplay` and time-based progression.
 *   **Guided Path:** Follows a sequence of 2 to 8 steps. Each step requires a non-empty label and detail.
 *   **Line:** Visualizes values associated with specific times. Times must be strictly increasing and grounded in the lesson text.
 
-Sources: [packages/shared-types/playback/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts), [e2e/nous/atlas/synthetic.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/e2e/nous/atlas/synthetic.ts)
+Sources: [packages/shared-types/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts), [e2e/nous/atlas/synthetic.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/e2e/nous/atlas/synthetic.ts)
 
 ### Diagram Renderers
 Diagrams (flowchart, sequence, journey) translate nodes and edges into Mermaid-compatible structures or custom SVG layouts.
@@ -99,7 +99,7 @@ classDiagram
     LessonSceneDiagram "1" *-- "2..8" Node
     LessonSceneDiagram "1" *-- "1..12" Edge
 ```
-Sources: [packages/shared-types/playback/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts)
+Sources: [packages/shared-types/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts)
 
 ## Specialized Form: Formula Spotlight
 
@@ -109,7 +109,7 @@ The `formula-spotlight` renderer focuses on mathematical education. It displays 
 *   **Symbol Anchoring:** Each symbol in the `symbols` array has an `anchor` string. The renderer emphasizes the symbol only when the narration reaches the corresponding text.
 *   **Constraints:** It requires at least one symbol. It does not allow items or groups, as it exclusively uses the `formula` and `symbols` fields.
 
-Sources: [packages/shared-types/playback/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts), [apps/web/tests/components/workspace/LessonPlaybackStage.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/components/workspace/LessonPlaybackStage.test.tsx)
+Sources: [packages/shared-types/lessonSceneRegistry.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonSceneRegistry.ts), [apps/web/tests/components/workspace/LessonPlaybackStage.test.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/components/workspace/LessonPlaybackStage.test.tsx)
 
 ## Visual Consistency Rules
 
@@ -120,7 +120,7 @@ Renderers must follow strict visual and pedagogical contracts:
 *   **Grounding:** Source values and quotations must be supported by the lesson text. When the lesson explains a supported mechanism without giving its operands, the studio can supply a curated example and identify it in the opening narration.
 *   **Closing Text:** A scene may include a `note` (limit/assumption) or a `quote` (closing question), but never both simultaneously, except in `quote` or `decision` forms.
 
-Sources: [packages/shared-types/playback/lessonVisualContracts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts), [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts)
+Sources: [packages/shared-types/lessonVisualContracts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts), [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts)
 
 ## Interaction and Playback
 

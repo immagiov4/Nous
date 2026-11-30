@@ -15,15 +15,15 @@ import {
 import { sourceTextStartOffset } from '@shared/source/sourceTextSlice';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../config/modelConfig.js';
-import { findProjectLessonSection } from '../projects/projectLesson.js';
-import { resolveProjectSourceTextKind } from '../projects/projectSource.js';
-import { createProjectSourceArchiveAccess } from '../projects/sourceArchiveAccess.js';
+import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
 import type {
   ProjectSnapshot,
   ProjectSnapshotWithRevision,
   ProjectSourceArchiveIndex,
   ProjectStore,
-} from '../projects/types.js';
+} from '../projects/persistence/types.js';
+import { resolveProjectSourceTextKind } from '../projects/sources/projectSource.js';
+import { createProjectSourceArchiveAccess } from '../projects/sources/sourceArchiveAccess.js';
 import { readConfiguredProjectLanguage } from '../services/lessonGenerationSources.js';
 import {
   readPreparedProjectPdfText,

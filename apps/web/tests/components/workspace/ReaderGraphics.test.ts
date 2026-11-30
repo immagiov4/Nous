@@ -14,7 +14,7 @@ import {
 } from '@shared/playback/lessonScene';
 import { type Browser, chromium, devices, type Locator } from 'playwright';
 import { afterAll, beforeAll, expect, inject, test } from 'vitest';
-import { withMutedAudio } from '../../../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../../../scripts/development/browser-audio';
 import { FIXED_AUDIO_SECONDS, fixedAudio } from '../../fixtures/fixedAudio';
 
 let browser: Browser;

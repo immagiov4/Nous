@@ -2,7 +2,7 @@ import { MAX_CONTEXT_CHAT_FIELD_CHARS } from '@shared/source/lessonSourceContext
 import { clipSourceExcerptText } from '@shared/source/sourceTextSlice';
 import { resolveLessonContextChunks } from '../../services/openrouter/documentIndex/context.ts';
 import { resolvePdfChunkPageSpan } from '../../services/openrouter/documentIndex/index.ts';
-import { getCourseSourceDescriptors } from '../../services/projects/courseSources.ts';
+import { getCourseSourceDescriptors } from '../../services/projects/sources/courseSources.ts';
 import type {
   CourseSourceDescriptor,
   FileData,

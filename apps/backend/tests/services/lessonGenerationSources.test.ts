@@ -4,7 +4,7 @@ import {
 } from '@shared/source/lessonSourceContext';
 import { expect, test, vi } from 'vitest';
 import { buildLegacySourceFixture } from '../../../web/tests/helpers/legacySourceIndex.ts';
-import type { ProjectStore } from '../../src/projects/types.js';
+import type { ProjectStore } from '../../src/projects/persistence/types.js';
 import { resolveLessonSourceMaterials } from '../../src/services/lessonGenerationPreparation.js';
 import {
   buildMappedSourceContext,

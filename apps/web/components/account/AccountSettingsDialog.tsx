@@ -13,10 +13,10 @@ import {
 import {
   LibraryArchiveError,
   LibraryArchivePartialImportError,
-} from '../../services/projects/libraryArchive.ts';
-import { reportLibraryArchiveImportFailure } from '../../services/projects/libraryArchiveDiagnostics.ts';
-import type { LibraryBackupImportResult } from '../../services/projects/libraryArchiveImport.ts';
-import type { LibraryExportProgressListener } from '../../services/projects/projectRepository.ts';
+} from '../../services/projects/archive/libraryArchive.ts';
+import { reportLibraryArchiveImportFailure } from '../../services/projects/archive/libraryArchiveDiagnostics.ts';
+import type { LibraryBackupImportResult } from '../../services/projects/archive/libraryArchiveImport.ts';
+import type { LibraryExportProgressListener } from '../../services/projects/repository/projectRepository.ts';
 import PreferencesPanel from './PreferencesPanel.tsx';
 
 export type AccountSection = 'preferences' | 'data' | 'security';

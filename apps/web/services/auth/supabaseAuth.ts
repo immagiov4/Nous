@@ -1,6 +1,6 @@
 import { TransientRequestError } from '../core/errorMessage.ts';
 import { logBackendFailureCorrelationId } from '../feedback/browserDiagnostics.ts';
-import { getBackendUrl } from '../openrouter/config.ts';
+import { getBackendUrl } from '../openrouter/transport/config.ts';
 import { getNousRuntimeConfig } from '../runtimeConfig.ts';
 
 export interface SupabaseAccount {

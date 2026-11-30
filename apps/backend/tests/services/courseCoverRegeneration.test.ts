@@ -1,8 +1,12 @@
 import { COURSE_COVER_PROMPT_VERSION } from '@shared/course/courseCoverPrompt';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { GlobalModelConfig } from '../../src/config/modelConfig.js';
-import { subscribeToProjectRevisions } from '../../src/projects/projectEvents.js';
-import type { ProjectSnapshot, ProjectStore, SavedProjectMeta } from '../../src/projects/types.js';
+import { subscribeToProjectRevisions } from '../../src/projects/persistence/projectEvents.js';
+import type {
+  ProjectSnapshot,
+  ProjectStore,
+  SavedProjectMeta,
+} from '../../src/projects/persistence/types.js';
 
 const {
   generateImageMock,
@@ -16,7 +20,7 @@ const {
   getResolvedModelConfigMock: vi.fn(),
 }));
 
-vi.mock('../../src/projects/projectStore.js', () => ({
+vi.mock('../../src/projects/persistence/projectStore.js', () => ({
   getProjectStore: getProjectStoreMock,
 }));
 

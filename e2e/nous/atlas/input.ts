@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { readLibraryArchive } from '../../../apps/web/services/projects/libraryArchive';
+import { readLibraryArchive } from '../../../apps/web/services/projects/archive/libraryArchive';
 import {
   inspectProjectArchiveData,
   PROJECT_ARCHIVE_LIMITS,
   readLegacyProjectImportData,
-} from '../../../apps/web/services/projects/projectArchive';
-import { normalizeStoredProject } from '../../../apps/web/services/projects/projectSnapshot';
+} from '../../../apps/web/services/projects/archive/projectArchive';
+import { normalizeStoredProject } from '../../../apps/web/services/projects/repository/projectSnapshot';
 import type { LessonNode, PdfDocumentImageAsset, ProjectSnapshot } from '../../../apps/web/types';
 import { flattenLessons } from '../../../apps/web/utils/learning/pathNodes';
 import { buildLessonAssetMap } from '../../../apps/web/utils/reader/workspaceReader';

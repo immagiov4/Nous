@@ -3,10 +3,10 @@
 
 The following files were used as context for generating this wiki page:
 
-- [packages/shared-types/playback/lessonPlayback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts)
+- [packages/shared-types/lessonPlayback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts)
 - [apps/web/components/workspace/playback/LessonPlayer.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/components/workspace/playback/LessonPlayer.tsx)
 - [apps/backend/src/projects/lessonPlayback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/lessonPlayback.ts)
-- [packages/shared-types/playback/lessonPlaybackSchema.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlaybackSchema.ts)
+- [packages/shared-types/lessonPlaybackSchema.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlaybackSchema.ts)
 - [apps/backend/tests/projects/lessonPlayback.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/lessonPlayback.test.ts)
 - [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts)
 
@@ -36,7 +36,7 @@ graph TD
     D --> G[Interactive Assistant]
     C -.-> H[Cache Fingerprint]
 ```
-This diagram shows the flow from raw markdown to the interactive player interface. Sources: [packages/shared-types/playback/lessonPlayback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts), [apps/web/components/workspace/playback/LessonPlayer.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/components/workspace/playback/LessonPlayer.tsx)
+This diagram shows the flow from raw markdown to the interactive player interface. Sources: [packages/shared-types/lessonPlayback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts), [apps/web/components/workspace/playback/LessonPlayer.tsx](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/components/workspace/playback/LessonPlayer.tsx)
 
 ### Key Architecture Components
 
@@ -47,7 +47,7 @@ This diagram shows the flow from raw markdown to the interactive player interfac
 | `LessonPlaybackBlock` | Contains the speech text, visual metadata, and timing offsets for a segment. |
 | `lessonPlaybackKey` | Generates a SHA-256 hash to invalidate stale audio when content changes. |
 
-Sources: [packages/shared-types/playback/lessonPlayback.ts:80-100](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L80-L100), [apps/backend/src/projects/lessonPlayback.ts:57-73](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/lessonPlayback.ts#L57-L73)
+Sources: [packages/shared-types/lessonPlayback.ts:80-100](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L80-L100), [apps/backend/src/projects/lessonPlayback.ts:57-73](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/lessonPlayback.ts#L57-L73)
 
 ## Content Segmentation and Projection
 
@@ -59,7 +59,7 @@ The system processes `PlaybackContentBlock` arrays to produce a `LessonPlayback`
 3.  **Speech Projection**: `spokenText` removes markdown markers (like `**` or `_`) to create clean text for TTS, while `PlaybackTextSpan` objects maintain links back to the original UTF-16 source offsets.
 4.  **Visual Attachment**: Standalone visuals ( Mermaid, tables, or generated images) attach to the narrated block that introduces them.
 
-Sources: [packages/shared-types/playback/lessonPlayback.ts:133-250](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L133-L250), [packages/shared-types/playback/lessonPlayback.ts:400-450](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L400-L450)
+Sources: [packages/shared-types/lessonPlayback.ts:133-250](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L133-L250), [packages/shared-types/lessonPlayback.ts:400-450](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L400-L450)
 
 ```mermaid
 sequenceDiagram
@@ -73,7 +73,7 @@ sequenceDiagram
     P->>B: Attach Visuals
     B-->>P: LessonPlayback object
 ```
-The sequence depicts the transformation of raw content into structured playback blocks. Sources: [packages/shared-types/playback/lessonPlayback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts)
+The sequence depicts the transformation of raw content into structured playback blocks. Sources: [packages/shared-types/lessonPlayback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts)
 
 ## Visual Synchronization
 
@@ -87,16 +87,16 @@ Playback supports multiple visual kinds, including standard markdown, Mermaid di
 
 The lesson player warms Mermaid's drawing engines before narration starts. If the optional warmup exceeds its deadline, narration can proceed and an unavailable diagram uses its existing fallback.
 
-New list scenes use `concepts` for a plain list, a grid, roles with duties, or a main item with its details. A new `boundary` draft names what is inside and outside the same scope and quotes the words that show the difference. If the quote is missing or does not appear in the passage, the next attempt can use a plain list. The check confirms that the quote appears in the text. As with the old form, the model decides what the words mean. The reader outlines the inside group. Earlier workflows still ask for a named scope with a list of items and check which layout they can save. [Scene registry](../../../packages/shared-types/playback/lessonSceneRegistry.ts) · [Scene generation](../../../apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts) · [Scene renderer](../../../apps/web/components/shared/lessonScene/sceneRenderers.tsx) · [Workflow compatibility](../../../apps/backend/src/workflows/runtime/workflowRuntimeComposition.ts)
+New list scenes use `concepts` for a plain list, a grid, roles with duties, or a main item with its details. A new `boundary` draft names what is inside and outside the same scope and quotes the words that show the difference. If the quote is missing or does not appear in the passage, the next attempt can use a plain list. The check confirms that the quote appears in the text. As with the old form, the model decides what the words mean. The reader outlines the inside group. Earlier workflows still ask for a named scope with a list of items and check which layout they can save. [Scene registry](../../../packages/shared-types/lessonSceneRegistry.ts) · [Scene generation](../../../apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts) · [Scene renderer](../../../apps/web/components/shared/lessonScene/sceneRenderers.tsx) · [Workflow compatibility](../../../apps/backend/src/workflows/runtime/workflowRuntimeComposition.ts)
 
-Sources: [packages/shared-types/playback/lessonPlayback.ts:32-37](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L32-L37), [apps/web/components/workspace/playback/LessonPlayer.tsx:78-100](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/components/workspace/playback/LessonPlayer.tsx#L78-L100)
+Sources: [packages/shared-types/lessonPlayback.ts:32-37](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L32-L37), [apps/web/components/workspace/playback/LessonPlayer.tsx:78-100](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/components/workspace/playback/LessonPlayer.tsx#L78-L100)
 
 ### Spoken Math and Fenced Code
 To ensure accurate narration of technical content:
 - **Math**: The system Omits LaTeX formulas from initial projection until the model supplies a `spokenMath` pronunciation (e.g., "x squared" for `$x^2$`).
 - **Fenced Code**: For ambiguous code blocks (marked `text` or `plaintext`), the system requires a decision to either treat it as "prose" for narration or "code" for display only.
 
-Sources: [packages/shared-types/playback/lessonPlayback.ts:795-815](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L795-L815), [packages/shared-types/playback/lessonPlaybackSchema.ts:168-180](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlaybackSchema.ts#L168-L180)
+Sources: [packages/shared-types/lessonPlayback.ts:795-815](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L795-L815), [packages/shared-types/lessonPlaybackSchema.ts:168-180](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlaybackSchema.ts#L168-L180)
 
 ## Synchronization and Motion
 
@@ -124,7 +124,7 @@ classDiagram
     LessonPlaybackBlock --> PreparedData
     PreparedData --> PlaybackMotionEvent
 ```
-The class diagram illustrates how motion events are nested within the playback block structure. Sources: [packages/shared-types/playback/lessonPlayback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts), [packages/shared-types/playback/lessonPlaybackSchema.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlaybackSchema.ts)
+The class diagram illustrates how motion events are nested within the playback block structure. Sources: [packages/shared-types/lessonPlayback.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts), [packages/shared-types/lessonPlaybackSchema.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlaybackSchema.ts)
 
 `LessonPlaybackStage` delegates caption progress and acoustic scene cues to the shared timing owner in `captionTiming.ts`.
 
@@ -133,7 +133,7 @@ The class diagram illustrates how motion events are nested within the playback b
 - **Reveal**: Gradually shows items as the narrator mentions them.
 - **Targets**: Elements are targeted by stable IDs such as `node:id`, `edge:index`, or `group:index`.
 
-Sources: [packages/shared-types/playback/lessonPlayback.ts:44-75](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L44-L75), [packages/shared-types/playback/lessonPlaybackSchema.ts:50-70](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlaybackSchema.ts#L50-L70)
+Sources: [packages/shared-types/lessonPlayback.ts:44-75](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlayback.ts#L44-L75), [packages/shared-types/lessonPlaybackSchema.ts:50-70](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlaybackSchema.ts#L50-L70)
 
 ## Persistence and Reconciliation
 
@@ -171,7 +171,7 @@ Sources: [apps/backend/src/projects/lessonPlayback.ts:111-135](https://github.co
 | `audio` | `PlaybackAudio[]` | Reference to MP3 assets and word-level onsets. |
 | `visuals` | `PlaybackVisual[]` | Visual elements visible during this block. |
 
-Sources: [packages/shared-types/playback/lessonPlaybackSchema.ts:127-160](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlaybackSchema.ts#L127-L160)
+Sources: [packages/shared-types/lessonPlaybackSchema.ts:127-160](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonPlaybackSchema.ts#L127-L160)
 
 ## 👁️ Observability
 
@@ -182,6 +182,8 @@ New structured boards need a relation expressed by their boxes and regions. Sele
 Saved text-only boards and single-card boards with a callout keep their previous scale so the reader has room for their emphasis marks and callouts.
 
 The lesson scene response schema exposes the selectable forms for the workflow version. A completed playback block records `scene.conceptLayout` for an explicit list layout. Scene generation diagnostics distinguish schema rejection from invalid content.
+
+Whiteboard generation checks what the drawing makes easier to understand, such as a path, a dependency, containment or a change. Its decision ID connects the specialist claim, image fallback, proposal, review and the choice to publish the drawing, hand off to the catalog or keep only narration. The handoff event describes the selection decision. A supported drawing that restates the narration logs `no-visual-value` and passes to the catalog without a repair. When the initial decision finds no useful visual structure and playback allows text, the narration can stand alone. A structure that the whiteboard cannot depict still goes to the catalog. If the catalog request times out while the workflow can still continue and the catalog allows a concepts card, it uses the authored narration for that card and logs `authored catalog scene retained` with the same decision ID. Invalid catalog drafts still return validation feedback for correction.
 
 The player reports each automatic audio underrun to the backend at the block boundary. The session, playback epoch and block index tie it to preparation requests even if a run was still being created when the audio ended. Requests carry the estimated time to the deadline, configured horizon and concurrency, and actual client queue wait. A null lead time means the player had no active deadline estimate. Negative lead time means the boundary already passed. The reported client stage helps distinguish server preparation from download, decode or visual work. A cached response records the decision with an empty run ID. The database keeps one decision per run and client boundary, or per cached response boundary, and one stall per client boundary. The scheduled database cleanup follows the existing 30-day project diagnostics retention. A browser that loses its connection can miss delivery. These records carry identifiers and measurements only.
 
@@ -199,6 +201,6 @@ Stage/viewport tests and the caption-row browser proof expose word opacity, them
 
 Each preparation stage log includes `rssBytesBefore` and `rssBytesAfter` for resident process memory and `heapUsedBytesBefore` and `heapUsedBytesAfter` for the JavaScript heap. These samples contain no lesson content. Compare runs in the same backend process to see whether memory stays high after work settles. Overlapping stages share the same process, so a change between samples cannot attribute an allocation to one stage. A stage that never settles before the process exits cannot emit its final sample.
 
-[Workflow state](../../../apps/backend/src/routes/workflows.ts) exposes preparation and alignment progress and failures. The [alignment workflow](../../../apps/backend/src/workflows/recordingAlignment.ts) also warns when alignment fails and stores a failed alignment result while retaining estimated timing. [Hook-and-stage integration tests](../../../apps/web/tests/hooks/reader/useLessonPlaybackAudio.integration.test.tsx) cover playback startup and audio-session failures. A playable recording can therefore still use estimated cues; successful preparation alone does not establish audible pronunciation quality or accurate synchronization.
+[Workflow state](../../../apps/backend/src/routes/workflow/workflows.ts) exposes preparation and alignment progress and failures. The [alignment workflow](../../../apps/backend/src/workflows/recordingAlignment.ts) also warns when alignment fails and stores a failed alignment result while retaining estimated timing. [Hook-and-stage integration tests](../../../apps/web/tests/hooks/reader/useLessonPlaybackAudio.integration.test.tsx) cover playback startup and audio-session failures. A playable recording can therefore still use estimated cues; successful preparation alone does not establish audible pronunciation quality or accurate synchronization.
 
 Stage and audio-hook integration tests cover narration-synchronized captions and visuals. These deterministic checks do not establish audible synchronization on a particular recording.

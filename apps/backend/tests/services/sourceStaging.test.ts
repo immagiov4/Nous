@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import {
   assertSourceStagingAvailable,
   SourceStagingUnavailableError,
-} from '../../src/projects/sourceStaging.js';
+} from '../../src/projects/sources/sourceStaging.js';
 
 vi.mock('node:fs/promises', async importOriginal => ({
   ...(await importOriginal<typeof import('node:fs/promises')>()),

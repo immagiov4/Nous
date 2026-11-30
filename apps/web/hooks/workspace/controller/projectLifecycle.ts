@@ -1,28 +1,28 @@
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';
 import { pushNousDebugTrace } from '../../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../../services/core/errorMessage.ts';
+import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
+import {
+  COURSE_INTERVIEW_INITIAL_MESSAGE_KEY,
+  createProjectId,
+  createProjectSnapshot,
+} from '../../../services/projects/repository/projectSnapshot.ts';
 import {
   createProjectSourceFromDescriptors,
   getCourseSourceDescriptors,
   mergeCourseSourceDescriptors,
   sortSourceFiles,
-} from '../../../services/projects/courseSources.ts';
-import { ProjectStorageError } from '../../../services/projects/projectRepository.ts';
-import {
-  COURSE_INTERVIEW_INITIAL_MESSAGE_KEY,
-  createProjectId,
-  createProjectSnapshot,
-} from '../../../services/projects/projectSnapshot.ts';
+} from '../../../services/projects/sources/courseSources.ts';
 import {
   decodeTextBase64,
   getProjectSourceFile,
   getProjectSourceName,
   isZipFileData,
-} from '../../../services/projects/projectSource.ts';
+} from '../../../services/projects/sources/projectSource.ts';
 import {
   ASSESSMENT_SOURCE_ARCHIVE_PREVIEW_BUDGET_CHARS,
   formatSourceArchiveIndex,
-} from '../../../services/projects/sourceArchive.ts';
+} from '../../../services/projects/sources/sourceArchive.ts';
 import {
   prepareSnapshotForHydrationResult,
   resolvePlanLesson,

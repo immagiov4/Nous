@@ -4,7 +4,7 @@ import type {
   LibraryExportProjectCheckpoint,
   LibraryExportRunRecord,
   LibraryExportRunStore,
-} from '../../src/projects/libraryExportRunStore.js';
+} from '../../src/projects/library/libraryExportRunStore.js';
 
 export class MemoryLibraryExportRunStore implements LibraryExportRunStore {
   readonly runs = new Map<string, LibraryExportRunRecord>();

@@ -3,10 +3,10 @@ import { isDeepStrictEqual } from 'node:util';
 import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/project/projectAsset';
 import type { Sql } from 'postgres';
 
-import type { ProjectAssetWriter } from '../projects/projectAsset.js';
-import { findProjectLessonSection } from '../projects/projectLesson.js';
-import { patchProjectInTransaction } from '../projects/projectTransaction.js';
-import type { ProjectPatch, ProjectSnapshot, ProjectStore } from '../projects/types.js';
+import type { ProjectAssetWriter } from '../projects/assets/projectAsset.js';
+import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
+import { patchProjectInTransaction } from '../projects/persistence/projectTransaction.js';
+import type { ProjectPatch, ProjectSnapshot, ProjectStore } from '../projects/persistence/types.js';
 import { timestampIso } from '../utils/time.js';
 import { isRecord } from '../utils/validation.js';
 import { buildLessonVisualContextFingerprint } from './lessonVisualContext.js';

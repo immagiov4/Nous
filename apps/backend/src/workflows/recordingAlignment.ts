@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { resolvePlaybackNarration } from '@shared/playback/lessonPlayback';
 import { PlaybackWordAlignmentSchema } from '@shared/playback/lessonPlaybackSchema';
 import * as z from 'zod';
-import { readLessonPlayback } from '../projects/lessonPlayback.js';
-import type { ProjectAssetReader } from '../projects/projectAssetReader.js';
-import { findProjectLessonSection } from '../projects/projectLesson.js';
-import { getProjectStore } from '../projects/projectStore.js';
+import type { ProjectAssetReader } from '../projects/assets/projectAssetReader.js';
+import { readLessonPlayback } from '../projects/lessons/lessonPlayback.js';
+import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
+import { getProjectStore } from '../projects/persistence/projectStore.js';
 import {
   type LockedProjectSnapshot,
   patchProjectInTransaction,
-} from '../projects/projectTransaction.js';
+} from '../projects/persistence/projectTransaction.js';
 import { readProjectLanguage } from '../services/lessonGenerationSources.js';
 import { alignRecording } from '../services/lessonPlayback/alignRecording.js';
 import { timestampIso } from '../utils/time.js';

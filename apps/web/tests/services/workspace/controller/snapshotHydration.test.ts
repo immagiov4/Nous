@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import { test } from 'vitest';
-import { createProjectSnapshot } from '../../../../services/projects/projectSnapshot.ts';
+import { createProjectSnapshot } from '../../../../services/projects/repository/projectSnapshot.ts';
 import {
   prepareSnapshotForHydration,
   prepareSnapshotForHydrationResult,

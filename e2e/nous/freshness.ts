@@ -6,9 +6,9 @@ import { isDeepStrictEqual } from 'node:util';
 import postgres from 'postgres';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../apps/backend/src/config/modelConfig';
-import type { PostgresProjectStore } from '../../apps/backend/src/projects/postgresProjectStore';
-import { createProjectAssetStorage } from '../../apps/backend/src/projects/projectAsset';
-import { findProjectLessonSection } from '../../apps/backend/src/projects/projectLesson';
+import { createProjectAssetStorage } from '../../apps/backend/src/projects/assets/projectAsset';
+import { findProjectLessonSection } from '../../apps/backend/src/projects/lessons/projectLesson';
+import type { PostgresProjectStore } from '../../apps/backend/src/projects/persistence/postgresProjectStore';
 import { LESSON_GENERATION_WORKFLOW_ID } from '../../apps/backend/src/workflows/lessonGenerationStart';
 import { LessonGenerationWorkflowResultSchema } from '../../apps/backend/src/workflows/lessonGenerationWorkflowContract';
 import { PostgresWorkflowStore } from '../../apps/backend/src/workflows/persistence/postgresWorkflowStore';
@@ -19,13 +19,13 @@ import {
   pollWorkflow,
   readWorkflowPollJson,
   resolveWorkflowRequestByKey,
-} from '../../apps/web/services/openrouter/workflowClientTransport';
+} from '../../apps/web/services/openrouter/transport/workflowClientTransport';
 import type { Story, Viewport } from '../../packages/playtest/src/types';
 import type {
   LessonWorkflowSnapshot,
   LessonWorkflowWarning,
 } from '../../packages/shared-types/lesson/lessonWorkflowContract';
-import { withRunCleanup } from '../../scripts/run-evidence';
+import { withRunCleanup } from '../../scripts/evidence/run-evidence';
 import {
   PREPARATION_TIMEOUT_CODE,
   PreparationDeadline,

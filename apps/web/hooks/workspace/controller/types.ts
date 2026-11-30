@@ -1,10 +1,10 @@
 import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
-import type { GenerationProgressSnapshot } from '../../../services/openrouter/generationProgress.ts';
+import type { GenerationProgressSnapshot } from '../../../services/openrouter/course/generationProgress.ts';
 import type {
   ProjectPersistenceOptions,
   ProjectSaveResult,
   ProjectSnapshotWithRevision,
-} from '../../../services/projects/projectRepository.ts';
+} from '../../../services/projects/repository/projectRepository.ts';
 import type {
   WorkspaceWorkflowId,
   WorkspaceWorkflowState,

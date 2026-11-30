@@ -9,8 +9,11 @@ import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {
   LESSON_SOURCE_UNAVAILABLE_MESSAGE,
   LessonSourceUnavailableError,
-} from '../../services/openrouter/lessonGenerationClient.ts';
-import { documentTextSourceIdentity, loadDocumentText } from '../../services/projects/documentText';
+} from '../../services/openrouter/lesson/lessonGenerationClient.ts';
+import {
+  documentTextSourceIdentity,
+  loadDocumentText,
+} from '../../services/projects/sources/documentText';
 import type {
   ApplicationExerciseNode,
   ContextMenuState,

@@ -13,10 +13,10 @@ import { DIAGNOSTIC_COMPLETION_ERROR, translateUiMessage as t } from '../../i18n
 import { pushNousDebugTrace } from '../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../services/core/errorMessage.ts';
 import { setFeedbackProductContext } from '../../services/feedback/browserDiagnostics.ts';
-import { CourseGenerationError } from '../../services/openrouter/courseGenerationClient.ts';
-import { sortSourceFiles } from '../../services/projects/courseSources.ts';
-import { inspectSourceSelection } from '../../services/projects/sourceFileSelection.ts';
-import { formatSourceWarningSummary } from '../../services/projects/sourceWarningSummary.ts';
+import { CourseGenerationError } from '../../services/openrouter/course/courseGenerationClient.ts';
+import { sortSourceFiles } from '../../services/projects/sources/courseSources.ts';
+import { inspectSourceSelection } from '../../services/projects/sources/sourceFileSelection.ts';
+import { formatSourceWarningSummary } from '../../services/projects/sources/sourceWarningSummary.ts';
 import type { HomeChatMode, HomeChatToolPreferences } from '../../types.ts';
 import { type NewHomePage, NewHomeView } from '../newHome/NewHomeView.tsx';
 import { CourseControls, describeCourseControls } from './CourseControls.tsx';

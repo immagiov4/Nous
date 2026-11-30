@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Browser, chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { withMutedAudio } from '../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../scripts/development/browser-audio';
 import {
   type DecisionSource,
   type LearnerDecision,

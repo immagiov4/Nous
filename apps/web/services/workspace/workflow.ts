@@ -135,4 +135,4 @@ export const selectBlockingProgress = (
 export const selectIsContextBusy = (workflowState: WorkspaceWorkflowState): boolean =>
   workflowState.createLesson.status === 'pending';
 
-import type { GenerationProgressSnapshot } from '../openrouter/generationProgress.ts';
+import type { GenerationProgressSnapshot } from '../openrouter/course/generationProgress.ts';

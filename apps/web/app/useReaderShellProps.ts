@@ -13,8 +13,8 @@ import {
 } from '../services/exercises/plan.ts';
 import type { LibraryAssistantDataSource } from '../services/library/toolExecutor.ts';
 import { getExercisePrerequisiteGaps } from '../services/openrouter/exercises/brief.ts';
-import { retryDurableLessonVisual } from '../services/openrouter/lessonVisualRetryClient.ts';
-import { ProjectStorageError } from '../services/projects/projectRepository.ts';
+import { retryDurableLessonVisual } from '../services/openrouter/lesson/lessonVisualRetryClient.ts';
+import { ProjectStorageError } from '../services/projects/repository/projectRepository.ts';
 import type {
   ExerciseAttachment,
   LessonGeneratedVisualBlock,

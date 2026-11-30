@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useAppLocale } from '../../hooks/useAppLocale.ts';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import { fetchWithSupabaseAuth, readSupabaseSession } from '../../services/auth/supabaseAuth.ts';
-import { getBackendUrl } from '../../services/openrouter/config.ts';
+import { getBackendUrl } from '../../services/openrouter/transport/config.ts';
 
 const formatTokens = (tokens: number, locale: string): string => {
   // Preserve the requested K/M abbreviations while localizing the rounded number.

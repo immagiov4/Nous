@@ -13,7 +13,7 @@ import {
   SourceArchiveSelectorContractError,
 } from '@shared/source/sourceArchiveSelectors';
 import * as z from 'zod';
-import type { ProjectSourceArchiveIndex } from '../projects/types.js';
+import type { ProjectSourceArchiveIndex } from '../projects/persistence/types.js';
 import type { OpenedCourseArchive } from './courseGenerationArchiveAccess.js';
 import { type CourseObjectToolSet, generateCourseObject } from './courseGenerationModel.js';
 import {

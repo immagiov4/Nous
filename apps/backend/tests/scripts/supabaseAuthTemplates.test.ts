@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
   buildAuthTemplatePatch,
   loadAuthTemplates,
-} from '../../../../scripts/supabaseAuthTemplates.ts';
+} from '../../../../scripts/development/supabaseAuthTemplates.ts';
 
 describe('Supabase auth template sync helpers', () => {
   test('builds Management API patch keys from local templates', () => {

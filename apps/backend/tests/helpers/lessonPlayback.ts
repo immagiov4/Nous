@@ -1,6 +1,9 @@
 import { LessonPlaybackBlockSchema } from '@shared/playback/lessonPlaybackSchema';
-import { readLessonPlayback } from '../../src/projects/lessonPlayback.js';
-import type { LearningPlanNodeSnapshot, ProjectSnapshot } from '../../src/projects/types.js';
+import { readLessonPlayback } from '../../src/projects/lessons/lessonPlayback.js';
+import type {
+  LearningPlanNodeSnapshot,
+  ProjectSnapshot,
+} from '../../src/projects/persistence/types.js';
 import type { LessonPlaybackResult } from '../../src/workflows/lessonPlaybackWorkflow.js';
 
 export const playbackAsset = {

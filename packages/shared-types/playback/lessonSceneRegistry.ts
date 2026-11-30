@@ -724,6 +724,7 @@ const QUICK_SCENE_LIMITS = {
 } as const;
 
 export const PROCESS_SCENE_MAX_STAGES = QUICK_SCENE_LIMITS.items;
+export const STACK_SCENE_MAX_STAGES_V29 = QUICK_SCENE_LIMITS.sequenceMax;
 
 const quickText = (max: number) =>
   z
@@ -853,11 +854,10 @@ const findRadialProblems = (scene: Record<string, unknown>): string[] => {
     : [];
 };
 
-const findSequenceProblems = (scene: Record<string, unknown>): string[] => {
+const findStackProblems = (scene: Record<string, unknown>): string[] => {
   const items = scene.items as LessonSceneItem[];
-  return items.length < QUICK_SCENE_LIMITS.sequenceMin ||
-    items.length > QUICK_SCENE_LIMITS.sequenceMax
-    ? ['Sequence requires 2–6 items.']
+  return items.length < QUICK_SCENE_LIMITS.sequenceMin || items.length > STACK_SCENE_MAX_STAGES_V29
+    ? [`Sequence requires ${QUICK_SCENE_LIMITS.sequenceMin}–${STACK_SCENE_MAX_STAGES_V29} items.`]
     : [];
 };
 
@@ -1215,7 +1215,7 @@ const PRE_STUDIO_FORMS = {
   stack: quickForm(
     'Livelli separati e ordinati, senza implicare contenimento.',
     {},
-    findSequenceProblems
+    findStackProblems
   ),
   venn: quickForm('Due insiemi e la loro intersezione esplicita; aree qualitative.', {}, scene => {
     const groups = scene.groups as LessonSceneGroup[];

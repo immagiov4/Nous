@@ -1,9 +1,9 @@
 import { createServer, request as httpRequest, type Server } from 'node:http';
 import { afterEach, expect, test, vi } from 'vitest';
 import { createApp } from '../../../apps/backend/src/index';
-import { setProjectStoreForTesting } from '../../../apps/backend/src/projects/projectStore';
+import { setProjectStoreForTesting } from '../../../apps/backend/src/projects/persistence/projectStore';
 import { InMemoryProjectStore } from '../../../apps/backend/tests/helpers/inMemoryProjectStore';
-import { HttpProjectRepository } from '../../../apps/web/services/projects/httpProjectRepository';
+import { HttpProjectRepository } from '../../../apps/web/services/projects/repository/httpProjectRepository';
 import { AppState, type ProjectSnapshot } from '../../../apps/web/types';
 import { SOURCE_TRANSFER_LIMITS } from '../../../packages/shared-types/source/sourceTransfer';
 import { createFakeCloudflareProxy } from '../fakeCloudflareProxy';
@@ -175,6 +175,6 @@ test('the production HTTP adapter chunks files and polls an asynchronous job thr
   }
 });
 
-vi.mock('../../../apps/backend/src/projects/sourceStaging', () => ({
+vi.mock('../../../apps/backend/src/projects/sources/sourceStaging', () => ({
   assertSourceStagingAvailable: vi.fn(async () => {}),
 }));

@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import MarkdownRenderer from '../../../components/shared/MarkdownRenderer.tsx';
 import SectionAnnotationProjectionFeedback from '../../../components/shared/SectionAnnotationProjectionFeedback.tsx';
-import { resolveProjectDocumentImage } from '../../../services/projects/projectDocumentImageResolver.ts';
+import { resolveProjectDocumentImage } from '../../../services/projects/assets/projectDocumentImageResolver.ts';
 import { materializeSectionAnnotationMarks } from '../../../utils/learning/sectionAnnotationAnchors.ts';
 import {
   getSectionAnnotationHighlightHit,
@@ -15,10 +15,13 @@ import {
   removeSectionAnnotation,
 } from '../../../utils/learning/sectionAnnotations.ts';
 
-vi.mock('../../../services/projects/projectDocumentImageResolver.ts', async importOriginal => ({
-  ...(await importOriginal()),
-  resolveProjectDocumentImage: vi.fn(),
-}));
+vi.mock(
+  '../../../services/projects/assets/projectDocumentImageResolver.ts',
+  async importOriginal => ({
+    ...(await importOriginal()),
+    resolveProjectDocumentImage: vi.fn(),
+  })
+);
 
 const originalRangeGetClientRects = Range.prototype.getClientRects;
 const originalDocumentFontsDescriptor = Object.getOwnPropertyDescriptor(document, 'fonts');

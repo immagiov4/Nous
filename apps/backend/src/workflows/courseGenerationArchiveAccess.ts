@@ -1,14 +1,13 @@
 import { SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES } from '@shared/source/sourceArchiveSelectors';
-
-import {
-  createProjectSourceArchiveAccess,
-  type SourceArchiveAccess,
-} from '../projects/sourceArchiveAccess.js';
 import type {
   ProjectSourceArchiveIndex,
   ProjectSourceArchiveVersion,
   ProjectStore,
-} from '../projects/types.js';
+} from '../projects/persistence/types.js';
+import {
+  createProjectSourceArchiveAccess,
+  type SourceArchiveAccess,
+} from '../projects/sources/sourceArchiveAccess.js';
 import type { CoursePreparationState } from './courseGenerationWorkflowContract.js';
 import { failPermanently } from './retryPolicy.js';
 

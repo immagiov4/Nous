@@ -6,12 +6,15 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import ResolvedPdfImage from '../../../components/shared/ResolvedPdfImage.tsx';
-import { resolveProjectDocumentImage } from '../../../services/projects/projectDocumentImageResolver.ts';
+import { resolveProjectDocumentImage } from '../../../services/projects/assets/projectDocumentImageResolver.ts';
 
-vi.mock('../../../services/projects/projectDocumentImageResolver.ts', async importOriginal => ({
-  ...(await importOriginal()),
-  resolveProjectDocumentImage: vi.fn(),
-}));
+vi.mock(
+  '../../../services/projects/assets/projectDocumentImageResolver.ts',
+  async importOriginal => ({
+    ...(await importOriginal()),
+    resolveProjectDocumentImage: vi.fn(),
+  })
+);
 
 const durableImage: ProjectDocumentImageAsset = {
   asset: {

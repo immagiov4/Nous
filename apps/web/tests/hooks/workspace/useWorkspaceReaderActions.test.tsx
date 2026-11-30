@@ -1,4 +1,4 @@
-import * as documentTextService from '../../../services/projects/documentText';
+import * as documentTextService from '../../../services/projects/sources/documentText';
 import { buildConversationNoteCatalog } from '../../../utils/context/conversationNoteCatalog.ts';
 import { createDeferred } from '../../helpers/deferred';
 // @vitest-environment jsdom
@@ -10,7 +10,7 @@ import { useWorkspaceReaderActions } from '../../../hooks/workspace/useWorkspace
 import {
   LESSON_SOURCE_UNAVAILABLE_MESSAGE,
   LessonSourceUnavailableError,
-} from '../../../services/openrouter/lessonGenerationClient.ts';
+} from '../../../services/openrouter/lesson/lessonGenerationClient.ts';
 import { buildTestLearningPlan, buildTestLesson } from '../../helpers/learningPlan.ts';
 
 type HookArgs = Parameters<typeof useWorkspaceReaderActions>[0];

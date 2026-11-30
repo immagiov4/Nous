@@ -1,8 +1,8 @@
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
-import { findProjectLessonSection } from '../../src/projects/projectLesson.js';
-import { applyProjectPatch } from '../../src/projects/projectPatch.js';
-import type { ProjectSnapshot } from '../../src/projects/types.js';
+import { findProjectLessonSection } from '../../src/projects/lessons/projectLesson.js';
+import { applyProjectPatch } from '../../src/projects/persistence/projectPatch.js';
+import type { ProjectSnapshot } from '../../src/projects/persistence/types.js';
 import { normalizeLessonStructure } from '../../src/services/lessonGenerationNormalization.js';
 import {
   buildLessonGenerationSourceFingerprint,

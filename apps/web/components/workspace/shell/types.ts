@@ -6,7 +6,7 @@ import type {
   RefObject,
 } from 'react';
 import type { LibraryAssistantDataSource } from '../../../services/library/toolExecutor.ts';
-import type { GenerationProgressSnapshot } from '../../../services/openrouter/generationProgress.ts';
+import type { GenerationProgressSnapshot } from '../../../services/openrouter/course/generationProgress.ts';
 import type {
   ApplicationExerciseNode,
   AudioPanelTab,

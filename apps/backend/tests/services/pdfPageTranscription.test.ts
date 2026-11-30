@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { formatPdfTranscriptionMarker } from '@shared/pdf/pdfTranscription';
 import { APICallError } from 'ai';
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { SourcePreparationContext } from '../../src/projects/sourcePreparationContext.js';
+import type { SourcePreparationContext } from '../../src/projects/sources/sourcePreparationContext.js';
 import * as pdfTasks from '../../src/services/pdfPageTask.js';
 import { extractPdfTextLayer } from '../../src/services/pdfTextExtractor.js';
 import {

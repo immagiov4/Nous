@@ -12,7 +12,7 @@ import {
   DEFAULT_VOICE_OPTIONS,
 } from '../../services/audio/voiceProfile';
 import * as OpenRouterService from '../../services/openrouter';
-import { TtsRequestError } from '../../services/openrouter/ttsClient';
+import { TtsRequestError } from '../../services/openrouter/speech/ttsClient';
 import type { AudioChunk, AudioState, TtsModelSummary, VoiceProfileId } from '../../types';
 import { projectReadableSpeech } from '../../utils/reader/readingText';
 

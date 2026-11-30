@@ -9,11 +9,16 @@ import {
 /** Build a catalog scene from the lesson text without a provider call. */
 export function authoredCatalogScene(
   input: { sectionTitle: string; sectionDescription: string },
-  phrases: readonly string[]
+  phrases: readonly string[],
+  fallbackNarration?: string
 ): LessonScene {
   const { minItems, items } = LESSON_SCENE_LIMITS;
   const excerpts = phrases.length === 1 ? splitCatalogText(phrases[0]) : phrases;
   const labels = excerpts.map(catalogExcerpt).filter(Boolean).slice(0, items);
+  if (!labels.length && fallbackNarration) {
+    const excerpts = splitCatalogText(fallbackNarration, COMPACT_SCENE_LABEL_LIMIT);
+    labels.push(...excerpts.map(catalogExcerpt).filter(Boolean));
+  }
   if (labels.length < minItems) {
     const context = splitCatalogText(`${input.sectionTitle} ${input.sectionDescription}`);
     labels.push(...context.map(catalogExcerpt).filter(Boolean));
@@ -39,8 +44,11 @@ export function authoredCatalogScene(
   return scene;
 }
 
-function splitCatalogText(text: string): string[] {
-  const words = text.trim().split(/\s+/u);
+function splitCatalogText(text: string, wordLimit = Infinity): string[] {
+  const words = text
+    .trim()
+    .split(/\s+/u)
+    .filter(word => word.length <= wordLimit);
   const middle = Math.floor(words.length / 2);
   return [words.slice(0, middle).join(' '), words.slice(middle).join(' ')];
 }

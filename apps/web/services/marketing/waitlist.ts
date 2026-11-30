@@ -1,4 +1,4 @@
-import { getBackendUrl } from '../openrouter/config.ts';
+import { getBackendUrl } from '../openrouter/transport/config.ts';
 
 export type WaitlistErrorCode = 'invalid-email' | 'rate-limited' | 'unavailable';
 

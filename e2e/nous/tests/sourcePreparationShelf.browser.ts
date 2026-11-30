@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 import JSZip from 'jszip';
-import { getProjectImportUploadStatus } from '../../../apps/backend/src/projects/projectImportChunks';
+import { getProjectImportUploadStatus } from '../../../apps/backend/src/projects/sources/projectImportChunks';
 import { unavailableCourseGenerationApi } from '../../../apps/backend/src/workflows/courseGenerationApi';
 import { CourseInterviewTargetNotFoundError } from '../../../apps/backend/src/workflows/courseInterviewApi';
 import { dataRoot, withMemoryProjectBrowserStack } from '../stack';

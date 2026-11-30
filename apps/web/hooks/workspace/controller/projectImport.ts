@@ -1,14 +1,14 @@
 import {
   getArchiveOperationErrorDiagnostic,
   warnImportRefreshFailed,
-} from '../../../services/projects/libraryArchiveDiagnostics.ts';
+} from '../../../services/projects/archive/libraryArchiveDiagnostics.ts';
 import {
   hasZipFileSignature,
   inspectProjectArchiveData,
   isProjectArchiveFile,
   readLegacyProjectImportData,
-} from '../../../services/projects/projectArchive.ts';
-import { createProjectId } from '../../../services/projects/projectSnapshot.ts';
+} from '../../../services/projects/archive/projectArchive.ts';
+import { createProjectId } from '../../../services/projects/repository/projectSnapshot.ts';
 import { prepareSnapshotForHydrationResult } from '../../../services/workspace/controller/snapshotHydration.ts';
 import type { AppState, ProjectSnapshot } from '../../../types.ts';
 import type { WorkspaceControllerContext } from './types.ts';

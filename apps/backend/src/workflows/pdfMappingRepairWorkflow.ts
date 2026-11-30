@@ -6,15 +6,15 @@ import {
 import * as z from 'zod';
 
 import type { GlobalModelConfig } from '../config/modelConfig.js';
-import { getProjectStore } from '../projects/projectStore.js';
-import { patchProjectInTransaction } from '../projects/projectTransaction.js';
+import { getProjectStore } from '../projects/persistence/projectStore.js';
+import { patchProjectInTransaction } from '../projects/persistence/projectTransaction.js';
 import type {
   LearningPlanNodeSnapshot,
   LearningPlanSnapshot,
   ProjectPatch,
   ProjectSnapshot,
   ProjectStore,
-} from '../projects/types.js';
+} from '../projects/persistence/types.js';
 import { timestampIso } from '../utils/time.js';
 import { isRecord } from '../utils/validation.js';
 import { createCoursePreparationStage } from './courseGenerationPreparation.js';

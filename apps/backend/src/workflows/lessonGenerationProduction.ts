@@ -1,6 +1,6 @@
 import type { GlobalModelConfig } from '../config/modelConfig.js';
-import { getProjectStore } from '../projects/projectStore.js';
-import type { ProjectStore } from '../projects/types.js';
+import { getProjectStore } from '../projects/persistence/projectStore.js';
+import type { ProjectStore } from '../projects/persistence/types.js';
 import { selectLessonEvidence } from '../services/lessonEvidenceModel.js';
 import { generateLessonLearningAids } from '../services/lessonGenerationAids.js';
 import { selectLessonSourceCoverage } from '../services/lessonGenerationCoverage.js';

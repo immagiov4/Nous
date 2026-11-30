@@ -15,7 +15,7 @@ import type {
 } from '../../../components/workspace/shell/types.ts';
 import { useLessonPlayback } from '../../../hooks/reader/useLessonPlayback.ts';
 import { setAccountLocale } from '../../../i18n/uiMessages.ts';
-import { requestSpeechTranscription } from '../../../services/openrouter/sttClient.ts';
+import { requestSpeechTranscription } from '../../../services/openrouter/speech/sttClient.ts';
 import { playbackHeardSentence } from '../../../utils/reader/lessonPlayback.ts';
 import { playbackQuestion } from '../../helpers/playbackQuestion.ts';
 
@@ -56,7 +56,7 @@ vi.mock('../../../components/workspace/playback/LessonPlaybackStage.tsx', () => 
     return <div className="lesson-player-stage" data-testid="playback-stage" />;
   },
 }));
-vi.mock('../../../services/openrouter/sttClient.ts', () => ({
+vi.mock('../../../services/openrouter/speech/sttClient.ts', () => ({
   requestSpeechTranscription: vi.fn(),
 }));
 vi.mock('../../../components/workspace/shell/ContextAnswerPanel.tsx', () => ({

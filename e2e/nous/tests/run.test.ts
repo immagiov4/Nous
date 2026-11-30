@@ -8,11 +8,11 @@ import { type Browser, chromium } from 'playwright';
 import * as postgresModule from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../../apps/backend/src/config/modelConfig';
-import { PostgresProjectStore } from '../../../apps/backend/src/projects/postgresProjectStore';
+import { PostgresProjectStore } from '../../../apps/backend/src/projects/persistence/postgresProjectStore';
 import {
   buildProjectMeta,
   normalizeProjectSnapshot,
-} from '../../../apps/backend/src/projects/projectMeta';
+} from '../../../apps/backend/src/projects/persistence/projectMeta';
 import { PostgresWorkflowStore } from '../../../apps/backend/src/workflows/persistence/postgresWorkflowStore';
 import type { PlaytestAdapter } from '../../../packages/playtest/src/adapter';
 import type { LearnerDecision } from '../../../packages/playtest/src/learner/loop';
@@ -22,7 +22,7 @@ import * as operator from '../../../packages/playtest/src/operator/session';
 import * as reports from '../../../packages/playtest/src/report/writeReports';
 import { loadStories } from '../../../packages/playtest/src/stories';
 import type { Story } from '../../../packages/playtest/src/types';
-import { RunEvidenceRecorder, type RunManifest } from '../../../scripts/run-evidence';
+import { RunEvidenceRecorder, type RunManifest } from '../../../scripts/evidence/run-evidence';
 import adapter from '../adapter';
 import { importFixture } from '../fixtures';
 import {
@@ -43,7 +43,7 @@ vi.mock('postgres', async importOriginal => {
   const actual = await importOriginal<{ default: typeof postgresModule.default }>();
   return { ...actual, default: vi.fn(actual.default) };
 });
-vi.mock('../../../scripts/git-identity', () => ({
+vi.mock('../../../scripts/development/git-identity', () => ({
   readGitIdentity: (cwd: string) => ({
     commitSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim(),
     dirty: execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }).trim() !== '',

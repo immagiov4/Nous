@@ -7,7 +7,7 @@ import {
 import type { TransactionSql } from 'postgres';
 import * as z from 'zod';
 
-import type { StageProjectAssetInput } from '../projects/projectAsset.js';
+import type { StageProjectAssetInput } from '../projects/assets/projectAsset.js';
 import { inspectLessonVisualForReview } from '../services/lessonGenerationVisualReview.js';
 import type {
   GeneratedLessonVisualImage,
@@ -567,6 +567,8 @@ export const createLessonVisualWorkflows = <
         supportsConceptLayout: visualContract.supportsConceptLayout,
         useOrderedSceneSelection: visualContract.useOrderedSceneSelection,
         useClosedLoopSelection: visualContract.useClosedLoopSelection,
+        stackStageLimit: visualContract.stackStageLimit,
+        requireWhiteboardValue: visualContract.requireWhiteboardValue,
         ...(visualContract.supportsImageAnnotate
           ? {
               stageStudioImage: raster =>
@@ -631,12 +633,15 @@ export const createLessonVisualWorkflows = <
         select: input => (input.plan.visualType === 'illustrative_image' ? 'raster' : 'artifact'),
       });
 
-  const previousRenderId = visualContract.useOrderedSceneSelection
+  const orderedRenderId = visualContract.useOrderedSceneSelection
     ? 'render-lesson-visual-v2'
     : 'render-lesson-visual-v1';
+  const previousRenderId = visualContract.useClosedLoopSelection
+    ? 'render-lesson-visual-v3'
+    : orderedRenderId;
   const renderWorkflow = workflow({
-    compatibilityId: visualContract.useClosedLoopSelection
-      ? 'render-lesson-visual-v3'
+    compatibilityId: visualContract.requireWhiteboardValue
+      ? 'render-lesson-visual-v4'
       : previousRenderId,
     configSchema,
     executionDefaults,
