@@ -2,6 +2,7 @@ import * as z from 'zod';
 
 export const PLAYBACK_DECISION_HEADER = 'x-nous-playback-decision';
 export const PLAYBACK_CANCELLATION_CAUSE_HEADER = 'x-nous-playback-cancellation-cause';
+export const PLAYBACK_PREPARATION_CONCURRENCY = 3;
 
 const playbackBoundary = {
   sessionId: z.uuid(),

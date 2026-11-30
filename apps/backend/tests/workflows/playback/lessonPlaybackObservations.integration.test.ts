@@ -17,11 +17,14 @@ import { LESSON_PLAYBACK_WORKFLOW_ID } from '../../../src/workflows/playback/les
 import { createProductionLessonPlaybackServices } from '../../../src/workflows/playback/lessonPlaybackProduction.js';
 import { createWorkflowRuntimeApi } from '../../../src/workflows/runtime/workflowRuntimeApi.js';
 import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
+import { startWorkflowRun } from '../../../src/workflows/runtime/workflowStart.js';
 import { runWorkflowStepClaim } from '../../../src/workflows/runtime/workflowStepRunner.js';
 import { playbackProject, playbackSection } from '../../helpers/lessonPlayback.js';
 import {
   claimNextStep,
   createPostgresWorkflowIntegrationContext,
+  createStore,
+  definitionBoundary,
   setupPostgresWorkflowIntegrationContext,
   teardownPostgresWorkflowIntegrationContext,
 } from '../persistence/postgresWorkflowStore.integration.fixture.js';
@@ -50,6 +53,75 @@ function silentWav(): ArrayBuffer {
 describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', () => {
   beforeAll(() => setupPostgresWorkflowIntegrationContext(context));
   afterAll(() => teardownPostgresWorkflowIntegrationContext(context));
+
+  test('claims the soonest listening deadlines while reserving capacity for another account', async () => {
+    const { sql } = context;
+    if (!sql || !registry) throw new Error('Workflow integration database is required.');
+    const definition = registry.current(LESSON_PLAYBACK_WORKFLOW_ID);
+    const peer = { ...context, projectId: randomUUID(), userId: randomUUID() };
+    const store = createStore(sql);
+    const sessionId = randomUUID();
+    const start = async (
+      { projectId, userId }: typeof context,
+      blockIndex: number,
+      leadTimeMs: number
+    ) => {
+      const target = {
+        blockId: String(blockIndex),
+        incarnationId: 'incarnation',
+        lessonKey: 'a'.repeat(64),
+        projectId,
+        sectionId: 'section',
+        userId,
+      };
+      const { run } = await startWorkflowRun({
+        input: { ...target, voice: 'Kore', model: 'test-tts' },
+        projectId,
+        registry,
+        requestKey: randomUUID(),
+        store,
+        userId,
+        workflowId: LESSON_PLAYBACK_WORKFLOW_ID,
+      });
+      await store.playbackObservations.recordDecision({
+        ...target,
+        blockIndex,
+        leadTimeMs,
+        sessionId,
+        epoch: 1,
+        queueWaitMs: 0,
+        horizonSeconds: 180,
+        concurrency: 3,
+        runId: run.id,
+      });
+      return run.id;
+    };
+    await setupPostgresWorkflowIntegrationContext(peer);
+    try {
+      const later = await start(context, 0, 60_000);
+      const third = await start(context, 1, 45_000);
+      const second = await start(context, 2, 30_000);
+      const first = await start(context, 3, 0);
+      const otherAccount = await start(peer, 0, 120_000);
+      await start(peer, 1, 150_000);
+      const claims = [];
+      for (let worker = 0; worker < 5; worker++) {
+        const claim = await store.steps.claimNext({
+          leaseMs: 60_000,
+          playbackStepConcurrency: 4,
+          supportedDefinitions: [definitionBoundary(definition)],
+          workerId: `scheduler-${worker}`,
+        });
+        claims.push(claim?.runId);
+      }
+      expect(claims).toEqual([first, second, third, otherAccount, undefined]);
+      expect(claims).not.toContain(later);
+    } finally {
+      await sql`delete from public.lesson_playback_decisions where session_id = ${sessionId}`;
+      await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;
+      await sql`delete from auth.users where id = ${peer.userId}`;
+    }
+  });
 
   test('joins an early stall to a prepared block and keeps each retry claim wait', async () => {
     const { sql, projectId, userId } = context;

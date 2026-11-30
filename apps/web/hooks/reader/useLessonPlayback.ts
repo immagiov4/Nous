@@ -24,8 +24,8 @@ import {
   type PlaybackRecording,
 } from '../../utils/reader/lessonPlaybackAudio.ts';
 import {
-  PLAYBACK_BUFFER_SECONDS,
   PLAYBACK_PREPARATION_CONCURRENCY,
+  PlaybackPreparationPace,
   PlaybackPreparationQueue,
   playbackBufferIndexes,
   playbackLeadTimeMs,
@@ -298,6 +298,7 @@ export function useLessonPlayback({
   const playbackRequest = useRef<{ signal: AbortSignal; pending: Promise<Playback> } | null>(null);
   const latestRecordingTimings = useRef<Playback | null>(null);
   const queue = useRef(new PlaybackPreparationQueue());
+  const pace = useRef(new Map<string, PlaybackPreparationPace>());
   const submitted = useRef(new Map<string, SubmittedPreparation>());
   const pending = useRef(
     new Map<string, { task: Promise<PreparedPlayback | null>; progress: PreparationProgress }>()
@@ -537,6 +538,14 @@ export function useLessonPlayback({
         const target = { projectId, sectionId };
         const requests = submitted.current;
         let playback = playbackRef.current ?? (await loadPlayback(signal));
+        const preparationPace = () => {
+          const key = `${playback.lessonKey}:${requestedVoice}`;
+          const existing = pace.current.get(key);
+          if (existing) return existing;
+          const measured = new PlaybackPreparationPace();
+          pace.current.set(key, measured);
+          return measured;
+        };
         let requestedAt = performance.now();
         const onSubmission = () => {
           if (progress.stage !== 'queue') return;
@@ -548,21 +557,31 @@ export function useLessonPlayback({
           sessionId.current ??= globalThis.crypto?.randomUUID?.();
           if (!sessionId.current) return undefined;
           const stall = stalled.current?.blockIndex === blockIndex ? stalled.current : null;
-          const leadTimeMs = stall
-            ? stall.at - performance.now()
-            : playbackLeadTimeMs(
-                getAudio().activePosition,
-                timeline,
-                blockIndex,
-                latest.current.speed
-              );
+          let leadTimeMs = null;
+          if (intent.current.playing) {
+            const current = intent.current.index;
+            const duration = timeline?.[current]?.duration;
+            const { offset, relative } = targetPosition.current;
+            const position =
+              getAudio().activePosition ??
+              (duration === undefined
+                ? null
+                : {
+                    index: current,
+                    duration,
+                    time: relative ? duration * offset : offset,
+                  });
+            if (stall) leadTimeMs = stall.at - performance.now();
+            else if (blockIndex === current) leadTimeMs = 0;
+            else
+              leadTimeMs = playbackLeadTimeMs(position, timeline, blockIndex, latest.current.speed);
+          }
           return {
             sessionId: sessionId.current,
             epoch,
             blockIndex,
             leadTimeMs,
-            horizonSeconds: PLAYBACK_BUFFER_SECONDS,
-            concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
+            ...preparationPace().policy(latest.current.speed),
             queueWaitMs: timing.queueMs,
           };
         };
@@ -634,6 +653,15 @@ export function useLessonPlayback({
         if (!isCurrentLesson(playback)) return null;
         const buffer = await getAudio().decode(bytes);
         timing.downloadDecodeMs = performance.now() - deliveredAt;
+        if (progress.runs?.lastWaited?.ownership === 'created') {
+          const measured = preparationPace();
+          const speed = latest.current.speed;
+          const previousHorizon = measured.policy(speed).horizonSeconds;
+          measured.record(timing.serverMs + timing.downloadDecodeMs, buffer.duration);
+          const policy = measured.policy(speed);
+          queue.current.setConcurrency(policy.concurrency);
+          if (policy.horizonSeconds > previousHorizon) void refill.current();
+        }
         return { playback, result, buffer };
       }, signal);
       // Submit drawings in listening order even when later media finishes first.
@@ -774,7 +802,15 @@ export function useLessonPlayback({
         profile?.voice ?? requestedVoice,
         profile?.model
       );
-      const indexes = playbackBufferIndexes(timeline, intent.current.index, latest.current.speed);
+      const speed = latest.current.speed;
+      const policy = pace.current.get(`${playback.lessonKey}:${requestedVoice}`)?.policy(speed);
+      queue.current.setConcurrency(policy?.concurrency ?? PLAYBACK_PREPARATION_CONCURRENCY);
+      const indexes = playbackBufferIndexes(
+        timeline,
+        intent.current.index,
+        speed,
+        policy?.horizonSeconds
+      );
       await Promise.all(
         indexes.map(async blockIndex => {
           await prepare({ blockIndex, requestedVoice, epoch, signal, timeline });

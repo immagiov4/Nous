@@ -1,12 +1,48 @@
+import { PLAYBACK_PREPARATION_CONCURRENCY } from '@shared/playback/lessonPlaybackObservations';
+
+export { PLAYBACK_PREPARATION_CONCURRENCY };
+
 /** Upcoming listening time requested by the lesson player, in wall-clock seconds. */
 export const PLAYBACK_BUFFER_SECONDS = 60;
-// Bound paid preparation while the rest of the listening horizon stays in the client queue.
-export const PLAYBACK_PREPARATION_CONCURRENCY = 3;
+
+/** Uses completed uncached work to compare preparation throughput with listening speed. */
+export class PlaybackPreparationPace {
+  private totalPreparationSeconds = 0;
+  private totalRecordingSeconds = 0;
+  private slowestPreparationSeconds = 0;
+
+  record(preparationMs: number, recordingSeconds: number) {
+    const preparationSeconds = preparationMs / 1000;
+    this.totalPreparationSeconds += preparationSeconds;
+    this.totalRecordingSeconds += recordingSeconds;
+    this.slowestPreparationSeconds = Math.max(this.slowestPreparationSeconds, preparationSeconds);
+  }
+
+  policy(speed: number) {
+    const needed = this.totalRecordingSeconds
+      ? Math.ceil((this.totalPreparationSeconds * speed) / this.totalRecordingSeconds)
+      : PLAYBACK_PREPARATION_CONCURRENCY;
+    return {
+      horizonSeconds: Math.max(PLAYBACK_BUFFER_SECONDS, this.slowestPreparationSeconds),
+      concurrency: Math.min(PLAYBACK_PREPARATION_CONCURRENCY, Math.max(1, needed)),
+    };
+  }
+}
 
 /** A cancellable FIFO shared by foreground and prefetched preparations. */
 export class PlaybackPreparationQueue {
   private active = 0;
+  private concurrency = PLAYBACK_PREPARATION_CONCURRENCY;
   private readonly waiting: (() => void)[] = [];
+
+  setConcurrency(concurrency: number) {
+    this.concurrency = concurrency;
+    this.drain();
+  }
+
+  private drain() {
+    while (this.active < this.concurrency && this.waiting.length) this.waiting.shift()?.();
+  }
 
   run<T>(operation: () => Promise<T>, signal: AbortSignal): Promise<T> {
     return new Promise<T>((resolve, reject) => {
@@ -26,11 +62,11 @@ export class PlaybackPreparationQueue {
           .then(resolve, reject)
           .finally(() => {
             this.active--;
-            this.waiting.shift()?.();
+            this.drain();
           });
       };
       if (signal.aborted) reject(signal.reason);
-      else if (this.active < PLAYBACK_PREPARATION_CONCURRENCY) start();
+      else if (this.active < this.concurrency) start();
       else {
         signal.addEventListener('abort', abort, { once: true });
         this.waiting.push(start);
@@ -46,13 +82,14 @@ export const playbackServerPreparations = new PlaybackPreparationQueue();
 export function playbackBufferIndexes(
   durations: readonly { duration: number }[],
   current: number,
-  speed: number
+  speed: number,
+  horizonSeconds = PLAYBACK_BUFFER_SECONDS
 ): number[] {
   const indexes: number[] = [];
   let seconds = 0;
   for (
     let next = current + 1;
-    next < durations.length && seconds < PLAYBACK_BUFFER_SECONDS * speed;
+    next < durations.length && seconds < horizonSeconds * speed;
     next++
   ) {
     indexes.push(next);

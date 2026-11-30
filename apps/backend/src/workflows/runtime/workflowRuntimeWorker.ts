@@ -79,6 +79,7 @@ export interface WorkflowRuntimeStore extends WorkflowStepRunnerStore {
   steps: WorkflowStepRunnerStore['steps'] & {
     claimNext(input: {
       leaseMs: number;
+      playbackStepConcurrency?: number;
       supportedDefinitions: readonly WorkflowDefinitionBoundary[];
       workerId: string;
     }): Promise<WorkflowStepClaim | null>;
@@ -457,6 +458,7 @@ class WorkflowRuntimeWorker<Services> {
         try {
           claim = await this.input.store.steps.claimNext({
             leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+            playbackStepConcurrency: this.input.stepConcurrency,
             supportedDefinitions,
             workerId: this.input.workerId,
           });

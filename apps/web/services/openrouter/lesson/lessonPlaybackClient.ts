@@ -92,6 +92,7 @@ export const reportLessonPlaybackStall = async (target: PlaybackTarget, stall: P
 const PlaybackRunSchema = z.object({
   success: z.literal(true),
   state: z.object({
+    nodes: z.array(z.object({ definitionId: z.string(), status: z.string() })).optional(),
     run: z.object({
       id: z.string(),
       projectId: z.string(),
@@ -111,7 +112,7 @@ export const subscribeToPlaybackChanges = (projectId: string, notify: () => void
     onCatchUp: notify,
   });
 
-/** Wait until preparation completes or releases its active block key. */
+/** Wait for the saved block, or for a run in another mode to release its active key. */
 export const waitForLessonPlayback = async (
   runId: string,
   projectId: string,
@@ -134,10 +135,13 @@ export const waitForLessonPlayback = async (
       );
       assertWorkflowPollResponse(response, PLAYBACK_ERROR);
       const {
-        state: { run },
+        state: { run, nodes },
       } = PlaybackRunSchema.parse(await readWorkflowPollJson(response, PLAYBACK_ERROR));
       if (run.id !== runId || run.projectId !== projectId) throw new Error(PLAYBACK_ERROR);
-      return run;
+      const persisted =
+        !optionalPreparation &&
+        nodes?.some(node => node.definitionId === 'persist-block' && node.status === 'completed');
+      return { ...run, persisted };
     };
     const initialState = await readState().catch(error => {
       if (signal.aborted || !isTransientWorkflowPollError(error)) throw error;
@@ -147,6 +151,7 @@ export const waitForLessonPlayback = async (
         workflowId: 'prepare-lesson-playback-block' as const,
         status: 'running',
         cleanupStatus: 'not-required',
+        persisted: false,
       };
     });
     const run = await pollWorkflow({
@@ -162,11 +167,13 @@ export const waitForLessonPlayback = async (
       },
       isTerminal: state =>
         state.status === 'completed' ||
+        state.persisted === true ||
         (!['queued', 'running', 'waiting'].includes(state.status) &&
           !['pending', 'running'].includes(state.cleanupStatus)),
     });
     // Failure in another joined mode releases the caller to prepare its own requested result.
-    if (run.status !== 'completed' && !optionalPreparation) throw new Error(PLAYBACK_ERROR);
+    if (run.status !== 'completed' && !run.persisted && !optionalPreparation)
+      throw new Error(PLAYBACK_ERROR);
   } finally {
     stop();
   }

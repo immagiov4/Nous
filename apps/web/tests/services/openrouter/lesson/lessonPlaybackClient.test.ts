@@ -137,6 +137,21 @@ test('an optional visual still propagates a polling permission failure', async (
   ).rejects.toThrow();
 });
 
+test('plays the saved block while alignment is still queued', async () => {
+  const saved = await completed().json();
+  saved.state.run.status = 'running';
+  saved.state.nodes = [
+    { definitionId: 'persist-block', status: 'completed' },
+    { definitionId: 'queue-alignment', status: 'queued' },
+  ];
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(saved)));
+  const signal = new AbortController().signal;
+  const waiting = waitForLessonPlayback('run', 'project', signal);
+  const elapsed = vi.advanceTimersByTimeAsync(0).then(() => 'waiting for alignment');
+  await expect(Promise.race([waiting.then(() => 'saved'), elapsed])).resolves.toBe('saved');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 test('an optional visual releases audio only after terminal cleanup', async () => {
   const cleaning = await completed().json();
   cleaning.state.run.status = 'failed';
