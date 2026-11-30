@@ -4,8 +4,8 @@
 The following files were used as context for generating this wiki page:
 
 - [apps/backend/src/services/codexAppServer.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexAppServer.ts)
-- [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
-- [apps/backend/src/routes/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts)
+- [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
+- [apps/backend/src/routes/assistant/openRouterProxy.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/openRouterProxy.ts)
 - [packages/shared-types/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
 - [packages/shared-types/lessonVisualContracts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts)
 - [apps/backend/src/services/codexAccess.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexAccess.ts)
@@ -59,7 +59,7 @@ The proxy resolves the user's assigned model profile, then looks up the requeste
 | `research` | Performing web-augmented search and analysis. |
 | `context` | Answering questions about specific lesson selections. |
 
-Sources: `[apps/backend/src/routes/openRouterProxy.ts]`
+Sources: `[apps/backend/src/routes/assistant/openRouterProxy.ts]`
 
 ### Request Routing Flow
 When a request arrives at the proxy, it performs the following steps:
@@ -90,7 +90,7 @@ sequenceDiagram
 ```
 *This sequence illustrates how the proxy intercepts requests to route them to local or remote AI engines.*
 
-Sources: `[apps/backend/src/routes/openRouterProxy.ts]`
+Sources: `[apps/backend/src/routes/assistant/openRouterProxy.ts]`
 
 ## Prompt Management and Writing Contracts
 
@@ -124,7 +124,7 @@ System prompts include "Mandates" that define how the AI should narrate its tool
 *   **Web Priority**: Defines how the `searchWeb` tool should be used based on explicit user instructions versus active preferences.
 *   **Annotation**: Guides the AI to proactively propose saving notes via `requestAddToNotes` when a useful clarification emerges.
 
-Sources: `[apps/backend/src/routes/chatPrompts.ts]`
+Sources: `[apps/backend/src/routes/assistant/chatPrompts.ts]`
 
 ### Contextual Prompt Construction
 When a user asks a question about a specific lesson passage, the system constructs a prompt containing:
@@ -132,7 +132,7 @@ When a user asks a question about a specific lesson passage, the system construc
 2.  **Original Source**: Metadata and excerpts from the distinct original source material.
 3.  **Course Metadata**: Internal identifiers for the current project and lesson.
 
-Sources: `[apps/backend/src/routes/chatPrompts.ts]`
+Sources: `[apps/backend/src/routes/assistant/chatPrompts.ts]`
 
 ## Conclusion
 Codex Access and Prompt Management form the bridge between raw AI capabilities and the specific pedagogical needs of the Nous Reader. By isolating the complexity of JSON-RPC communication and cloud proxying behind a unified interface, the system allows for flexible model selection. Simultaneously, strict writing and visual contracts ensure that AI-generated content remains safe, accurate, and educational across all supported providers.

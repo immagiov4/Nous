@@ -37,7 +37,7 @@ assert.ok(process.versions.bun, 'Run the backend proof through Bun.');
 if (!process.env.PROBE_OUTPUT) throw new Error('Set PROBE_OUTPUT outside the repository.');
 
 const { default: express } = await import('express');
-const { default: projects } = await import('../../src/routes/projects.js');
+const { default: projects } = await import('../../src/routes/library/projects.js');
 const { resolveCurrentUser } = await import('../../src/auth/currentUser.js');
 const createApp = () =>
   express()
