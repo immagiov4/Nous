@@ -1,8 +1,8 @@
-import { SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES } from '@shared/sourceArchiveSelectors';
+import { SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES } from '@shared/source/sourceArchiveSelectors';
 import { describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../../../src/config/modelConfig.js';
 
-import { SourceArchiveAccess } from '../../../../src/projects/sourceArchiveAccess.js';
+import { SourceArchiveAccess } from '../../../../src/projects/sources/sourceArchiveAccess.js';
 import { createPreviousVerificationCriteriaCourseGenerationWorkflow } from '../../../../src/workflows/course/generation/courseGenerationWorkflow.js';
 import {
   CoursePlanVerificationStateSchema,

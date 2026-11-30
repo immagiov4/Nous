@@ -1,19 +1,22 @@
-import { buildVisibleImageLabel, selectCandidatePdfImages } from '@shared/lessonPdfImageSelection';
+import {
+  buildVisibleImageLabel,
+  selectCandidatePdfImages,
+} from '@shared/pdf/lessonPdfImageSelection';
 import * as z from 'zod';
 
-import type { ProjectAssetWriter } from '../../projects/projectAsset.js';
-import { findProjectLessonSection } from '../../projects/projectLesson.js';
-import type { ProjectSnapshot } from '../../projects/types.js';
+import type { ProjectAssetWriter } from '../../projects/assets/projectAsset.js';
+import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
+import type { ProjectSnapshot } from '../../projects/persistence/types.js';
 import type {
   LessonPdfImageAsset,
   LessonPdfImageExtractionOutcome,
-} from '../../services/lessonGenerationSources.js';
+} from '../../services/lesson-generation/lessonGenerationSources.js';
 import {
   readAuthoritativePrimarySourceId,
   readExistingPdfImageAssets,
   readMappedPdfPages,
   readSectionSourceIds,
-} from '../../services/lessonGenerationSources.js';
+} from '../../services/lesson-generation/lessonGenerationSources.js';
 import { buildSha256HexDigest } from '../../utils/hash.js';
 import { isRecord } from '../../utils/validation.js';
 import { toWorkflowErrorDiagnostic } from '../diagnostics/workflowErrorDiagnostics.js';

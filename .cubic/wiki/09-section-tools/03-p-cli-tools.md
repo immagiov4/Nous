@@ -5,9 +5,9 @@ The following files were used as context for generating this wiki page:
 
 - [PROJECT\_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/PROJECT_RULES.md)
 - [AGENTS.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/AGENTS.md)
-- [apps/backend/src/workflows/shared/validation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/validation.ts)
+- [apps/backend/src/workflows/validation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/validation.ts)
 - [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
-- [apps/backend/tests/workflows/course/generation/courseGenerationWorkflow.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseGenerationWorkflow.test.ts)
+- [apps/backend/tests/workflows/courseGenerationWorkflow.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseGenerationWorkflow.test.ts)
 - [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts)
 </details>
 
@@ -49,7 +49,7 @@ Sources: [AGENTS.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54
 The development process follows a strict sequence of requirement mapping, implementation, and rigorous verification before a pull request (PR) can be merged.
 
 ### PR Selection and Body Contract
-The [Nous PR contract](../../../.agents/skills/write-pr/SKILL.md#nous-contract) defines the body structure. `scripts/github-body.mjs` validates the unconditional format.
+The [Nous PR contract](../../../.agents/skills/write-pr/SKILL.md#nous-contract) defines the body structure. `scripts/automation/github-body.mjs` validates the unconditional format.
 
 - **Problem**: Defines the issue or requirement.
 - **Approach**: Explains the technical solution and architectural choices.
@@ -57,7 +57,7 @@ The [Nous PR contract](../../../.agents/skills/write-pr/SKILL.md#nous-contract) 
 - **👁️ Inspectability** explains how to inspect normal operation and diagnose failures for new or changed behavior.
 - **Testing**: Summarizes CI status and SonarCloud results.
 
-Sources: [PROJECT_RULES.md](../../../PROJECT_RULES.md), [AGENTS.md](../../../AGENTS.md), [scripts/github-body.test.ts](../../../scripts/github-body.test.ts)
+Sources: [PROJECT_RULES.md](../../../PROJECT_RULES.md), [AGENTS.md](../../../AGENTS.md), [scripts/automation/github-body.test.ts](../../../scripts/automation/github-body.test.ts)
 
 ### Verification and Evidence
 Developers and agents must provide observable evidence for every change.
@@ -93,7 +93,7 @@ Workflows are validated against a manifest to ensure compatibility and durabilit
 - **FanOut**: Parallel execution across multiple items with a `worker` node.
 - **Repeat**: Iterative execution until a condition is met or `maxIterations` is reached.
 
-Sources: [apps/backend/src/workflows/shared/validation.ts:167-330](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/validation.ts#L167-L330)
+Sources: [apps/backend/src/workflows/validation.ts:167-330](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/validation.ts#L167-L330)
 
 ### Course Generation Workflow
 The course generation process is a prime example of a durable workflow, routing through stages of research, planning, and source finalization.
@@ -115,7 +115,7 @@ graph TD
     PC --> PR[publish-course-project-revision]
 ```
 This diagram illustrates the planning and finalization phases of the course generation workflow.
-Sources: [apps/backend/tests/workflows/course/generation/courseGenerationWorkflow.test.ts:315-345](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseGenerationWorkflow.test.ts#L315-L345)
+Sources: [apps/backend/tests/workflows/courseGenerationWorkflow.test.ts:315-345](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseGenerationWorkflow.test.ts#L315-L345)
 
 ## Agent Chat & Tooling
 

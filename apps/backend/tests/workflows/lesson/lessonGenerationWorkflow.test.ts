@@ -1,10 +1,10 @@
-import { MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
+import { MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
 import { APICallError } from 'ai';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
 import { getGlobalModelConfig } from '../../../src/config/modelConfig.js';
-import { resolveLessonVisualModelConfig } from '../../../src/services/lessonVisualModelConfig.js';
+import { resolveLessonVisualModelConfig } from '../../../src/services/visuals/lessonVisualModelConfig.js';
 import { createWorkflowModelDiagnostic } from '../../../src/workflows/diagnostics/workflowErrorDiagnostics.js';
 import {
   createLessonGenerationWorkflow,

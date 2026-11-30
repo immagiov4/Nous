@@ -1,9 +1,9 @@
 import {
   CourseLanguageProficiencySchema,
   CoursePlanningControlsSchema,
-} from '@shared/coursePlanningControls';
-import { resolveProjectSourceTextKind } from '../../../projects/projectSource.js';
-import type { ProjectStore, StoredProjectSourceFile } from '../../../projects/types.js';
+} from '@shared/course/coursePlanningControls';
+import type { ProjectStore, StoredProjectSourceFile } from '../../../projects/persistence/types.js';
+import { resolveProjectSourceTextKind } from '../../../projects/sources/projectSource.js';
 import { isRecord } from '../../../utils/validation.js';
 import type { PostgresDiagnosticSnapshotStore } from '../../persistence/postgresDiagnosticSnapshotStore.js';
 import { failPermanently } from '../../runtime/retryPolicy.js';

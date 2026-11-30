@@ -120,7 +120,7 @@ a feature is core or better left to external tools.
 
 For dependency-resolution failures, follow [Local checks](docs/TESTING.md#local-checks). Preserve an explicitly configured shared/global store; replacing it with per-worktree package copies requires a maintainer decision.
 
-Local browser suites, provider batches, gates and coverage acquire shared FIFO leases automatically. Fast checks use `bun run check:changed` without a lease. Wrap additional heavy commands with `bun scripts/heavy-run.mjs --label "who/what" -- <command...>`. Prepare inputs and wait for external signals before entering the wrapper; run only the heavy command inside it. Nested commands inherit the existing lease. Manual reservations are unsupported. Use `status` to inspect lease IDs, owners, commands and activity; `release <id>` cancels that entry and stops its command before freeing capacity. See [Testing](docs/TESTING.md#heavy-command-leases) for expiry and capacity.
+Local browser suites, provider batches, gates and coverage acquire shared FIFO leases automatically. Fast checks use `bun run check:changed` without a lease. Wrap additional heavy commands with `bun scripts/automation/heavy-run.mjs --label "who/what" -- <command...>`. Prepare inputs and wait for external signals before entering the wrapper; run only the heavy command inside it. Nested commands inherit the existing lease. Manual reservations are unsupported. Use `status` to inspect lease IDs, owners, commands and activity; `release <id>` cancels that entry and stops its command before freeing capacity. See [Testing](docs/TESTING.md#heavy-command-leases) for expiry and capacity.
 
 After installing dependencies, run `bunx playwright install chromium` for browser tests under `bun run test` and Node coverage. `bun run prepare:coverage` also installs Chromium after the Node preflight.
 
@@ -416,7 +416,7 @@ Use common words and short, direct sentences. Say what happened, what changed or
 
 Before writing any human-facing text, read and follow `.agents/skills/writing-for-humans/SKILL.md`. This covers PR and issue bodies, commit messages, documentation, wiki pages, and comments intended for people.
 
-Read `.agents/skills/write-pr/SKILL.md` before drafting or revising a PR body. It owns the Nous format and evidence procedure; `scripts/github-body.mjs` enforces the body contract and repository shell hooks check publication commands before execution.
+Read `.agents/skills/write-pr/SKILL.md` before drafting or revising a PR body. It owns the Nous format and evidence procedure; `scripts/automation/github-body.mjs` enforces the body contract and repository shell hooks check publication commands before execution.
 
 Apply `$geppetto-x-ray` to PRs and tickets that introduce or change behavior. Review `## 👁️ Inspectability` with the change's evidence and omit the section when behavior stays the same. Feature documents use `## 👁️ Observability` as configured in `.geppetto/config.json`.
 

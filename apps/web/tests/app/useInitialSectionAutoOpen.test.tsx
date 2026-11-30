@@ -2,7 +2,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { useInitialSectionAutoOpen } from '../../app/useInitialSectionAutoOpen.ts';
-import { createProjectSourceFromFile } from '../../services/projects/projectSource.ts';
+import { createProjectSourceFromFile } from '../../services/projects/sources/projectSource.ts';
 import { AppState, type FileData, type PdfTextIndex } from '../../types.ts';
 import { buildTestLearningPlan, buildTestLesson } from '../helpers/learningPlan.ts';
 

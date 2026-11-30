@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { LessonWorkflowSnapshot } from '@shared/lessonWorkflowContract';
+import type { LessonWorkflowSnapshot } from '@shared/lesson/lessonWorkflowContract';
 import JSZip from 'jszip';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -18,23 +18,23 @@ import {
 import { setRenderingLocaleOverride, translateUiMessage as t } from '../../../i18n/uiMessages.ts';
 import * as debugTrace from '../../../services/core/debugTrace.ts';
 import * as feedbackDiagnostics from '../../../services/feedback/browserDiagnostics.ts';
-import type { CourseInterviewSnapshot } from '../../../services/openrouter/courseInterviewClient.ts';
+import type { CourseInterviewSnapshot } from '../../../services/openrouter/course/courseInterviewClient.ts';
 import {
   type DurableLessonRecovery,
   LESSON_SOURCE_UNAVAILABLE_MESSAGE,
   LessonGenerationBusyError,
   LessonSourceUnavailableError,
-} from '../../../services/openrouter/lessonGenerationClient.ts';
+} from '../../../services/openrouter/lesson/lessonGenerationClient.ts';
+import { createProjectArchiveBlob } from '../../../services/projects/archive/projectArchive.ts';
+import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
+import { createProjectSnapshot } from '../../../services/projects/repository/projectSnapshot.ts';
 import {
   buildCourseSourceDescriptors,
   createProjectSourceFromDescriptors,
   formatCourseSourceSetContext,
-} from '../../../services/projects/courseSources';
-import * as documentText from '../../../services/projects/documentText.ts';
-import { createProjectArchiveBlob } from '../../../services/projects/projectArchive.ts';
-import { ProjectStorageError } from '../../../services/projects/projectRepository.ts';
-import { createProjectSnapshot } from '../../../services/projects/projectSnapshot.ts';
-import { createProjectSourceFromFile } from '../../../services/projects/projectSource.ts';
+} from '../../../services/projects/sources/courseSources';
+import * as documentText from '../../../services/projects/sources/documentText.ts';
+import { createProjectSourceFromFile } from '../../../services/projects/sources/projectSource.ts';
 import {
   createWorkspaceWorkflowState,
   invalidateWorkspaceWorkflows,
@@ -6652,7 +6652,7 @@ test.each([
 ])('completed diagnostic Continue retains its replacement after %s', async failure => {
   const auth = await import('../../../services/auth/supabaseAuth.ts');
   const { resumeDurableCourse } = await import(
-    '../../../services/openrouter/courseGenerationClient.ts'
+    '../../../services/openrouter/course/courseGenerationClient.ts'
   );
   const job = {
     createdAt: '2026-11-14T12:00:00.000Z',

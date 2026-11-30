@@ -16,8 +16,8 @@ import {
 } from 'playwright';
 import { build, type CSSOptions, normalizePath, preview } from 'vite';
 import { drainConsoleSignals, installProbes } from '../../packages/playtest/src/probes/collect';
-import type { LessonPlaybackBlock } from '../../packages/shared-types/lessonPlayback';
-import { withMutedAudio } from '../../scripts/browser-audio';
+import type { LessonPlaybackBlock } from '../../packages/shared-types/playback/lessonPlayback';
+import { withMutedAudio } from '../../scripts/development/browser-audio';
 import {
   type AtlasFinding,
   outsideBox,

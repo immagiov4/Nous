@@ -1,4 +1,4 @@
-import type { LessonQuizState } from '@shared/lessonQuizState';
+import type { LessonQuizState } from '@shared/lesson/lessonQuizState';
 /* @refresh reset */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type {

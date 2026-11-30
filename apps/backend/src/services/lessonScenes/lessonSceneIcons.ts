@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
-import { getOpenRouterJsonHeaders, OPENROUTER_API_BASE_URL } from '../openRouterApi.js';
+import { getOpenRouterJsonHeaders, OPENROUTER_API_BASE_URL } from '../providers/openRouterApi.js';
 
 /**
  * Semantic preselection of Tabler icons for lesson scenes (issue #242). Every icon is embedded once

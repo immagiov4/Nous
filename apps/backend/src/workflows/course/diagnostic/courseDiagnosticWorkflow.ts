@@ -2,7 +2,7 @@ import {
   DIAGNOSTIC_STAGE_EVENT,
   DIAGNOSTIC_SUBMISSION_SIGNAL,
   DiagnosticSubmissionSchema,
-} from '@shared/priorKnowledgeDiagnostic.js';
+} from '@shared/course/priorKnowledgeDiagnostic.js';
 import * as z from 'zod';
 import { saveDiagnosticSnapshot } from '../../persistence/postgresDiagnosticSnapshotStore.js';
 import {

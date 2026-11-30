@@ -2,10 +2,14 @@ import { createHash } from 'node:crypto';
 
 import type { Sql } from 'postgres';
 
-import { normalizeProjectSnapshot } from '../../../projects/projectMeta.js';
-import { applyProjectPatch } from '../../../projects/projectPatch.js';
-import { patchProjectInTransaction } from '../../../projects/projectTransaction.js';
-import type { ProjectPatch, ProjectSnapshot, ProjectStore } from '../../../projects/types.js';
+import { normalizeProjectSnapshot } from '../../../projects/persistence/projectMeta.js';
+import { applyProjectPatch } from '../../../projects/persistence/projectPatch.js';
+import { patchProjectInTransaction } from '../../../projects/persistence/projectTransaction.js';
+import type {
+  ProjectPatch,
+  ProjectSnapshot,
+  ProjectStore,
+} from '../../../projects/persistence/types.js';
 import { timestampIso } from '../../../utils/time.js';
 import {
   appendProjectRevisionNotification,

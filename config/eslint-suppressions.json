@@ -9,17 +9,17 @@
       "count": 1
     }
   },
-  "apps/backend/src/projects/libraryExportDelivery.ts": {
+  "apps/backend/src/projects/library/libraryExportDelivery.ts": {
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
-  "apps/backend/src/projects/libraryExportRunStore.ts": {
+  "apps/backend/src/projects/library/libraryExportRunStore.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
-  "apps/backend/src/projects/postgresProjectStore.ts": {
+  "apps/backend/src/projects/persistence/postgresProjectStore.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     },
@@ -30,37 +30,37 @@
       "count": 2
     }
   },
-  "apps/backend/src/projects/projectImportChunks.ts": {
+  "apps/backend/src/projects/sources/projectImportChunks.ts": {
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
-  "apps/backend/src/projects/projectSource.ts": {
+  "apps/backend/src/projects/sources/projectSource.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 2
     }
   },
-  "apps/backend/src/projects/sourceArchive.ts": {
+  "apps/backend/src/projects/sources/sourceArchive.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
-  "apps/backend/src/projects/sourceArchiveAccess.ts": {
+  "apps/backend/src/projects/sources/sourceArchiveAccess.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
-  "apps/backend/src/routes/admin.ts": {
+  "apps/backend/src/routes/account/admin.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
-  "apps/backend/src/routes/libraryChat.ts": {
+  "apps/backend/src/routes/assistant/libraryChat.ts": {
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
-  "apps/backend/src/routes/openRouterProxy.ts": {
+  "apps/backend/src/routes/assistant/openRouterProxy.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
@@ -68,12 +68,12 @@
       "count": 2
     }
   },
-  "apps/backend/src/routes/projects.ts": {
+  "apps/backend/src/routes/library/projects.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
-  "apps/backend/src/services/codexAppServer.ts": {
+  "apps/backend/src/services/providers/codexAppServer.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 3
     },
@@ -87,27 +87,27 @@
       "count": 4
     }
   },
-  "apps/backend/src/services/feedbackStore.ts": {
+  "apps/backend/src/services/feedback/feedbackStore.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
-  "apps/backend/src/services/imageClient.ts": {
+  "apps/backend/src/services/visuals/imageClient.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
-  "apps/backend/src/services/lessonGenerationPreparation.ts": {
+  "apps/backend/src/services/lesson-generation/lessonGenerationPreparation.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
   },
-  "apps/backend/src/services/lessonGenerationSources.ts": {
+  "apps/backend/src/services/lesson-generation/lessonGenerationSources.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 8
     }
   },
-  "apps/backend/src/services/pdfImageExtractor.ts": {
+  "apps/backend/src/services/pdf/pdfImageExtractor.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 2
     },
@@ -115,12 +115,12 @@
       "count": 2
     }
   },
-  "apps/backend/src/services/pdfTextExtractor.ts": {
+  "apps/backend/src/services/pdf/pdfTextExtractor.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
-  "apps/backend/src/services/youtubeResearch.ts": {
+  "apps/backend/src/services/sources/youtubeResearch.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
@@ -422,7 +422,7 @@
       "count": 1
     }
   },
-  "apps/web/services/openrouter/config.ts": {
+  "apps/web/services/openrouter/transport/config.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
@@ -432,7 +432,7 @@
       "count": 1
     }
   },
-  "apps/web/services/openrouter/generationProgress.ts": {
+  "apps/web/services/openrouter/course/generationProgress.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
@@ -440,17 +440,17 @@
       "count": 1
     }
   },
-  "apps/web/services/openrouter/json.ts": {
+  "apps/web/services/openrouter/transport/json.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 3
     }
   },
-  "apps/web/services/projects/courseSources.ts": {
+  "apps/web/services/projects/sources/courseSources.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
-  "apps/web/services/projects/legacyAnnotationRecovery.ts": {
+  "apps/web/services/projects/repository/legacyAnnotationRecovery.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
@@ -458,12 +458,12 @@
       "count": 1
     }
   },
-  "apps/web/services/projects/libraryArchive.ts": {
+  "apps/web/services/projects/archive/libraryArchive.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 3
     }
   },
-  "apps/web/services/projects/projectSnapshot.ts": {
+  "apps/web/services/projects/repository/projectSnapshot.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 2
     },
@@ -471,12 +471,12 @@
       "count": 1
     }
   },
-  "apps/web/services/projects/projectSource.ts": {
+  "apps/web/services/projects/sources/projectSource.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
-  "apps/web/services/projects/sourceWarningSummary.ts": {
+  "apps/web/services/projects/sources/sourceWarningSummary.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
@@ -560,22 +560,22 @@
       "count": 2
     }
   },
-  "packages/shared-types/lessonPlayback.ts": {
+  "packages/shared-types/playback/lessonPlayback.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },
-  "packages/shared-types/lessonSceneRegistry.ts": {
+  "packages/shared-types/playback/lessonSceneRegistry.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 2
     }
   },
-  "packages/shared-types/lessonSourceContext.ts": {
+  "packages/shared-types/source/lessonSourceContext.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 4
     }
   },
-  "packages/shared-types/projectSnapshotWire.ts": {
+  "packages/shared-types/project/projectSnapshotWire.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
@@ -586,12 +586,12 @@
       "count": 2
     }
   },
-  "packages/shared-types/sourceArchiveIndex.ts": {
+  "packages/shared-types/source/sourceArchiveIndex.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
-  "packages/shared-types/sourceArchiveSelectors.ts": {
+  "packages/shared-types/source/sourceArchiveSelectors.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
@@ -599,7 +599,7 @@
       "count": 1
     }
   },
-  "scripts/check-fallow-regression.ts": {
+  "scripts/quality/check-fallow-regression.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
@@ -607,12 +607,12 @@
       "count": 1
     }
   },
-  "scripts/project-source-storage-artifact.ts": {
+  "scripts/evidence/project-source-storage-artifact.ts": {
     "unicorn/prefer-top-level-await": {
       "count": 1
     }
   },
-  "scripts/sync-supabase-auth-emails.ts": {
+  "scripts/development/sync-supabase-auth-emails.ts": {
     "unicorn/prefer-top-level-await": {
       "count": 1
     }

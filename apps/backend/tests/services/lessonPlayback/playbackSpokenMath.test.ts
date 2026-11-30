@@ -3,8 +3,8 @@ import {
   resolvePlaybackNarration,
   segmentLessonPlayback,
   validatePlaybackSpokenMath,
-} from '@shared/lessonPlayback';
-import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
+} from '@shared/playback/lessonPlayback';
+import { LessonPlaybackBlockSchema } from '@shared/playback/lessonPlaybackSchema';
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
   captionFormat,
@@ -14,7 +14,7 @@ import {
 import { discreteMathCases } from '../../helpers/discreteMath';
 
 const { structured } = vi.hoisted(() => ({ structured: vi.fn() }));
-vi.mock('../../../src/services/structuredGeneration.js', () => ({
+vi.mock('../../../src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: structured,
 }));
 

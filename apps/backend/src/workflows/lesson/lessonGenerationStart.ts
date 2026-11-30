@@ -1,5 +1,5 @@
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
-import { resolveLessonVisualModelConfig } from '../../services/lessonVisualModelConfig.js';
+import { resolveLessonVisualModelConfig } from '../../services/visuals/lessonVisualModelConfig.js';
 import type { WorkflowTransientEventPublisher } from '../diagnostics/workflowObservability.js';
 import type { WorkflowRunCreator } from '../runtime/workflowStart.js';
 import { startWorkflowRun } from '../runtime/workflowStart.js';

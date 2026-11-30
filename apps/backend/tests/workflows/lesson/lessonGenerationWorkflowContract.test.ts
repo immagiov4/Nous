@@ -1,4 +1,4 @@
-import type { LessonWorkflowResult } from '@shared/lessonWorkflowContract';
+import type { LessonWorkflowResult } from '@shared/lesson/lessonWorkflowContract';
 import { describe, expect, test } from 'vitest';
 
 import {

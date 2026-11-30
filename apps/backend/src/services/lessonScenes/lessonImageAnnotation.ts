@@ -1,15 +1,18 @@
-import { findLessonSceneProblems, type GeometryLessonScene } from '@shared/lessonScene';
-import { studioReaderCues } from '@shared/lessonSceneAnimation';
 import { readerStudioViewports } from '@shared/lessonStudios/chartDimensions';
 import { checkImageAnnotation } from '@shared/lessonStudios/imageAnnotateDraw';
 import { ImageAnnotateSpecSchema } from '@shared/lessonStudios/imageAnnotateSpec';
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import { findLessonSceneProblems, type GeometryLessonScene } from '@shared/playback/lessonScene';
+import { studioReaderCues } from '@shared/playback/lessonSceneAnimation';
+import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import * as z from 'zod';
 import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
 import { runWithWorkflowAiCallAttribution } from '../../workflows/shared/modelExchanges.js';
-import { COMMONS_USER_AGENT, createCommonsImageSearch } from '../commonsImageSearch.js';
-import { toGeneratedImageDataUrl } from '../imageClient.js';
-import { generateStructuredOutput, type ResolvedStructuredModel } from '../structuredGeneration.js';
+import {
+  generateStructuredOutput,
+  type ResolvedStructuredModel,
+} from '../providers/structuredGeneration.js';
+import { COMMONS_USER_AGENT, createCommonsImageSearch } from '../visuals/commonsImageSearch.js';
+import { toGeneratedImageDataUrl } from '../visuals/imageClient.js';
 import {
   type fetchCommonsThumbnail,
   inspectCommonsRaster,

@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { cueTimes, studioCueOffset } from '../lessonSceneAnimation';
+import { cueTimes, studioCueOffset } from '../playback/lessonSceneAnimation';
 import { arrayCopy } from './array-algorithm.copy.it';
 import { type ArraySpec, ArraySpecSchema, arrayTrace, calloutIndices } from './arrayAlgorithm';
 import { checkHeapBeats, type HeapSpec, HeapSpecSchema, heapTrace } from './heap';

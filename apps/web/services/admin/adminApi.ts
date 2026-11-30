@@ -1,8 +1,8 @@
-import type { FeedbackProductContext } from '@shared/feedbackDiagnosticsContract';
-import type { ModelProfileCatalog, ModelProfiles } from '@shared/modelProfiles';
-import type { YouTubeTranscriptSegment } from '@shared/youtubeTranscript';
+import type { FeedbackProductContext } from '@shared/account/feedbackDiagnosticsContract';
+import type { ModelProfileCatalog, ModelProfiles } from '@shared/account/modelProfiles';
+import type { YouTubeTranscriptSegment } from '@shared/source/youtubeTranscript';
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';
-import { getBackendUrl } from '../openrouter/config.ts';
+import { getBackendUrl } from '../openrouter/transport/config.ts';
 
 export type AdminAiProvider = 'codex' | 'openrouter';
 export type AdminModelProviderSlot =

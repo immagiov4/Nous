@@ -4,9 +4,9 @@
 The following files were used as context for generating this wiki page:
 
 - [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts)
-- [apps/backend/tests/routes/courseWorkflows.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/courseWorkflows.test.ts)
-- [apps/backend/tests/routes/authProtection.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/authProtection.test.ts)
-- [scripts/feature-map.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/feature-map.ts)
+- [apps/backend/tests/routes/course/courseWorkflows.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/courseWorkflows.test.ts)
+- [apps/backend/tests/routes/account/authProtection.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/authProtection.test.ts)
+- [scripts/quality/feature-map.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/feature-map.ts)
 - [apps/web/tests/scripts/productionDeployment.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/scripts/productionDeployment.test.ts)
 </details>
 
@@ -14,7 +14,7 @@ The following files were used as context for generating this wiki page:
 
 The Backend API provides the core services for the Nous learning platform, including project management, AI-driven content generation, and workflow orchestration. It uses an Express-based architecture to handle requests, enforce authentication, and manage complex long-running tasks through a durable workflow system.
 
-Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [scripts/feature-map.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/feature-map.ts)
+Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [scripts/quality/feature-map.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/feature-map.ts)
 
 ## Request Lifecycle and Middleware
 
@@ -23,7 +23,7 @@ The application processes requests through a centralized pipeline that handles o
 ### Security and Authentication
 Most API routes require authentication. The system uses `resolveCurrentUser` and `resolveCurrentUserForPasswordSetup` middleware to identify users before they access protected resources. Public routes like `/health` and `/api/status` remain open for deployment probes.
 
-Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [apps/backend/tests/routes/authProtection.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/authProtection.test.ts)
+Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [apps/backend/tests/routes/account/authProtection.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/authProtection.test.ts)
 
 ### Payload Management
 The backend enforces specific body size limits based on the route to prevent resource exhaustion.
@@ -66,7 +66,7 @@ The workflow routes manage long-running AI processes like course and lesson gene
 *   **Polling:** `/api/course-workflows/runs/:runId` (GET) retrieves a snapshot of the run status.
 *   **Active Runs:** `/api/course-workflows/courses/:projectId/active` (GET) helps reconnect a project to its ongoing planning phase.
 
-Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [apps/backend/tests/routes/courseWorkflows.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/courseWorkflows.test.ts)
+Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [apps/backend/tests/routes/course/courseWorkflows.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/courseWorkflows.test.ts)
 
 ### Project and Asset Management
 These routes handle the core data of the application, including project snapshots and media assets.
@@ -82,7 +82,7 @@ The backend proxies and processes various AI services:
 *   **Speech:** `/api/stt` (Speech-to-Text) and `/api/tts` (Text-to-Speech) manage audio processing.
 *   **Visuals:** `/api/images` handles image generation, while `/api/youtube` provides research context from video transcripts.
 
-Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [apps/backend/tests/routes/authProtection.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/authProtection.test.ts)
+Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [apps/backend/tests/routes/account/authProtection.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/authProtection.test.ts)
 
 ## Error Handling
 
@@ -93,7 +93,7 @@ The backend implements a unified error handling strategy. It converts standard E
 *   **409 Conflict:** Returned for workflow key conflicts (e.g., repeating a request key).
 *   **500 Internal Server Error:** A catch-all for unhandled exceptions, logging a sanitized stack trace and correlation ID.
 
-Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [apps/backend/tests/routes/courseWorkflows.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/courseWorkflows.test.ts)
+Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/index.ts), [apps/backend/tests/routes/course/courseWorkflows.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/courseWorkflows.test.ts)
 
 ## Production Considerations
 
@@ -114,6 +114,6 @@ sequenceDiagram
     BE-->>FE: 202 Accepted (Job Created)
 ```
 
-Sources: [apps/web/tests/scripts/productionDeployment.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/scripts/productionDeployment.test.ts), [apps/backend/tests/routes/courseWorkflows.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/courseWorkflows.test.ts)
+Sources: [apps/web/tests/scripts/productionDeployment.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/scripts/productionDeployment.test.ts), [apps/backend/tests/routes/course/courseWorkflows.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/courseWorkflows.test.ts)
 
 The Backend API Routes architecture ensures that expensive AI operations are handled asynchronously via workflows while providing a consistent, secure, and observable interface for the frontend application.

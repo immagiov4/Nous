@@ -3,13 +3,13 @@ import { createHash, webcrypto } from 'node:crypto';
 import {
   buildProjectAnnotationWriteState,
   PROJECT_PATCH_REBASE_MODE,
-} from '@shared/projectContract';
+} from '@shared/project/projectContract';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import JSZip from 'jszip';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { ProjectRevisionConflictError } from '../../../../backend/src/projects/projectRevision.ts';
-import type { ProjectSnapshot as StoredProjectSnapshot } from '../../../../backend/src/projects/types.ts';
+import { ProjectRevisionConflictError } from '../../../../backend/src/projects/persistence/projectRevision.ts';
+import type { ProjectSnapshot as StoredProjectSnapshot } from '../../../../backend/src/projects/persistence/types.ts';
 import { InMemoryProjectStore } from '../../../../backend/tests/helpers/inMemoryProjectStore.ts';
 import { preparedPlayback } from '../../../../backend/tests/helpers/lessonPlayback.ts';
 import { useReaderShellProps } from '../../../app/useReaderShellProps.ts';
@@ -23,13 +23,13 @@ import { useWorkspaceReaderActions } from '../../../hooks/workspace/useWorkspace
 import { clearSupabaseSession, saveSupabaseSession } from '../../../services/auth/supabaseAuth.ts';
 import { applyApplicationExercisePlacements } from '../../../services/exercises/plan.ts';
 import * as openRouter from '../../../services/openrouter/index.ts';
-import { loadDocumentText } from '../../../services/projects/documentText';
-import { createLibraryArchiveBlob } from '../../../services/projects/libraryArchive.ts';
-import { createProjectArchiveBlob } from '../../../services/projects/projectArchive.ts';
-import { acquireProjectImageUrl } from '../../../services/projects/projectImageUrls.ts';
-import { ProjectStorageError } from '../../../services/projects/projectRepository.ts';
-import { normalizeStoredProject } from '../../../services/projects/projectSnapshot.ts';
-import { getSyncState, setSyncState } from '../../../services/projects/syncState.ts';
+import { createLibraryArchiveBlob } from '../../../services/projects/archive/libraryArchive.ts';
+import { createProjectArchiveBlob } from '../../../services/projects/archive/projectArchive.ts';
+import { acquireProjectImageUrl } from '../../../services/projects/assets/projectImageUrls.ts';
+import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
+import { normalizeStoredProject } from '../../../services/projects/repository/projectSnapshot.ts';
+import { getSyncState, setSyncState } from '../../../services/projects/repository/syncState.ts';
+import { loadDocumentText } from '../../../services/projects/sources/documentText';
 import { createEmptyWorkspaceDomainState } from '../../../services/workspace/domain.ts';
 import { resolvePersistedAppState } from '../../../services/workspace/persistence.ts';
 import {
@@ -77,19 +77,22 @@ const repositoryMocks = vi.hoisted(() => ({
 let revisionListener: ((event: ProjectRevisionEvent) => void) | null = null;
 let revisionReconnect: (() => void) | null = null;
 
-vi.mock('../../../services/projects/httpProjectRepository.ts', () => ({
+vi.mock('../../../services/projects/repository/httpProjectRepository.ts', () => ({
   getProjectRequestId: () => undefined,
   HttpProjectRepository: vi.fn(function HttpProjectRepositoryMock() {
     return repositoryMocks;
   }),
 }));
 
-vi.mock('../../../services/projects/libraryArchiveDiagnostics.ts', async importOriginal => ({
-  ...(await importOriginal<
-    typeof import('../../../services/projects/libraryArchiveDiagnostics.ts')
-  >()),
-  reportLibraryArchiveImportFailure: vi.fn(async () => null),
-}));
+vi.mock(
+  '../../../services/projects/archive/libraryArchiveDiagnostics.ts',
+  async importOriginal => ({
+    ...(await importOriginal<
+      typeof import('../../../services/projects/archive/libraryArchiveDiagnostics.ts')
+    >()),
+    reportLibraryArchiveImportFailure: vi.fn(async () => null),
+  })
+);
 
 const { useProjectLibrary: useProjectLibraryHook } = await import(
   '../../../hooks/library/useProjectLibrary.ts'
@@ -4888,7 +4891,7 @@ describe('useProjectLibrary', () => {
     repositoryMocks.saveProjectCover.mockReturnValue(savedCover);
     repositoryMocks.patchProject.mockResolvedValue({ ...initialMeta, revision: 3 });
     const generation = vi
-      .spyOn(await import('../../../services/projects/courseCover.ts'), 'ensureProjectCover')
+      .spyOn(await import('../../../services/projects/assets/courseCover.ts'), 'ensureProjectCover')
       .mockImplementation(async ({ projectId, saveCover }) => {
         await saveCover(projectId, cover);
         return 'data:image/png;base64,iVBORw0KGgo=';
@@ -4955,7 +4958,7 @@ describe('useProjectLibrary', () => {
       new ProjectStorageError('technical storage detail', 'project-deleted')
     );
     const generation = vi
-      .spyOn(await import('../../../services/projects/courseCover.ts'), 'ensureProjectCover')
+      .spyOn(await import('../../../services/projects/assets/courseCover.ts'), 'ensureProjectCover')
       .mockImplementation(async ({ saveCover }) => {
         try {
           await generationCanFinish;

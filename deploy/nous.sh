@@ -311,11 +311,11 @@ case "$COMMAND" in
       'pg_dump "$DATABASE_URL" --format=custom --exclude-schema=storage' > "$DATABASE_PART"
     compose --profile tools run --rm -T db-tools pg_restore --list < "$DATABASE_PART" >/dev/null
     DATABASE_SHA256=$(sha256_file "$DATABASE_PART")
-    source_storage_tool bun run scripts/project-source-storage-artifact.ts \
+    source_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
       backup "/backups/$(basename "$STORAGE_WORK_DIRECTORY")/artifact" "$DATABASE_SHA256"
     tar -C "$STORAGE_DIRECTORY" -cf "$STORAGE_PART" .
     tar -xf "$STORAGE_PART" -C "$VERIFY_DIRECTORY"
-    source_storage_tool bun run scripts/project-source-storage-artifact.ts \
+    source_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
       verify "/backups/$(basename "$VERIFY_DIRECTORY")" "$DATABASE_SHA256"
 
     mv "$STORAGE_PART" "$STORAGE_BACKUP_PATH"
@@ -348,12 +348,12 @@ case "$COMMAND" in
     compose --profile tools run --rm -T db-tools pg_restore --list < "$BACKUP_PATH" >/dev/null
     DATABASE_SHA256=$(sha256_file "$BACKUP_PATH")
     tar -xf "$STORAGE_BACKUP_PATH" -C "$RESTORE_DIRECTORY"
-    source_storage_tool bun run scripts/project-source-storage-artifact.ts \
+    source_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
       verify "/backups/$(basename "$RESTORE_DIRECTORY")" "$DATABASE_SHA256"
     compose --profile tools run --rm -T db-tools sh -c \
       'pg_restore --dbname="$DATABASE_URL" --clean --if-exists --no-owner --exit-on-error --single-transaction' \
       < "$BACKUP_PATH"
-    source_storage_tool bun run scripts/project-source-storage-artifact.ts \
+    source_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
       restore "/backups/$(basename "$RESTORE_DIRECTORY")" "$DATABASE_SHA256"
 
     cleanup_restore

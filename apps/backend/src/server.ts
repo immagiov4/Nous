@@ -11,15 +11,18 @@ import {
   loadServerConfig,
 } from './config/serverConfig.js';
 import { createApp } from './index.js';
-import { createLibraryExportApi } from './projects/libraryExport.js';
-import { readLibraryExportConfig } from './projects/libraryExportConfig.js';
-import { PostgresLibraryExportRunStore } from './projects/libraryExportRunStore.js';
-import { getProjectStore } from './projects/projectStore.js';
-import { closeManagedCodexAccountClient } from './services/codexAppServer.js';
-import { startFeedbackOutboxWorker, stopFeedbackOutboxWorker } from './services/feedbackService.js';
+import { createLibraryExportApi } from './projects/library/libraryExport.js';
+import { readLibraryExportConfig } from './projects/library/libraryExportConfig.js';
+import { PostgresLibraryExportRunStore } from './projects/library/libraryExportRunStore.js';
+import { getProjectStore } from './projects/persistence/projectStore.js';
+import {
+  startFeedbackOutboxWorker,
+  stopFeedbackOutboxWorker,
+} from './services/feedback/feedbackService.js';
 import { loadIconIndex } from './services/lessonScenes/lessonSceneIcons.js';
-import { closeSpeechPreparationCache } from './services/speechPreparationCache.js';
-import { DEFAULT_TTS_MODEL } from './services/ttsClient.js';
+import { closeManagedCodexAccountClient } from './services/providers/codexAppServer.js';
+import { closeSpeechPreparationCache } from './services/speech/speechPreparationCache.js';
+import { DEFAULT_TTS_MODEL } from './services/speech/ttsClient.js';
 import {
   WorkflowDefinitionDeploymentConflictError,
   WorkflowDefinitionRegistryDeploymentConflictError,

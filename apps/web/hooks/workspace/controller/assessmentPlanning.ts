@@ -1,35 +1,38 @@
 import {
   COURSE_INTERVIEW_DECISION_SIGNAL,
   COURSE_INTERVIEW_USER_ANSWER_SIGNAL,
-} from '@shared/courseInterviewContract';
-import type { CoursePlanningPreferences } from '@shared/coursePlanningControls';
+} from '@shared/course/courseInterviewContract';
+import type { CoursePlanningPreferences } from '@shared/course/coursePlanningControls';
 import type {
   CourseWorkflowResult,
   CourseWorkflowSnapshot,
   CourseWorkflowStage,
-} from '@shared/courseWorkflowContract';
-import { DIAGNOSTIC_SUBMISSION_SIGNAL } from '@shared/priorKnowledgeDiagnostic';
+} from '@shared/course/courseWorkflowContract';
+import { DIAGNOSTIC_SUBMISSION_SIGNAL } from '@shared/course/priorKnowledgeDiagnostic';
 import { DiagnosticStoppedError } from '../../../components/library/diagnostic/diagnosticFlow.ts';
 import { projectDiagnosticStage } from '../../../components/library/diagnostic/diagnosticStageProjection.ts';
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';
 import { pushNousDebugTrace } from '../../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../../services/core/errorMessage.ts';
 import { recordFeedbackWorkflowSnapshot } from '../../../services/feedback/browserDiagnostics.ts';
-import type { CourseInterviewSnapshot } from '../../../services/openrouter/courseInterviewClient.ts';
-import { createGenerationProgressBridge } from '../../../services/openrouter/generationProgress.ts';
-import { sortSourceFiles } from '../../../services/projects/courseSources.ts';
-import { loadDocumentText } from '../../../services/projects/documentText';
-import { ProjectStorageError } from '../../../services/projects/projectRepository.ts';
+import type { CourseInterviewSnapshot } from '../../../services/openrouter/course/courseInterviewClient.ts';
+import { createGenerationProgressBridge } from '../../../services/openrouter/course/generationProgress.ts';
+import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
 import {
   COURSE_INTERVIEW_INITIAL_MESSAGE_KEY,
   createProjectId,
   createProjectSnapshot,
-} from '../../../services/projects/projectSnapshot.ts';
-import { getProjectSourceName, isZipFileData } from '../../../services/projects/projectSource.ts';
+} from '../../../services/projects/repository/projectSnapshot.ts';
+import { sortSourceFiles } from '../../../services/projects/sources/courseSources.ts';
+import { loadDocumentText } from '../../../services/projects/sources/documentText';
+import {
+  getProjectSourceName,
+  isZipFileData,
+} from '../../../services/projects/sources/projectSource.ts';
 import {
   ASSESSMENT_SOURCE_ARCHIVE_PREVIEW_BUDGET_CHARS,
   formatSourceArchiveIndex,
-} from '../../../services/projects/sourceArchive.ts';
+} from '../../../services/projects/sources/sourceArchive.ts';
 import {
   AppState,
   type FileData,

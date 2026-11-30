@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { alignedWordTimes, narrationWords } from '@shared/playbackWordTiming';
+import { alignedWordTimes, narrationWords } from '@shared/playback/playbackWordTiming';
 import { trimRecordingSilence } from './alignmentEnergy.js';
 import { alignmentLanguage } from './alignmentLanguage.js';
 

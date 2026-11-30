@@ -34,7 +34,7 @@ flowchart TD
 ```
 *The diagram shows the lifecycle of the Codex subprocess initialization and security filtering.*
 
-Sources: `[apps/backend/src/services/codexAppServer.ts]`
+Sources: `[apps/backend/src/services/providers/codexAppServer.ts]`
 
 ### Protocol and Client Lifecycle
 The `CodexJsonRpcClient` manages the lifecycle of requests through the following stages:
@@ -43,7 +43,7 @@ The `CodexJsonRpcClient` manages the lifecycle of requests through the following
 3.  **Turn Execution**: Sends user input and developer instructions to a specific thread.
 4.  **Token Metering**: Tracks `inputTokens`, `outputTokens`, `reasoningTokens`, and `cacheReadTokens` for every turn.
 
-Sources: `[apps/backend/src/services/codexAppServer.ts]`, `[apps/backend/tests/services/codexAppServer.test.ts]`
+Sources: `[apps/backend/src/services/providers/codexAppServer.ts]`, `[apps/backend/tests/services/providers/codexAppServer.test.ts]`
 
 ## AI Proxy and Resolution
 
@@ -59,7 +59,7 @@ The proxy resolves the user's assigned model profile, then looks up the requeste
 | `research` | Performing web-augmented search and analysis. |
 | `context` | Answering questions about specific lesson selections. |
 
-Sources: `[apps/backend/src/routes/openRouterProxy.ts]`
+Sources: `[apps/backend/src/routes/assistant/openRouterProxy.ts]`
 
 ### Request Routing Flow
 When a request arrives at the proxy, it performs the following steps:
@@ -90,7 +90,7 @@ sequenceDiagram
 ```
 *This sequence illustrates how the proxy intercepts requests to route them to local or remote AI engines.*
 
-Sources: `[apps/backend/src/routes/openRouterProxy.ts]`
+Sources: `[apps/backend/src/routes/assistant/openRouterProxy.ts]`
 
 ## Prompt Management and Writing Contracts
 
@@ -104,7 +104,7 @@ The `lessonWritingContract` defines rules that govern the AI's linguistic behavi
 *   **Propedeutic Order**: Requires that every passage only uses concepts already explained earlier in the lesson.
 *   **Metadiscourse**: Prohibits the AI from talking about the task (e.g., "I will now summarize...").
 
-Sources: `[packages/shared-types/lessonWritingContract.ts]`
+Sources: `[packages/shared-types/lesson/lessonWritingContract.ts]`
 
 ### Visual and Artifact Contracts
 Artifact generation is governed by specialized rendering rules for different formats:
@@ -112,7 +112,7 @@ Artifact generation is governed by specialized rendering rules for different for
 *   **HTML/JS**: Prohibits network access and external scripts, requiring self-contained interactive widgets.
 *   **Mermaid**: Limits diagrams to `erDiagram` or `classDiagram` for structural clarity.
 
-Sources: `[packages/shared-types/lessonVisualContracts.ts]`
+Sources: `[packages/shared-types/playback/lessonVisualContracts.ts]`
 
 ## Chat and Tool Prompting
 
@@ -124,7 +124,7 @@ System prompts include "Mandates" that define how the AI should narrate its tool
 *   **Web Priority**: Defines how the `searchWeb` tool should be used based on explicit user instructions versus active preferences.
 *   **Annotation**: Guides the AI to proactively propose saving notes via `requestAddToNotes` when a useful clarification emerges.
 
-Sources: `[apps/backend/src/routes/chatPrompts.ts]`
+Sources: `[apps/backend/src/routes/assistant/chatPrompts.ts]`
 
 ### Contextual Prompt Construction
 When a user asks a question about a specific lesson passage, the system constructs a prompt containing:
@@ -132,7 +132,7 @@ When a user asks a question about a specific lesson passage, the system construc
 2.  **Original Source**: Metadata and excerpts from the distinct original source material.
 3.  **Course Metadata**: Internal identifiers for the current project and lesson.
 
-Sources: `[apps/backend/src/routes/chatPrompts.ts]`
+Sources: `[apps/backend/src/routes/assistant/chatPrompts.ts]`
 
 ## Conclusion
 Codex Access and Prompt Management form the bridge between raw AI capabilities and the specific pedagogical needs of the Nous Reader. By isolating the complexity of JSON-RPC communication and cloud proxying behind a unified interface, the system allows for flexible model selection. Simultaneously, strict writing and visual contracts ensure that AI-generated content remains safe, accurate, and educational across all supported providers.

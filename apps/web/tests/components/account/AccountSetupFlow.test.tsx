@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { EMPTY_ACCOUNT_PREFERENCES } from '@shared/accountPreferences';
+import { EMPTY_ACCOUNT_PREFERENCES } from '@shared/account/accountPreferences';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AccountSetupFlow from '../../../components/account/setup/AccountSetupFlow.tsx';

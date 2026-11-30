@@ -2,15 +2,15 @@ import { randomUUID } from 'node:crypto';
 import {
   PLAYBACK_CANCELLATION_CAUSE_HEADER,
   PLAYBACK_DECISION_HEADER,
-} from '@shared/lessonPlaybackObservations';
+} from '@shared/playback/lessonPlaybackObservations';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { createApp } from '../../../src/index.js';
-import { readLessonPlayback } from '../../../src/projects/lessonPlayback.js';
-import { PostgresProjectStore } from '../../../src/projects/postgresProjectStore.js';
-import { buildProjectMeta } from '../../../src/projects/projectMeta.js';
+import { readLessonPlayback } from '../../../src/projects/lessons/lessonPlayback.js';
+import { PostgresProjectStore } from '../../../src/projects/persistence/postgresProjectStore.js';
+import { buildProjectMeta } from '../../../src/projects/persistence/projectMeta.js';
 import * as scenes from '../../../src/services/lessonScenes/lessonSceneGeneration.js';
-import { ttsClient } from '../../../src/services/ttsClient.js';
+import { ttsClient } from '../../../src/services/speech/ttsClient.js';
 import { PostgresWorkflowStore } from '../../../src/workflows/persistence/postgresWorkflowStore.js';
 import { createLessonPlaybackApi } from '../../../src/workflows/playback/lessonPlaybackApi.js';
 import { LESSON_PLAYBACK_WORKFLOW_ID } from '../../../src/workflows/playback/lessonPlaybackObservationContract.js';

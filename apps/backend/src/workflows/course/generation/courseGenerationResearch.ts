@@ -1,10 +1,10 @@
 import {
   ASSESSMENT_SOURCE_ARCHIVE_PREVIEW_BUDGET_CHARS,
   formatSourceArchiveIndex,
-} from '@shared/sourceArchiveIndex';
+} from '@shared/source/sourceArchiveIndex';
 import * as z from 'zod';
 import type { GlobalModelConfig, TextModelSlot } from '../../../config/modelConfig.js';
-import { isResearchProviderUnavailable } from '../../../services/researchProviderAvailability.js';
+import { isResearchProviderUnavailable } from '../../../services/sources/researchProviderAvailability.js';
 import {
   assertRequiredResearchEvidence,
   assertRequiredWebEvidence,
@@ -14,14 +14,14 @@ import {
   type ResearchSourceRouting,
   ResearchSourceRoutingSchema,
   type ResearchSourceType,
-} from '../../../services/researchSourceRouting.js';
+} from '../../../services/sources/researchSourceRouting.js';
 import {
   buildYouTubeResearchOutcome,
   isTerminalYouTubeProviderFailure,
   isYouTubeResearchConfigured,
   mergeYouTubeResearchOutcomes,
   type YouTubeResearchOutcome,
-} from '../../../services/youtubeResearch.js';
+} from '../../../services/sources/youtubeResearch.js';
 import {
   createWorkflowModelDiagnostic,
   toWorkflowErrorDiagnostic,

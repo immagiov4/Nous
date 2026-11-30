@@ -1,4 +1,4 @@
-import { projectMarkdownRenderingControls } from '@shared/markdownControlCharacters';
+import { projectMarkdownRenderingControls } from '@shared/text/markdownControlCharacters';
 import { decodeString } from 'micromark-util-decode-string';
 import {
   findInlineLabelEnd,

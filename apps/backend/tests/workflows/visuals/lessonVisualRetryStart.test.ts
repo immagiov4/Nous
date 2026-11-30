@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import type { ProjectSnapshot } from '../../../src/projects/types.js';
+import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
 import type { CreateWorkflowRunInput } from '../../../src/workflows/persistence/postgresWorkflowStore.js';
 import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
 import type { WorkflowRun } from '../../../src/workflows/shared/types.js';

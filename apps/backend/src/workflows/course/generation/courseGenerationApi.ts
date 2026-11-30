@@ -2,9 +2,9 @@ import type {
   CourseWorkflowSnapshot,
   CourseWorkflowStage,
   CourseWorkflowStatus,
-} from '@shared/courseWorkflowContract.js';
+} from '@shared/course/courseWorkflowContract.js';
 
-import type { ProjectSnapshot } from '../../../projects/types.js';
+import type { ProjectSnapshot } from '../../../projects/persistence/types.js';
 import { WorkflowRunNotFoundError } from '../../diagnostics/workflowErrors.js';
 import type {
   WorkflowNodeRunState,

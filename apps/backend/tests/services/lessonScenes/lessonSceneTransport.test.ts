@@ -1,5 +1,5 @@
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import { findLessonSceneProblems } from '@shared/lessonScene';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { findLessonSceneProblems } from '@shared/playback/lessonScene';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const { generateText, chooseIcons } = vi.hoisted(() => ({
@@ -7,7 +7,7 @@ const { generateText, chooseIcons } = vi.hoisted(() => ({
   chooseIcons: vi.fn(async ({ scene }) => scene),
 }));
 vi.mock('ai', async original => ({ ...(await original<typeof import('ai')>()), generateText }));
-vi.mock('../../../src/services/aiSdkTextModel.js', () => ({
+vi.mock('../../../src/services/providers/aiSdkTextModel.js', () => ({
   createConfiguredTextModelFromResolution: () => ({ model: 'model', providerOptions: {} }),
 }));
 vi.mock('../../../src/services/lessonScenes/lessonSceneIconChoice.js', () => ({
@@ -16,7 +16,7 @@ vi.mock('../../../src/services/lessonScenes/lessonSceneIconChoice.js', () => ({
 
 import { getGlobalModelConfig } from '../../../src/config/modelConfig.js';
 import { generateLessonScene } from '../../../src/services/lessonScenes/lessonSceneGeneration.js';
-import { resolveLessonVisualModelConfig } from '../../../src/services/lessonVisualModelConfig.js';
+import { resolveLessonVisualModelConfig } from '../../../src/services/visuals/lessonVisualModelConfig.js';
 
 beforeEach(() => {
   generateText.mockReset();

@@ -2,7 +2,7 @@ import {
   COURSE_CONTROL_POSITIONS,
   type CourseControlPosition,
   type CoursePlanningControls,
-} from '@shared/coursePlanningControls';
+} from '@shared/course/coursePlanningControls';
 import { BookOpen, ListTree } from 'lucide-react';
 import { useId } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';

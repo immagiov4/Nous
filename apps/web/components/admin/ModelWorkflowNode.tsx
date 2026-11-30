@@ -4,7 +4,7 @@ import {
   ModelProviderSchema,
   type TextModelTarget,
   TextModelTargetSchema,
-} from '@shared/modelProfiles';
+} from '@shared/account/modelProfiles';
 import { Info, type LucideIcon, Zap } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';

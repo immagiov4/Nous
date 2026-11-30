@@ -2,7 +2,7 @@ export {
   findMissingStaticHtmlElementIds,
   hasInvalidInlineJavaScript,
   hasUnsafeHtmlElementDereferences,
-} from '@shared/htmlElementReferences';
+} from '@shared/text/htmlElementReferences';
 
 const DIRECT_GET_ELEMENT_BY_ID_DEREFERENCE_PATTERN =
   /\bdocument\.getElementById\(\s*(["'])([^"']+)\1\s*\)\s*\./g;

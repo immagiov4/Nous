@@ -3,7 +3,7 @@ import { getAppLocale, translateUiMessage as t } from '../i18n/uiMessages.ts';
 import {
   requestSpeechTranscription,
   type SttAudioFormat,
-} from '../services/openrouter/sttClient.ts';
+} from '../services/openrouter/speech/sttClient.ts';
 
 const MAX_SPEECH_RECORDING_MS = 90_000;
 const TEMPORARY_ERROR_DISMISS_MS = 8_000;

@@ -1,15 +1,15 @@
-import { ARTIFACT_DRAFT_SLOT_ID } from '@shared/artifactDraftWorkflowContract';
+import { ARTIFACT_DRAFT_SLOT_ID } from '@shared/lesson/artifactDraftWorkflowContract';
 import * as z from 'zod';
-import type { ProjectAssetWriter } from '../../projects/projectAsset.js';
+import type { ProjectAssetWriter } from '../../projects/assets/projectAsset.js';
 import {
   isInvalidLessonVisualStructuredOutput,
   type LessonVisualRetryPlan,
   type PlanLessonArtifactDraftInput,
-} from '../../services/lessonGenerationVisuals.js';
+} from '../../services/visuals/lessonGenerationVisuals.js';
 import {
   type LessonVisualModelConfig,
   LessonVisualModelConfigSchema,
-} from '../../services/lessonVisualModelConfig.js';
+} from '../../services/visuals/lessonVisualModelConfig.js';
 import {
   CurrentLessonVisualContractSchemas,
   type LessonVisualContractSchemas,

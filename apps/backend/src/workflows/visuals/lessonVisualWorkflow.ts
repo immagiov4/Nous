@@ -3,28 +3,28 @@ import {
   type ProjectAssetRef,
   type ProjectLessonVisual,
   validateProjectAssetHtmlReferences,
-} from '@shared/projectAsset';
+} from '@shared/project/projectAsset';
 import type { TransactionSql } from 'postgres';
 import * as z from 'zod';
 
-import type { StageProjectAssetInput } from '../../projects/projectAsset.js';
-import { inspectLessonVisualForReview } from '../../services/lessonGenerationVisualReview.js';
+import type { StageProjectAssetInput } from '../../projects/assets/projectAsset.js';
+import type {
+  GenerateLessonSceneInput,
+  LessonSceneOutcome,
+} from '../../services/lessonScenes/lessonSceneGeneration.js';
+import { inspectLessonVisualForReview } from '../../services/visuals/lessonGenerationVisualReview.js';
 import type {
   GeneratedLessonVisualImage,
   GenerateEmbeddedLessonVisualImageInput,
   RenderedArtifactDraft,
   RenderResolvedLessonVisualInput,
   ReviseLessonVisualArtifactInput,
-} from '../../services/lessonGenerationVisuals.js';
-import type {
-  GenerateLessonSceneInput,
-  LessonSceneOutcome,
-} from '../../services/lessonScenes/lessonSceneGeneration.js';
+} from '../../services/visuals/lessonGenerationVisuals.js';
 import {
   type LessonVisualModelConfig,
   LessonVisualModelConfigSchema,
   MAX_LESSON_VISUAL_REVIEW_ROUNDS,
-} from '../../services/lessonVisualModelConfig.js';
+} from '../../services/visuals/lessonVisualModelConfig.js';
 import {
   CurrentLessonVisualContractSchemas,
   type LessonVisualContractSchemas,
@@ -567,6 +567,8 @@ export const createLessonVisualWorkflows = <
         supportsConceptLayout: visualContract.supportsConceptLayout,
         useOrderedSceneSelection: visualContract.useOrderedSceneSelection,
         useClosedLoopSelection: visualContract.useClosedLoopSelection,
+        stackStageLimit: visualContract.stackStageLimit,
+        requireWhiteboardValue: visualContract.requireWhiteboardValue,
         ...(visualContract.supportsImageAnnotate
           ? {
               stageStudioImage: raster =>
@@ -631,12 +633,15 @@ export const createLessonVisualWorkflows = <
         select: input => (input.plan.visualType === 'illustrative_image' ? 'raster' : 'artifact'),
       });
 
-  const previousRenderId = visualContract.useOrderedSceneSelection
+  const orderedRenderId = visualContract.useOrderedSceneSelection
     ? 'render-lesson-visual-v2'
     : 'render-lesson-visual-v1';
+  const previousRenderId = visualContract.useClosedLoopSelection
+    ? 'render-lesson-visual-v3'
+    : orderedRenderId;
   const renderWorkflow = workflow({
-    compatibilityId: visualContract.useClosedLoopSelection
-      ? 'render-lesson-visual-v3'
+    compatibilityId: visualContract.requireWhiteboardValue
+      ? 'render-lesson-visual-v4'
       : previousRenderId,
     configSchema,
     executionDefaults,

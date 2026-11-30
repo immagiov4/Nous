@@ -6,7 +6,7 @@ import { useReaderContext } from '../../hooks/reader/useReaderContext';
 import { useWorkspaceDomain } from '../../hooks/workspace/useWorkspaceDomain';
 import { useWorkspaceReaderActions } from '../../hooks/workspace/useWorkspaceReaderActions';
 import { setAccountLocale } from '../../i18n/uiMessages';
-import { createProjectSnapshot } from '../../services/projects/projectSnapshot';
+import { createProjectSnapshot } from '../../services/projects/repository/projectSnapshot';
 import type { LearningArtifactRenderPayload } from '../../types';
 import { applySectionAnnotation } from '../../utils/learning/sectionAnnotations';
 import { buildTestLearningPlan, buildTestLesson } from '../helpers/learningPlan';

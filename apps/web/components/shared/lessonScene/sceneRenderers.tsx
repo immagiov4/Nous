@@ -1,4 +1,3 @@
-import type { FormulaSpotlightData } from '@shared/formulaSpotlight';
 import type {
   AlgorithmLessonScene,
   GeometryLessonScene,
@@ -6,8 +5,9 @@ import type {
   LessonScenePanel,
   LessonSceneType,
   ProportionalLessonScene,
-} from '@shared/lessonScene';
-import { proportionalTotal } from '@shared/lessonSceneAnimation';
+} from '@shared/playback/lessonScene';
+import { proportionalTotal } from '@shared/playback/lessonSceneAnimation';
+import type { FormulaSpotlightData } from '@shared/text/formulaSpotlight';
 import { Fragment, type ReactNode } from 'react';
 import { getAppLocale } from '../../../i18n/uiMessages.ts';
 import { AnimatedScene } from './AnimatedScene.tsx';
@@ -301,15 +301,16 @@ export const SCENE_RENDERERS = {
   flywheel: quickCycle,
   tree: quickTree,
   stack: c => (
-    <div className="q-stack">
+    // biome-ignore lint/a11y/useSemanticElements lint/a11y/noRedundantRoles: Safari loses list semantics when native markers are hidden.
+    <ol className="q-stack" role="list">
       {c.scene.items.map((item, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: authored layers have stable order
-        <div className="q-layer" key={`${index}-${item.label}`} data-playback-item={index}>
-          <b>{index + 1}</b>
+        <li className="q-layer" key={`${index}-${item.label}`} data-playback-item={index}>
+          <b aria-hidden="true">{index + 1}</b>
           {quickBox(item.label, item.detail, item.icon)}
-        </div>
+        </li>
       ))}
-    </div>
+    </ol>
   ),
   venn: c => (
     <div className="q-venn-diagram">

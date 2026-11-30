@@ -1,7 +1,7 @@
 import {
   buildCoursePlanningInstructions,
   COURSE_CONTROL_LESSON_GROUPING_RULE,
-} from '@shared/coursePlanningInstructions';
+} from '@shared/course/coursePlanningInstructions';
 import * as z from 'zod';
 import { retryCorrective } from '../../runtime/retryPolicy.js';
 import { buildPriorKnowledgeInstructions } from '../diagnostic/priorKnowledgePlanningInstructions.js';

@@ -26,7 +26,7 @@ import {
   subscribeToSupabaseSession,
 } from '../../services/auth/supabaseAuth.ts';
 import { clearFeedbackDiagnostics } from '../../services/feedback/browserDiagnostics.ts';
-import { clearAllDurableLessonRequests } from '../../services/openrouter/lessonGenerationClient.ts';
+import { clearAllDurableLessonRequests } from '../../services/openrouter/lesson/lessonGenerationClient.ts';
 import LandingPage from '../marketing/LandingPage.tsx';
 
 interface AuthGateProps {

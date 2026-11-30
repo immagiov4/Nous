@@ -1,4 +1,4 @@
-import { PDF_TEXT_SOURCE_CHUNK_CHARS } from '@shared/pdfDocumentPolicy';
+import { PDF_TEXT_SOURCE_CHUNK_CHARS } from '@shared/pdf/pdfDocumentPolicy';
 import { describe, expect, test } from 'vitest';
 import { buildCourseDocumentIndex } from '../../../../src/workflows/course/planning/courseSourceIndex.js';
 

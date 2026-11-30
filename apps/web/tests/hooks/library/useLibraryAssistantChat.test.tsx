@@ -51,7 +51,7 @@ vi.mock('ai', () => ({
   lastAssistantMessageIsCompleteWithToolCalls: lastAssistantMessageIsCompleteWithToolCallsMock,
 }));
 
-vi.mock('../../../services/openrouter/config.ts', () => ({
+vi.mock('../../../services/openrouter/transport/config.ts', () => ({
   getBackendUrl: () => 'http://localhost:3301',
 }));
 
@@ -59,7 +59,7 @@ vi.mock('../../../services/auth/supabaseAuth.ts', () => ({
   fetchWithSupabaseAuth: vi.fn(),
 }));
 
-vi.mock('../../../services/openrouter/artifactDrafts.ts', () => ({
+vi.mock('../../../services/openrouter/artifacts/artifactDrafts.ts', () => ({
   generateLessonArtifactDraft: generateLessonArtifactDraftMock,
 }));
 

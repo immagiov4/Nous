@@ -1,6 +1,6 @@
-import type { CourseInterviewProposal } from '@shared/courseInterviewContract.js';
-import type { DiagnosticStage } from '@shared/priorKnowledgeDiagnostic.js';
-import { DiagnosticResponseFormatSchema } from '@shared/priorKnowledgeDiagnostic.js';
+import type { CourseInterviewProposal } from '@shared/course/courseInterviewContract.js';
+import type { DiagnosticStage } from '@shared/course/priorKnowledgeDiagnostic.js';
+import { DiagnosticResponseFormatSchema } from '@shared/course/priorKnowledgeDiagnostic.js';
 import * as z from 'zod';
 import { type GlobalModelConfig, resolveTextModelConfig } from '../../../config/modelConfig.js';
 import {

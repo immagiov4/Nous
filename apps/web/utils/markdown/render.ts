@@ -1,4 +1,4 @@
-import { MARKDOWN_RENDERING_CONTROL_PATTERN } from '@shared/markdownControlCharacters';
+import { MARKDOWN_RENDERING_CONTROL_PATTERN } from '@shared/text/markdownControlCharacters';
 import {
   type MarkdownRange,
   MIN_MARKDOWN_FENCE_LENGTH,

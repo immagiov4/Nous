@@ -2,7 +2,7 @@ import {
   type ModelProfile,
   type ModelProfileCatalog,
   ModelProfilesSchema,
-} from '@shared/modelProfiles';
+} from '@shared/account/modelProfiles';
 import { Check } from 'lucide-react';
 import { type SubmitEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { MODEL_PROFILE_MESSAGES } from '../../i18n/modelProfileMessages.ts';

@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { INTERNAL_FAST_TASK_INSTRUCTION } from '@shared/aiPromptInstructions';
-import { authoredCatalogScene } from '@shared/authoredCatalogScene';
-import { MAX_TTS_TEXT_CHARS, MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
-import { LessonSceneAnimationShape } from '@shared/lessonPlaybackSchema';
+import { MAX_TTS_TEXT_CHARS, MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
+import { LESSON_MATH_DELIMITERS_RULE } from '@shared/lesson/lessonWritingContract';
+import { DIAGRAM_STUDIO_ID } from '@shared/lessonStudios/diagramSpec';
+import type { GeometryStudioId } from '@shared/lessonStudios/geometry';
+import { BANK_GRAPH_STUDIO_OPTION } from '@shared/lessonStudios/graphSpec';
+import type { StudioCheck } from '@shared/lessonStudios/layoutValidation';
+import { authoredCatalogScene } from '@shared/playback/authoredCatalogScene';
+import { LessonSceneAnimationShape } from '@shared/playback/lessonPlaybackSchema';
 import {
   findLessonSceneProblems,
   GENERATABLE_LESSON_SCENE_TYPES,
@@ -23,18 +27,14 @@ import {
   PROCESS_SCENE_MAX_STAGES,
   selectableLessonSceneTypes,
   supportsComparisonRelations,
-} from '@shared/lessonScene';
-import { interactiveSelectionRules } from '@shared/lessonSceneAnimation';
-import { DIAGRAM_STUDIO_ID } from '@shared/lessonStudios/diagramSpec';
-import type { GeometryStudioId } from '@shared/lessonStudios/geometry';
-import { BANK_GRAPH_STUDIO_OPTION } from '@shared/lessonStudios/graphSpec';
-import type { StudioCheck } from '@shared/lessonStudios/layoutValidation';
+} from '@shared/playback/lessonScene';
+import { interactiveSelectionRules } from '@shared/playback/lessonSceneAnimation';
 import {
   LESSON_SCENE_CLOSING_TEXT_RULE,
   LESSON_SCENE_INDEPENDENT_CONTENT_RULE,
-} from '@shared/lessonVisualContracts';
-import { LESSON_MATH_DELIMITERS_RULE } from '@shared/lessonWritingContract';
-import remarkMath from '@shared/remarkPandocMath';
+} from '@shared/playback/lessonVisualContracts';
+import { INTERNAL_FAST_TASK_INSTRUCTION } from '@shared/text/aiPromptInstructions';
+import remarkMath from '@shared/text/remarkPandocMath';
 import rehypeRaw from 'rehype-raw';
 import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';
@@ -50,15 +50,16 @@ import {
   type WorkflowErrorDiagnostic,
 } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
 import { runWithWorkflowAiCallAttribution } from '../../workflows/shared/modelExchanges.js';
-import {
-  isInvalidLessonVisualStructuredOutput,
-  type RenderResolvedLessonVisualInput,
-} from '../lessonGenerationVisuals.js';
-import type { LessonSourceProvenance } from '../lessonPrimarySourceContext.js';
+import type { LessonSourceProvenance } from '../lesson-generation/lessonPrimarySourceContext.js';
+import { CodexAppServerError } from '../providers/codexAppServer.js';
 import {
   generateStructuredOutput,
   type StructuredGenerationRequest,
-} from '../structuredGeneration.js';
+} from '../providers/structuredGeneration.js';
+import {
+  isInvalidLessonVisualStructuredOutput,
+  type RenderResolvedLessonVisualInput,
+} from '../visuals/lessonGenerationVisuals.js';
 import { selectLessonDiagram } from './lessonDiagramSelection.js';
 import {
   resolveImageAnnotation,
@@ -112,6 +113,8 @@ export type GenerateLessonSceneInput = Omit<RenderResolvedLessonVisualInput, 'pl
   readonly supportsConceptLayout?: boolean;
   readonly useOrderedSceneSelection?: boolean;
   readonly useClosedLoopSelection?: boolean;
+  readonly stackStageLimit?: number;
+  readonly requireWhiteboardValue?: boolean;
   readonly narration?: string;
   /** Canonical speech of this planned visual's owning playback block during lesson generation. */
   readonly studioNarration?: string;
@@ -293,15 +296,24 @@ type SceneSelection = Required<
     GenerateLessonSceneInput,
     'supportsConceptLayout' | 'useOrderedSceneSelection' | 'useClosedLoopSelection'
   >
->;
+> &
+  Pick<GenerateLessonSceneInput, 'stackStageLimit'>;
+
+const stackStageRule = (stackStageLimit?: number): string =>
+  stackStageLimit === undefined
+    ? '2–6 ordered levels, without implying that one level leads to the next or contains it.'
+    : `Use numbered cards for ${LESSON_SCENE_LIMITS.minItems}–${stackStageLimit} ordered stages or levels. Keep the source order and each necessary stage detail.`;
 
 const catalogText = (
   types: readonly LessonSceneType[],
   variants: readonly (typeof sceneVariants)[number][],
-  { supportsConceptLayout, useClosedLoopSelection }: SceneSelection
+  { supportsConceptLayout, useClosedLoopSelection, stackStageLimit }: SceneSelection
 ): string =>
   types
     .map(type => {
+      if (type === 'stack' && stackStageLimit !== undefined) {
+        return `- stack: ${stackStageRule(stackStageLimit)}`;
+      }
       if (type === 'flywheel' && !useClosedLoopSelection) {
         return '- flywheel: Un ciclo esplicito che aggiorna un elemento comune.';
       }
@@ -318,7 +330,7 @@ const catalogText = (
 
 const orderedStageRules = (
   types: readonly LessonSceneType[],
-  useOrderedSceneSelection: boolean
+  { useOrderedSceneSelection, stackStageLimit }: SceneSelection
 ) => {
   const { minItems, items: compactLimit } = LESSON_SCENE_LIMITS;
   const processLimit = useOrderedSceneSelection ? PROCESS_SCENE_MAX_STAGES : compactLimit;
@@ -329,7 +341,9 @@ const orderedStageRules = (
     'ORDERED STAGES',
     "Keep the lesson's explicit order and the granularity needed for its teaching goal. Identify the actor when responsibility matters and the outcome when it explains the next stage. When both matter, keep both in the stage's label and detail. Preserve the person's perspective in a linear path. Use an item for each necessary stage and leave groups empty.",
     types.includes('process') &&
-      `- process: the standard card for ordered actions, successive stages, or linear journeys. Use ${minItems}–${processLimit} labeled items with iconQueries.${longerProcess}`,
+      (stackStageLimit === undefined
+        ? `- process: the standard card for ordered actions, successive stages, or linear journeys. Use ${minItems}–${processLimit} labeled items with iconQueries.${longerProcess}`
+        : `- process: use only when the source requires ${stackStageLimit + 1}–${processLimit} stages. Keep each necessary stage and its detail.`),
     types.includes('steps') &&
       `- steps: use the compact numbered reference when the reader needs a short list of ordered actions and ordinal numbers and text are enough. Use ${minItems}–${compactLimit} items.`,
   ]
@@ -348,7 +362,7 @@ const sceneSystemPrompt = (
   relationKinds: readonly LessonSceneRelationKind[],
   selection: SceneSelection
 ) => {
-  const { supportsConceptLayout, useOrderedSceneSelection, useClosedLoopSelection } = selection;
+  const { supportsConceptLayout, useClosedLoopSelection, stackStageLimit } = selection;
   const comparisonConsolidated =
     types.includes('comparison') && supportsComparisonRelations(relationKinds);
   const comparisonForms = comparisonConsolidated
@@ -418,7 +432,7 @@ ${comparisonConsolidated ? '- For clues that should be read alongside their inte
 - A concluding question belongs in quote, an additional limit in note. If one choice is explicitly discouraged and another recommended, group verdicts may be avoid and prefer; never assign verdicts to a quiz.
 - Keep quizzes open without suggesting the answer. Supplied code is teaching material: represent its boundaries and relations without executing it. Never invent transitions, branches, emotions, scores, usefulness, or causes.
 
-${orderedStageRules(types, useOrderedSceneSelection)}
+${orderedStageRules(types, selection)}
 
 ADDITIONAL STATIC FORMS
 These forms have a title of at most 160 characters, optional body and note of at most 600 characters, at most 12 items (label at most 160 characters, detail at most 240), and at most 6 groups with at most 6 entries each. Groups containing multiple entities need complete iconQueries, one per entity. Colours and geometry belong to the component: never invent palettes, per-entry styles, or colour variations. A different colour requires a necessary semantic distinction. These forms are static: no motion fields, timer, or user commands. Keep every description brief and understandable. Never invent permissions, deadlines, causal categories, or values to fit a form.
@@ -426,7 +440,7 @@ These forms have a title of at most 160 characters, optional body and note of at
 - polar: choose this for 3–6 measures when reading the wrap from the last category to the first matters, such as night leading back to morning. Preserve cyclic order and supply max and unit. Copy the stated upper bound into max even when every measurement is lower (a 0–100 scale requires max:100). Values stay between zero and max, with at least one positive value. Use bars for independent criteria.
 - flywheel: ${flywheelContract(useClosedLoopSelection)}
 - tree: items with unique id (at most 40 characters), optional parent, exactly one root, acyclic, at most three levels. Use it for a direct parent and its children as well as for deeper hierarchies. Give the root the title when both name the same thing. Keep each child's description in its own detail.
-- stack: 2–6 ordered levels, without implying that one level leads to the next or contains it.
+- stack: ${stackStageRule(stackStageLimit)}
 - venn: three groups (left only, intersection, right only), with qualitative areas; each label at most 24 characters and at most one description of at most 48 characters per region. If the content does not fit, choose comparison rather than making the text ambiguous.
 - Distribution shows frequencies of adjacent ordered classes. Donut shows shares of a known whole. Treemap uses labelled areas for flat parts of a whole. Funnel follows the surviving part of one population through ordered stages.
 - funnel/treemap: items with value and explicit unit; funnel values never increase, treemap values are positive. For funnel, the title identifies the common quantity or entity once (for example Requests); labels contain only stage names (Received, Valid, Successful), without repeating units or numbers. The component shows quantities and retention on a common cell scale, including fractions; never draw or count cells yourself.
@@ -1053,9 +1067,13 @@ const checkBarScale = async (
 
 const findOrderedDraftProblems = (
   draft: SceneDraft,
-  useOrderedSceneSelection: boolean
+  {
+    useOrderedSceneSelection = true,
+    stackStageLimit,
+  }: Pick<GenerateLessonSceneInput, 'useOrderedSceneSelection' | 'stackStageLimit'>
 ): string[] => {
-  if (draft.type !== 'steps' && draft.type !== 'process') return [];
+  const usesStageCards = draft.type === 'stack' && stackStageLimit !== undefined;
+  if (draft.type !== 'steps' && draft.type !== 'process' && !usesStageCards) return [];
   if (!useOrderedSceneSelection && draft.type === 'process') {
     return draft.items.length > LESSON_SCENE_LIMITS.items
       ? [`The process card takes at most ${LESSON_SCENE_LIMITS.items} entries.`]
@@ -1134,7 +1152,12 @@ const findDraftProblems = (
   input: Pick<GenerateLessonSceneInput, 'narration' | keyof SceneSelection>
 ): string[] => [
   ...findMatrixDraftProblems(scene),
-  ...findOrderedDraftProblems(draft, input.useOrderedSceneSelection ?? true),
+  ...findOrderedDraftProblems(draft, input),
+  ...(draft.type === 'process' &&
+  input.stackStageLimit !== undefined &&
+  draft.items.length <= input.stackStageLimit
+    ? [`Use stack for ordered lists of up to ${input.stackStageLimit} stages.`]
+    : []),
   ...(input.useClosedLoopSelection === false && scene.type === 'flywheel' && !scene.center
     ? ['Cycle requires 3–6 stations and a center.']
     : []),
@@ -1274,6 +1297,7 @@ function catalogSelection(
     supportsConceptLayout: input.supportsConceptLayout ?? true,
     useOrderedSceneSelection: input.useOrderedSceneSelection ?? true,
     useClosedLoopSelection: input.useClosedLoopSelection ?? true,
+    stackStageLimit: input.stackStageLimit,
   };
   const { supportsConceptLayout } = selection;
   // A resumed workflow must generate within the catalog admitted by its saved contract.
@@ -1812,7 +1836,7 @@ async function finishStudioSelection(
 
 async function recoverStudioCatalog(
   input: GenerateLessonSceneInput & { readonly allowTextFallback?: boolean },
-  { decisionId, phrases }: NonNullable<ReturnType<typeof studioSelection>>,
+  { decisionId, phrases }: StudioSelection,
   types: readonly LessonSceneType[],
   fallback: LessonSceneType | undefined
 ): ReturnType<ResolveCatalog> {
@@ -1842,10 +1866,25 @@ async function recoverStudioCatalog(
     if (outcome?.kind === 'text') return outcome;
   }
 
-  const scene = authoredCatalogScene(input, phrases);
+  return retainAuthoredCatalogScene(input, decisionId, phrases);
+}
+
+function retainAuthoredCatalogScene(
+  input: GenerateLessonSceneInput,
+  decisionId: string,
+  phrases: readonly string[],
+  fallbackNarration?: string
+) {
+  const scene = authoredCatalogScene(input, phrases, fallbackNarration);
   console.info('[lesson-studio] authored catalog scene retained', { decisionId });
-  onValidatedScene?.(scene);
-  return { kind: 'scene', scene };
+  input.onValidatedScene?.(scene);
+  return { kind: 'scene' as const, scene };
+}
+
+function isSceneRequestTimeout(error: unknown): boolean {
+  return error instanceof CodexAppServerError
+    ? error.code === 'timeout'
+    : error instanceof Error && error.name === 'TimeoutError';
 }
 
 function studioFallbackReason(parsed: boolean, gateFailed: boolean) {
@@ -1878,7 +1917,7 @@ function sceneDiagnostic(
 }
 
 function diagramSelection(
-  input: GenerateLessonSceneInput,
+  input: GenerateLessonSceneInput & { allowTextFallback?: boolean },
   enabled: Awaited<ReturnType<typeof getResolvedLessonSceneConfig>>['enabledStudios'],
   config: GlobalModelConfig,
   model: StudioModel,
@@ -1903,6 +1942,8 @@ function diagramSelection(
     config,
     model,
     signal: input.signal,
+    requireWhiteboardValue: input.requireWhiteboardValue,
+    allowTextFallback: input.allowTextFallback,
     tryImage: async () => {
       if (!offered?.imageAnnotate) return undefined;
       const result = await tryImageStudio(
@@ -1941,22 +1982,30 @@ export async function generateLessonScene(
     input.config.artifact.provider,
     input.models
   );
-  const catalog = catalogSelection(input, enabledStudios);
-  const { outputSchema, types, studio: offered, traceStudio: studio, system } = catalog;
+  const selection = catalogSelection(input, enabledStudios);
+  const { types, studio: offered } = selection;
   const model = resolveStudioSelectionModel(config);
   if (offered?.bankGraphForms) {
     const bankOutcome = await tryBankGraph(offered, input, model);
     if (bankOutcome) return bankOutcome;
   }
   const diagram = await diagramSelection(input, enabledStudios, config, model, offered, types);
-  if (diagram?.route === 'scene') {
-    input.onValidatedScene?.(diagram.scene);
-    return { kind: 'scene', scene: diagram.scene };
+  switch (diagram?.route) {
+    case 'text':
+      return { kind: 'text' };
+    case 'scene':
+      input.onValidatedScene?.(diagram.scene);
+      return { kind: 'scene', scene: diagram.scene };
   }
   if (offered?.imageAnnotate && !diagram) {
     const imageOutcome = await tryImageStudio(offered, types, input, model);
     if (imageOutcome) return imageOutcome;
   }
+  const isWhiteboardHandoff = input.requireWhiteboardValue && diagram?.route === 'catalog';
+  const catalog = isWhiteboardHandoff
+    ? catalogSelection({ ...input, studioNarration: undefined }, enabledStudios)
+    : selection;
+  const { outputSchema, traceStudio: studio, system } = catalog;
   if (!outputSchema) return { kind: 'invalid', problems: [MALFORMED_ANSWER_PROBLEM] };
   // Malformed output surfaces either as an error or as JSON of the wrong shape; both become
   // corrective feedback for the next attempt.
@@ -1970,7 +2019,7 @@ export async function generateLessonScene(
       onOutputPath: path => {
         outputPath = path;
       },
-      ...(studio ? { model } : { config, slot: 'scene' }),
+      ...(selection.traceStudio ? { model } : { config, slot: 'scene' }),
       output: {
         name: studio ? 'lesson_studio_selection' : 'lesson_scene',
         schema: outputSchema,
@@ -1982,19 +2031,6 @@ export async function generateLessonScene(
           ? `Prefer the ${diagram.studio} specialist for this passage when offered. Use the catalog if the available specialist cannot express the source.\n\n${system}`
           : system,
     });
-  const response = await (offered
-    ? runWithWorkflowAiCallAttribution(
-        { decisionId: offered.decisionId, role: studio ? 'studio-selection' : 'catalog-fallback' },
-        request
-      )
-    : request()
-  ).catch(error => {
-    input.signal.throwIfAborted();
-    if (!studio && !isInvalidLessonVisualStructuredOutput(error)) throw error;
-    if (studio && !isInvalidLessonVisualStructuredOutput(error))
-      console.info('[lesson-studio] selection request failed', { decisionId: studio.decisionId });
-    return null;
-  });
   const resolveCatalog: ResolveCatalog = draft =>
     resolveCatalogScene(
       draft,
@@ -2002,7 +2038,30 @@ export async function generateLessonScene(
       { source: excerpt, config, input },
       sceneDiagnostic(input, excerpt, () => outputPath)
     );
-  return resolveSceneResult(response, catalog, input, { request, resolveCatalog });
+  const resolveResponse = (response: unknown) =>
+    resolveSceneResult(response, catalog, input, { request, resolveCatalog });
+  return (
+    offered
+      ? runWithWorkflowAiCallAttribution(
+          {
+            decisionId: offered.decisionId,
+            role: studio ? 'studio-selection' : 'catalog-fallback',
+          },
+          request
+        )
+      : request()
+  ).then(resolveResponse, error => {
+    input.signal.throwIfAborted();
+    if (isWhiteboardHandoff && catalog.types.includes('concepts') && isSceneRequestTimeout(error)) {
+      const narration = input.studioNarration ?? '';
+      const phrases = offered?.phrases ?? segmentStudioPhrases(narration);
+      return retainAuthoredCatalogScene(input, diagram.decisionId, phrases, narration);
+    }
+    if (!studio && !isInvalidLessonVisualStructuredOutput(error)) throw error;
+    if (studio && !isInvalidLessonVisualStructuredOutput(error))
+      console.info('[lesson-studio] selection request failed', { decisionId: studio.decisionId });
+    return resolveResponse(null);
+  });
 }
 
 async function resolveSceneResult(

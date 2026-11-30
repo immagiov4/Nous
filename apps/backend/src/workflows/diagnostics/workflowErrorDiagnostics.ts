@@ -12,7 +12,7 @@ import {
 import {
   type LessonReviewDiagnostic,
   LessonReviewDiagnosticSchema,
-} from '../../services/lessonGenerationCorrection.js';
+} from '../../services/lesson-generation/lessonGenerationCorrection.js';
 import {
   sanitizeDiagnosticPayload,
   sanitizeDiagnosticText,

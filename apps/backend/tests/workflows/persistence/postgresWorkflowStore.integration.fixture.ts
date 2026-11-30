@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import postgres, { type Sql } from 'postgres';
 import * as z from 'zod';
-import type { ProjectAssetObjectStorage } from '../../../src/projects/projectAsset.js';
+import type { ProjectAssetObjectStorage } from '../../../src/projects/assets/projectAsset.js';
 import type { WorkflowStartMaterialization } from '../../../src/workflows/persistence/materialization.js';
 import { PostgresWorkflowStore } from '../../../src/workflows/persistence/postgresWorkflowStore.js';
 import { WorkflowExecutionDefaultsSchema } from '../../../src/workflows/shared/config.js';

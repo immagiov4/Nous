@@ -1,14 +1,17 @@
-import { playbackSceneImageAssets } from '@shared/lessonPlayback';
-import { isRetiredLessonScene } from '@shared/lessonScene';
-import { hasPreparedVisualSections } from '@shared/playbackVisualSections';
-import { lessonPlaybackContent, readLessonPlayback } from '../../projects/lessonPlayback.js';
-import type { ProjectAssetWriter } from '../../projects/projectAsset.js';
-import { findProjectLessonSection } from '../../projects/projectLesson.js';
+import { playbackSceneImageAssets } from '@shared/playback/lessonPlayback';
+import { isRetiredLessonScene } from '@shared/playback/lessonScene';
+import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
+import type { ProjectAssetWriter } from '../../projects/assets/projectAsset.js';
+import {
+  lessonPlaybackContent,
+  readLessonPlayback,
+} from '../../projects/lessons/lessonPlayback.js';
+import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
 import {
   type LockedProjectSnapshot,
   patchProjectInTransaction,
-} from '../../projects/projectTransaction.js';
-import type { ProjectPatch } from '../../projects/types.js';
+} from '../../projects/persistence/projectTransaction.js';
+import type { ProjectPatch } from '../../projects/persistence/types.js';
 import { timestampIso } from '../../utils/time.js';
 import {
   appendProjectRevisionNotification,

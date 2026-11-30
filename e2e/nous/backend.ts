@@ -6,9 +6,9 @@ import {
   getResolvedGlobalModelConfig,
   getResolvedModelConfigForProvider,
 } from '../../apps/backend/src/config/modelConfig';
-import { readGitIdentity } from '../../scripts/git-identity';
-import { selectOpenRouterWorkflowModels } from '../../scripts/real-workflow-provider-config';
-import { withRunCleanup } from '../../scripts/run-evidence';
+import { readGitIdentity } from '../../scripts/development/git-identity';
+import { selectOpenRouterWorkflowModels } from '../../scripts/evidence/real-workflow-provider-config';
+import { withRunCleanup } from '../../scripts/evidence/run-evidence';
 import type { PreparationDeadline } from './preparationDeadline';
 import { dataRoot, REPO_ROOT } from './stack';
 

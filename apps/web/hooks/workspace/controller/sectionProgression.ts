@@ -1,4 +1,4 @@
-import type { LessonWorkflowSnapshot } from '@shared/lessonWorkflowContract';
+import type { LessonWorkflowSnapshot } from '@shared/lesson/lessonWorkflowContract';
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';
 import { pushNousDebugTrace } from '../../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../../services/core/errorMessage.ts';
@@ -17,14 +17,17 @@ import {
   withUpdatedExerciseDeliverable,
 } from '../../../services/exercises/plan.ts';
 import { recordFeedbackWorkflowSnapshot } from '../../../services/feedback/browserDiagnostics.ts';
-import { createGenerationProgressBridge } from '../../../services/openrouter/generationProgress.ts';
+import { createGenerationProgressBridge } from '../../../services/openrouter/course/generationProgress.ts';
 import {
   type DurableLessonRecovery,
   type DurableLessonResult,
   LESSON_SOURCE_UNAVAILABLE_MESSAGE,
   LessonSourceUnavailableError,
-} from '../../../services/openrouter/lessonGenerationClient.ts';
-import { loadDocumentText, releaseDocumentText } from '../../../services/projects/documentText';
+} from '../../../services/openrouter/lesson/lessonGenerationClient.ts';
+import {
+  loadDocumentText,
+  releaseDocumentText,
+} from '../../../services/projects/sources/documentText';
 import {
   selectIsBlocking,
   type WorkspaceWorkflowId,

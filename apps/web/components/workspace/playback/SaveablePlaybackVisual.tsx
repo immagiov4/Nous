@@ -1,7 +1,7 @@
-import { buildLearningArtifactId } from '@shared/learningArtifact';
-import type { LessonPlaybackBlock } from '@shared/lessonPlayback';
-import { isStudioLessonScene, type LessonScene } from '@shared/lessonScene';
-import type { PlaybackWordAlignment } from '@shared/playbackWordTiming';
+import { buildLearningArtifactId } from '@shared/lesson/learningArtifact';
+import type { LessonPlaybackBlock } from '@shared/playback/lessonPlayback';
+import { isStudioLessonScene, type LessonScene } from '@shared/playback/lessonScene';
+import type { PlaybackWordAlignment } from '@shared/playback/playbackWordTiming';
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
 import { Bookmark, Trash2 } from 'lucide-react';
 import { type ReactNode, type RefObject, useCallback, useMemo, useRef, useState } from 'react';
@@ -62,7 +62,8 @@ export function SaveablePlaybackVisual({
   const present = useIsPresent();
   const animate = useShouldAnimate();
   const studioCard = isStudioLessonScene(scene);
-  const orderedCard = scene?.type === 'process' || scene?.type === 'guided-path';
+  const orderedCard =
+    scene?.type === 'process' || scene?.type === 'stack' || scene?.type === 'guided-path';
   const [orderedCardOverflows, setOrderedCardOverflows] = useState(false);
   const fittedCardRef = usePlaybackVisualFit(
     present,

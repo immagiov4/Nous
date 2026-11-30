@@ -1,4 +1,4 @@
-import { getPlaybackFormulaSources, segmentLessonPlayback } from '@shared/lessonPlayback';
+import { getPlaybackFormulaSources, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import { unified } from 'unified';
 import { expect, test, vi } from 'vitest';
 

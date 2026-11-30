@@ -1,4 +1,4 @@
-import { getPlaybackPassageContext, segmentLessonPlayback } from '@shared/lessonPlayback';
+import { getPlaybackPassageContext, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import { expect, test } from 'vitest';
 
 test.each([

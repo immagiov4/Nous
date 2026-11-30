@@ -1,5 +1,5 @@
-import type { LessonPlaybackBlock } from '@shared/lessonPlayback';
-import type { PlaybackDecision } from '@shared/lessonPlaybackObservations';
+import type { LessonPlaybackBlock } from '@shared/playback/lessonPlayback';
+import type { PlaybackDecision } from '@shared/playback/lessonPlaybackObservations';
 import {
   type RefObject,
   useCallback,
@@ -16,8 +16,8 @@ import {
   reportLessonPlaybackStall,
   subscribeToPlaybackChanges,
   waitForLessonPlayback,
-} from '../../services/openrouter/lessonPlaybackClient.ts';
-import { downloadProjectAssetBytes } from '../../services/projects/projectAssetClient.ts';
+} from '../../services/openrouter/lesson/lessonPlaybackClient.ts';
+import { downloadProjectAssetBytes } from '../../services/projects/assets/projectAssetClient.ts';
 import { mergeRecordingAlignment, playbackTimeline } from '../../utils/reader/lessonPlayback.ts';
 import {
   LessonPlaybackAudio,

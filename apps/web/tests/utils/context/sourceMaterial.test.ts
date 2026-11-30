@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { MAX_CONTEXT_CHAT_FIELD_CHARS } from '@shared/lessonSourceContext';
+import { MAX_CONTEXT_CHAT_FIELD_CHARS } from '@shared/source/lessonSourceContext';
 import { test } from 'vitest';
 import {
   buildCourseSourceDescriptors,
   createProjectSourceFromDescriptors,
-} from '../../../services/projects/courseSources.ts';
+} from '../../../services/projects/sources/courseSources.ts';
 import type { LessonNode, PdfTextIndex, ProjectSource } from '../../../types.ts';
 import {
   buildContextSourceMaterial,

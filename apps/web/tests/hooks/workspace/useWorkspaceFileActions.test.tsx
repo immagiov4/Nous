@@ -3,8 +3,8 @@ import { act, renderHook } from '@testing-library/react';
 import type { ChangeEvent } from 'react';
 import { expect, test, vi } from 'vitest';
 import { useWorkspaceFileActions } from '../../../hooks/workspace/useWorkspaceFileActions.ts';
-import { ProjectStorageError } from '../../../services/projects/projectRepository.ts';
-import * as sourceSelection from '../../../services/projects/sourceFileSelection.ts';
+import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
+import * as sourceSelection from '../../../services/projects/sources/sourceFileSelection.ts';
 
 type HookArgs = Parameters<typeof useWorkspaceFileActions>[0];
 

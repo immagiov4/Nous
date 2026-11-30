@@ -2126,6 +2126,9 @@
 .lesson-scene .quick-scene .q-stack {
   display: grid;
   gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 .lesson-scene .quick-scene .q-layer {
   display: flex;

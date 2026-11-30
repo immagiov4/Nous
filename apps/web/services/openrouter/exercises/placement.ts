@@ -6,8 +6,12 @@ import type {
   UserProfile,
 } from '../../../types.ts';
 import { applyApplicationExercisePlacements } from '../../exercises/plan.ts';
-import { MEDIUM_REASONING_CONFIG, MODEL_REASONING, teacherInstruction } from '../config.ts';
-import { callOpenRouter, parseCleanJson } from '../shared.ts';
+import {
+  MEDIUM_REASONING_CONFIG,
+  MODEL_REASONING,
+  teacherInstruction,
+} from '../transport/config.ts';
+import { callOpenRouter, parseCleanJson } from '../transport/shared.ts';
 
 interface ExercisePlacementDraft {
   assessedObjective?: unknown;

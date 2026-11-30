@@ -3,14 +3,14 @@
 
 The following files were used as context for generating this wiki page:
 
-- [apps/backend/src/workflows/course/generation/courseGenerationWorkflow.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflow.ts)
-- [apps/backend/src/workflows/lesson/lessonGenerationWorkflow.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/lessonGenerationWorkflow.ts)
-- [apps/backend/src/workflows/course/planning/courseGenerationPlanning.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts)
+- [apps/backend/src/workflows/courseGenerationWorkflow.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflow.ts)
+- [apps/backend/src/workflows/lessonGenerationWorkflow.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/lessonGenerationWorkflow.ts)
+- [apps/backend/src/workflows/courseGenerationPlanning.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts)
 - [apps/backend/src/services/lessonGenerationPreparation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPreparation.ts)
 - [apps/backend/src/services/lessonGenerationPrompt.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationPrompt.ts)
 - [packages/shared-types/lessonWritingContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts)
 - [packages/shared-types/coursePlanningInstructions.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/coursePlanningInstructions.ts)
-- [apps/backend/src/workflows/course/generation/courseGenerationWorkflowContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflowContract.ts)
+- [apps/backend/src/workflows/courseGenerationWorkflowContract.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflowContract.ts)
 
 </details>
 
@@ -42,7 +42,7 @@ flowchart TD
     Exercises --> Persist[Persist Course]
 ```
 The diagram shows the sequential stages of the Course Generation Workflow.
-Sources: [apps/backend/src/workflows/course/generation/courseGenerationWorkflow.ts:252-280](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflow.ts#L252-L280)
+Sources: [apps/backend/src/workflows/courseGenerationWorkflow.ts:252-280](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflow.ts#L252-L280)
 
 ## Course Planning & Research
 
@@ -55,14 +55,14 @@ The system supports four distinct strategies for generating a course:
 - **Source-set:** Based on multiple provided documents.
 - **Archive:** Based on a retained archive of files and symbols.
 
-Sources: [apps/backend/src/workflows/course/generation/courseGenerationWorkflowContract.ts:167](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflowContract.ts#L167), [apps/backend/src/workflows/course/planning/courseGenerationPlanning.ts:107](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts#L107)
+Sources: [apps/backend/src/workflows/courseGenerationWorkflowContract.ts:167](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflowContract.ts#L167), [apps/backend/src/workflows/courseGenerationPlanning.ts:107](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts#L107)
 
 ### Research Phase
 During the research phase, the system gathers external data to supplement primary sources or provide a foundation for topic-based courses.
 - **Web Research:** Extracts factual briefs and citable sources.
 - **YouTube Research:** Finds video candidates, extracts transcripts, and plans clips for pedagogical use.
 
-Sources: [apps/backend/src/workflows/course/generation/courseGenerationWorkflow.ts:256-265](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflow.ts#L256-L265), [apps/backend/src/workflows/course/planning/courseGenerationPlanning.ts:110-120](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts#L110-L120)
+Sources: [apps/backend/src/workflows/courseGenerationWorkflow.ts:256-265](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflow.ts#L256-L265), [apps/backend/src/workflows/courseGenerationPlanning.ts:110-120](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts#L110-L120)
 
 ### Refinement and Verification
 The system enforces structural quality through a "Draft-Verify-Refine" loop. Plans are assessed against several quality dimensions including granularity, progression, and prerequisite order.
@@ -74,7 +74,7 @@ The system enforces structural quality through a "Draft-Verify-Refine" loop. Pla
 | **Prerequisites** | Verifies that concepts are taught before they are required. |
 | **Coverage** | Ensures all required topics from source materials are included. |
 
-Sources: [apps/backend/src/workflows/course/generation/courseGenerationWorkflowContract.ts:311-325](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflowContract.ts#L311-L325), [packages/shared-types/coursePlanningInstructions.ts:63-65](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/coursePlanningInstructions.ts#L63-L65)
+Sources: [apps/backend/src/workflows/courseGenerationWorkflowContract.ts:311-325](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationWorkflowContract.ts#L311-L325), [packages/shared-types/coursePlanningInstructions.ts:63-65](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/coursePlanningInstructions.ts#L63-L65)
 
 ## Lesson Generation Workflow
 
@@ -97,7 +97,7 @@ sequenceDiagram
     S-->>W: Normalized Lesson
 ```
 The sequence shows the internal operations of authoring a single lesson.
-Sources: [apps/backend/src/workflows/lesson/lessonGenerationWorkflow.ts:340-365](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/lessonGenerationWorkflow.ts#L340-L365)
+Sources: [apps/backend/src/workflows/lessonGenerationWorkflow.ts:340-365](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/lessonGenerationWorkflow.ts#L340-L365)
 
 ### Pedagogical Context Construction
 Every lesson is generated within a "Binding Pedagogical Context." This context includes:
@@ -171,19 +171,19 @@ classDiagram
     }
     LessonContent "1" *-- "many" ContentBlock
 ```
-Sources: [apps/backend/src/workflows/lesson/lessonGenerationWorkflowContract.ts:153-178](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/lessonGenerationWorkflowContract.ts#L153-L178), [apps/backend/src/services/lessonGenerationNormalization.ts:15-30](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationNormalization.ts#L15-L30)
+Sources: [apps/backend/src/workflows/lessonGenerationWorkflowContract.ts:153-178](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/lessonGenerationWorkflowContract.ts#L153-L178), [apps/backend/src/services/lessonGenerationNormalization.ts:15-30](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonGenerationNormalization.ts#L15-L30)
 
 ## YouTube research
 
 YouTube research uses the Apify Actor `tubetext/youtube-transcript-fast`, authenticated by the server-only `APIFY_TOKEN`. One run per query supplies up to six videos in relevance order, timed captions, views and likes. Nous requests the lesson's language first and English as a fallback. For English lessons, it requests English alone. It prefers manual captions and uses existing captions in the requested languages. The segments support lesson sources and bounded video clips. Keyword searches return videos. Comment counts, channel verification and playlist previews are unavailable from this integration.
 
-Sources: [YouTube research service](../../../apps/backend/src/services/youtubeResearch.ts), [YouTube research routes](../../../apps/backend/src/routes/youtube.ts), [provider trial](https://github.com/immagiov4/Nous/issues/508).
+Sources: [YouTube research service](../../../apps/backend/src/services/youtubeResearch.ts), [YouTube research routes](../../../apps/backend/src/routes/media/youtube.ts), [provider trial](https://github.com/immagiov4/Nous/issues/508).
 
 ## Summary
 
 Course & Lesson Generation in Nous is a multi-stage process that prioritizes pedagogical rigor and source fidelity. By using durable workflows, the system ensures that research, planning, and authoring are consistent and verifiable. The final output is a rich, interactive learning experience that adapts to user preferences while remaining grounded in authoritative source material.
 
-Sources: [packages/shared-types/lessonWritingContract.ts:203-210](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L203-L210), [apps/backend/src/workflows/course/planning/courseGenerationPlanning.ts:400-410](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts#L400-L410)
+Sources: [packages/shared-types/lessonWritingContract.ts:203-210](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonWritingContract.ts#L203-L210), [apps/backend/src/workflows/courseGenerationPlanning.ts:400-410](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPlanning.ts#L400-L410)
 
 ## Model targets
 
@@ -191,13 +191,13 @@ The lesson starter resolves the learner's model profile before creating a run. `
 
 ## 👁️ Observability
 
-[Workflow state](../../../apps/backend/src/routes/workflows.ts) exposes the lesson run's node statuses and failures; [attempt logs](../../../apps/backend/src/workflows/diagnostics/workflowObservability.ts) distinguish retries, checkpoint replay and completion by run and node. The [persistence tests](../../../apps/backend/tests/workflows/lesson/lessonGenerationPersistence.test.ts) cover atomic adoption, replacement of learner state and compensation. A completed run proves that content was committed, while the explanation's factual and teaching quality still requires the [testing and quality guidance](../09-section-tools/02-p-testing-quality.md).
+[Workflow state](../../../apps/backend/src/routes/workflow/workflows.ts) exposes the lesson run's node statuses and failures; [attempt logs](../../../apps/backend/src/workflows/workflowObservability.ts) distinguish retries, checkpoint replay and completion by run and node. The [persistence tests](../../../apps/backend/tests/workflows/lessonGenerationPersistence.test.ts) cover atomic adoption, replacement of learner state and compensation. A completed run proves that content was committed, while the explanation's factual and teaching quality still requires the [testing and quality guidance](../09-section-tools/02-p-testing-quality.md).
 
 Failed document-source attempts retain `error.details.substages` with elapsed milliseconds and outcomes for project loading, PDF extraction, asset staging, captioning and provider-result persistence. The same diagnostic reaches the failed node and terminal run through the existing workflow failure records. A deadline snapshot includes interrupted work even when a dependency ignores cancellation; substage diagnostics contain technical error fields rather than source text, filenames, image bytes or captions. These observations identify the failing boundary without establishing the cause of an earlier run that lacks them.
 
 OpenRouter PDF caption requests contribute phase and timing to the workflow's `diagnostic.modelCall` field. An `awaiting-output` snapshot locates the wait within the hosted request. It contains no image bytes, prompt text or caption and cannot identify which part of the provider's request handling is stalled.
 
-Lesson-review fence classification is observable through the `workflow.lesson-fence-classification` event. The [workflow logger](../../../apps/backend/src/workflows/diagnostics/workflowObservability.ts) owns its diagnostic contract.
+Lesson-review fence classification is observable through the `workflow.lesson-fence-classification` event. The [workflow logger](../../../apps/backend/src/workflows/workflowObservability.ts) owns its diagnostic contract.
 
 For a profiled run, the saved `lessonModels` and `liveModels` contain the targets used by the worker after restart and on retry. Draft and review failures identify the model selected for that node. These records show routing and retry behavior. Model quality and billed costs require a provider run.
 

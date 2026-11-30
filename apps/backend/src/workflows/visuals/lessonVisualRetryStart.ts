@@ -1,6 +1,6 @@
-import { findProjectLessonSection } from '../../projects/projectLesson.js';
-import type { ProjectSnapshot } from '../../projects/types.js';
-import type { LessonVisualModelConfig } from '../../services/lessonVisualModelConfig.js';
+import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
+import type { ProjectSnapshot } from '../../projects/persistence/types.js';
+import type { LessonVisualModelConfig } from '../../services/visuals/lessonVisualModelConfig.js';
 import { isRecord } from '../../utils/validation.js';
 import type { WorkflowTransientEventPublisher } from '../diagnostics/workflowObservability.js';
 import { WorkflowRuntimeUnavailableError } from '../runtime/workflowRuntimeApi.js';

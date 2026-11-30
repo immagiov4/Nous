@@ -1,4 +1,4 @@
-import { findLessonSceneProblems } from '@shared/lessonScene';
+import { findLessonSceneProblems } from '@shared/playback/lessonScene';
 import { JSDOM } from 'jsdom';
 import { expect, test } from 'vitest';
 import { FORMULA_SPOTLIGHT_SPEECH, formulaSpotlight } from '../../helpers/formulaSpotlight';
@@ -7,7 +7,7 @@ test('accepts a complete formula with named symbols and exact spoken anchors', (
   expect(findLessonSceneProblems(formulaSpotlight, FORMULA_SPOTLIGHT_SPEECH)).toEqual([]);
 });
 
-import { renderSpotlightFormula, renderSpotlightSymbol } from '@shared/formulaSpotlight';
+import { renderSpotlightFormula, renderSpotlightSymbol } from '@shared/text/formulaSpotlight';
 
 test.each([
   { formula: '\\nousSymbol{missing}' },
@@ -152,7 +152,7 @@ test('keeps an unmentioned formula subscript visible without inventing a spoken 
   expect(renderSpotlightFormula(scene)).toContain('nous-formula-symbol-theta');
 });
 
-import { formulaSpotlightCovers } from '@shared/formulaSpotlight';
+import { formulaSpotlightCovers } from '@shared/text/formulaSpotlight';
 
 test('checks complete formula structure including base, subscript, exponent and operators', () => {
   const scene = {

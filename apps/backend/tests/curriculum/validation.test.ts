@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { CourseCurriculum } from '../../../../packages/shared-types/curriculum';
+import type { CourseCurriculum } from '../../../../packages/shared-types/course/curriculum';
 import { validateCurriculum } from '../../src/curriculum/validation';
 import { curriculumFixture } from './fixtures';
 

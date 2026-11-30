@@ -1,11 +1,11 @@
-import { authoredCatalogScene } from '@shared/authoredCatalogScene';
+import { authoredCatalogScene } from '@shared/playback/authoredCatalogScene';
 import {
   type AnimatedLessonScene,
   GUIDED_PATH_STEPS_PER_ROW,
   type GuidedPathLessonScene,
   isStudioLessonScene,
   type ProportionalLessonScene,
-} from '@shared/lessonScene';
+} from '@shared/playback/lessonScene';
 import {
   automaticDuration,
   automaticQuantity,
@@ -13,7 +13,7 @@ import {
   proportionalResult,
   type ReadSceneAnimationFrame,
   type SceneAnimationFrame,
-} from '@shared/lessonSceneAnimation';
+} from '@shared/playback/lessonSceneAnimation';
 import {
   type CSSProperties,
   lazy,
@@ -34,7 +34,10 @@ import type { algorithmRenderer } from './studios/algorithmRenderer.ts';
 import { ImageAnnotationCredit, UnavailableAnnotation } from './studios/ImageAnnotationCredit.tsx';
 import { useStudioImageAsset } from './studios/useStudioImageAsset.ts';
 
-export type { ReadSceneAnimationFrame, SceneAnimationFrame } from '@shared/lessonSceneAnimation';
+export type {
+  ReadSceneAnimationFrame,
+  SceneAnimationFrame,
+} from '@shared/playback/lessonSceneAnimation';
 
 function quantityRenderer(
   element: HTMLElement,

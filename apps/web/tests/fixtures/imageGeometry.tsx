@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { atlasStageReady } from '../../../../e2e/nous/atlas/dom';
-import { segmentLessonPlayback } from '../../../../packages/shared-types/lessonPlayback';
+import { segmentLessonPlayback } from '../../../../packages/shared-types/playback/lessonPlayback';
 import ResolvedPdfImage from '../../components/shared/ResolvedPdfImage';
 import LessonPlaybackStage from '../../components/workspace/playback/LessonPlaybackStage';
 import type { WorkspaceReaderContentModel } from '../../components/workspace/shell/types';

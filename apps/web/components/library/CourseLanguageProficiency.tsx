@@ -1,7 +1,7 @@
 import {
   CourseLanguageProficiencySchema,
   type CourseLanguageProficiency as LanguageProficiency,
-} from '@shared/coursePlanningControls';
+} from '@shared/course/coursePlanningControls';
 import { useId } from 'react';
 import { translateUiMessage as t } from '../../i18n/uiMessages';
 

@@ -1,9 +1,4 @@
 import {
-  type AlgorithmLessonScene,
-  findLessonSceneProblems,
-  LessonSceneSchema,
-} from '@shared/lessonScene';
-import {
   buildAlgorithmLayout,
   checkAlgorithmGeometry,
 } from '@shared/lessonStudios/algorithmLayout';
@@ -13,6 +8,11 @@ import { heapTrace } from '@shared/lessonStudios/heap';
 import { arrayEventTimes, heapEventTimes } from '@shared/lessonStudios/traceTiming';
 import { boxDistance, isVisible, vectorBounds } from '@shared/lessonStudios/vectorBounds';
 import { absolutePosition, descendants } from '@shared/lessonStudios/vectorScene';
+import {
+  type AlgorithmLessonScene,
+  findLessonSceneProblems,
+  LessonSceneSchema,
+} from '@shared/playback/lessonScene';
 import { assert, expect, test } from 'vitest';
 
 const opening = 'Sistemiamo i valori partendo dai figli.';

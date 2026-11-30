@@ -1,7 +1,7 @@
-import { MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import type { LessonNodeModels } from '@shared/modelProfiles';
-import { playbackVisualSections } from '@shared/playbackVisualSections';
+import type { LessonNodeModels } from '@shared/account/modelProfiles';
+import { MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { playbackVisualSections } from '@shared/playback/playbackVisualSections';
 import type { TransactionSql } from 'postgres';
 import * as z from 'zod';
 import {
@@ -9,16 +9,16 @@ import {
   type TextModelSlot,
   withTextModelTarget,
 } from '../../config/modelConfig.js';
-import { resolveLessonResearchRequest } from '../../services/lessonGenerationModel.js';
+import { resolveLessonResearchRequest } from '../../services/lesson-generation/lessonGenerationModel.js';
 import {
   collectLessonVisualPlans,
   toLessonContent,
-} from '../../services/lessonGenerationNormalization.js';
+} from '../../services/lesson-generation/lessonGenerationNormalization.js';
+import { isResearchSourceSelected } from '../../services/sources/researchSourceRouting.js';
 import {
   type LessonVisualModelConfig,
   LessonVisualModelConfigSchema,
-} from '../../services/lessonVisualModelConfig.js';
-import { isResearchSourceSelected } from '../../services/researchSourceRouting.js';
+} from '../../services/visuals/lessonVisualModelConfig.js';
 import { createWorkflowModelDiagnostic } from '../diagnostics/workflowErrorDiagnostics.js';
 import {
   LESSON_PROJECT_REVISION_EVENT,

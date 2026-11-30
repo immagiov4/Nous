@@ -2,10 +2,10 @@ import {
   type ContextNoteEvent,
   type ContextNoteEventPayload,
   ContextNoteEventSchema,
-} from '@shared/contextNote';
+} from '@shared/text/contextNote';
 import { v4 as uuidv4 } from 'uuid';
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';
-import { getBackendUrl } from '../openrouter/config.ts';
+import { getBackendUrl } from '../openrouter/transport/config.ts';
 
 type TimedNoteEvent = {
   [Phase in ContextNoteEventPayload['phase']]: Omit<

@@ -1,4 +1,4 @@
-import { TRANSCRIBED_SOURCE_RULE } from '@shared/pdfTranscription';
+import { TRANSCRIBED_SOURCE_RULE } from '@shared/pdf/pdfTranscription';
 import { NoObjectGeneratedError } from 'ai';
 import { describe, expect, test, vi } from 'vitest';
 import * as z from 'zod';

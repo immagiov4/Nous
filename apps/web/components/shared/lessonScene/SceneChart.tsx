@@ -1,4 +1,8 @@
-import { LESSON_SCENE_LIMITS, type LessonScene, type SceneContentData } from '@shared/lessonScene';
+import {
+  LESSON_SCENE_LIMITS,
+  type LessonScene,
+  type SceneContentData,
+} from '@shared/playback/lessonScene';
 import { useEffect, useRef, useState } from 'react';
 
 /** Chart geometry inherited from the prototype; colors come from the scene tokens. */

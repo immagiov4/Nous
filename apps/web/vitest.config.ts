@@ -11,7 +11,7 @@ const TEST_FILES = [
   'packages/playtest/tests/**/*.{test,spec}.ts',
   'e2e/**/tests/**/*.{test,spec}.ts',
 ];
-const MERMAID_PARSER_TEST = 'apps/backend/tests/services/mermaidValidation.test.ts';
+const MERMAID_PARSER_TEST = 'apps/backend/tests/services/visuals/mermaidValidation.test.ts';
 const BROWSER_FIXTURE_TESTS = [
   'apps/web/tests/components/workspace/PlaybackImageGeometry.test.ts',
   'apps/web/tests/utils/reader/lessonPlaybackSignal.test.ts',
@@ -24,23 +24,23 @@ const BROWSER_FIXTURE_TESTS = [
 const LOAD_SENSITIVE_TESTS = [
   'packages/playtest/tests/**/*.{test,spec}.ts',
   'e2e/**/tests/**/*.{test,spec}.ts',
-  'apps/backend/tests/services/pdfTextFallbackProcess.test.ts',
-  'apps/backend/tests/services/pdfFallbackProtocol.test.ts',
-  'apps/backend/tests/services/pdfPageTranscription.test.ts',
+  'apps/backend/tests/services/pdf/pdfTextFallbackProcess.test.ts',
+  'apps/backend/tests/services/pdf/pdfFallbackProtocol.test.ts',
+  'apps/backend/tests/services/pdf/pdfPageTranscription.test.ts',
   'apps/backend/tests/workflows/*Compatibility.test.ts',
   'apps/backend/tests/workflows/runtime/workflowRuntimeComposition.test.ts',
   'apps/backend/tests/workflows/runtime/workflowProcessCrash.integration.test.ts',
   'apps/backend/tests/workflows/persistence/postgresWorkflowRunStore.integration.test.ts',
   'apps/backend/tests/workflows/playback/lessonPlaybackStart.integration.test.ts',
-  'apps/backend/tests/routes/lessonPlayback.test.ts',
-  'scripts/run-eslint-sonar.test.ts',
-  'scripts/check-changed.test.ts',
-  'scripts/heavy-run.test.ts',
-  'scripts/scene-preference-benchmark.interrupt.test.ts',
-  'scripts/heavy-run-windows-job.test.ts',
-  'scripts/heavy-run-posix.test.ts',
-  'scripts/select-workflow-postgres-contract.test.ts',
-  'scripts/summarize-gate-load.test.ts',
+  'apps/backend/tests/routes/lesson/lessonPlayback.test.ts',
+  'scripts/quality/run-eslint-sonar.test.ts',
+  'scripts/quality/check-changed.test.ts',
+  'scripts/automation/heavy-run.test.ts',
+  'scripts/evidence/scene-preference-benchmark.interrupt.test.ts',
+  'scripts/automation/heavy-run-windows-job.test.ts',
+  'scripts/automation/heavy-run-posix.test.ts',
+  'scripts/evidence/select-workflow-postgres-contract.test.ts',
+  'scripts/quality/summarize-gate-load.test.ts',
 ];
 
 export default defineConfig({

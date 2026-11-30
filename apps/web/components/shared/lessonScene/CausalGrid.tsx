@@ -1,4 +1,4 @@
-import type { LessonSceneItem } from '@shared/lessonScene';
+import type { LessonSceneItem } from '@shared/playback/lessonScene';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 interface ConnectorGeometry {

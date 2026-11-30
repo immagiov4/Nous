@@ -3,7 +3,7 @@ import {
   EMPTY_ACCOUNT_PREFERENCES,
   resolveAiLanguage,
   resolveCoursePreferenceDefaults,
-} from '@shared/accountPreferences.js';
+} from '@shared/account/accountPreferences.js';
 import { describe, expect, test } from 'vitest';
 
 describe('account preference defaults', () => {

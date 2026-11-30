@@ -1,15 +1,15 @@
 import {
   CourseLanguageProficiencySchema,
   CoursePlanningControlsSchema,
-} from '@shared/coursePlanningControls';
-import { LESSON_INSTRUCTION_PACK_IDS } from '@shared/lessonInstructionPacks';
+} from '@shared/course/coursePlanningControls';
 import {
   DiagnosticSnapshotRefSchema,
   PriorKnowledgePlanningInputSchema,
-} from '@shared/priorKnowledgePlanning';
+} from '@shared/course/priorKnowledgePlanning';
+import { LESSON_INSTRUCTION_PACK_IDS } from '@shared/lesson/lessonInstructionPacks';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../../config/modelConfig.js';
-import { ResearchSourceRoutingSchema } from '../../../services/researchSourceRouting.js';
+import { ResearchSourceRoutingSchema } from '../../../services/sources/researchSourceRouting.js';
 import {
   WorkflowObservedTechnicalDiagnosticSchema,
   WorkflowTechnicalDiagnosticSchema,

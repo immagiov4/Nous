@@ -1,4 +1,4 @@
-import { COURSE_CONTROL_POSITIONS } from '@shared/coursePlanningControls';
+import { COURSE_CONTROL_POSITIONS } from '@shared/course/coursePlanningControls';
 import { describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../../../src/config/modelConfig.js';
 import { createPreviousVerificationCriteriaCourseGenerationWorkflow } from '../../../../src/workflows/course/generation/courseGenerationWorkflow.js';

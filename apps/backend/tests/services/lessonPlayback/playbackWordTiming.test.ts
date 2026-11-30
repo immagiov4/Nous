@@ -1,4 +1,8 @@
-import { alignedRangeTime, alignedWordIndex, alignedWordTimes } from '@shared/playbackWordTiming';
+import {
+  alignedRangeTime,
+  alignedWordIndex,
+  alignedWordTimes,
+} from '@shared/playback/playbackWordTiming';
 import { expect, test } from 'vitest';
 
 test('keeps repeated Italian mathematical words distinct through forward and backward seek', () => {

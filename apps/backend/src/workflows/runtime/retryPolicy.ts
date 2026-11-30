@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { LessonReviewDiagnosticSchema } from '../../services/lessonGenerationCorrection.js';
+import { LessonReviewDiagnosticSchema } from '../../services/lesson-generation/lessonGenerationCorrection.js';
 import { isRecord } from '../../utils/validation.js';
 import {
   readWorkflowErrorDiagnostic,

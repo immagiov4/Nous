@@ -3,8 +3,11 @@ import {
   findProjectLessonSection,
   readLessonAuthoringContext,
   readPreviousLessonTitles,
-} from '../../projects/projectLesson.js';
-import type { LearningPlanNodeSnapshot, ProjectSnapshot } from '../../projects/types.js';
+} from '../../projects/lessons/projectLesson.js';
+import type {
+  LearningPlanNodeSnapshot,
+  ProjectSnapshot,
+} from '../../projects/persistence/types.js';
 import { canonicalJson } from '../shared/schemaFingerprint.js';
 
 const GENERATED_LESSON_FIELDS = new Set([

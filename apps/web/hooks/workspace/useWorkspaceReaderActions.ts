@@ -1,4 +1,4 @@
-import { buildLearningArtifactId } from '@shared/learningArtifact';
+import { buildLearningArtifactId } from '@shared/lesson/learningArtifact';
 import { type RefObject, useCallback, useEffect, useRef } from 'react';
 import type {
   ContextLessonMutationTarget,
@@ -9,8 +9,11 @@ import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {
   LESSON_SOURCE_UNAVAILABLE_MESSAGE,
   LessonSourceUnavailableError,
-} from '../../services/openrouter/lessonGenerationClient.ts';
-import { documentTextSourceIdentity, loadDocumentText } from '../../services/projects/documentText';
+} from '../../services/openrouter/lesson/lessonGenerationClient.ts';
+import {
+  documentTextSourceIdentity,
+  loadDocumentText,
+} from '../../services/projects/sources/documentText';
 import type {
   ApplicationExerciseNode,
   ContextMenuState,

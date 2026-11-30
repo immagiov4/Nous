@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { EMPTY_ACCOUNT_PREFERENCES } from '@shared/accountPreferences';
+import { EMPTY_ACCOUNT_PREFERENCES } from '@shared/account/accountPreferences';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getAppLocale, setAccountLocale } from '../../../i18n/uiMessages.ts';
 import { clearSupabaseSession, saveSupabaseSession } from '../../../services/auth/supabaseAuth.ts';

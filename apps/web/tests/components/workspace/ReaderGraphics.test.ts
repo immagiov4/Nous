@@ -1,20 +1,20 @@
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
+import { buildAlgorithmLayout } from '@shared/lessonStudios/algorithmLayout';
+import { readerStudioViewports } from '@shared/lessonStudios/chartDimensions';
+import { vectorBounds } from '@shared/lessonStudios/vectorBounds';
+import { descendants } from '@shared/lessonStudios/vectorScene';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import {
   GUIDED_PATH_MAX_STEPS,
   isLessonScene,
   type LessonScene,
   LessonSceneSchema,
-} from '@shared/lessonScene';
-import { buildAlgorithmLayout } from '@shared/lessonStudios/algorithmLayout';
-import { readerStudioViewports } from '@shared/lessonStudios/chartDimensions';
-import { vectorBounds } from '@shared/lessonStudios/vectorBounds';
-import { descendants } from '@shared/lessonStudios/vectorScene';
+} from '@shared/playback/lessonScene';
 import { type Browser, chromium, devices, type Locator } from 'playwright';
 import { afterAll, beforeAll, expect, inject, test } from 'vitest';
-import { withMutedAudio } from '../../../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../../../scripts/development/browser-audio';
 import { FIXED_AUDIO_SECONDS, fixedAudio } from '../../fixtures/fixedAudio';
 
 let browser: Browser;

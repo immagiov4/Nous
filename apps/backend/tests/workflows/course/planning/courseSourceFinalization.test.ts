@@ -6,7 +6,7 @@ import {
   PDF_MAPPING_REPAIR_MAX_CHUNK_CANDIDATES,
   PDF_MAPPING_REPAIR_MAX_LESSONS_PER_REQUEST,
   PDF_MAPPING_TARGET_PROMPT_CHARS,
-} from '@shared/pdfDocumentPolicy';
+} from '@shared/pdf/pdfDocumentPolicy';
 import { describe, expect, test, vi } from 'vitest';
 import { buildLegacySourceFixture } from '../../../../../web/tests/helpers/legacySourceIndex.ts';
 

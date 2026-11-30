@@ -3,8 +3,8 @@ import type { Sql } from 'postgres';
 import {
   publishProjectRevision,
   requestProjectRevisionCatchUp,
-} from '../../projects/projectEvents.js';
-import type { ProjectRevisionEvent } from '../../projects/types.js';
+} from '../../projects/persistence/projectEvents.js';
+import type { ProjectRevisionEvent } from '../../projects/persistence/types.js';
 import {
   COURSE_PROJECT_REVISION_EVENT,
   LESSON_PROJECT_REVISION_EVENT,

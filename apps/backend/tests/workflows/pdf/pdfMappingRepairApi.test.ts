@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import type { ProjectSnapshot } from '../../../src/projects/types.js';
+import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
 import { createPdfMappingRepairApi } from '../../../src/workflows/pdf/pdfMappingRepairApi.js';
 
 const CORRELATION_ID = '123e4567-e89b-42d3-a456-426614174000';

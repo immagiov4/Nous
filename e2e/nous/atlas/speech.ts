@@ -3,7 +3,7 @@ import type {
   LessonPlaybackBlock,
   PlaybackRange,
   PlaybackTextSpan,
-} from '../../../packages/shared-types/lessonPlayback';
+} from '../../../packages/shared-types/playback/lessonPlayback';
 import type { AtlasFinding } from './checks';
 
 type MappedSpan = PlaybackTextSpan & { blockId: string };

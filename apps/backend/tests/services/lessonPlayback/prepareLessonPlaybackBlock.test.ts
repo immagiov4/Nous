@@ -2,19 +2,19 @@ import type {
   LessonPlaybackBlock,
   PlaybackMotionEvent,
   PlaybackVisual,
-} from '@shared/lessonPlayback';
-import { resolvePlaybackNarration, segmentLessonPlayback } from '@shared/lessonPlayback';
+} from '@shared/playback/lessonPlayback';
+import { resolvePlaybackNarration, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import {
   HistoricalLessonSceneSchemas,
   type LessonScene,
   STATIC_LESSON_SCENE_TYPES,
-} from '@shared/lessonScene';
-import { playbackMode } from '@shared/lessonSceneAnimation';
-import type { ProjectLessonVisual } from '@shared/projectAsset';
+} from '@shared/playback/lessonScene';
+import { playbackMode } from '@shared/playback/lessonSceneAnimation';
+import type { ProjectLessonVisual } from '@shared/project/projectAsset';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { discreteMathCases } from '../../helpers/discreteMath';
 
-vi.mock('../../../src/services/speechPreparationCache.js', () => ({
+vi.mock('../../../src/services/speech/speechPreparationCache.js', () => ({
   speechPreparationCache: {
     resolve: async (
       _owner: string,
@@ -31,7 +31,7 @@ const { audio, sceneGeneration, motion, structured } = vi.hoisted(() => ({
   sceneGeneration: vi.fn(),
   motion: vi.fn(),
 }));
-vi.mock('../../../src/services/structuredGeneration.js', () => ({
+vi.mock('../../../src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: structured,
 }));
 vi.mock('../../../src/services/lessonPlayback/playbackAudio.js', async importOriginal => ({
@@ -53,7 +53,7 @@ import {
   prepareLessonPlaybackBlock,
   prepareLessonPlaybackVisuals,
 } from '../../../src/services/lessonPlayback/prepareLessonPlaybackBlock.js';
-import { MAX_TTS_TEXT_CHARS } from '../../../src/services/ttsClient.js';
+import { MAX_TTS_TEXT_CHARS } from '../../../src/services/speech/ttsClient.js';
 import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/diagnostics/workflowSubstageDiagnostics.js';
 import { toStepFailure } from '../../../src/workflows/runtime/retryPolicy.js';
 import type { WorkflowProviderEffectExecutor } from '../../../src/workflows/shared/types.js';
@@ -406,7 +406,7 @@ test('uses the introduced flow from its authored section without borrowing the n
 });
 
 test('prepares a scene and audio when additional authoring context exceeds the existing visual excerpt limit', async () => {
-  const { MAX_VISUAL_LESSON_CHARS } = await import('@shared/lessonGenerationPolicy');
+  const { MAX_VISUAL_LESSON_CHARS } = await import('@shared/lesson/lessonGenerationPolicy');
   const sources = [
     {
       type: 'markdown' as const,
@@ -866,7 +866,10 @@ test('records a safe reason when generated scenes omit authored mathematics', as
   expect(JSON.stringify(warning.mock.calls)).not.toContain('x+y');
 });
 
-import { getPlaybackFormulaMarkdown, getPlaybackMathMarkdown } from '@shared/lessonPlayback';
+import {
+  getPlaybackFormulaMarkdown,
+  getPlaybackMathMarkdown,
+} from '@shared/playback/lessonPlayback';
 import { FORMULA_SPOTLIGHT_MARKDOWN, formulaSpotlight } from '../../helpers/formulaSpotlight';
 
 test('preparation asks the model to choose a form for the complete math passage', async () => {

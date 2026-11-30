@@ -8,47 +8,36 @@ import {
   resolveNextPlacementOrder,
   SIBLING_ORDER_STEP,
   type SiblingItem,
-} from '@shared/libraryOrdering';
+} from '@shared/project/libraryOrdering';
 import {
   decodeProjectBackupArchive,
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
-} from '@shared/projectBackupArchive';
+} from '@shared/project/projectBackupArchive';
 import {
   assertValidProjectArtifactScope,
   buildImportedProjectAssetIdentity,
   remapProjectAssetReferences,
-} from '@shared/projectBackupAssets';
-import { resolveAvailableFolderName } from '../../src/projects/folderNames.js';
-import { restoreProjectDocumentText } from '../../src/projects/projectDocumentText.js';
-import { buildProjectMeta, normalizeProjectSnapshot } from '../../src/projects/projectMeta.js';
-import { applyProjectPatch, assertRebasedProjectPatch } from '../../src/projects/projectPatch.js';
+} from '@shared/project/projectBackupAssets';
+import { resolveAvailableFolderName } from '../../src/projects/library/folderNames.js';
+import {
+  buildProjectMeta,
+  normalizeProjectSnapshot,
+} from '../../src/projects/persistence/projectMeta.js';
+import {
+  applyProjectPatch,
+  assertRebasedProjectPatch,
+} from '../../src/projects/persistence/projectPatch.js';
 import {
   ProjectNotFoundError,
   ProjectRevisionConflictError,
-} from '../../src/projects/projectRevision.js';
-import {
-  attachProjectSource,
-  attachProjectSources,
-  buildProjectSourceObjectPath,
-  detachProjectSource,
-  detachProjectSources,
-  prepareProjectSource,
-  prepareProjectSourceBytes,
-  preserveStoredProjectSource,
-  readEmbeddedProjectSource,
-  readEmbeddedProjectSources,
-} from '../../src/projects/projectSource.js';
+} from '../../src/projects/persistence/projectRevision.js';
 import {
   ProjectTransactionTargetNotFoundError,
   type patchProjectInTransaction,
   planProjectPatch,
-} from '../../src/projects/projectTransaction.js';
-import {
-  indexSourceArchive,
-  PROJECT_SOURCE_ARCHIVE_LIMITS,
-} from '../../src/projects/sourceArchive.js';
+} from '../../src/projects/persistence/projectTransaction.js';
 import type {
   LibraryExportProjectMeta,
   LibraryFolder,
@@ -71,7 +60,24 @@ import type {
   ProjectWriteOptions,
   SavedProjectMeta,
   StoredProjectSourceFile,
-} from '../../src/projects/types.js';
+} from '../../src/projects/persistence/types.js';
+import { restoreProjectDocumentText } from '../../src/projects/sources/projectDocumentText.js';
+import {
+  attachProjectSource,
+  attachProjectSources,
+  buildProjectSourceObjectPath,
+  detachProjectSource,
+  detachProjectSources,
+  prepareProjectSource,
+  prepareProjectSourceBytes,
+  preserveStoredProjectSource,
+  readEmbeddedProjectSource,
+  readEmbeddedProjectSources,
+} from '../../src/projects/sources/projectSource.js';
+import {
+  indexSourceArchive,
+  PROJECT_SOURCE_ARCHIVE_LIMITS,
+} from '../../src/projects/sources/sourceArchive.js';
 import { createEntityId } from '../../src/utils/ids.js';
 import { timestampIso } from '../../src/utils/time.js';
 import { isRecord } from '../../src/utils/validation.js';

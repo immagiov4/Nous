@@ -3,14 +3,14 @@ import {
   CoursePlanningControlsSchema,
   DEFAULT_COURSE_PLANNING_CONTROLS,
   resolveCoursePlanningControls,
-} from '@shared/coursePlanningControls';
+} from '@shared/course/coursePlanningControls';
 import {
   buildCoursePlanningInstructions,
   resolveCoursePlanningTreatment,
-} from '@shared/coursePlanningInstructions';
+} from '@shared/course/coursePlanningInstructions';
 import { describe, expect, test } from 'vitest';
-import { buildLessonGenerationInput } from '../../../../src/services/lessonGenerationPreparation';
-import { buildLessonGenerationReferenceContext } from '../../../../src/services/lessonGenerationPrompt';
+import { buildLessonGenerationInput } from '../../../../src/services/lesson-generation/lessonGenerationPreparation';
+import { buildLessonGenerationReferenceContext } from '../../../../src/services/lesson-generation/lessonGenerationPrompt';
 import { CourseResearchStateSchema } from '../../../../src/workflows/course/generation/courseGenerationWorkflowContract';
 import { buildCoursePlanOutput } from '../../../../src/workflows/course/planning/courseGenerationPlanning';
 

@@ -2,12 +2,12 @@ import {
   type AccountPreferences,
   AccountPreferencesSchema,
   EMPTY_ACCOUNT_PREFERENCES,
-} from '@shared/accountPreferences.js';
+} from '@shared/account/accountPreferences.js';
 import {
   type AccountSetupStatus,
   AccountSetupStatusSchema,
   type FinishAccountSetup,
-} from '@shared/accountSetup.js';
+} from '@shared/account/accountSetup.js';
 import postgres, { type Sql } from 'postgres';
 import { getAuthMode, LOCAL_AUTH_MODE } from '../auth/currentUser.js';
 import type { AccountUsageGroup } from './accountUsage.js';

@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { deflateSync } from 'node:zlib';
-import { PROJECT_IMPORT_BINARY_KIND } from '@shared/projectImportContract';
+import { PROJECT_IMPORT_BINARY_KIND } from '@shared/project/projectImportContract';
 import request, { type Response } from 'supertest';
 import { buildPdfPageFixture } from './pdfText.js';
 
@@ -21,13 +21,13 @@ mock.module('ai', () => ({
     };
   },
 }));
-const originalTextModel = await import('../../src/services/aiSdkTextModel.ts');
+const originalTextModel = await import('../../src/services/providers/aiSdkTextModel.ts');
 const textModel = () => ({
   ...originalTextModel,
   createConfiguredTextModel: () => ({ model: {}, providerOptions: {} }),
 });
-mock.module('../../src/services/aiSdkTextModel.js', textModel);
-mock.module('../../src/services/aiSdkTextModel.ts', textModel);
+mock.module('../../src/services/providers/aiSdkTextModel.js', textModel);
+mock.module('../../src/services/providers/aiSdkTextModel.ts', textModel);
 process.env.NODE_ENV = 'test';
 process.env.AUTH_MODE = 'local-bypass';
 process.env.SUPABASE_SERVICE_ROLE_KEY = '';
@@ -37,7 +37,7 @@ assert.ok(process.versions.bun, 'Run the backend proof through Bun.');
 if (!process.env.PROBE_OUTPUT) throw new Error('Set PROBE_OUTPUT outside the repository.');
 
 const { default: express } = await import('express');
-const { default: projects } = await import('../../src/routes/projects.js');
+const { default: projects } = await import('../../src/routes/library/projects.js');
 const { resolveCurrentUser } = await import('../../src/auth/currentUser.js');
 const createApp = () =>
   express()
@@ -45,7 +45,9 @@ const createApp = () =>
     .use(express.json({ limit: '20mb' }))
     .use(resolveCurrentUser)
     .use('/api/projects', projects);
-const { setProjectStoreForTesting } = await import('../../src/projects/projectStore.js');
+const { setProjectStoreForTesting } = await import(
+  '../../src/projects/persistence/projectStore.js'
+);
 const { InMemoryProjectStore } = await import('../helpers/inMemoryProjectStore.js');
 const width = Number(process.env.PROBE_WIDTH || 2500),
   height = Number(process.env.PROBE_HEIGHT || 3500),

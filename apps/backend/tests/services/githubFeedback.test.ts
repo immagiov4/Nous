@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import type { StoredFeedbackReport } from '../../src/services/feedbackStore.js';
-import { GithubFeedbackPublisher } from '../../src/services/githubFeedback.js';
+import type { StoredFeedbackReport } from '../../src/services/feedback/feedbackStore.js';
+import { GithubFeedbackPublisher } from '../../src/services/feedback/githubFeedback.js';
 
 const ORIGINAL_ENV = { ...process.env };
 const TEST_MARKER_SECRET = 'feedback-marker-test-secret';

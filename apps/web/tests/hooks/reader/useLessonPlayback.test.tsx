@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/lessonPlayback';
-import { LessonPlaybackResponseSchema } from '@shared/lessonPlaybackSchema';
-import { alignedWordTimes, narrationWords } from '@shared/playbackWordTiming';
+import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { LessonPlaybackResponseSchema } from '@shared/playback/lessonPlaybackSchema';
+import { alignedWordTimes, narrationWords } from '@shared/playback/playbackWordTiming';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -15,8 +15,8 @@ import {
   reportLessonPlaybackStall,
   subscribeToPlaybackChanges,
   waitForLessonPlayback,
-} from '../../../services/openrouter/lessonPlaybackClient.ts';
-import { downloadProjectAssetBytes } from '../../../services/projects/projectAssetClient.ts';
+} from '../../../services/openrouter/lesson/lessonPlaybackClient.ts';
+import { downloadProjectAssetBytes } from '../../../services/projects/assets/projectAssetClient.ts';
 import type { LessonPlaybackAudio } from '../../../utils/reader/lessonPlaybackAudio.ts';
 import { loadSceneIconNodes } from '../../../utils/visuals/sceneIconNodes.ts';
 
@@ -26,9 +26,9 @@ vi.mock('../../../utils/visuals/sceneIconNodes.ts', () => ({
   loadSceneIconNodes: vi.fn(async () => ({})),
 }));
 
-vi.mock('../../../services/openrouter/lessonPlaybackClient.ts', async importOriginal => ({
+vi.mock('../../../services/openrouter/lesson/lessonPlaybackClient.ts', async importOriginal => ({
   ...(await importOriginal<
-    typeof import('../../../services/openrouter/lessonPlaybackClient.ts')
+    typeof import('../../../services/openrouter/lesson/lessonPlaybackClient.ts')
   >()),
   cancelLessonPlaybackPreparation,
   getLessonPlayback: vi.fn(),
@@ -37,7 +37,7 @@ vi.mock('../../../services/openrouter/lessonPlaybackClient.ts', async importOrig
   waitForLessonPlayback: vi.fn(),
   subscribeToPlaybackChanges: vi.fn(() => () => {}),
 }));
-vi.mock('../../../services/projects/projectAssetClient.ts', () => ({
+vi.mock('../../../services/projects/assets/projectAssetClient.ts', () => ({
   downloadProjectAssetBytes: vi.fn(),
 }));
 

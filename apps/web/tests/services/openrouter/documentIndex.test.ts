@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildPdfTextIndex } from '@shared/pdfTextIndex';
+import { buildPdfTextIndex } from '@shared/pdf/pdfTextIndex';
 import { test } from 'vitest';
 import { resolveLessonContextChunks } from '../../../services/openrouter/documentIndex/index.ts';
 import type { PdfTextIndex } from '../../../types.ts';

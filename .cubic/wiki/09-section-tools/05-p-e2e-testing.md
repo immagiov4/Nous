@@ -8,7 +8,7 @@ The following files were used as context for generating this wiki page:
 - [e2e/nous/tests/playbackAtlas.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/e2e/nous/tests/playbackAtlas.test.ts)
 - [packages/playtest/tests/coverage.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/playtest/tests/coverage.test.ts)
 - [e2e/syntheticCourse.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/e2e/syntheticCourse.ts)
-- [apps/backend/tests/workflows/course/planning/courseGenerationPlanning.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseGenerationPlanning.test.ts)
+- [apps/backend/tests/workflows/courseGenerationPlanning.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseGenerationPlanning.test.ts)
 </details>
 
 # E2E & Synthetic Testing
@@ -86,7 +86,7 @@ Sources: [e2e/nous/tests/playbackAtlas.test.ts](https://github.com/immagiov4/Nou
 Testing is divided into fast local checks and heavy integration runs.
 
 *   **Fast Checks:** Use `bun run check:changed` to run Biome and ESLint on modified files.
-*   **Heavy Runs:** Commanded via `bun scripts/heavy-run.mjs`, these include Playwright browser suites and agentic stories. These runs acquire a shared FIFO lease to manage machine capacity.
+*   **Heavy Runs:** Commanded via `bun scripts/automation/heavy-run.mjs`, these include Playwright browser suites and agentic stories. These runs acquire a shared FIFO lease to manage machine capacity.
 *   **Coverage Map:** The system tracks "Surface Coverage" (e.g., `lesson-reader`, `library`, `home-chat`) across test stories to identify uncovered product areas.
 
 Sources: [PROJECT_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/PROJECT_RULES.md), [package.json](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/package.json), [packages/playtest/tests/coverage.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/playtest/tests/coverage.test.ts)

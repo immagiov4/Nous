@@ -6,7 +6,7 @@ import * as z from 'zod';
 import {
   CodexJsonRpcClient,
   runCodexAppServerTurnWithClient,
-} from '../../../src/services/codexAppServer.js';
+} from '../../../src/services/providers/codexAppServer.js';
 import { CourseModelProviderError } from '../../../src/workflows/course/generation/courseGenerationModel.js';
 import { recordWorkflowAiUsage } from '../../../src/workflows/diagnostics/workflowAiMetering.js';
 import { WorkflowCancellationRequestedError } from '../../../src/workflows/diagnostics/workflowErrors.js';

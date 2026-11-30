@@ -1,4 +1,4 @@
-import type { PersistedValue } from '@shared/persistedValueSets';
+import type { PersistedValue } from '@shared/account/persistedValueSets';
 import type { TransactionSql } from 'postgres';
 import type { ZodType } from 'zod';
 

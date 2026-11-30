@@ -12,12 +12,12 @@ import {
   CourseInterviewResultSchema,
   type CourseInterviewRun,
   CourseInterviewRunSchema,
-} from '@shared/courseInterviewContract.js';
+} from '@shared/course/courseInterviewContract.js';
 import {
   DIAGNOSTIC_STAGE_EVENT,
   DiagnosticStageEventSchema,
-} from '@shared/priorKnowledgeDiagnostic.js';
-import type { ProjectSnapshot } from '../../../projects/types.js';
+} from '@shared/course/priorKnowledgeDiagnostic.js';
+import type { ProjectSnapshot } from '../../../projects/persistence/types.js';
 import type {
   WorkflowPublishedEventState,
   WorkflowRunState,

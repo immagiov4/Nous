@@ -3,12 +3,12 @@
 
 The following files were used as context for generating this wiki page:
 
-- [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts)
-- [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticState.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts)
-- [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticSnapshot.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticSnapshot.ts)
-- [apps/backend/tests/workflows/course/diagnostic/courseDiagnostic.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseDiagnostic.integration.test.ts)
-- [apps/backend/src/workflows/course/generation/courseGenerationPreparation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPreparation.ts)
-- [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticState.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts)
+- [apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts)
+- [apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts)
+- [apps/backend/src/workflows/priorKnowledgeDiagnosticSnapshot.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticSnapshot.ts)
+- [apps/backend/tests/workflows/courseDiagnostic.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseDiagnostic.integration.test.ts)
+- [apps/backend/src/workflows/courseGenerationPreparation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPreparation.ts)
+- [apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts)
 </details>
 
 # Knowledge Diagnostics & Assessments
@@ -17,7 +17,7 @@ Knowledge Diagnostics and Assessments collect evidence regarding a learner's sta
 
 The diagnostic process is iterative and non-linear. It begins with a topic tree for self-reporting and evolves into verification rounds only when different responses could materially change the starting point of the course. The system preserves unresolved doubts as limitations rather than making forced assumptions about mastery.
 
-Sources: [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts), [apps/backend/src/workflows/course/generation/courseGenerationPreparation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPreparation.ts)
+Sources: [apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts), [apps/backend/src/workflows/courseGenerationPreparation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPreparation.ts)
 
 ## Self-assessment interaction
 
@@ -36,7 +36,7 @@ The diagnostic system operates as a state machine that transitions between an in
 | **Diagnostic Snapshot** | Provides an immutable record of a completed diagnostic for course planning. |
 | **Verification Logic** | Compares learner attempts against criteria defined by the model for specific tasks. |
 
-Sources: [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts), [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticState.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts)
+Sources: [apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts), [apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts)
 
 ### Diagnostic Lifecycle Flow
 
@@ -55,7 +55,7 @@ flowchart TD
     Complete --> Snapshot[Save Diagnostic Snapshot]
 ```
 
-Sources: [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts), [apps/backend/tests/workflows/course/diagnostic/courseDiagnostic.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseDiagnostic.integration.test.ts)
+Sources: [apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts), [apps/backend/tests/workflows/courseDiagnostic.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseDiagnostic.integration.test.ts)
 
 ## Data Models and State
 
@@ -72,7 +72,7 @@ The model generates an evaluation after each submitted pass. Evaluations are cum
 - **Missing Information**: Records gaps where knowledge remains unobserved or self-reports are uncertain.
 - **Conflicts**: Identifies where self-reports and observed performance results contradict each other.
 
-Sources: [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticModel.ts:80-100](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts#L80-L100), [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticState.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts)
+Sources: [apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts:80-100](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts#L80-L100), [apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticState.ts)
 
 ## Implementation of Verification Rounds
 
@@ -85,7 +85,7 @@ Each task includes:
 - **Response Format**: Defines if the task is a multiple-choice question or a text-based prompt.
 - **Selection Reason**: Internal justification for why this task is necessary to determine the course starting point.
 
-Sources: [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticModel.ts:25-35](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts#L25-L35)
+Sources: [apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts:25-35](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts#L25-L35)
 
 ### Task State Transitions
 The system tracks the transition from a task definition to a learner's attempt and the subsequent evaluation.
@@ -103,7 +103,7 @@ sequenceDiagram
     M->>S: Evaluation + Next Stage
 ```
 
-Sources: [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticModel.ts:160-200](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts#L160-L200), [apps/backend/tests/workflows/course/diagnostic/courseDiagnostic.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseDiagnostic.integration.test.ts)
+Sources: [apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts:160-200](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts#L160-L200), [apps/backend/tests/workflows/courseDiagnostic.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseDiagnostic.integration.test.ts)
 
 ## Persistence and Course Integration
 
@@ -115,12 +115,12 @@ During `courseGenerationPreparation`, the workflow loads the approved diagnostic
 2. It projects the snapshot into `priorKnowledge` and `diagnosticEvidence`.
 3. If no diagnostic was approved, it defaults to a `not-collected` state.
 
-Sources: [apps/backend/src/workflows/course/generation/courseGenerationPreparation.ts:80-105](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPreparation.ts#L80-L105), [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticSnapshot.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticSnapshot.ts)
+Sources: [apps/backend/src/workflows/courseGenerationPreparation.ts:80-105](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/courseGenerationPreparation.ts#L80-L105), [apps/backend/src/workflows/priorKnowledgeDiagnosticSnapshot.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticSnapshot.ts)
 
 ### Database Schema for Snapshots
 Snapshots are stored in the `prior_knowledge_diagnostic_snapshots` table, keyed by `user_id` and a unique reference containing the `projectId` and `incarnationId`.
 
-Sources: [apps/backend/tests/workflows/course/diagnostic/courseDiagnostic.integration.test.ts:310-330](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseDiagnostic.integration.test.ts#L310-L330)
+Sources: [apps/backend/tests/workflows/courseDiagnostic.integration.test.ts:310-330](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseDiagnostic.integration.test.ts#L310-L330)
 
 ## Diagnostic Rules and Constraints
 
@@ -131,10 +131,10 @@ The system follows a strict set of instructional rules to maintain diagnostic in
 - **No Grade**: Feedback on completion identifies what to revisit without assigning a numerical grade or mastery threshold.
 - **Unresolved Doubts**: The model must preserve uncertainty as limitations rather than resolving them via heuristics.
 
-Sources: [apps/backend/src/workflows/course/diagnostic/priorKnowledgeDiagnosticModel.ts:55-80](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts#L55-L80)
+Sources: [apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts:55-80](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/priorKnowledgeDiagnosticModel.ts#L55-L80)
 
 ## 👁️ Observability
 
 The development route `/dev/diagnostic` exercises the self-assessment tree without providers or persistence, including a failed first submission. Inspect `DiagnosticState.inferredFrom` to identify which parent supplied an inferred answer, and `buildDiagnosticSubmission` to inspect the normal per-topic payload. `DiagnosticFlow.test.tsx` verifies cascade ownership, explicit answers and reopening.
 
-The [lesson persistence tests](../../../apps/backend/tests/workflows/lesson/lessonGenerationPersistence.test.ts) inspect quiz answers before replacement, after commit and after compensation. For practical activities, the [feedback evaluator](../../../apps/web/services/openrouter/exercises/evaluation.ts) returns a score, summary, caveats and evaluation time; its [tests](../../../apps/web/tests/services/openrouter/exercises.evaluation.test.ts) cover normalization and invalid results. These are inspectable state and contract checks, not a measure of assessment accuracy: pedagogical validity and the justification for a model's score require reading the task, submission and feedback together.
+The [lesson persistence tests](../../../apps/backend/tests/workflows/lessonGenerationPersistence.test.ts) inspect quiz answers before replacement, after commit and after compensation. For practical activities, the [feedback evaluator](../../../apps/web/services/openrouter/exercises/evaluation.ts) returns a score, summary, caveats and evaluation time; its [tests](../../../apps/web/tests/services/openrouter/exercises/exercises.evaluation.test.ts) cover normalization and invalid results. These are inspectable state and contract checks, not a measure of assessment accuracy: pedagogical validity and the justification for a model's score require reading the task, submission and feedback together.

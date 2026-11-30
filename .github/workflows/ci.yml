@@ -114,7 +114,7 @@ jobs:
         env:
           SHARD_COUNT: ${{ strategy.job-total }}
         run: |
-          node scripts/prepare-node-coverage.mjs
+          node scripts/quality/prepare-node-coverage.mjs
           node node_modules/vitest/vitest.mjs run --config apps/web/vitest.config.ts --coverage \
             --shard="${{ matrix.shard }}/$SHARD_COUNT" --reporter=default --reporter=github-actions --reporter=blob \
             --outputFile="vitest-shard-${{ matrix.shard }}.json"
@@ -216,7 +216,7 @@ jobs:
             echo "::error::Expected ${SHARD_COUNT:-an unknown number of} Vitest blobs, found ${#blobs[@]}"
             exit 1
           fi
-          node scripts/prepare-node-coverage.mjs
+          node scripts/quality/prepare-node-coverage.mjs
           node node_modules/vitest/vitest.mjs --config apps/web/vitest.config.ts \
             --merge-reports vitest-reports --coverage --coverage.reporter=lcovonly --coverage.reporter=text-summary
 
@@ -329,7 +329,7 @@ jobs:
         run: bun --tsconfig-override e2e/nous/tsconfig.json apps/web/tests/components/shared/GuidedStepAlignment.browser.tsx
 
       - name: Verify playback bar layout
-        run: bun scripts/heavy-run.mjs --label playback-bar -- node apps/web/tests/components/workspace/PlaybackBarLayout.browser.ts
+        run: bun scripts/automation/heavy-run.mjs --label playback-bar -- node apps/web/tests/components/workspace/PlaybackBarLayout.browser.ts
 
       - name: Verify playback keyboard focus in Chromium and Firefox
         run: node apps/web/tests/components/workspace/PlaybackFocus.browser.ts
@@ -410,7 +410,7 @@ jobs:
       - *install-dependencies
 
       - name: Prepare previous-production baseline
-        run: bash scripts/prepare-production-baseline.sh
+        run: bash scripts/deployment/prepare-production-baseline.sh
 
       - name: Compare candidate with previous production
         run: bun --bun vitest run --config apps/web/vitest.config.ts apps/backend/tests/workflows/shared/productionRegistryCompatibility.test.ts
@@ -418,7 +418,7 @@ jobs:
       - name: Verify production Compose release configuration
         env:
           NOUS_TEST_RELEASE_COMPOSE: '1'
-        run: bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose build argument"
+        run: bun --bun vitest run --config apps/web/vitest.config.ts scripts/deployment/deploy-redeploy.test.ts -t "production Compose build argument"
 
       - name: Authenticate Supabase image pulls
         uses: docker/login-action@v3
@@ -452,7 +452,7 @@ jobs:
         run: |
           set -o pipefail
           git diff --name-only --no-renames -z "$BASE_SHA" "$HEAD_SHA" | \
-            bun run scripts/select-workflow-postgres-contract.ts
+            bun run scripts/evidence/select-workflow-postgres-contract.ts
 
       - name: Run Critical Workflow PostgreSQL Contract
         if: github.event_name == 'pull_request' && steps.workflow-postgres.outputs.changed == 'true'

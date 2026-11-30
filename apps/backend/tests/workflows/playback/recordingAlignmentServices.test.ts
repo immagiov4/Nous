@@ -1,6 +1,6 @@
-import { resolvePlaybackNarration } from '@shared/lessonPlayback';
+import { resolvePlaybackNarration } from '@shared/playback/lessonPlayback';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { ProjectAssetReader } from '../../../src/projects/projectAssetReader.js';
+import type { ProjectAssetReader } from '../../../src/projects/assets/projectAssetReader.js';
 import { createProductionRecordingAlignmentServices } from '../../../src/workflows/playback/recordingAlignment.js';
 import {
   playbackProject,
@@ -10,8 +10,8 @@ import {
 } from '../../helpers/lessonPlayback.js';
 
 const mocks = vi.hoisted(() => ({ load: vi.fn(), align: vi.fn() }));
-vi.mock('../../../src/projects/projectStore.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('../../../src/projects/projectStore.js')>()),
+vi.mock('../../../src/projects/persistence/projectStore.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../src/projects/persistence/projectStore.js')>()),
   getProjectStore: () => ({ loadProjectWithRevision: mocks.load }),
 }));
 vi.mock('../../../src/services/lessonPlayback/alignRecording.js', () => ({

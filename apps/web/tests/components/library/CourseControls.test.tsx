@@ -2,7 +2,7 @@
 import {
   type CoursePlanningControls,
   DEFAULT_COURSE_PLANNING_CONTROLS,
-} from '@shared/coursePlanningControls';
+} from '@shared/course/coursePlanningControls';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, test, vi } from 'vitest';

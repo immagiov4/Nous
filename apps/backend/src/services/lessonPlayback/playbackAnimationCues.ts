@@ -1,8 +1,12 @@
-import { isAnimatedLessonScene, isStudioLessonScene, type LessonScene } from '@shared/lessonScene';
-import { cueTimes, playbackMode } from '@shared/lessonSceneAnimation';
+import {
+  isAnimatedLessonScene,
+  isStudioLessonScene,
+  type LessonScene,
+} from '@shared/playback/lessonScene';
+import { cueTimes, playbackMode } from '@shared/playback/lessonSceneAnimation';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
-import { generateStructuredOutput } from '../structuredGeneration.js';
+import { generateStructuredOutput } from '../providers/structuredGeneration.js';
 
 const CuePlanSchema = z.strictObject({
   cues: z.array(z.strictObject({ anchor: z.string(), value: z.number().int() })),

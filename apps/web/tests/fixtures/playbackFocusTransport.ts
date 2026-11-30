@@ -1,4 +1,4 @@
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import { useCallback, useState } from 'react';
 
 const DURATION_SECONDS = 12;

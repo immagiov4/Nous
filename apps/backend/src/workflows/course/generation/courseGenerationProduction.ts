@@ -1,5 +1,5 @@
-import { getProjectStore } from '../../../projects/projectStore.js';
-import type { ProjectStore } from '../../../projects/types.js';
+import { getProjectStore } from '../../../projects/persistence/projectStore.js';
+import type { ProjectStore } from '../../../projects/persistence/types.js';
 import { timestampIso } from '../../../utils/time.js';
 import type { PostgresDiagnosticSnapshotStore } from '../../persistence/postgresDiagnosticSnapshotStore.js';
 import { createCourseExercisePlanningStage } from '../planning/courseExercisePlanning.js';

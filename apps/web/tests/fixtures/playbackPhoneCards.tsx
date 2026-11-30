@@ -1,5 +1,5 @@
-import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/lessonPlayback';
-import type { LessonScene } from '@shared/lessonScene';
+import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import type { LessonScene } from '@shared/playback/lessonScene';
 import { createRoot } from 'react-dom/client';
 import { LessonSceneVisual } from '../../components/shared/lessonScene/LessonSceneVisual';
 import LessonPlaybackStage from '../../components/workspace/playback/LessonPlaybackStage';

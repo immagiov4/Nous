@@ -1,5 +1,3 @@
-import type { StudioLessonScene } from '@shared/lessonScene';
-import { type SceneAnimationFrame, studioReaderCues } from '@shared/lessonSceneAnimation';
 import {
   buildAlgorithmLayout,
   loadMusicStaff,
@@ -14,6 +12,8 @@ import {
   whiteboardHasDeadStage,
   whiteboardTimeline,
 } from '@shared/lessonStudios/whiteboardTiming';
+import type { StudioLessonScene } from '@shared/playback/lessonScene';
+import { type SceneAnimationFrame, studioReaderCues } from '@shared/playback/lessonSceneAnimation';
 import { loadSceneIconNodes, readSceneIconNodes } from '@/utils/visuals/sceneIconNodes';
 import { mountStudio } from './paintStudio.ts';
 import type { mountSpace3d } from './space3dMesh';

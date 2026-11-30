@@ -2,10 +2,10 @@ import type {
   LessonWorkflowSnapshot,
   LessonWorkflowStage,
   LessonWorkflowStatus,
-} from '@shared/lessonWorkflowContract.js';
+} from '@shared/lesson/lessonWorkflowContract.js';
 
-import { findProjectLessonSection } from '../../projects/projectLesson.js';
-import type { ProjectSnapshot } from '../../projects/types.js';
+import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
+import type { ProjectSnapshot } from '../../projects/persistence/types.js';
 import { WorkflowRunNotFoundError } from '../diagnostics/workflowErrors.js';
 import type { WorkflowNodeRunState, WorkflowRunState } from '../persistence/workflowReadModel.js';
 import { WorkflowRuntimeUnavailableError } from '../runtime/workflowRuntimeApi.js';

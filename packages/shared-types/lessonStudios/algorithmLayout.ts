@@ -2,8 +2,8 @@ import {
   automaticDuration,
   type SceneAnimationFrame,
   studioReaderCues,
-} from '../lessonSceneAnimation';
-import type { GeometryLessonScene, StudioLessonScene } from '../lessonSceneRegistry';
+} from '../playback/lessonSceneAnimation';
+import type { GeometryLessonScene, StudioLessonScene } from '../playback/lessonSceneRegistry';
 import { algorithmHasDeadStage } from './algorithm';
 import { buildArray } from './array';
 import { isWithinCallout, planCallouts } from './callouts';

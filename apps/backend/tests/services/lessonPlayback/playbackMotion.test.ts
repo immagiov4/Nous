@@ -1,9 +1,9 @@
-import { motionTargets, type PlaybackMotionEvent } from '@shared/lessonPlayback';
-import type { LessonScene } from '@shared/lessonScene';
+import { motionTargets, type PlaybackMotionEvent } from '@shared/playback/lessonPlayback';
+import type { LessonScene } from '@shared/playback/lessonScene';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const { generate } = vi.hoisted(() => ({ generate: vi.fn() }));
-vi.mock('../../../src/services/structuredGeneration.js', () => ({
+vi.mock('../../../src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: generate,
 }));
 

@@ -2,9 +2,9 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { PostgresProjectStore } from '../../apps/backend/src/projects/postgresProjectStore';
-import { readLibraryArchive } from '../../apps/web/services/projects/libraryArchive';
-import { normalizeStoredProject } from '../../apps/web/services/projects/projectSnapshot';
+import type { PostgresProjectStore } from '../../apps/backend/src/projects/persistence/postgresProjectStore';
+import { readLibraryArchive } from '../../apps/web/services/projects/archive/libraryArchive';
+import { normalizeStoredProject } from '../../apps/web/services/projects/repository/projectSnapshot';
 import { flattenLessons } from '../../apps/web/utils/learning/pathNodes';
 import { isRecord } from '../../apps/web/utils/records';
 import type { Story } from '../../packages/playtest/src/types';
@@ -13,8 +13,8 @@ import {
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
-} from '../../packages/shared-types/projectBackupArchive';
-import { decodeProjectSnapshotWire } from '../../packages/shared-types/projectSnapshotWire';
+} from '../../packages/shared-types/project/projectBackupArchive';
+import { decodeProjectSnapshotWire } from '../../packages/shared-types/project/projectSnapshotWire';
 import { dataRoot, REPO_ROOT } from './stack';
 
 type ImportStore = Pick<PostgresProjectStore, 'importProjectArchive' | 'importProject'>;

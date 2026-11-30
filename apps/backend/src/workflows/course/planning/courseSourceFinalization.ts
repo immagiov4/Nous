@@ -2,13 +2,13 @@ import {
   PDF_MAPPING_MAX_PRIMARY_CHUNKS_PER_LESSON,
   PDF_MAPPING_RECOVERY_EXHAUSTED_WARNING,
   PDF_PLAN_MIN_PAGES_FOR_EDGE_EXCLUSION,
-} from '@shared/pdfDocumentPolicy';
+} from '@shared/pdf/pdfDocumentPolicy';
 import {
   compressPagesToGaps,
   expandPageRange,
   resolvePdfChunkPageSpan,
   resolvePdfPlanSubstantiveRange,
-} from '@shared/pdfTextIndex';
+} from '@shared/pdf/pdfTextIndex';
 import * as z from 'zod';
 
 import type { GlobalModelConfig } from '../../../config/modelConfig.js';

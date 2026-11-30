@@ -1,11 +1,11 @@
-import { sliceSourceText } from '@shared/sourceTextSlice';
+import { sliceSourceText } from '@shared/source/sourceTextSlice';
 import type { GlobalModelConfig } from '../../../config/modelConfig.js';
-import type { ProjectStore } from '../../../projects/types.js';
+import type { ProjectStore } from '../../../projects/persistence/types.js';
 import {
   type ProjectSourceMaterial,
   readPreparedProjectPdfText,
   readProjectSourceMaterial,
-} from '../../../services/projectSourceText.js';
+} from '../../../services/sources/projectSourceText.js';
 import { failPermanently } from '../../runtime/retryPolicy.js';
 import type { DeepReadonly } from '../../shared/types.js';
 import type { CoursePreparationState } from '../generation/courseGenerationWorkflowContract.js';

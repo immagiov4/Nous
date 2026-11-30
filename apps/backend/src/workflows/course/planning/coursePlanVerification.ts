@@ -1,12 +1,12 @@
 import {
   buildCoursePlanningInstructions,
   COURSE_CONTROL_GRANULARITY_REVIEW_RULE,
-} from '@shared/coursePlanningInstructions';
+} from '@shared/course/coursePlanningInstructions';
 import {
   ASSESSMENT_SOURCE_ARCHIVE_PREVIEW_BUDGET_CHARS,
   formatSourceArchiveIndex,
   SOURCE_ARCHIVE_TOOL_STEP_LIMIT,
-} from '@shared/sourceArchiveIndex';
+} from '@shared/source/sourceArchiveIndex';
 import { retryCorrective } from '../../runtime/retryPolicy.js';
 import { buildPriorKnowledgeInstructions } from '../diagnostic/priorKnowledgePlanningInstructions.js';
 import {

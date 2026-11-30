@@ -1,5 +1,5 @@
-import { resolvePlaybackNarration, segmentLessonPlayback } from '@shared/lessonPlayback';
-import { narrationWords, type PlaybackWordAlignment } from '@shared/playbackWordTiming';
+import { resolvePlaybackNarration, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { narrationWords, type PlaybackWordAlignment } from '@shared/playback/playbackWordTiming';
 import fontUrl from 'katex/dist/fonts/KaTeX_Main-Regular.woff2?url';
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';

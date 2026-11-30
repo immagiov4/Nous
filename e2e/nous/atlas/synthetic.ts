@@ -12,14 +12,14 @@ import type {
   LessonNode,
   StoredLessonVisual,
 } from '../../../apps/web/types';
-import type { PlaybackContentBlock } from '../../../packages/shared-types/lessonPlayback';
+import type { PlaybackContentBlock } from '../../../packages/shared-types/playback/lessonPlayback';
 import {
   findLessonSceneProblems,
   LESSON_SCENE_REGISTRY,
   LESSON_SCENE_TYPES,
   type LessonScene,
   type LessonSceneType,
-} from '../../../packages/shared-types/lessonScene';
+} from '../../../packages/shared-types/playback/lessonScene';
 import { syntheticCourse } from '../syntheticCourse';
 import { pairwiseRows } from './pairwise';
 

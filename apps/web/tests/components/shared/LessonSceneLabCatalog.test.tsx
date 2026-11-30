@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 
-import { motionTargets } from '@shared/lessonPlayback';
+import { motionTargets } from '@shared/playback/lessonPlayback';
 import { render } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -53,6 +53,18 @@ describe('lab catalog rendering', () => {
       'M 25 0 V 18 M 75 0 V 18 M 25 18 H 75 M 50 18 V 36'
     );
     expect(container.querySelectorAll('.q-branches-out')).toHaveLength(1);
+  });
+
+  test('exposes the numbered stack as an ordered list in both reader variants', () => {
+    const scene = example('stack');
+    const { getByRole, getAllByRole, rerender } = render(<LessonSceneVisual scene={scene} />);
+    for (const variant of ['default', 'bare'] as const) {
+      if (variant === 'bare') rerender(<LessonSceneVisual scene={scene} variant="bare" />);
+      expect(getByRole('list').tagName).toBe('OL');
+      const rows = getAllByRole('listitem');
+      expect(rows).toHaveLength(scene.items.length);
+      scene.items.forEach(({ label }, index) => expect(rows[index]).toHaveTextContent(label));
+    }
   });
 
   test('preserves the funnel common scale including partial cells', () => {

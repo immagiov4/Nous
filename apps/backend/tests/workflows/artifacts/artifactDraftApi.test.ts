@@ -1,7 +1,7 @@
-import type { ProjectAssetRef, ProjectLessonVisual } from '@shared/projectAsset';
+import type { ProjectAssetRef, ProjectLessonVisual } from '@shared/project/projectAsset';
 import { describe, expect, test, vi } from 'vitest';
 
-import type { ProjectSnapshot } from '../../../src/projects/types.js';
+import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
 import {
   ArtifactDraftSourceNotFoundError,
   createArtifactDraftApi,

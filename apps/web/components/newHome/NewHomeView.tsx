@@ -38,9 +38,9 @@ import {
   SOURCE_LIBRARY_LOAD_ERROR_MESSAGE,
   translateUiMessage as t,
 } from '../../i18n/uiMessages.ts';
-import type { LibraryBackupImportResult } from '../../services/projects/libraryArchiveImport.ts';
-import type { LibraryExportProgressListener } from '../../services/projects/projectRepository.ts';
-import { createFileObjectUrl } from '../../services/projects/projectSource.ts';
+import type { LibraryBackupImportResult } from '../../services/projects/archive/libraryArchiveImport.ts';
+import type { LibraryExportProgressListener } from '../../services/projects/repository/projectRepository.ts';
+import { createFileObjectUrl } from '../../services/projects/sources/projectSource.ts';
 import type {
   FileData,
   LibraryFolder,

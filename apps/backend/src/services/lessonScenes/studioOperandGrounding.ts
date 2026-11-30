@@ -3,7 +3,10 @@ import { hitTracks, type MusicSpec, musicPitches } from '@shared/lessonStudios/m
 import { tokenizePlaneExpression } from '@shared/lessonStudios/planeMath';
 import type { Layer } from '@shared/lessonStudios/planeSpec';
 import { namesLabel } from '@shared/lessonStudios/studioBeatSync';
-import { getMarkdownMathDelimitersAt, getMarkdownMathRangeAt } from '@shared/markdownMathSyntax';
+import {
+  getMarkdownMathDelimitersAt,
+  getMarkdownMathRangeAt,
+} from '@shared/text/markdownMathSyntax';
 import { italianStudioNumber, readItalianStudioNumber } from './italianStudioNumbers.js';
 
 const writtenNumber = String.raw`[-−+]?(?:\d+(?:[.,]\d+)?|\.\d+)(?:[eE][+−-]?\d+)?`;

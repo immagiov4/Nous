@@ -1,9 +1,4 @@
 import {
-  type AlgorithmLessonScene,
-  findLessonSceneProblems,
-  LessonSceneSchema,
-} from '@shared/lessonScene';
-import {
   buildAlgorithmLayout,
   checkAlgorithmGeometry,
 } from '@shared/lessonStudios/algorithmLayout';
@@ -12,6 +7,11 @@ import { readerStudioViewports } from '@shared/lessonStudios/chartDimensions';
 import { heapTrace } from '@shared/lessonStudios/heap';
 import { isVisible } from '@shared/lessonStudios/vectorBounds';
 import { descendants } from '@shared/lessonStudios/vectorScene';
+import {
+  type AlgorithmLessonScene,
+  findLessonSceneProblems,
+  LessonSceneSchema,
+} from '@shared/playback/lessonScene';
 import { describe, expect, test } from 'vitest';
 
 const narration = 'Confrontiamo quattro e tre. I due valori si scambiano.';

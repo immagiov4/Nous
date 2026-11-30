@@ -1,4 +1,4 @@
-import type { PlaybackSpokenMath } from '@shared/lessonPlayback';
+import type { PlaybackSpokenMath } from '@shared/playback/lessonPlayback';
 
 // Original Italian examples: notation is shared with standard discrete-mathematics courses.
 export const discreteMathCases: readonly {

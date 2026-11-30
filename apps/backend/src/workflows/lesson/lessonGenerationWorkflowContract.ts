@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { ResearchSourceRoutingSchema } from '../../services/researchSourceRouting.js';
+import { ResearchSourceRoutingSchema } from '../../services/sources/researchSourceRouting.js';
 import {
   CourseDocumentIndexSchema,
   CourseLessonSchema,
