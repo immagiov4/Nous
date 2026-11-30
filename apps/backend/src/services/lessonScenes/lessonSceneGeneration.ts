@@ -1944,8 +1944,8 @@ export async function generateLessonScene(
     input.config.artifact.provider,
     input.models
   );
-  const catalog = catalogSelection(input, enabledStudios);
-  const { outputSchema, types, studio: offered, traceStudio: studio, system } = catalog;
+  const selection = catalogSelection(input, enabledStudios);
+  const { types, studio: offered } = selection;
   const model = resolveStudioSelectionModel(config);
   if (offered?.bankGraphForms) {
     const bankOutcome = await tryBankGraph(offered, input, model);
@@ -1961,6 +1961,11 @@ export async function generateLessonScene(
     const imageOutcome = await tryImageStudio(offered, types, input, model);
     if (imageOutcome) return imageOutcome;
   }
+  const catalog =
+    input.requireWhiteboardValue && diagram?.route === 'catalog'
+      ? catalogSelection({ ...input, studioNarration: undefined }, enabledStudios)
+      : selection;
+  const { outputSchema, traceStudio: studio, system } = catalog;
   if (!outputSchema) return { kind: 'invalid', problems: [MALFORMED_ANSWER_PROBLEM] };
   // Malformed output surfaces either as an error or as JSON of the wrong shape; both become
   // corrective feedback for the next attempt.

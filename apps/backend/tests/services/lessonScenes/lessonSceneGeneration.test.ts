@@ -454,7 +454,7 @@ test('falls back when the semantic diagram review contradicts the shown relation
 });
 
 test('lets a factual but redundant diagram go to the catalog without spending a repair', async () => {
-  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'graph,diagram');
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
     .mockResolvedValueOnce(compactWhiteboard())
@@ -476,7 +476,7 @@ test('keeps the narration when there is nothing to sketch and text alone is allo
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
-    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce({ route: 'other', reason: 'no-visual-value' })
     .mockResolvedValue(sceneDraft(whiteboardSource));
 
   await expect(
@@ -487,6 +487,30 @@ test('keeps the narration when there is nothing to sketch and text alone is allo
     })
   ).resolves.toEqual({ kind: 'text' });
   expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_whiteboard_extraction']);
+});
+
+test.each([
+  false,
+  true,
+])('offers the catalog when the board cannot represent the passage (after a draft: %s)', async afterDraft => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock.mockResolvedValueOnce({ studio: 'none', imageFit: false });
+  if (afterDraft) {
+    generateStructuredOutputMock
+      .mockResolvedValueOnce(compactWhiteboard())
+      .mockResolvedValueOnce({ supported: false, addsMeaning: true });
+  }
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
+    .mockResolvedValueOnce(sceneDraft(whiteboardSource));
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      allowTextFallback: true,
+      requireWhiteboardValue: true,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
 });
 
 test.each([

@@ -329,6 +329,9 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       schema => !schemasMatch(schema, sceneSchema)
     ),
   ];
+  const previousWhiteboardCatalogs = profiledSceneSchemas
+    .slice(1)
+    .filter(schema => schema === LessonSceneSchema);
   const createProfiledSceneWorkflows = (
     schema: typeof LessonSceneSchema,
     requireWhiteboardValue = false
@@ -358,9 +361,10 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     };
   };
   const profiledScenes = createProfiledSceneWorkflows(sceneSchema, true);
-  const historicalProfiledScenes = profiledSceneSchemas.map(schema =>
-    createProfiledSceneWorkflows(schema)
-  );
+  const historicalProfiledScenes = [
+    ...previousWhiteboardCatalogs.map(schema => createProfiledSceneWorkflows(schema, true)),
+    ...profiledSceneSchemas.map(schema => createProfiledSceneWorkflows(schema)),
+  ];
   // These policies change generation while keeping the saved scene shape.
   const createOrderedSceneWorkflows = (
     schema: typeof LessonSceneSchema,
@@ -816,6 +820,9 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   registry.register({
     current: createTextOnlyPlayback(sceneSchema, true, true, true, true, true),
     previous: [
+      ...previousWhiteboardCatalogs.map(schema =>
+        createTextOnlyPlayback(schema, true, true, true, true, true)
+      ),
       ...profiledSceneSchemas.map(schema => createTextOnlyPlayback(schema, true, true, true, true)),
       createTextOnlyPlayback(FrozenPreDiagramStudioSceneSchema, true, true, true),
       createTextOnlyPlayback(FrozenPreDiagramStudioSceneSchema, true, true),

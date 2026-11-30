@@ -75,6 +75,12 @@ const proposal = z.discriminatedUnion('route', [
     reason: z.enum(['image-fit', 'list-or-comparison', 'unsupported']),
   }),
 ]);
+const valueProposal = z.discriminatedUnion('route', [
+  proposal.options[0],
+  proposal.options[1].extend({
+    reason: z.enum([...proposal.options[1].shape.reason.options, 'no-visual-value']),
+  }),
+]);
 const review = z.strictObject({ supported: z.boolean(), problem: label.optional() });
 const valueReview = review.extend({ addsMeaning: z.boolean() });
 
@@ -105,7 +111,7 @@ const reviewGuide = [
 const visualValueGuide = [
   'Choose a whiteboard when a teacher would draw a structure to show what happens, how parts fit or how something changes. Pick the central structure to explain; draw enough of it to make it easier to follow or reason about.',
   'Use position, paths, nesting or changes across beats to show what the learner can follow by sight: where paths diverge or converge, the dependency between successive steps, what sits inside what, what changes across states, or how geometry fits on a plane. Use the structure the passage teaches, regardless of subject.',
-  'If converting the drawing back into a simple definition, flat list of parallel effects, or plain side-by-side comparison would lose nothing that is easier to follow visually, return route other. Adding arrows to each item or splitting a definition into more boxes does not make it a structure. Use list-or-comparison for lists or comparisons and unsupported when there is no useful visual. A repair may also decline.',
+  'If converting the drawing back into a simple definition, flat list of parallel effects, or plain side-by-side comparison would lose nothing that is easier to follow visually, return route other. Adding arrows to each item or splitting a definition into more boxes does not make it a structure. Use list-or-comparison for lists or comparisons, no-visual-value when the passage gives the learner no useful structure to see, and unsupported when there is a useful structure the whiteboard cannot faithfully draw. A repair may also decline.',
 ].join(' ');
 
 type DiagramRequest = {
@@ -532,7 +538,7 @@ async function testProposal(input: DiagramRequest, facts: DiagramFacts, proposed
     'lesson_whiteboard_source_review',
     input.requireWhiteboardValue ? valueReview : review,
     input.requireWhiteboardValue
-      ? `${reviewGuide} Judge addsMeaning separately from factual support. Answer true if the actual arrangement, connections, geometry or changes let a learner follow an important structure by sight, such as a dependency, a decision, a convergence, spatial containment or a change. A simple sketch can qualify if it makes one of these visible. Answer false for a definition split into boxes, a list of parallel properties or effects with arrows attached, or a plain side-by-side comparison. Judge the actual drawing, including any missing steps or connections.`
+      ? `${reviewGuide} Judge addsMeaning separately from factual support. Answer true if the actual arrangement, connections, geometry or changes let a learner follow an important structure by sight, such as a dependency, a decision, a convergence, spatial containment or a change. A simple sketch can qualify if it makes one of these visible. Answer false for a definition split into boxes, a list of parallel properties or effects with arrows attached, or a plain side-by-side comparison. Arrows into a shared label can still be a list of separate roles if the drawing does not show how those roles work together. Judge the actual drawing, including any missing steps or connections.`
       : reviewGuide,
     {
       ...facts,
@@ -591,12 +597,13 @@ export async function selectLessonDiagram(input: DiagramRequest) {
 
 function declineDiagram(
   input: DiagramRequest,
-  reason: Extract<z.infer<typeof proposal>, { route: 'other' }>['reason'] | 'no-visual-value'
-) {
-  diagramDiagnostic(input, 'other', { reason });
-  if (input.requireWhiteboardValue && input.allowTextFallback && reason === 'unsupported')
-    return { route: 'text' as const };
-  return { route: 'catalog' as const };
+  reason: z.infer<(typeof valueProposal.options)[1]>['reason'],
+  initialDecision = false
+): { route: 'text' | 'catalog' } {
+  const route =
+    initialDecision && input.allowTextFallback && reason === 'no-visual-value' ? 'text' : 'catalog';
+  diagramDiagnostic(input, 'other', { reason, route });
+  return { route };
 }
 
 async function extractLessonDiagram(
@@ -613,7 +620,7 @@ async function extractLessonDiagram(
     const result = await requestOutput(
       input,
       request,
-      proposal,
+      input.requireWhiteboardValue ? valueProposal : proposal,
       system,
       {
         ...facts,
@@ -624,7 +631,8 @@ async function extractLessonDiagram(
       true
     );
     if (result.success) {
-      if (result.data.route === 'other') return declineDiagram(input, result.data.reason);
+      if (result.data.route === 'other')
+        return declineDiagram(input, result.data.reason, feedback === undefined);
       previous = result.data;
       const checked = await testProposal(input, facts, previous);
       if ('decline' in checked) return declineDiagram(input, checked.decline);
@@ -646,5 +654,5 @@ async function extractLessonDiagram(
     }
     diagramDiagnostic(input, 'rejected', { stage: feedback.stage, field: feedback.field, request });
   }
-  return { route: 'catalog' as const };
+  return declineDiagram(input, 'unsupported');
 }
