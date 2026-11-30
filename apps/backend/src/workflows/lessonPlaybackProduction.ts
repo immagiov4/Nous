@@ -70,6 +70,7 @@ function playbackStageDiagnostics({
     observePlayback: diagnostics?.observePlayback,
     countPlaybackSceneAttempt: diagnostics?.countPlaybackSceneAttempt,
     async run<T>(stage: WorkflowSubstageName, operation: () => Promise<T>): Promise<T> {
+      const before = process.memoryUsage();
       const startedAt = Date.now();
       const start = performance.now();
       let outcome = 'succeeded';
@@ -79,13 +80,19 @@ function playbackStageDiagnostics({
         outcome = 'failed';
         throw error;
       } finally {
+        const durationMs = performance.now() - start;
+        const after = process.memoryUsage();
         console.info('[lesson-playback] Preparation stage', {
           ...execution,
           attemptNumber,
           stage,
           startedAt,
-          durationMs: performance.now() - start,
+          durationMs,
           outcome: signal.aborted ? 'interrupted' : outcome,
+          rssBytesBefore: before.rss,
+          heapUsedBytesBefore: before.heapUsed,
+          rssBytesAfter: after.rss,
+          heapUsedBytesAfter: after.heapUsed,
         });
       }
     },
