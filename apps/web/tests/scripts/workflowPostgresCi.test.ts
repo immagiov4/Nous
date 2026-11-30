@@ -292,10 +292,17 @@ describe('workflow PostgreSQL CI contract', () => {
     expect(result.status).toBe(quality === 'success' && browser === 'success' ? 0 : 1);
   });
 
-  test('validates dependencies through the backend build without a redundant export', () => {
-    expect(
-      workflow.jobs['docker-dependencies'].steps.map(step => step.run).filter(Boolean)
-    ).toEqual(['docker build --target backend .']);
+  test('builds the backend once through the self-hosted release container check', () => {
+    expect(workflow.jobs['docker-dependencies'].steps.filter(step => step.run)).toMatchObject([
+      {
+        env: { NOUS_TEST_RELEASE_CONTAINER: '1' },
+        run: [
+          'bun install --frozen-lockfile',
+          'bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose profile"',
+          '',
+        ].join('\n'),
+      },
+    ]);
   });
 
   test('keeps staging credentials on trusted main pushes', () => {

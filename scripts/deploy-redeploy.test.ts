@@ -130,6 +130,7 @@ function releaseCheckout(
   }
   if (state === 'migration') {
     mkdirSync(join(checkout, 'supabase/migrations'), { recursive: true });
+    writeFileSync(join(checkout, 'supabase/.gitignore'), '/migrations/20261130000000_local.sql\n');
     writeFileSync(join(checkout, 'supabase/migrations/20261130000000_local.sql'), 'select 1;\n');
     return { checkout, commit: '' };
   }
@@ -299,6 +300,7 @@ test('self-hosted redeploy preserves the release SHA when the checkout contains 
 test.skipIf(process.env.NOUS_TEST_RELEASE_CONTAINER !== '1')(
   'the production Compose profile carries the wrapper SHA into the backend container',
   () => {
+    const deadline = performance.now() + releaseContainerTimeoutMs;
     const redeployed = redeploy('', 'operator-file', 'self-hosted');
     expect(redeployed.status, redeployed.stderr).toBe(0);
     const checkout = join(directory, 'release-source');
@@ -334,7 +336,7 @@ networks:
         ],
         {
           encoding: 'utf8',
-          timeout: releaseContainerTimeoutMs,
+          timeout: Math.max(1, Math.ceil(deadline - performance.now())),
           killSignal: 'SIGKILL',
           windowsHide: true,
           env: {

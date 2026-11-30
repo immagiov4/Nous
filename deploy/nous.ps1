@@ -81,8 +81,11 @@ function Get-ReleaseCommit {
       $checkoutChanges = & git -C $Root status --porcelain --untracked-files=no 2>$null
       if ($LASTEXITCODE -eq 0 -and -not $checkoutChanges) {
         # Check untracked files that can change the backend build or applied migrations.
-        $backendChanges = & git -C $Root status --porcelain --untracked-files=normal -- Dockerfile.dockerignore apps/backend/src packages patches ':(glob)supabase/migrations/*.sql' 2>$null
-        if ($LASTEXITCODE -eq 0 -and -not $backendChanges) { return $releaseCommit }
+        $backendChanges = & git -C $Root status --porcelain --untracked-files=normal -- Dockerfile.dockerignore apps/backend/src packages patches 2>$null
+        if ($LASTEXITCODE -eq 0 -and -not $backendChanges) {
+          $localMigrations = & git -C $Root ls-files --others -- ':(glob)supabase/migrations/*.sql' 2>$null
+          if ($LASTEXITCODE -eq 0 -and -not $localMigrations) { return $releaseCommit }
+        }
       }
     }
   } catch {
