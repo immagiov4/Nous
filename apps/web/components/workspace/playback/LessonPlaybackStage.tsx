@@ -167,7 +167,7 @@ function PlaybackScene({
   const scene = useMemo<LessonScene>(() => JSON.parse(sceneKey), [sceneKey]);
   const host = useRef<HTMLDivElement>(null);
   const followedCue = useRef<{
-    key: string;
+    key: string | null;
     seekRevision: number;
     viewportHeight: number;
     viewportWidth: number;
@@ -288,7 +288,8 @@ function PlaybackScene({
             followedCue.current.viewportWidth === scrollport.clientWidth)
         )
           return;
-        followedCue.current = null;
+        // Recheck the cue without treating layout changes as a seek.
+        followedCue.current.key = null;
         previousFrame = '';
         render();
       });
