@@ -182,6 +182,40 @@ test('falls back to the catalog when a whiteboard contains just one nested item'
   expect(whiteboardRoles()).not.toContain('lesson_whiteboard_source_review');
 });
 
+test('sends two independent containment relations to source review', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'Contenitori. La scatola contiene la chiave. Il cassetto contiene il libro.';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({
+      route: 'diagram',
+      spec: {
+        kind: 'whiteboard',
+        title: 'Contenitori',
+        entities: [
+          { id: 'box', label: 'Scatola' },
+          { id: 'key', label: 'Chiave' },
+          { id: 'drawer', label: 'Cassetto' },
+          { id: 'book', label: 'Libro' },
+        ],
+        relations: [
+          { kind: 'contains', from: 'box', to: 'key' },
+          { kind: 'contains', from: 'drawer', to: 'book' },
+        ],
+      },
+    })
+    .mockResolvedValueOnce({ supported: true })
+    .mockResolvedValue(sceneDraft(passage));
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, lessonMarkdown: passage, studioNarration: passage })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } },
+  });
+  expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
+});
+
 test('keeps a specialised passage out of the whiteboard even when its engine is disabled', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage = 'La densità è f(x) = 3/4 sul tratto da −1 a 1.';
@@ -222,26 +256,42 @@ test('sends a straight path drawn as a segment to source review', async () => {
   expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
 });
 
-test('sends drawn multi-item containment to source review', async () => {
+test.each([
+  {
+    arrangement: 'a shared container',
+    passage: 'Scatola. La scatola contiene due scomparti interni.',
+    parts: [
+      { id: 'container', kind: 'rect', from: [1, 1], to: [11, 5] },
+      { id: 'left', kind: 'rect', from: [2, 2], to: [4, 4] },
+      { id: 'right', kind: 'rect', from: [7, 2], to: [9, 4] },
+    ],
+  },
+  {
+    arrangement: 'independent containers',
+    passage: 'Scatole. La scatola sinistra contiene un libro. Quella destra contiene una chiave.',
+    parts: [
+      { id: 'container', kind: 'rect', from: [1, 1], to: [5, 5] },
+      { id: 'left', kind: 'rect', from: [2, 2], to: [4, 4] },
+      { id: 'other', kind: 'rect', from: [7, 1], to: [11, 5] },
+      { id: 'right', kind: 'rect', from: [8, 2], to: [10, 4] },
+    ],
+  },
+])('sends drawn containment with $arrangement to source review', async ({ passage, parts }) => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  const passage = 'Scatola. La scatola contiene due scomparti interni.';
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
     .mockResolvedValueOnce({
       route: 'diagram',
       spec: {
         kind: 'drawing',
-        title: 'Scatola',
+        title: 'Scatole e scomparti',
         world: [12, 6],
-        parts: [
-          { id: 'container', kind: 'rect', from: [1, 1], to: [11, 5] },
-          { id: 'left', kind: 'rect', from: [2, 2], to: [4, 4] },
-          { id: 'right', kind: 'rect', from: [7, 2], to: [9, 4] },
-        ],
-        beats: [{ show: ['container', 'left', 'right'] }],
+        parts,
+        beats: [{ show: parts.map(part => part.id) }],
       },
     })
-    .mockResolvedValueOnce({ supported: true });
+    .mockResolvedValueOnce({ supported: true })
+    .mockResolvedValue(sceneDraft(passage));
 
   await expect(
     generateLessonScene({

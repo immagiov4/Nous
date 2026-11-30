@@ -394,6 +394,8 @@ function layoutChoices(spec: DiagramSpec): DiagramSpec[] {
   return [spec, { ...spec, layout: 'column' }, { ...spec, layout: 'grid' }];
 }
 
+const MIN_CONTAINMENT_RELATIONS = 2;
+
 function drawingContainsItems(spec: Extract<DiagramSpec, { kind: 'drawing' }>) {
   const rectangles = spec.parts.flatMap(part => {
     if (part.kind !== 'rect') return [];
@@ -401,11 +403,15 @@ function drawingContainsItems(spec: Extract<DiagramSpec, { kind: 'drawing' }>) {
     const [right, bottom] = part.to;
     return [[Math.min(x, right), Math.min(y, bottom), Math.max(x, right), Math.max(y, bottom)]];
   });
-  return rectangles.some(
-    ([left, top, right, bottom]) =>
-      rectangles.filter(
-        ([x, y, farX, farY]) => x > left && y > top && farX < right && farY < bottom
-      ).length > 1
+  return (
+    rectangles.reduce(
+      (count, [left, top, right, bottom]) =>
+        count +
+        rectangles.filter(
+          ([x, y, farX, farY]) => x > left && y > top && farX < right && farY < bottom
+        ).length,
+      0
+    ) >= MIN_CONTAINMENT_RELATIONS
   );
 }
 
@@ -431,12 +437,7 @@ function hasBoardRelation(spec: DiagramSpec): boolean {
     );
   }
   if (spec.links.length || spec.beats.some(beat => beat.kind === 'replace')) return true;
-  const parents = spec.nodes.flatMap(({ parent }) => (parent ? [parent] : []));
-  const containers = new Set(parents);
-  return (
-    containers.size < parents.length ||
-    spec.nodes.some(node => node.parent && containers.has(node.id))
-  );
+  return spec.nodes.filter(node => node.parent).length >= MIN_CONTAINMENT_RELATIONS;
 }
 
 async function compile(
