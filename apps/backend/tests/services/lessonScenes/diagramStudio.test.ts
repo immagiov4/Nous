@@ -16,9 +16,9 @@ import {
 } from '@shared/lessonStudios/diagramSpec';
 import { findGeometryProblems, GeometryDataSchema } from '@shared/lessonStudios/geometry';
 import { vectorPath } from '@shared/lessonStudios/vectorPath';
-import { descendants } from '@shared/lessonStudios/vectorScene';
+import { descendants, type VectorNode } from '@shared/lessonStudios/vectorScene';
 import { midpointArea } from '@shared/lessonStudios/whiteboard';
-import { layoutWhiteboard } from '@shared/lessonStudios/whiteboardLayout';
+import { type DiagramPlacement, layoutWhiteboard } from '@shared/lessonStudios/whiteboardLayout';
 import { expect, test } from 'vitest';
 
 const cite = (value: string, quote: string = value) => ({
@@ -93,7 +93,39 @@ test('fills the available stage and pads a saved nested whiteboard', () => {
   }
 });
 
-test('rounds both filled outlines of a nested whiteboard consistently at every size', () => {
+function expectRoundedCorners(
+  node: VectorNode,
+  { at: [left, top], width, height }: DiagramPlacement
+) {
+  const radius = Math.min(12, Math.min(width, height) / 4);
+  const path = vectorPath(node);
+  const sampleDistance = 0.5;
+  const samples = Array.from(
+    { length: Math.ceil(path.getTotalLength() / sampleDistance) },
+    (_, index) => path.getPointAtLength(index * sampleDistance)
+  );
+  const distanceToPath = (x: number, y: number) =>
+    Math.min(...samples.map(point => Math.hypot(point.x - x, point.y - y)));
+  for (const [x, inwardX] of [
+    [left, 1],
+    [left + width, -1],
+  ]) {
+    for (const [y, inwardY] of [
+      [top, 1],
+      [top + height, -1],
+    ]) {
+      expect(distanceToPath(x, y)).toBeGreaterThan(2);
+      // Interior samples distinguish a circular corner from a cut-off corner.
+      for (const angle of [Math.PI / 8, Math.PI / 4, (3 * Math.PI) / 8]) {
+        const arcX = x + inwardX * radius * (1 - Math.cos(angle));
+        const arcY = y + inwardY * radius * (1 - Math.sin(angle));
+        expect(distanceToPath(arcX, arcY)).toBeLessThan(1);
+      }
+    }
+  }
+}
+
+test('rounds the stroke and fill of a nested whiteboard consistently at every size', () => {
   const spec = getBoard();
   spec.nodes[0].shape = 'region';
   spec.nodes[1].parent = 'ada';
@@ -112,20 +144,13 @@ test('rounds both filled outlines of a nested whiteboard consistently at every s
       ['bruno', 'var(--diagram-paper)'],
     ]) {
       const placement = placements.get(id);
-      const silhouette = frame.surface.children.find(node => node.attrs.fill === fill);
-      if (!placement || !silhouette) throw new Error(`Expected the filled outline for ${id}`);
-      const [left, top] = placement.at;
-      const path = vectorPath(silhouette);
-      const steps = Math.ceil(path.getTotalLength());
-      const points = Array.from({ length: steps }, (_, index) => path.getPointAtLength(index));
-      for (const x of [left, left + placement.width]) {
-        for (const y of [top, top + placement.height]) {
-          // A rounded corner leaves more clearance than the old seeded jitter.
-          expect(
-            Math.min(...points.map(point => Math.hypot(point.x - x, point.y - y)))
-          ).toBeGreaterThan(2);
-        }
-      }
+      const fillIndex = frame.surface.children.findIndex(node => node.attrs.fill === fill);
+      const silhouette = frame.surface.children[fillIndex];
+      const outline = frame.surface.children[fillIndex + 1];
+      if (!placement || !silhouette || outline?.attrs.stroke !== 'var(--diagram-ink)')
+        throw new Error(`Expected the fill and stroke for ${id}`);
+      expectRoundedCorners(silhouette, placement);
+      expectRoundedCorners(outline, placement);
     }
   }
 });

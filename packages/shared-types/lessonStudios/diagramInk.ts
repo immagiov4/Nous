@@ -17,6 +17,7 @@ const paper = 'var(--diagram-paper)';
 const regionColors = ['var(--diagram-region-a)', 'var(--diagram-region-b)'];
 const BOX_CORNER_FRACTION = 0.25;
 const MAX_BOX_CORNER_RADIUS = 12;
+const BOX_RANDOMNESS_OFFSET = 0.75;
 const STROKE_SAMPLE_LENGTH = 2;
 
 type Sketch = ReturnType<typeof generator.rectangle>;
@@ -126,7 +127,15 @@ export function diagramInk(surface: VectorNode) {
     ].join(' ');
     appendSketch(
       surface,
-      generator.path(outline, { ...stroke(), fill, fillStyle: 'solid', preserveVertices: true })
+      generator.path(outline, {
+        ...stroke(),
+        fill,
+        fillStyle: 'solid',
+        preserveVertices: true,
+        // Keep the corner control points close to the arc in both the stroke and the fill.
+        maxRandomnessOffset: BOX_RANDOMNESS_OFFSET,
+        fillShapeRoughnessGain: 0,
+      })
     );
   }
 
