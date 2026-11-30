@@ -8,23 +8,23 @@ import type { TransactionSql } from 'postgres';
 import * as z from 'zod';
 
 import type { StageProjectAssetInput } from '../projects/assets/projectAsset.js';
-import { inspectLessonVisualForReview } from '../services/lessonGenerationVisualReview.js';
+import type {
+  GenerateLessonSceneInput,
+  LessonSceneOutcome,
+} from '../services/lessonScenes/lessonSceneGeneration.js';
+import { inspectLessonVisualForReview } from '../services/visuals/lessonGenerationVisualReview.js';
 import type {
   GeneratedLessonVisualImage,
   GenerateEmbeddedLessonVisualImageInput,
   RenderedArtifactDraft,
   RenderResolvedLessonVisualInput,
   ReviseLessonVisualArtifactInput,
-} from '../services/lessonGenerationVisuals.js';
-import type {
-  GenerateLessonSceneInput,
-  LessonSceneOutcome,
-} from '../services/lessonScenes/lessonSceneGeneration.js';
+} from '../services/visuals/lessonGenerationVisuals.js';
 import {
   type LessonVisualModelConfig,
   LessonVisualModelConfigSchema,
   MAX_LESSON_VISUAL_REVIEW_ROUNDS,
-} from '../services/lessonVisualModelConfig.js';
+} from '../services/visuals/lessonVisualModelConfig.js';
 import { WorkflowExecutionDefaultsSchema } from './config.js';
 import {
   continueRepeatWith,

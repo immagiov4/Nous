@@ -1,7 +1,7 @@
 import * as z from 'zod';
 
 import type { GlobalModelConfig } from '../config/modelConfig.js';
-import type { LessonVisualModelConfig } from '../services/lessonVisualModelConfig.js';
+import type { LessonVisualModelConfig } from '../services/visuals/lessonVisualModelConfig.js';
 
 // Frozen contracts reconstruct deployed fingerprints independently of live provider configuration.
 const HistoricalAiProviderSchema = z.enum(['codex', 'openai', 'openrouter']);

@@ -10,13 +10,13 @@ import type { ProjectSnapshot } from '../projects/persistence/types.js';
 import type {
   LessonPdfImageAsset,
   LessonPdfImageExtractionOutcome,
-} from '../services/lessonGenerationSources.js';
+} from '../services/lesson-generation/lessonGenerationSources.js';
 import {
   readAuthoritativePrimarySourceId,
   readExistingPdfImageAssets,
   readMappedPdfPages,
   readSectionSourceIds,
-} from '../services/lessonGenerationSources.js';
+} from '../services/lesson-generation/lessonGenerationSources.js';
 import { buildSha256HexDigest } from '../utils/hash.js';
 import { isRecord } from '../utils/validation.js';
 import { buildLessonGenerationSourceFingerprint } from './lessonGenerationAuthority.js';

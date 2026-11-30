@@ -28,7 +28,7 @@ import { getProjectStore } from '../../projects/persistence/projectStore.js';
 import {
   type LessonVisualModelConfig,
   resolveLessonVisualModelConfig,
-} from '../../services/lessonVisualModelConfig.js';
+} from '../../services/visuals/lessonVisualModelConfig.js';
 import {
   type ArtifactDraftApi,
   createArtifactDraftApi,

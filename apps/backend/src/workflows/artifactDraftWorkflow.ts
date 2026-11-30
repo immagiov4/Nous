@@ -5,11 +5,11 @@ import {
   isInvalidLessonVisualStructuredOutput,
   type LessonVisualRetryPlan,
   type PlanLessonArtifactDraftInput,
-} from '../services/lessonGenerationVisuals.js';
+} from '../services/visuals/lessonGenerationVisuals.js';
 import {
   type LessonVisualModelConfig,
   LessonVisualModelConfigSchema,
-} from '../services/lessonVisualModelConfig.js';
+} from '../services/visuals/lessonVisualModelConfig.js';
 
 import { WorkflowExecutionDefaultsSchema } from './config.js';
 import { routeBy, sequence, step, workflow } from './definition.js';

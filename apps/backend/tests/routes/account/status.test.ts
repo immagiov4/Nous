@@ -5,7 +5,7 @@ const statusServiceMocks = vi.hoisted(() => ({
   getStatusSnapshot: vi.fn(),
 }));
 
-vi.mock('../../../src/services/statusService.js', () => ({
+vi.mock('../../../src/services/operations/statusService.js', () => ({
   getStatusSnapshot: statusServiceMocks.getStatusSnapshot,
 }));
 

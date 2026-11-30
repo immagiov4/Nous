@@ -13,12 +13,15 @@ import {
   readModelProviderOverrides,
   saveModelProfiles,
 } from '../../config/modelConfig.js';
-import { imageClient } from '../../services/imageClient.js';
+import {
+  requestSupabaseAdmin,
+  SUPABASE_ADMIN_USERS_PATH,
+} from '../../services/operations/supabaseAdmin.js';
 import {
   loadModelProfileCatalog,
   validateNewModelTargets,
-} from '../../services/modelProfileCatalog.js';
-import { requestSupabaseAdmin, SUPABASE_ADMIN_USERS_PATH } from '../../services/supabaseAdmin.js';
+} from '../../services/providers/modelProfileCatalog.js';
+import { imageClient } from '../../services/visuals/imageClient.js';
 import { sendErrorResponse } from '../../utils/httpResponses.js';
 import { isRecord, readOptionalString } from '../../utils/validation.js';
 

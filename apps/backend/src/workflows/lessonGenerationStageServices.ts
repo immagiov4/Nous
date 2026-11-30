@@ -7,50 +7,50 @@ import {
   readPreviousLessonTitles,
 } from '../projects/lessons/projectLesson.js';
 import type { ProjectSnapshot, ProjectStore } from '../projects/persistence/types.js';
-import {
-  type LessonEvidencePacket,
-  restoreLessonEvidence,
-  serializeLessonEvidence,
-} from '../services/lessonEvidence.js';
-import type { GenerateLessonLearningAidsInput } from '../services/lessonGenerationAids.js';
+import type { GenerateLessonLearningAidsInput } from '../services/lesson-generation/lessonGenerationAids.js';
 import {
   isLessonStructuredOutputError,
   type LessonGenerationCorrection,
   LessonGenerationCorrectionError,
-} from '../services/lessonGenerationCorrection.js';
-import type { LessonCoverageDecision } from '../services/lessonGenerationCoverage.js';
+} from '../services/lesson-generation/lessonGenerationCorrection.js';
+import type { LessonCoverageDecision } from '../services/lesson-generation/lessonGenerationCoverage.js';
 import {
   buildLessonGenerationInput,
   buildLessonPedagogicalContext,
-} from '../services/lessonGenerationPreparation.js';
+} from '../services/lesson-generation/lessonGenerationPreparation.js';
 import {
   generateLessonResearchSummary,
   normalizeResearchedWebSources,
   type ResearchYouTube,
   selectLessonSources,
-} from '../services/lessonGenerationResearch.js';
+} from '../services/lesson-generation/lessonGenerationResearch.js';
 import {
   LessonSourceUnavailableError,
   mergeSources,
   type ResearchSource,
   readOriginalSourceNames,
   youtubeSources,
-} from '../services/lessonGenerationSources.js';
+} from '../services/lesson-generation/lessonGenerationSources.js';
 import type {
   GenerateLessonContent,
   GenerateResearch,
   LessonContentDraft,
   LessonGenerationInput,
-} from '../services/lessonGenerationTypes.js';
+} from '../services/lesson-generation/lessonGenerationTypes.js';
 import type {
   LessonYouTubeSearchInput,
   LessonYouTubeSearchPlan,
-} from '../services/lessonYouTubePlanning.js';
+} from '../services/lesson-generation/lessonYouTubePlanning.js';
+import {
+  type LessonEvidencePacket,
+  restoreLessonEvidence,
+  serializeLessonEvidence,
+} from '../services/lesson-review/lessonEvidence.js';
 import {
   type ResearchSourceRouting,
   type ResearchSourceType,
   planResearchSources as selectResearchSources,
-} from '../services/researchSourceRouting.js';
+} from '../services/sources/researchSourceRouting.js';
 import { isRecord } from '../utils/validation.js';
 import {
   buildLessonGenerationSourceFingerprint,
@@ -947,6 +947,6 @@ export const createLessonGenerationStageServices = (
   };
 };
 
-import { isResearchProviderUnavailable } from '../services/researchProviderAvailability.js';
-import { isTerminalYouTubeProviderFailure } from '../services/youtubeResearch.js';
+import { isResearchProviderUnavailable } from '../services/sources/researchProviderAvailability.js';
+import { isTerminalYouTubeProviderFailure } from '../services/sources/youtubeResearch.js';
 import { CourseModelProviderError } from './courseGenerationModel.js';

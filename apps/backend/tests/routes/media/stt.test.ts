@@ -5,7 +5,7 @@ const sttClientMocks = vi.hoisted(() => ({
   transcribeAudio: vi.fn(),
 }));
 
-vi.mock('../../../src/services/sttClient.js', () => ({
+vi.mock('../../../src/services/speech/sttClient.js', () => ({
   DEFAULT_STT_MODEL: 'nvidia/parakeet-tdt-0.6b-v3',
   SUPPORTED_STT_AUDIO_FORMATS: ['aac', 'flac', 'm4a', 'mp3', 'ogg', 'wav', 'webm'],
   sttClient: {

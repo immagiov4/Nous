@@ -11,9 +11,9 @@ import {
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
 import { failPermanently } from '../../workflows/retryPolicy.js';
-import { isInvalidLessonVisualStructuredOutput } from '../lessonGenerationVisuals.js';
-import type { LessonSourceProvenance } from '../lessonPrimarySourceContext.js';
-import { generateStructuredOutput } from '../structuredGeneration.js';
+import type { LessonSourceProvenance } from '../lesson-generation/lessonPrimarySourceContext.js';
+import { generateStructuredOutput } from '../providers/structuredGeneration.js';
+import { isInvalidLessonVisualStructuredOutput } from '../visuals/lessonGenerationVisuals.js';
 import { MAX_PLAYBACK_PREPARATION_ATTEMPTS } from './playbackMotion.js';
 
 const SpokenMathResponseSchema = z.object({ spokenMath: PlaybackSpokenMathSchema });

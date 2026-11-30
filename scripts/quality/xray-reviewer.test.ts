@@ -6,10 +6,10 @@ import {
 import {
   closeManagedCodexAccountClient,
   runCodexAppServerTurn,
-} from '../../apps/backend/src/services/codexAppServer.js';
+} from '../../apps/backend/src/services/providers/codexAppServer.js';
 import { reviewRecordedTrace } from './xray-reviewer.js';
 
-vi.mock('../../apps/backend/src/services/codexAppServer.js', () => ({
+vi.mock('../../apps/backend/src/services/providers/codexAppServer.js', () => ({
   closeManagedCodexAccountClient: vi.fn(),
   normalizeCodexReasoningEffort: (effort: string) => effort,
   runCodexAppServerTurn: vi.fn(),

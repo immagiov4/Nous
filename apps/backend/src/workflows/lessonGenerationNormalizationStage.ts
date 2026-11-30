@@ -1,4 +1,4 @@
-import { normalizeLessonStructure } from '../services/lessonGenerationNormalization.js';
+import { normalizeLessonStructure } from '../services/lesson-generation/lessonGenerationNormalization.js';
 import type { LessonGenerationStageContext } from './lessonGenerationWorkflow.js';
 import type {
   LessonVisualFanOutState,

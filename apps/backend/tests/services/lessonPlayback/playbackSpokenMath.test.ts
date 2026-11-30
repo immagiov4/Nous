@@ -14,7 +14,7 @@ import {
 import { discreteMathCases } from '../../helpers/discreteMath';
 
 const { structured } = vi.hoisted(() => ({ structured: vi.fn() }));
-vi.mock('../../../src/services/structuredGeneration.js', () => ({
+vi.mock('../../../src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: structured,
 }));
 

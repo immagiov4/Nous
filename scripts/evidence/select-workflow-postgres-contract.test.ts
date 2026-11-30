@@ -11,7 +11,7 @@ describe('workflow PostgreSQL contract selection', () => {
     'apps/backend/package.json',
     'apps/backend/src/config/modelConfig.ts',
     'apps/backend/src/projects/persistence/postgresProjectStore.ts',
-    'apps/backend/src/services/lessonVisualModelConfig.ts',
+    'apps/backend/src/services/visuals/lessonVisualModelConfig.ts',
     'apps/backend/src/utils/validation.ts',
     'apps/backend/src/workflows/persistence/postgresWorkflowStore.ts',
     'apps/backend/tests/projects/persistence/projectTransaction.integration.test.ts',

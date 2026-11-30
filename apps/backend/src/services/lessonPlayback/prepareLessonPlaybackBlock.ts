@@ -40,13 +40,13 @@ import {
   type WorkflowErrorDiagnostic,
 } from '../../workflows/workflowErrorDiagnostics.js';
 import type { WorkflowSubstageDiagnostics } from '../../workflows/workflowSubstageDiagnostics.js';
-import type { LessonSourceProvenance } from '../lessonPrimarySourceContext.js';
+import type { LessonSourceProvenance } from '../lesson-generation/lessonPrimarySourceContext.js';
 import {
   type GenerateLessonSceneInput,
   generateLessonScene,
 } from '../lessonScenes/lessonSceneGeneration.js';
-import { resolveLessonVisualModelConfig } from '../lessonVisualModelConfig.js';
-import { normalizeSpeechText, prepareSpeech } from '../speechPreparation.js';
+import { normalizeSpeechText, prepareSpeech } from '../speech/speechPreparation.js';
+import { resolveLessonVisualModelConfig } from '../visuals/lessonVisualModelConfig.js';
 import { resolvePlaybackAnimationCues } from './playbackAnimationCues.js';
 import {
   type PreparedPlaybackAudio,

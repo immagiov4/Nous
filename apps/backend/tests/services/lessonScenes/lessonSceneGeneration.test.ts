@@ -18,7 +18,7 @@ const { chooseIconsMock, generateStructuredOutputMock } = vi.hoisted(() => ({
   generateStructuredOutputMock: vi.fn(),
 }));
 
-vi.mock('../../../src/services/structuredGeneration.js', () => ({
+vi.mock('../../../src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: generateStructuredOutputMock,
 }));
 vi.mock('../../../src/services/lessonScenes/lessonSceneIconChoice.js', () => ({
@@ -31,7 +31,6 @@ import {
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
 } from '../../../src/config/modelConfig.js';
-import { CodexAppServerError } from '../../../src/services/codexAppServer.js';
 import { prepareLessonPlaybackVisuals } from '../../../src/services/lessonPlayback/prepareLessonPlaybackBlock.js';
 import { generateLessonScene } from '../../../src/services/lessonScenes/lessonSceneGeneration.js';
 import {
@@ -39,7 +38,8 @@ import {
   decodeStudioDraft,
   segmentStudioPhrases,
 } from '../../../src/services/lessonScenes/lessonStudioSelection.js';
-import { resolveLessonVisualModelConfig } from '../../../src/services/lessonVisualModelConfig.js';
+import { CodexAppServerError } from '../../../src/services/providers/codexAppServer.js';
+import { resolveLessonVisualModelConfig } from '../../../src/services/visuals/lessonVisualModelConfig.js';
 import type { LessonPlaybackServices } from '../../../src/workflows/lessonPlaybackWorkflow.js';
 import { currentWorkflowAiCallAttribution } from '../../../src/workflows/modelExchanges.js';
 import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';

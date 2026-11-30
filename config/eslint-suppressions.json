@@ -73,7 +73,7 @@
       "count": 1
     }
   },
-  "apps/backend/src/services/codexAppServer.ts": {
+  "apps/backend/src/services/providers/codexAppServer.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 3
     },
@@ -87,27 +87,27 @@
       "count": 4
     }
   },
-  "apps/backend/src/services/feedbackStore.ts": {
+  "apps/backend/src/services/feedback/feedbackStore.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
-  "apps/backend/src/services/imageClient.ts": {
+  "apps/backend/src/services/visuals/imageClient.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
-  "apps/backend/src/services/lessonGenerationPreparation.ts": {
+  "apps/backend/src/services/lesson-generation/lessonGenerationPreparation.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
   },
-  "apps/backend/src/services/lessonGenerationSources.ts": {
+  "apps/backend/src/services/lesson-generation/lessonGenerationSources.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 8
     }
   },
-  "apps/backend/src/services/pdfImageExtractor.ts": {
+  "apps/backend/src/services/pdf/pdfImageExtractor.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 2
     },
@@ -115,12 +115,12 @@
       "count": 2
     }
   },
-  "apps/backend/src/services/pdfTextExtractor.ts": {
+  "apps/backend/src/services/pdf/pdfTextExtractor.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
-  "apps/backend/src/services/youtubeResearch.ts": {
+  "apps/backend/src/services/sources/youtubeResearch.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     },

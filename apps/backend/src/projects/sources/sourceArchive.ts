@@ -8,12 +8,12 @@ import type {
   SourceArchivePdfWarningReason,
 } from '@shared/source/sourceArchiveWarnings';
 import JSZip from 'jszip';
-import { PDF_SOURCE_EXTRACTION_OPTIONS } from '../../services/pdfSourceLimits.js';
+import { PDF_SOURCE_EXTRACTION_OPTIONS } from '../../services/pdf/pdfSourceLimits.js';
 import {
   extractPdfText,
   PdfTextExtractionOutputLimitError,
   PdfTextExtractionTimeoutError,
-} from '../../services/pdfTextExtractor.js';
+} from '../../services/pdf/pdfTextExtractor.js';
 import { encodePdfDataUrl } from '../../utils/pdfDataUrl.js';
 import { openFileSourceArchive } from './fileSourceArchive.js';
 

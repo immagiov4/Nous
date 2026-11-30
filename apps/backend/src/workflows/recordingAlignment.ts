@@ -10,7 +10,7 @@ import {
   type LockedProjectSnapshot,
   patchProjectInTransaction,
 } from '../projects/persistence/projectTransaction.js';
-import { readProjectLanguage } from '../services/lessonGenerationSources.js';
+import { readProjectLanguage } from '../services/lesson-generation/lessonGenerationSources.js';
 import { alignRecording } from '../services/lessonPlayback/alignRecording.js';
 import { timestampIso } from '../utils/time.js';
 import { WorkflowExecutionDefaultsSchema } from './config.js';

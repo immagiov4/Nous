@@ -50,16 +50,16 @@ import {
   toWorkflowErrorDiagnostic,
   type WorkflowErrorDiagnostic,
 } from '../../workflows/workflowErrorDiagnostics.js';
-import { CodexAppServerError } from '../codexAppServer.js';
-import {
-  isInvalidLessonVisualStructuredOutput,
-  type RenderResolvedLessonVisualInput,
-} from '../lessonGenerationVisuals.js';
-import type { LessonSourceProvenance } from '../lessonPrimarySourceContext.js';
+import type { LessonSourceProvenance } from '../lesson-generation/lessonPrimarySourceContext.js';
+import { CodexAppServerError } from '../providers/codexAppServer.js';
 import {
   generateStructuredOutput,
   type StructuredGenerationRequest,
-} from '../structuredGeneration.js';
+} from '../providers/structuredGeneration.js';
+import {
+  isInvalidLessonVisualStructuredOutput,
+  type RenderResolvedLessonVisualInput,
+} from '../visuals/lessonGenerationVisuals.js';
 import { selectLessonDiagram } from './lessonDiagramSelection.js';
 import {
   resolveImageAnnotation,

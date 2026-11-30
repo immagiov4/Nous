@@ -14,7 +14,7 @@ const codexMocks = vi.hoisted(() => ({
 }));
 const ORIGINAL_ENV = { ...process.env };
 
-vi.mock('../../../src/services/codexAppServer.js', () => codexMocks);
+vi.mock('../../../src/services/providers/codexAppServer.js', () => codexMocks);
 
 const { createApp } = await import('../../../src/index.js');
 const { patchGlobalModelConfig, resetModelConfigForTesting } = await import(

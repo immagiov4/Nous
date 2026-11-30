@@ -21,7 +21,7 @@ import {
   type FeedbackStatus,
   type GithubIssueState,
   PostgresFeedbackStore,
-} from '../../src/services/feedbackStore.js';
+} from '../../src/services/feedback/feedbackStore.js';
 import { WORKFLOW_AI_CALL_ATTRIBUTION_ROLES } from '../../src/workflows/modelExchanges.js';
 import {
   insertMaterializedNode,

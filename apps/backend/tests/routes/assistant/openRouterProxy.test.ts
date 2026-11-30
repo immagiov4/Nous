@@ -19,10 +19,10 @@ vi.mock('../../../src/config/chatConfig.js', async () => {
   };
 });
 
-vi.mock('../../../src/services/codexAppServer.js', async () => {
-  const actual = await vi.importActual<typeof import('../../../src/services/codexAppServer.js')>(
-    '../../../src/services/codexAppServer.js'
-  );
+vi.mock('../../../src/services/providers/codexAppServer.js', async () => {
+  const actual = await vi.importActual<
+    typeof import('../../../src/services/providers/codexAppServer.js')
+  >('../../../src/services/providers/codexAppServer.js');
   return {
     ...actual,
     runCodexAppServerTurn: codexMocks.runCodexAppServerTurn,
@@ -32,10 +32,10 @@ vi.mock('../../../src/services/codexAppServer.js', async () => {
 const { patchGlobalModelConfig, resetModelConfigForTesting } = await import(
   '../../../src/config/modelConfig.js'
 );
-const { CodexAppServerError } = await import('../../../src/services/codexAppServer.js');
+const { CodexAppServerError } = await import('../../../src/services/providers/codexAppServer.js');
 const { createApp } = await import('../../../src/index.js');
 const { openRouterModelSupportsImages } = await import(
-  '../../../src/services/openRouterModelCapabilities.js'
+  '../../../src/services/providers/openRouterModelCapabilities.js'
 );
 
 const authenticateProvider = (aiProvider: 'codex' | 'openrouter'): string => {

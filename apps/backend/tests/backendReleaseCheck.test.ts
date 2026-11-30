@@ -27,7 +27,7 @@ vi.mock('../src/projects/persistence/projectStore.js', () => ({ getProjectStore:
 vi.mock('../src/projects/library/libraryExport.js', () => ({
   createLibraryExportApi: () => ({ recoverPendingRuns: recover }),
 }));
-vi.mock('../src/services/feedbackService.js', () => ({
+vi.mock('../src/services/feedback/feedbackService.js', () => ({
   startFeedbackOutboxWorker: startFeedback,
   stopFeedbackOutboxWorker: vi.fn(),
 }));

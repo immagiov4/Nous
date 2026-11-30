@@ -5,7 +5,7 @@ import {
   type ProjectSourceMaterial,
   readPreparedProjectPdfText,
   readProjectSourceMaterial,
-} from '../services/projectSourceText.js';
+} from '../services/sources/projectSourceText.js';
 import type { CoursePreparationState } from './courseGenerationWorkflowContract.js';
 import { failPermanently } from './retryPolicy.js';
 import type { DeepReadonly } from './types.js';

@@ -16,8 +16,8 @@ const pdfTextExtractorMocks = vi.hoisted(() => ({
   extractPdfText: vi.fn(),
 }));
 
-vi.mock('../../../src/services/pdfTextExtractor.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('../../../src/services/pdfTextExtractor.js')>()),
+vi.mock('../../../src/services/pdf/pdfTextExtractor.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../src/services/pdf/pdfTextExtractor.js')>()),
   extractPdfText: pdfTextExtractorMocks.extractPdfText,
 }));
 

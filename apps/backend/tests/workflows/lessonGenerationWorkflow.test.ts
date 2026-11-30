@@ -4,7 +4,7 @@ import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
-import { resolveLessonVisualModelConfig } from '../../src/services/lessonVisualModelConfig.js';
+import { resolveLessonVisualModelConfig } from '../../src/services/visuals/lessonVisualModelConfig.js';
 import { createWorkflowRegistry } from '../../src/workflows/definition.js';
 import {
   createLessonGenerationWorkflow,

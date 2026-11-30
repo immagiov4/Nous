@@ -17,13 +17,13 @@ import {
   assertUserCodexRequestAccess,
   CODEX_ACCESS_DENIED_MESSAGE,
   CodexAccessError,
-} from '../../services/codexAccess.js';
+} from '../../services/providers/codexAccess.js';
 import {
   CodexAppServerError,
   type CodexTurnTool,
   runCodexAppServerTurn,
-} from '../../services/codexAppServer.js';
-import { openRouterModelSupportsImages } from '../../services/openRouterModelCapabilities.js';
+} from '../../services/providers/codexAppServer.js';
+import { openRouterModelSupportsImages } from '../../services/providers/openRouterModelCapabilities.js';
 import { readDiagnosticResponseText } from '../../utils/sanitizeDiagnosticText.js';
 import { isRecord } from '../../utils/validation.js';
 import {

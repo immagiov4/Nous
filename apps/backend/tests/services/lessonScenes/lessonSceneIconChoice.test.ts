@@ -6,7 +6,7 @@ const { generateStructuredOutputMock } = vi.hoisted(() => ({
   generateStructuredOutputMock: vi.fn(),
 }));
 
-vi.mock('../../../src/services/structuredGeneration.js', () => ({
+vi.mock('../../../src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: generateStructuredOutputMock,
 }));
 

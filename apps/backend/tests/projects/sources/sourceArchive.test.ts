@@ -15,8 +15,8 @@ const pdfTextExtractorMocks = vi.hoisted(() => ({
   extractPdfText: vi.fn(),
 }));
 
-vi.mock('../../../src/services/pdfTextExtractor.js', async importOriginal => ({
-  ...(await importOriginal<typeof import('../../../src/services/pdfTextExtractor.js')>()),
+vi.mock('../../../src/services/pdf/pdfTextExtractor.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../src/services/pdf/pdfTextExtractor.js')>()),
   extractPdfText: pdfTextExtractorMocks.extractPdfText,
 }));
 
@@ -33,7 +33,7 @@ import {
 import {
   PdfTextExtractionOutputLimitError,
   PdfTextExtractionTimeoutError,
-} from '../../../src/services/pdfTextExtractor.js';
+} from '../../../src/services/pdf/pdfTextExtractor.js';
 
 const textEncoder = new TextEncoder();
 const GENEROUS_LIMITS: SourceArchiveLimits = {

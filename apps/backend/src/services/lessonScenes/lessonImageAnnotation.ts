@@ -7,9 +7,12 @@ import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import * as z from 'zod';
 import { runWithWorkflowAiCallAttribution } from '../../workflows/modelExchanges.js';
 import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
-import { COMMONS_USER_AGENT, createCommonsImageSearch } from '../commonsImageSearch.js';
-import { toGeneratedImageDataUrl } from '../imageClient.js';
-import { generateStructuredOutput, type ResolvedStructuredModel } from '../structuredGeneration.js';
+import {
+  generateStructuredOutput,
+  type ResolvedStructuredModel,
+} from '../providers/structuredGeneration.js';
+import { COMMONS_USER_AGENT, createCommonsImageSearch } from '../visuals/commonsImageSearch.js';
+import { toGeneratedImageDataUrl } from '../visuals/imageClient.js';
 import {
   type fetchCommonsThumbnail,
   inspectCommonsRaster,

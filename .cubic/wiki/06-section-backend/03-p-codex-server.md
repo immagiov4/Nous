@@ -34,7 +34,7 @@ flowchart TD
 ```
 *The diagram shows the lifecycle of the Codex subprocess initialization and security filtering.*
 
-Sources: `[apps/backend/src/services/codexAppServer.ts]`
+Sources: `[apps/backend/src/services/providers/codexAppServer.ts]`
 
 ### Protocol and Client Lifecycle
 The `CodexJsonRpcClient` manages the lifecycle of requests through the following stages:
@@ -43,7 +43,7 @@ The `CodexJsonRpcClient` manages the lifecycle of requests through the following
 3.  **Turn Execution**: Sends user input and developer instructions to a specific thread.
 4.  **Token Metering**: Tracks `inputTokens`, `outputTokens`, `reasoningTokens`, and `cacheReadTokens` for every turn.
 
-Sources: `[apps/backend/src/services/codexAppServer.ts]`, `[apps/backend/tests/services/codexAppServer.test.ts]`
+Sources: `[apps/backend/src/services/providers/codexAppServer.ts]`, `[apps/backend/tests/services/providers/codexAppServer.test.ts]`
 
 ## AI Proxy and Resolution
 

@@ -17,8 +17,8 @@ import { deferProjectDocumentText } from '../../projects/sources/projectDocument
 import {
   countRetainedScannedPages,
   withPdfTranscriptionCollection,
-} from '../../services/pdfTranscriptionCollection.js';
-import { PdfScannedPageLimitError } from '../../services/pdfTranscriptionPolicy.js';
+} from '../../services/pdf/pdfTranscriptionCollection.js';
+import { PdfScannedPageLimitError } from '../../services/pdf/pdfTranscriptionPolicy.js';
 // Exposes project CRUD routes for the backend API.
 
 import { normalizeLessonInstructionPacks } from '@shared/lesson/lessonInstructionPacks';
@@ -113,7 +113,7 @@ import { readSourceUploadMetadata } from '../../projects/sources/sourceUploadPay
 import {
   getCourseCoverRegenerationStatus,
   startOrResumeCourseCoverRegeneration,
-} from '../../services/courseCoverRegeneration.js';
+} from '../../services/visuals/courseCoverRegeneration.js';
 import { sendErrorResponse } from '../../utils/httpResponses.js';
 import { timestampIso } from '../../utils/time.js';
 import {

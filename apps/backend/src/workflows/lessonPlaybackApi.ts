@@ -8,7 +8,7 @@ import type { GlobalModelConfig, ModelProfileAssignment } from '../config/modelC
 import { lessonPlaybackContent, readLessonPlayback } from '../projects/lessons/lessonPlayback.js';
 import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
 import type { ProjectStore } from '../projects/persistence/types.js';
-import { ttsClient } from '../services/ttsClient.js';
+import { ttsClient } from '../services/speech/ttsClient.js';
 import type { WorkflowRegistry } from './definition.js';
 import {
   LESSON_PLAYBACK_WORKFLOW_ID,

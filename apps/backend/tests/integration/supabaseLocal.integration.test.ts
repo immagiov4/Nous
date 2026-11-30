@@ -8,8 +8,8 @@ import { createApp } from '../../src/index.js';
 import { PostgresProjectStore } from '../../src/projects/persistence/postgresProjectStore.js';
 import { setProjectStoreForTesting } from '../../src/projects/persistence/projectStore.js';
 import type { ProjectSnapshot } from '../../src/projects/persistence/types.js';
-import { setFeedbackServiceForTesting } from '../../src/services/feedbackService.js';
-import { PostgresFeedbackStore } from '../../src/services/feedbackStore.js';
+import { setFeedbackServiceForTesting } from '../../src/services/feedback/feedbackService.js';
+import { PostgresFeedbackStore } from '../../src/services/feedback/feedbackStore.js';
 import { signSupabaseJwt } from '../helpers/auth.js';
 
 const RUN_LOCAL_SUPABASE_TESTS = process.env.RUN_SUPABASE_LOCAL_TESTS === '1';

@@ -18,13 +18,13 @@ import type {
   ProjectSnapshot,
 } from '../../apps/backend/src/projects/persistence/types.js';
 import { verifyProjectSourceBytes } from '../../apps/backend/src/projects/sources/projectSourceStorage.js';
+import { LESSON_EVIDENCE_REASONING_EFFORT } from '../../apps/backend/src/services/lesson-review/lessonEvidenceVerification.js';
+import { LESSON_REVIEW_REASONING_EFFORT } from '../../apps/backend/src/services/lesson-review/lessonGenerationVerification.js';
 import {
   CODEX_IMAGE_TURN_SETTINGS,
   closeManagedCodexAccountClient,
-} from '../../apps/backend/src/services/codexAppServer.js';
-import { LESSON_EVIDENCE_REASONING_EFFORT } from '../../apps/backend/src/services/lessonEvidenceVerification.js';
-import { LESSON_REVIEW_REASONING_EFFORT } from '../../apps/backend/src/services/lessonGenerationVerification.js';
-import { resolveLessonVisualModelConfig } from '../../apps/backend/src/services/lessonVisualModelConfig.js';
+} from '../../apps/backend/src/services/providers/codexAppServer.js';
+import { resolveLessonVisualModelConfig } from '../../apps/backend/src/services/visuals/lessonVisualModelConfig.js';
 import { PostgresWorkflowStore } from '../../apps/backend/src/workflows/persistence/postgresWorkflowStore.js';
 import {
   createWorkflowRuntimeComposition,

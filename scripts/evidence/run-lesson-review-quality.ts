@@ -5,21 +5,21 @@ import {
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
 } from '../../apps/backend/src/config/modelConfig.js';
-import {
-  closeManagedCodexAccountClient,
-  runCodexAppServerTurn,
-} from '../../apps/backend/src/services/codexAppServer.js';
-import { LESSON_EVIDENCE_REASONING_EFFORT } from '../../apps/backend/src/services/lessonEvidenceVerification.js';
-import { LessonGenerationCorrectionError } from '../../apps/backend/src/services/lessonGenerationCorrection.js';
+import { LessonGenerationCorrectionError } from '../../apps/backend/src/services/lesson-generation/lessonGenerationCorrection.js';
 import {
   generateLessonContent,
   reviewLessonContentDraftStrict,
-} from '../../apps/backend/src/services/lessonGenerationModel.js';
+} from '../../apps/backend/src/services/lesson-generation/lessonGenerationModel.js';
 import type {
   LessonContentDraft,
   LessonGenerationInput,
-} from '../../apps/backend/src/services/lessonGenerationTypes.js';
-import { LESSON_REVIEW_REASONING_EFFORT } from '../../apps/backend/src/services/lessonGenerationVerification.js';
+} from '../../apps/backend/src/services/lesson-generation/lessonGenerationTypes.js';
+import { LESSON_EVIDENCE_REASONING_EFFORT } from '../../apps/backend/src/services/lesson-review/lessonEvidenceVerification.js';
+import { LESSON_REVIEW_REASONING_EFFORT } from '../../apps/backend/src/services/lesson-review/lessonGenerationVerification.js';
+import {
+  closeManagedCodexAccountClient,
+  runCodexAppServerTurn,
+} from '../../apps/backend/src/services/providers/codexAppServer.js';
 import { getRetryDecision } from '../../apps/backend/src/workflows/retryPolicy.js';
 import { createProductionRegistry } from '../../apps/backend/src/workflows/runtime/workflowRuntimeComposition.js';
 import {

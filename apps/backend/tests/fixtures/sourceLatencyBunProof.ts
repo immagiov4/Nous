@@ -21,13 +21,13 @@ mock.module('ai', () => ({
     };
   },
 }));
-const originalTextModel = await import('../../src/services/aiSdkTextModel.ts');
+const originalTextModel = await import('../../src/services/providers/aiSdkTextModel.ts');
 const textModel = () => ({
   ...originalTextModel,
   createConfiguredTextModel: () => ({ model: {}, providerOptions: {} }),
 });
-mock.module('../../src/services/aiSdkTextModel.js', textModel);
-mock.module('../../src/services/aiSdkTextModel.ts', textModel);
+mock.module('../../src/services/providers/aiSdkTextModel.js', textModel);
+mock.module('../../src/services/providers/aiSdkTextModel.ts', textModel);
 process.env.NODE_ENV = 'test';
 process.env.AUTH_MODE = 'local-bypass';
 process.env.SUPABASE_SERVICE_ROLE_KEY = '';

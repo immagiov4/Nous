@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { prepareStrictStructuredOutput } from '../../src/services/strictStructuredOutput.js';
+import { prepareStrictStructuredOutput } from '../../src/services/providers/strictStructuredOutput.js';
 import {
   CoursePlanVerificationSchema,
   preVerificationCriteriaCourseGenerationStateSchemas,

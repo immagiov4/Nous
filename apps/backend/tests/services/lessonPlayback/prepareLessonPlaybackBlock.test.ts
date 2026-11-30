@@ -14,7 +14,7 @@ import type { ProjectLessonVisual } from '@shared/project/projectAsset';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { discreteMathCases } from '../../helpers/discreteMath';
 
-vi.mock('../../../src/services/speechPreparationCache.js', () => ({
+vi.mock('../../../src/services/speech/speechPreparationCache.js', () => ({
   speechPreparationCache: {
     resolve: async (
       _owner: string,
@@ -31,7 +31,7 @@ const { audio, sceneGeneration, motion, structured } = vi.hoisted(() => ({
   sceneGeneration: vi.fn(),
   motion: vi.fn(),
 }));
-vi.mock('../../../src/services/structuredGeneration.js', () => ({
+vi.mock('../../../src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: structured,
 }));
 vi.mock('../../../src/services/lessonPlayback/playbackAudio.js', async importOriginal => ({
@@ -53,7 +53,7 @@ import {
   prepareLessonPlaybackBlock,
   prepareLessonPlaybackVisuals,
 } from '../../../src/services/lessonPlayback/prepareLessonPlaybackBlock.js';
-import { MAX_TTS_TEXT_CHARS } from '../../../src/services/ttsClient.js';
+import { MAX_TTS_TEXT_CHARS } from '../../../src/services/speech/ttsClient.js';
 import { toStepFailure } from '../../../src/workflows/retryPolicy.js';
 import type { WorkflowProviderEffectExecutor } from '../../../src/workflows/types.js';
 import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/workflowSubstageDiagnostics.js';

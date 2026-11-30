@@ -15,7 +15,7 @@ vi.mock('../../apps/backend/src/config/env.js', () => {
   process.env.OPENROUTER_API_KEY = 'synthetic-key';
   return {};
 });
-vi.mock('../../apps/backend/src/services/structuredGeneration.js', () => ({
+vi.mock('../../apps/backend/src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: structured,
 }));
 vi.mock('../../apps/backend/src/services/lessonScenes/lessonSceneIconChoice.js', () => ({

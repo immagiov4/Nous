@@ -1,6 +1,6 @@
 import * as z from 'zod';
 
-import type { LessonGenerationCorrection } from '../services/lessonGenerationCorrection.js';
+import type { LessonGenerationCorrection } from '../services/lesson-generation/lessonGenerationCorrection.js';
 
 const ReviewRetrySchema = z.object({
   kind: z.literal('lesson-review-retry-v1'),

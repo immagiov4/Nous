@@ -17,14 +17,14 @@ import {
 import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
 import { getProjectStore } from '../projects/persistence/projectStore.js';
 import type { ProjectStore } from '../projects/persistence/types.js';
-import { readProjectLanguage } from '../services/lessonGenerationSources.js';
+import { readProjectLanguage } from '../services/lesson-generation/lessonGenerationSources.js';
 import {
   prepareLessonPlaybackBlock,
   prepareLessonPlaybackVisuals,
   validatePlaybackSceneTypes,
 } from '../services/lessonPlayback/prepareLessonPlaybackBlock.js';
-import { readLessonSpeechProvenance } from '../services/lessonSpeechSource.js';
-import { ttsClient } from '../services/ttsClient.js';
+import { readLessonSpeechProvenance } from '../services/speech/lessonSpeechSource.js';
+import { ttsClient } from '../services/speech/ttsClient.js';
 import { isPlaybackBlockReady, isPlaybackVisualReady } from './lessonPlaybackApi.js';
 import { createLessonPlaybackPersistence } from './lessonPlaybackPersistence.js';
 import { lessonPlaybackTargetKeys } from './lessonPlaybackTargets.js';

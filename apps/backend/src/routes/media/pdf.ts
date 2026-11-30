@@ -1,9 +1,9 @@
 import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
 // Exposes PDF upload and extraction routes.
 import { Router } from 'express';
-import { extractPdfImages } from '../../services/pdfImageExtractor.js';
-import { PDF_SOURCE_EXTRACTION_OPTIONS } from '../../services/pdfSourceLimits.js';
-import { extractPdfText } from '../../services/pdfTextExtractor.js';
+import { extractPdfImages } from '../../services/pdf/pdfImageExtractor.js';
+import { PDF_SOURCE_EXTRACTION_OPTIONS } from '../../services/pdf/pdfSourceLimits.js';
+import { extractPdfText } from '../../services/pdf/pdfTextExtractor.js';
 import {
   getPdfDataUrlByteLength,
   isPdfDataUrl,

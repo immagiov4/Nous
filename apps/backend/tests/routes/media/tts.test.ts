@@ -3,7 +3,7 @@ import express from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-vi.mock('../../../src/services/speechPreparationCache.js', () => ({
+vi.mock('../../../src/services/speech/speechPreparationCache.js', () => ({
   speechPreparationCache: {
     resolve: async (
       _owner: string,
@@ -15,13 +15,13 @@ vi.mock('../../../src/services/speechPreparationCache.js', () => ({
 }));
 
 const narration = vi.hoisted(() => vi.fn());
-vi.mock('../../../src/services/structuredGeneration.js', () => ({
+vi.mock('../../../src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: narration,
 }));
 
 const generateSpeech = vi.hoisted(() => vi.fn());
-vi.mock('../../../src/services/ttsClient.js', async original => {
-  const tts = await original<typeof import('../../../src/services/ttsClient.js')>();
+vi.mock('../../../src/services/speech/ttsClient.js', async original => {
+  const tts = await original<typeof import('../../../src/services/speech/ttsClient.js')>();
   return {
     ...tts,
     ttsClient: { generateSpeech, listModels: tts.ttsClient.listModels.bind(tts.ttsClient) },
@@ -36,7 +36,7 @@ const {
   resetModelConfigForTesting,
   saveModelProfiles,
 } = modelConfig;
-const { MAX_TTS_TEXT_CHARS, ttsClient } = await import('../../../src/services/ttsClient.js');
+const { MAX_TTS_TEXT_CHARS, ttsClient } = await import('../../../src/services/speech/ttsClient.js');
 const LITE_MODEL = 'google/gemini-3.8-flash-lite-tts';
 const FLASH_MODEL = 'google/gemini-3.8-flash-tts';
 

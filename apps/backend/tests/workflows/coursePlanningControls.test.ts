@@ -9,8 +9,8 @@ import {
   resolveCoursePlanningTreatment,
 } from '@shared/course/coursePlanningInstructions';
 import { describe, expect, test } from 'vitest';
-import { buildLessonGenerationInput } from '../../src/services/lessonGenerationPreparation';
-import { buildLessonGenerationReferenceContext } from '../../src/services/lessonGenerationPrompt';
+import { buildLessonGenerationInput } from '../../src/services/lesson-generation/lessonGenerationPreparation';
+import { buildLessonGenerationReferenceContext } from '../../src/services/lesson-generation/lessonGenerationPrompt';
 import { buildCoursePlanOutput } from '../../src/workflows/courseGenerationPlanning';
 import { CourseResearchStateSchema } from '../../src/workflows/courseGenerationWorkflowContract';
 

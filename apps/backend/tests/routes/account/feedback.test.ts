@@ -5,11 +5,11 @@ import { createApp } from '../../../src/index.js';
 import {
   FeedbackService,
   setFeedbackServiceForTesting,
-} from '../../../src/services/feedbackService.js';
+} from '../../../src/services/feedback/feedbackService.js';
 import {
   FeedbackRateLimitError,
   type StoredFeedbackReport,
-} from '../../../src/services/feedbackStore.js';
+} from '../../../src/services/feedback/feedbackStore.js';
 import { signSupabaseJwt } from '../../helpers/auth.js';
 
 const ORIGINAL_ENV = { ...process.env };

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('../../../../', import.meta.url));
-const { runPdfPageTask } = await import(`${repo}/apps/backend/src/services/pdfPageTask.ts`);
+const { runPdfPageTask } = await import(`${repo}/apps/backend/src/services/pdf/pdfPageTask.ts`);
 const { buildPdfTextDataUrl } = await import(`${repo}/apps/backend/tests/fixtures/pdfText.ts`);
 const data = Buffer.from(buildPdfTextDataUrl().split(',')[1], 'base64');
 console.log('runtime', process.versions.bun, process.execPath);

@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../apps/backend/src/config/modelConfig.js';
-import { verifyLessonEvidence } from '../../apps/backend/src/services/lessonEvidenceVerification.js';
-import { LessonGenerationCorrectionError } from '../../apps/backend/src/services/lessonGenerationCorrection.js';
+import { LessonGenerationCorrectionError } from '../../apps/backend/src/services/lesson-generation/lessonGenerationCorrection.js';
+import { verifyLessonEvidence } from '../../apps/backend/src/services/lesson-review/lessonEvidenceVerification.js';
 import { startModelExchange } from '../../apps/backend/src/workflows/modelExchanges.js';
 import { recordWorkflowAiUsage } from '../../apps/backend/src/workflows/workflowAiMetering.js';
 import type { WorkflowPublicRunState } from '../../apps/backend/src/workflows/workflowReadModel.js';
@@ -22,12 +22,15 @@ vi.mock('../development/git-identity.js', () => ({
   readGitIdentity: () => ({ commitSha: 'test-commit', dirty: true }),
 }));
 
-vi.mock('../../apps/backend/src/services/lessonEvidenceVerification.js', async importOriginal => ({
-  ...(await importOriginal<
-    typeof import('../../apps/backend/src/services/lessonEvidenceVerification.js')
-  >()),
-  verifyLessonEvidence: vi.fn(),
-}));
+vi.mock(
+  '../../apps/backend/src/services/lesson-review/lessonEvidenceVerification.js',
+  async importOriginal => ({
+    ...(await importOriginal<
+      typeof import('../../apps/backend/src/services/lesson-review/lessonEvidenceVerification.js')
+    >()),
+    verifyLessonEvidence: vi.fn(),
+  })
+);
 
 const context: RunEvidenceContext = {
   scenario: 'fixture',
