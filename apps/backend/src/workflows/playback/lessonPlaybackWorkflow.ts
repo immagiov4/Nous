@@ -85,7 +85,8 @@ export interface LessonPlaybackServices {
       LessonPlaybackResult,
       WorkflowExecutionDefaults,
       LessonPlaybackServices
-    >
+    >,
+    preserveCanonicalNarration?: boolean
   ) => Promise<void>;
 }
 
@@ -169,7 +170,7 @@ export const createLessonPlaybackWorkflow = (
     run: async ({ input }) => input,
     commit: async context => {
       if (!audioFirst || !context.input.target.visualOnly)
-        await context.services.persistPlayback(context);
+        await context.services.persistPlayback(context, ...(audioFirst ? [true] : []));
     },
   });
   const prepareVisual = step<
@@ -198,7 +199,7 @@ export const createLessonPlaybackWorkflow = (
     inputSchema: resultSchema,
     outputSchema: resultSchema,
     run: async ({ input }) => input,
-    commit: context => context.services.persistPlayback(context),
+    commit: context => context.services.persistPlayback(context, true),
   });
   const align = step<
     typeof resultSchema,

@@ -75,6 +75,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         userId,
       };
       const { run } = await startWorkflowRun({
+        dedupeKey: JSON.stringify([sessionId, projectId, blockIndex]),
         input: { ...target, voice: 'Kore', model: 'test-tts' },
         projectId,
         registry,
@@ -142,6 +143,28 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
           await transaction`select status from public.workflow_runs where id = ${published}`;
         expect(run?.status).toBe('queued');
       });
+      await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;
+      const queued = await start(context, 12, 0);
+      const duringMaintenance = await sql.begin(async transaction => {
+        await transaction`lock table public.lesson_playback_decisions in access exclusive mode`;
+        const claim = claimNext(1);
+        const beforeUnlock = await Promise.race([claim, Bun.sleep(500).then(() => null)]);
+        return { claim, beforeUnlock };
+      });
+      await duringMaintenance.claim;
+      expect(duringMaintenance.beforeUnlock?.runId).toBe(queued);
+
+      await sql`update public.workflow_node_runs set lease_expires_at = now() - interval '1 second'
+        where run_id = ${queued} and status = 'running'`;
+      const canProceed = await start(peer, 13, 0);
+      expect((await claimNext(1))?.runId).toBe(canProceed);
+
+      const joining = await start(context, 14, 0);
+      await sql.begin(async transaction => {
+        await transaction`delete from public.lesson_playback_decisions where run_id = ${joining}`;
+        expect(await start(context, 14, 0)).toBe(joining);
+      });
+      expect((await claimNext(2 ** 31))?.runId).toBe(joining);
     } finally {
       await sql`delete from public.lesson_playback_decisions where session_id = ${sessionId}`;
       await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;

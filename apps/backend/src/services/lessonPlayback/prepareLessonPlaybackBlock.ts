@@ -9,6 +9,7 @@ import {
   motionTargets,
   type PlaybackContentBlock,
   type PlaybackMotionEvent,
+  resolvePlaybackNarration,
 } from '@shared/playback/lessonPlayback';
 import {
   LessonSceneSchema,
@@ -278,6 +279,11 @@ const generateNarratedScene = async (
   return {};
 };
 
+/** Determine whether the authored visuals already cover the passage. */
+export const retainsAuthoredPlaybackVisuals = (input: PrepareLessonPlaybackBlockInput) =>
+  !getPlaybackFormulaMarkdown(input.block, input.lesson.sources) &&
+  Boolean(existingScenes(input).length || hasNonSceneSourceVisual(input));
+
 const prepareScene = async (
   input: PrepareLessonPlaybackBlockInput,
   onValidatedScene?: (scene: LessonScene) => void
@@ -309,7 +315,14 @@ export const prepareLessonPlaybackBlock = async (
   signal.throwIfAborted();
   validatePlaybackText(input.block.speech);
   if (!audioOnly) validatePlaybackSceneTypes(input);
-  const speechRequest = { ...input, sourceProvenance: input.lesson.sourceProvenance };
+  const speechRequest = {
+    ...input,
+    block:
+      audioOnly && !input.block.audio.length
+        ? { ...input.block, prepared: undefined }
+        : input.block,
+    sourceProvenance: input.lesson.sourceProvenance,
+  };
   const speech = await (input.diagnostics?.run('playback-speech', () =>
     prepareSpeech(speechRequest)
   ) ?? prepareSpeech(speechRequest));
@@ -325,7 +338,10 @@ export const prepareLessonPlaybackBlock = async (
   if (audioOnly) {
     const audio = await prepareRecording();
     signal.throwIfAborted();
-    return { prepared: input.block.prepared ?? { motion: [], ...narration }, audio };
+    const saved = input.block.prepared;
+    const keepsVisualTiming = resolvePlaybackNarration(input.block).speech === speech.block.speech;
+    const prepared = keepsVisualTiming ? saved : undefined;
+    return { prepared: { motion: [], ...prepared, ...narration }, audio };
   }
   // Audio does not depend on the scene, so both are prepared at the same time. Both settle
   // before a failure propagates, so a retry never overlaps paid work still in flight.

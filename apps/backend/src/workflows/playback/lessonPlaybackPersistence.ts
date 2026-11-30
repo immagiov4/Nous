@@ -1,4 +1,8 @@
-import { playbackSceneImageAssets } from '@shared/playback/lessonPlayback';
+import {
+  type LessonPlaybackBlock,
+  playbackSceneImageAssets,
+  resolvePlaybackNarration,
+} from '@shared/playback/lessonPlayback';
 import { isRetiredLessonScene } from '@shared/playback/lessonScene';
 import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
 import type { ProjectAssetWriter } from '../../projects/assets/projectAsset.js';
@@ -22,7 +26,8 @@ import type { LessonPlaybackResult, LessonPlaybackServices } from './lessonPlayb
 
 export const buildLessonPlaybackCommitPatch = (
   project: LockedProjectSnapshot,
-  result: LessonPlaybackResult
+  result: LessonPlaybackResult,
+  preserveCanonicalNarration = false
 ): Omit<ProjectPatch, 'updatedAt'> | null => {
   const { target, block } = result;
   const section = findProjectLessonSection(project.snapshot, target.sectionId);
@@ -52,6 +57,16 @@ export const buildLessonPlaybackCommitPatch = (
         ...playback,
         blocks: playback.blocks.map(saved => {
           if (saved.id !== block.id) return saved;
+          if (preserveCanonicalNarration && visualOnly && hasDifferentNarration(saved, block))
+            return saved;
+          if (preserveCanonicalNarration && !visualOnly && hasDifferentNarration(saved, block)) {
+            if (saved.audio.length)
+              throw failPermanently({
+                code: 'lesson_playback_stale',
+                message: 'The saved narration changed during playback preparation.',
+              });
+            return { ...saved, prepared: block.prepared, audio: block.audio };
+          }
           let prepared = saved.prepared ?? block.prepared;
           const needsSections =
             preparedVisual?.sections &&
@@ -93,13 +108,17 @@ export const buildLessonPlaybackCommitPatch = (
   };
 };
 
+function hasDifferentNarration(saved: LessonPlaybackBlock, incoming: LessonPlaybackBlock): boolean {
+  return resolvePlaybackNarration(saved).speech !== resolvePlaybackNarration(incoming).speech;
+}
+
 export const createLessonPlaybackPersistence =
   (dependencies: {
     assets: Pick<ProjectAssetWriter, 'adoptNodeAssets'>;
     patchProject?: typeof patchProjectInTransaction;
     appendRevision?: typeof appendProjectRevisionNotification;
   }): LessonPlaybackServices['persistPlayback'] =>
-  async ({ diagnostics, execution, input, transaction }) => {
+  async ({ diagnostics, execution, input, transaction }, preserveCanonicalNarration) => {
     diagnostics?.observePlayback?.({});
     const run = <Result>(
       name: Parameters<NonNullable<typeof diagnostics>['run']>[0],
@@ -121,7 +140,8 @@ export const createLessonPlaybackPersistence =
     if (assetOwner && !target.visualOnly && !imageAssetIds?.length)
       await adoptAssets(assetOwner, audioAssetIds);
     const saved = await (dependencies.patchProject ?? patchProjectInTransaction)(transaction, {
-      buildPatch: project => buildLessonPlaybackCommitPatch(project, input),
+      buildPatch: project =>
+        buildLessonPlaybackCommitPatch(project, input, preserveCanonicalNarration),
       ...(assetOwner &&
         imageAssetIds?.length && {
           beforeRevisionWrite: async snapshot => {

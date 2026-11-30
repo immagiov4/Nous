@@ -92,14 +92,12 @@ function recordingTimingUpdate(incoming: Playback, activeBlockId?: string) {
   const merge = (block: LessonPlaybackBlock) => {
     const saved = byId.get(block.id);
     const aligned = mergeRecordingAlignment(block, saved);
-    if (
-      block.id === activeBlockId ||
-      block.prepared?.scene ||
-      block.prepared?.textOnlyRanges?.length
-    )
-      return aligned;
+    if (block.id === activeBlockId) return aligned;
     const prepared = saved?.prepared;
-    return prepared?.scene || prepared?.textOnlyRanges?.length ? { ...aligned, prepared } : aligned;
+    const hasSavedVisual = prepared?.scene || prepared?.textOnlyRanges?.length;
+    return hasSavedVisual && JSON.stringify(block.prepared) !== JSON.stringify(prepared)
+      ? { ...aligned, prepared }
+      : aligned;
   };
   return {
     merge,
@@ -393,6 +391,13 @@ export function useLessonPlayback({
         // A user start can begin at a seek offset; only continuous boundaries have elapsed audio.
         const elapsed = lastPassage.current < 0 ? 0 : position.time;
         lastPassage.current = position.index;
+        const latestRevision = latestRecordingTimings.current;
+        const playback = playbackRef.current;
+        if (latestRevision && playback?.lessonKey === latestRevision.lessonKey) {
+          const update = recordingTimingUpdate(latestRevision);
+          playbackRef.current = { ...playback, blocks: update.blocks(playback.blocks) };
+          setBlocks(update.blocks);
+        }
         const now = performance.now();
         const prepared = ready.current.get(
           `${playbackRef.current?.lessonKey}:${position.index}:${latest.current.voice}`

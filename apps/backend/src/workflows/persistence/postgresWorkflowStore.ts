@@ -27,7 +27,7 @@ import type { WorkflowStartMaterialization } from './materialization.js';
 import { PostgresDiagnosticSnapshotStore } from './postgresDiagnosticSnapshotStore.js';
 import {
   createPostgresPlaybackObservations,
-  insertPlaybackDecision,
+  insertPlaybackDecisionDuringAdmission,
   warnPlaybackDecisionError,
 } from './postgresPlaybackObservations.js';
 import { PostgresProjectRevisionInbox } from './postgresProjectRevisionInbox.js';
@@ -482,13 +482,9 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
       const { playbackDecision } = input;
       const recordPlaybackDeadline = async (runId: string) => {
         if (!playbackDecision) return;
-        await sql
-          .savepoint(async transaction => {
-            // Observation contention must never hold the run's identity lock.
-            await transaction`lock table public.lesson_playback_decisions in row exclusive mode nowait`;
-            await insertPlaybackDecision(transaction, { ...playbackDecision, runId });
-          })
-          .catch(error => warnPlaybackDecisionError(error, runId));
+        await insertPlaybackDecisionDuringAdmission(sql, { ...playbackDecision, runId }).catch(
+          error => warnPlaybackDecisionError(error, runId)
+        );
       };
       await lockRunIdentity(sql, input);
 

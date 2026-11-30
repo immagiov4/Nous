@@ -119,7 +119,7 @@ export const waitForLessonPlayback = async (
   signal: AbortSignal,
   {
     optionalPreparation = false,
-    allowEarlyPersistence = true,
+    allowEarlyPersistence = !optionalPreparation,
   }: { optionalPreparation?: boolean; allowEarlyPersistence?: boolean } = {}
 ) => {
   let changed = false;
@@ -143,7 +143,6 @@ export const waitForLessonPlayback = async (
       if (run.id !== runId || run.projectId !== projectId) throw new Error(PLAYBACK_ERROR);
       const persisted =
         allowEarlyPersistence &&
-        !optionalPreparation &&
         nodes?.some(node => node.definitionId === 'persist-block' && node.status === 'completed');
       return { ...run, persisted };
     };

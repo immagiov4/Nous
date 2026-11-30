@@ -459,6 +459,7 @@ function PlaybackPassage({
   seekRevision = 0,
   loading = false,
   requestMissingVisual = true,
+  deferNewVisual = false,
   questionContextRef,
 }: Readonly<{
   lessonKey?: string;
@@ -474,6 +475,7 @@ function PlaybackPassage({
   seekRevision?: number;
   loading?: boolean;
   requestMissingVisual?: boolean;
+  deferNewVisual?: boolean;
   questionContextRef?: RefObject<(() => PlaybackQuestionContext) | null>;
 }>) {
   const source = useMemo(() => captionSource(block, sources), [block, sources]);
@@ -729,6 +731,10 @@ function PlaybackPassage({
   ]);
   const needsVisual = visualCandidates.length === 0 && !visualTimeline?.length;
   const { projectId, activeSectionId: sectionId } = content;
+  const deferVisual = useRef(deferNewVisual);
+  useLayoutEffect(() => {
+    deferVisual.current = deferNewVisual;
+  }, [deferNewVisual]);
   useEffect(() => {
     if (!requestMissingVisual || !needsVisual || !projectId || !sectionId) return;
     const controller = new AbortController();
@@ -739,7 +745,7 @@ function PlaybackPassage({
       )
       .then(
         prepared => {
-          if (!signal.aborted) setPreparedVisual(prepared);
+          if (!signal.aborted && !deferVisual.current) setPreparedVisual(prepared);
         },
         error => {
           if (!signal.aborted) console.warn('Playback visual preparation failed.', error);

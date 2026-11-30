@@ -21,6 +21,7 @@ import { readProjectLanguage } from '../../services/lesson-generation/lessonGene
 import {
   prepareLessonPlaybackBlock,
   prepareLessonPlaybackVisuals,
+  retainsAuthoredPlaybackVisuals,
   validatePlaybackSceneTypes,
 } from '../../services/lessonPlayback/prepareLessonPlaybackBlock.js';
 import { readLessonSpeechProvenance } from '../../services/speech/lessonSpeechSource.js';
@@ -48,6 +49,19 @@ function canReusePreparation(
   return isPlaybackBlockReady(block, ttsClient.resolveVoice(input.model, input.voice), input.model);
 }
 
+function ownsVisualFollowup(input: LessonPlaybackInput, block: LessonPlaybackBlock): boolean {
+  const first = block.audio[0];
+  return (
+    first?.model === input.model && first.voice === ttsClient.resolveVoice(input.model, input.voice)
+  );
+}
+
+function prepareRecording(
+  input: Parameters<typeof prepareLessonPlaybackBlock>[0],
+  audioOnly: boolean
+) {
+  return audioOnly ? prepareLessonPlaybackBlock(input, true) : prepareLessonPlaybackBlock(input);
+}
 function newPlaybackImageAssetIds(
   block: LessonPlaybackBlock,
   prepared: LessonPlaybackBlock['prepared'],
@@ -178,7 +192,10 @@ export const createProductionLessonPlaybackServices = (
       (!supportsTextOnlyVisuals &&
         Boolean(candidate.prepared && getPlaybackFormulaMarkdown(candidate, lesson.sources)) &&
         hasPreparedVisualSections(candidate, visualSources));
-    if (canReusePreparation(input, block, visualReady, phase === 'audio')) {
+    if (
+      canReusePreparation(input, block, visualReady, phase === 'audio') ||
+      (phase === 'visual-followup' && !ownsVisualFollowup(input, block))
+    ) {
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     }
     if (!providerEffect) throw new Error('Playback preparation requires durable provider results.');
@@ -254,7 +271,10 @@ export const createProductionLessonPlaybackServices = (
           },
           true
         );
-        if (!visualReady({ ...block, prepared }))
+        if (
+          !visualReady({ ...block, prepared }) &&
+          !(phase === 'visual-followup' && retainsAuthoredPlaybackVisuals(preparationInput))
+        )
           throw failPermanently({
             code: 'lesson_playback_scene_invalid',
             message: 'No usable passage visual was prepared.',
@@ -267,7 +287,7 @@ export const createProductionLessonPlaybackServices = (
         };
       });
     }
-    const prepared = await prepareLessonPlaybackBlock(preparationInput, phase === 'audio');
+    const prepared = await prepareRecording(preparationInput, phase === 'audio');
     const { bytes, mediaType, ...audio } = prepared.audio;
     const imageAssetIds = newPlaybackImageAssetIds(
       block,

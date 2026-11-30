@@ -1556,6 +1556,10 @@ test('skips a visual that arrives during its passage and adopts it for a later p
   act(() => audio.moveTo(1));
   expect(result.current.index).toBe(1);
   expect(audio.start).toHaveBeenCalledOnce();
+  await act(async () => result.current.seek(0));
+  await waitFor(() =>
+    expect(result.current.blocks[0].prepared?.scene).toEqual(sceneBlocks[0].prepared.scene)
+  );
 });
 
 test('keeps drawing an available scene while narration plays', async () => {
