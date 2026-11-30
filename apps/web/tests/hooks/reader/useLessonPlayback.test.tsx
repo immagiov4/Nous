@@ -1541,7 +1541,11 @@ test('retains an alignment notification received while the recording is decoding
 });
 
 test('a visual revision cannot replace the narration used in a newer recording', async () => {
-  const [unrecorded] = segmentLessonPlayback([{ type: 'markdown', markdown: 'Il valore è $x$.' }]);
+  const lessonKey = 'a'.repeat(64);
+  const [unrecorded] = LessonPlaybackResponseSchema.parse({
+    lessonKey,
+    blocks: segmentLessonPlayback([{ type: 'markdown', markdown: 'Il valore è $x$.' }]),
+  }).blocks;
   const spokenMath = [{ formula: '$x$', spoken: 'ics' }];
   const recording = {
     ...unrecorded,
@@ -1549,7 +1553,7 @@ test('a visual revision cannot replace the narration used in a newer recording',
     prepared: { motion: [], spokenMath },
   };
   vi.mocked(getLessonPlayback).mockResolvedValue({
-    lessonKey: 'a'.repeat(64),
+    lessonKey,
     blocks: [unrecorded],
   });
   vi.mocked(prepareLessonPlayback).mockResolvedValue({
@@ -1567,7 +1571,7 @@ test('a visual revision cannot replace the narration used in a newer recording',
   });
   await waitFor(() => expect(audio.decode).toHaveBeenCalled());
   vi.mocked(getLessonPlayback).mockResolvedValueOnce({
-    lessonKey: 'a'.repeat(64),
+    lessonKey,
     blocks: [{ ...unrecorded, prepared: sceneBlocks[0].prepared }],
   });
   const notify = vi.mocked(subscribeToPlaybackChanges).mock.calls.at(-1)?.[1];
