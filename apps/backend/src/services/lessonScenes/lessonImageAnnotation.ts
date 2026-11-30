@@ -1,9 +1,9 @@
-import { findLessonSceneProblems, type GeometryLessonScene } from '@shared/lessonScene';
-import { studioReaderCues } from '@shared/lessonSceneAnimation';
 import { readerStudioViewports } from '@shared/lessonStudios/chartDimensions';
 import { checkImageAnnotation } from '@shared/lessonStudios/imageAnnotateDraw';
 import { ImageAnnotateSpecSchema } from '@shared/lessonStudios/imageAnnotateSpec';
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import { findLessonSceneProblems, type GeometryLessonScene } from '@shared/playback/lessonScene';
+import { studioReaderCues } from '@shared/playback/lessonSceneAnimation';
+import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import * as z from 'zod';
 import { runWithWorkflowAiCallAttribution } from '../../workflows/modelExchanges.js';
 import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';

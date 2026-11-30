@@ -1,5 +1,5 @@
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
-import type { SourcePreparationProgress } from '@shared/sourcePreparation';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 import { translateUiMessage } from '../../../i18n/uiMessages';
 import type { ProjectSnapshot, ProjectSourceWarning, ProjectWriteOptions } from '../../../types';
 import { readZipDirectory, readZipEntryStream, ZIP_DEFLATE_METHOD } from '../archive/zipDirectory';

@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { EMPTY_ACCOUNT_PREFERENCES } from '@shared/accountPreferences';
-import { PERSISTED_VALUE_SETS, type PersistedValue } from '@shared/persistedValueSets';
+import { EMPTY_ACCOUNT_PREFERENCES } from '@shared/account/accountPreferences';
+import { PERSISTED_VALUE_SETS, type PersistedValue } from '@shared/account/persistedValueSets';
 import type { JSONValue } from 'postgres';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { PostgresAccountStore } from '../../src/account/accountStore.js';

@@ -2,7 +2,7 @@ import {
   PLAYBACK_DECISION_HEADER,
   PlaybackDecisionSchema,
   PlaybackStallSchema,
-} from '@shared/lessonPlaybackObservations';
+} from '@shared/playback/lessonPlaybackObservations';
 import { Router } from 'express';
 import * as z from 'zod';
 

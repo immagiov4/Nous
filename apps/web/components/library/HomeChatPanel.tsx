@@ -1,4 +1,4 @@
-import type { SourcePreparationProgress } from '@shared/sourcePreparation';
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 import type { UIMessage } from 'ai';
 import type {
   HomeChatMode,

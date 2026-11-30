@@ -1,7 +1,7 @@
 import {
   ORIGINAL_COURSE_ARCHIVE_SOURCE_NOTE,
   ORIGINAL_COURSE_SOURCE_NOTE,
-} from '@shared/lessonSourceContract';
+} from '@shared/source/lessonSourceContract';
 import { motion } from 'framer-motion';
 import {
   Archive,

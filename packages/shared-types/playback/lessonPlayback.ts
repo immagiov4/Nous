@@ -1,12 +1,12 @@
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
-import { MAX_TTS_TEXT_CHARS } from './lessonGenerationPolicy';
+import { MAX_TTS_TEXT_CHARS } from '../lesson/lessonGenerationPolicy';
+import { lessonSceneImageAsset, type ProjectAssetRef } from '../project/projectAsset';
+import { projectMarkdownRenderingControls } from '../text/markdownControlCharacters';
+import { getMarkdownMathRangeAt } from '../text/markdownMathSyntax';
 import { isAnimatedLessonScene, isStudioLessonScene, type LessonScene } from './lessonScene';
-import { projectMarkdownRenderingControls } from './markdownControlCharacters';
-import { getMarkdownMathRangeAt } from './markdownMathSyntax';
 import type { PlaybackWordAlignment } from './playbackWordTiming';
-import { lessonSceneImageAsset, type ProjectAssetRef } from './projectAsset';
 
 /** UTF-16 offsets, end exclusive. */
 export interface PlaybackRange {

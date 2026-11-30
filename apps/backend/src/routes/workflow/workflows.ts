@@ -1,7 +1,7 @@
 import {
   PLAYBACK_CANCELLATION_CAUSE_HEADER,
   PlaybackCancellationCauseSchema,
-} from '@shared/lessonPlaybackObservations';
+} from '@shared/playback/lessonPlaybackObservations';
 import { type NextFunction, type Request, type Response, Router } from 'express';
 import * as z from 'zod';
 

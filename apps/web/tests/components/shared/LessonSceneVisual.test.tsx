@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 
-import { type LessonScene, LessonSceneSchema } from '@shared/lessonScene';
-import type { ProjectLessonVisual } from '@shared/projectAsset';
+import { type LessonScene, LessonSceneSchema } from '@shared/playback/lessonScene';
+import type { ProjectLessonVisual } from '@shared/project/projectAsset';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 

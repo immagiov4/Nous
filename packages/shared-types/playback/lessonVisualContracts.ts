@@ -5,7 +5,7 @@ import {
   MAX_VISUAL_LESSON_CHARS,
   NOUS_ARTIFACT_VISUAL_STYLE_CONTRACT,
   VISUAL_FORMAT_SELECTION_RULE,
-} from './lessonGenerationPolicy';
+} from '../lesson/lessonGenerationPolicy';
 
 export interface HtmlArtifactImageRequest {
   alt: string;

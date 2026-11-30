@@ -1,8 +1,8 @@
-import type { CurriculumArtifactRef } from '@shared/curriculum.js';
+import type { CurriculumArtifactRef } from '@shared/course/curriculum.js';
 import {
   DiagnosticSnapshotRefSchema,
   type PriorKnowledgePlanningInput,
-} from '@shared/priorKnowledgePlanning.js';
+} from '@shared/course/priorKnowledgePlanning.js';
 import * as z from 'zod';
 import {
   type DiagnosticCollection,

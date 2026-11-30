@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { SOURCE_PREPARATION_CONFLICT_CODE } from '@shared/sourcePreparation';
+import { SOURCE_PREPARATION_CONFLICT_CODE } from '@shared/source/sourcePreparation';
 
 import type { Request, Response } from 'express';
 import { expect, test, vi } from 'vitest';

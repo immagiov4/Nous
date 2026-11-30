@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { COURSE_INTERVIEW_EVENT_SCHEMA_VERSION } from '@shared/courseInterviewContract.js';
+import { COURSE_INTERVIEW_EVENT_SCHEMA_VERSION } from '@shared/course/courseInterviewContract.js';
 import {
   createLessonPlaybackBlockSchema,
   HistoricalLessonSceneSchemas,
   LessonSceneSchema,
-} from '@shared/lessonPlaybackSchema';
+} from '@shared/playback/lessonPlaybackSchema';
 import {
   FrozenComparisonIntegrationSceneSchema,
   FrozenConceptLayoutSceneSchema,
@@ -12,7 +12,7 @@ import {
   FrozenUnlinkedFormulaSceneSchema,
   STACK_SCENE_MAX_STAGES_V29,
   supportsComparisonRelations,
-} from '@shared/lessonScene';
+} from '@shared/playback/lessonScene';
 import { readCurrentAccountPreferences } from '../../account/accountStore.js';
 import {
   getGlobalModelConfig,

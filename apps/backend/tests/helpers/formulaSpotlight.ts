@@ -1,5 +1,5 @@
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import type { LessonScene } from '@shared/lessonScene';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import type { LessonScene } from '@shared/playback/lessonScene';
 
 // Raw notation stays ASCII; ordinary prose preserves Unicode cue anchors in the Bun command.
 export const FORMULA_SPOTLIGHT_MARKDOWN =

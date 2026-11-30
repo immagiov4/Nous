@@ -1,5 +1,5 @@
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
-import { isSafeZipEntryPath, updateZipCrc32 } from '@shared/zipSafety';
+import { isSafeZipEntryPath, updateZipCrc32 } from '@shared/project/zipSafety';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
 
 export const ZIP_DEFLATE_METHOD = 8;
 const ZIP_END_BYTES = 22;

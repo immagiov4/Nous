@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import {
   LIBRARY_ARCHIVE_FORMAT,
   LIBRARY_EXPORT_RETENTION_ERROR_CODE,
-} from '@shared/libraryExportContract';
+} from '@shared/project/libraryExportContract';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LibraryExportCoordinator } from '../../../src/projects/library/libraryExportCoordinator.js';
 import { createLibraryExportDelivery } from '../../../src/projects/library/libraryExportDelivery.js';

@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
-import { assessPdfTextQuality } from '@shared/pdfTextQuality';
-import { createSourceArchivePreview } from '@shared/sourceArchivePreview';
+import { assessPdfTextQuality } from '@shared/pdf/pdfTextQuality';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
+import { createSourceArchivePreview } from '@shared/source/sourceArchivePreview';
 import type {
   SourceArchivePdfWarningDetail,
   SourceArchivePdfWarningReason,
-} from '@shared/sourceArchiveWarnings';
+} from '@shared/source/sourceArchiveWarnings';
 import JSZip from 'jszip';
 import { PDF_SOURCE_EXTRACTION_OPTIONS } from '../../services/pdfSourceLimits.js';
 import {

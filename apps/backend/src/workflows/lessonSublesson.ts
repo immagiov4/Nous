@@ -1,18 +1,18 @@
 import {
   LESSON_INSTRUCTION_PACK_IDS,
   LESSON_INSTRUCTION_PACK_SELECTION_RULES,
-} from '@shared/lessonInstructionPacks';
+} from '@shared/lesson/lessonInstructionPacks';
 import {
   ASSESSMENT_SOURCE_ARCHIVE_PREVIEW_BUDGET_CHARS,
   formatSourceArchiveIndex,
   SOURCE_ARCHIVE_TOOL_STEP_LIMIT,
-} from '@shared/sourceArchiveIndex';
+} from '@shared/source/sourceArchiveIndex';
 import {
   resolveSourceArchiveSelection,
   SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES,
   SourceArchiveSelectorContractError,
-} from '@shared/sourceArchiveSelectors';
-import { sourceTextStartOffset } from '@shared/sourceTextSlice';
+} from '@shared/source/sourceArchiveSelectors';
+import { sourceTextStartOffset } from '@shared/source/sourceTextSlice';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../config/modelConfig.js';
 import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';

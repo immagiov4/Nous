@@ -1,4 +1,4 @@
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { fetchWithSupabaseAuth } from '../../../../services/auth/supabaseAuth.ts';

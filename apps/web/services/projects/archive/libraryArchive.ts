@@ -7,15 +7,15 @@ import {
   LIBRARY_ARCHIVE_VERSION,
   type LibraryArchiveManifest,
   type LibraryArchiveProjectEntry,
-} from '@shared/libraryExportContract';
-import { buildOrderedSiblingItems } from '@shared/libraryOrdering';
+} from '@shared/project/libraryExportContract';
+import { buildOrderedSiblingItems } from '@shared/project/libraryOrdering';
 import {
   getZipTotalUncompressedBytes,
   loadZipSafely,
   readZipEntryBytesWithinLimit,
   readZipEntryTextWithinLimit,
   ZipEntryTooLargeError,
-} from '@shared/zipSafety';
+} from '@shared/project/zipSafety';
 import JSZip from 'jszip';
 import type { LibraryFolder, LibraryPlacement, ProjectSnapshot } from '../../../types.ts';
 import { isRecord } from '../../../utils/records.ts';

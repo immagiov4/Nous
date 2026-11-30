@@ -1,29 +1,29 @@
-import { type FormulaSpotlightData, resolveFormulaReferences } from '@shared/formulaSpotlight';
+import { MAX_STUDIO_CUE_LAG_MS } from '@shared/lessonStudios/traceTiming';
 import {
   type LessonPlaybackBlock,
   type PlaybackMotionEvent,
   type PlaybackRange,
   type PlaybackVisual,
   plannedStudioNarration,
-} from '@shared/lessonPlayback';
+} from '@shared/playback/lessonPlayback';
 import {
   type AnimatedLessonScene,
   isAnimatedLessonScene,
   isStudioLessonScene,
   type LessonScene,
-} from '@shared/lessonScene';
+} from '@shared/playback/lessonScene';
 import {
   cueTimes,
   playbackMode,
   type StudioNarrationCue,
   studioCueOffset,
-} from '@shared/lessonSceneAnimation';
-import { MAX_STUDIO_CUE_LAG_MS } from '@shared/lessonStudios/traceTiming';
+} from '@shared/playback/lessonSceneAnimation';
 import {
   alignedRangeTime,
   type alignedWordTimes,
   narrationWords,
-} from '@shared/playbackWordTiming';
+} from '@shared/playback/playbackWordTiming';
+import { type FormulaSpotlightData, resolveFormulaReferences } from '@shared/text/formulaSpotlight';
 
 export const MOTION_TIMING = { transitionMs: 420, stepMs: 2400, holdMs: 1600, maxFocusMs: 4000 };
 const REVEAL_DURATION_MS = 700;

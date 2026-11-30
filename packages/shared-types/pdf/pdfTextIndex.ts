@@ -1,3 +1,4 @@
+import { sourceTextEndOffset, sourceTextStartOffset } from '../source/sourceTextSlice';
 import {
   PDF_PLAN_EDGE_EXCLUSION_RATIO,
   PDF_PLAN_MAX_EDGE_PAGES,
@@ -14,7 +15,6 @@ import {
   resolveChunkPageSpanFromLayout,
 } from './pdfTextLayout';
 import { formatPdfTranscriptionMarker } from './pdfTranscription';
-import { sourceTextEndOffset, sourceTextStartOffset } from './sourceTextSlice';
 
 export type { PdfTextPage } from './pdfTextLayout';
 

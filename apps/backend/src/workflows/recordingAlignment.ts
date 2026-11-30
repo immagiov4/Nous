@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { resolvePlaybackNarration } from '@shared/lessonPlayback';
-import { PlaybackWordAlignmentSchema } from '@shared/lessonPlaybackSchema';
+import { resolvePlaybackNarration } from '@shared/playback/lessonPlayback';
+import { PlaybackWordAlignmentSchema } from '@shared/playback/lessonPlaybackSchema';
 import * as z from 'zod';
 import type { ProjectAssetReader } from '../projects/assets/projectAssetReader.js';
 import { readLessonPlayback } from '../projects/lessons/lessonPlayback.js';
@@ -189,7 +189,7 @@ export function createRecordingAlignmentStarter(dependencies: {
 }) {
   return async (
     target: z.infer<typeof LessonPlaybackInputSchema>,
-    block: import('@shared/lessonPlayback').LessonPlaybackBlock
+    block: import('@shared/playback/lessonPlayback').LessonPlaybackBlock
   ) => {
     for (const audio of block.audio) {
       if (audio.wordAlignment) continue;

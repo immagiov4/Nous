@@ -1,8 +1,8 @@
-import type { ArtifactDraftWorkflowSnapshot } from '@shared/artifactDraftWorkflowContract';
+import type { ArtifactDraftWorkflowSnapshot } from '@shared/lesson/artifactDraftWorkflowContract';
 import {
   formatPlaybackQuestionContext,
   type PlaybackQuestionContext,
-} from '@shared/playbackQuestionContext';
+} from '@shared/playback/playbackQuestionContext';
 import type {
   LearningArtifactRenderPayload,
   LearningArtifactSummary,

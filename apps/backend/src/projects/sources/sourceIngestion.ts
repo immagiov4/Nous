@@ -1,18 +1,21 @@
 import { createHash } from 'node:crypto';
 import { open, stat } from 'node:fs/promises';
-import { combineCourseSourceIndexes, type IndexedCourseSource } from '@shared/courseSourceIndex';
-import { buildTextSourceIndex, parseMarkdownOutline } from '@shared/courseSourceText';
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
-import type { PdfTextIndex } from '@shared/pdfTextIndex';
-import { buildPdfTextIndex } from '@shared/pdfTextIndex';
+import type { PdfTextIndex } from '@shared/pdf/pdfTextIndex';
+import { buildPdfTextIndex } from '@shared/pdf/pdfTextIndex';
+import { isSafeZipEntryPath } from '@shared/project/zipSafety';
+import {
+  combineCourseSourceIndexes,
+  type IndexedCourseSource,
+} from '@shared/source/courseSourceIndex';
+import { buildTextSourceIndex, parseMarkdownOutline } from '@shared/source/courseSourceText';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
 import {
   SOURCE_INGESTION_REQUIRED_MESSAGE,
   SOURCE_PREPARATION_FAILURE_MESSAGES,
   SOURCE_PREPARATION_UNUSABLE_MESSAGE,
   type SourcePreparationFailure,
   type SourcePreparationProgress,
-} from '@shared/sourcePreparation';
-import { isSafeZipEntryPath } from '@shared/zipSafety';
+} from '@shared/source/sourcePreparation';
 import { preparePdfTextExtraction } from '../../services/pdfPageTranscription.js';
 import {
   PdfTextExtractionOutputLimitError,

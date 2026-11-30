@@ -3,7 +3,7 @@ import {
   type ProjectAssetRef,
   type ProjectLessonVisual,
   validateProjectAssetHtmlReferences,
-} from '@shared/projectAsset';
+} from '@shared/project/projectAsset';
 
 import type { LessonGeneratedVisual, StoredLessonVisual } from '../../../types.ts';
 import { isProjectLessonVisual } from '../../../utils/visuals/storedLessonVisual.ts';

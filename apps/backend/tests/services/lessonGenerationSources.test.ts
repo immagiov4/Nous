@@ -1,7 +1,7 @@
 import {
   MAX_LESSON_COMBINED_SOURCE_CONTEXT_CHARS,
   MAX_LESSON_SOURCE_CONTEXT_CHARS,
-} from '@shared/lessonSourceContext';
+} from '@shared/source/lessonSourceContext';
 import { expect, test, vi } from 'vitest';
 import { buildLegacySourceFixture } from '../../../web/tests/helpers/legacySourceIndex.ts';
 import type { ProjectStore } from '../../src/projects/persistence/types.js';

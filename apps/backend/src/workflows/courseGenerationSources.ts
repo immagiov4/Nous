@@ -1,4 +1,4 @@
-import { sliceSourceText } from '@shared/sourceTextSlice';
+import { sliceSourceText } from '@shared/source/sourceTextSlice';
 import type { GlobalModelConfig } from '../config/modelConfig.js';
 import type { ProjectStore } from '../projects/persistence/types.js';
 import {

@@ -1,6 +1,6 @@
-import { playbackSceneImageAssets } from '@shared/lessonPlayback';
-import { isRetiredLessonScene } from '@shared/lessonScene';
-import { hasPreparedVisualSections } from '@shared/playbackVisualSections';
+import { playbackSceneImageAssets } from '@shared/playback/lessonPlayback';
+import { isRetiredLessonScene } from '@shared/playback/lessonScene';
+import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
 import type { ProjectAssetWriter } from '../projects/assets/projectAsset.js';
 import { lessonPlaybackContent, readLessonPlayback } from '../projects/lessons/lessonPlayback.js';
 import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';

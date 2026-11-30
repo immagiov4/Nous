@@ -1,4 +1,4 @@
-import type { FeedbackBreadcrumb } from '@shared/feedbackDiagnosticsContract';
+import type { FeedbackBreadcrumb } from '@shared/account/feedbackDiagnosticsContract';
 
 export interface FeedbackBreadcrumbListItem {
   breadcrumb: FeedbackBreadcrumb;

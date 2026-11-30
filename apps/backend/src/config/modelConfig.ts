@@ -6,8 +6,8 @@ import {
   PROFILE_TEXT_SLOTS,
   type TextModelTarget,
   TextModelTargetSchema,
-} from '@shared/modelProfiles';
-import { PERSISTED_VALUE_SETS, type PersistedValue } from '@shared/persistedValueSets';
+} from '@shared/account/modelProfiles';
+import { PERSISTED_VALUE_SETS, type PersistedValue } from '@shared/account/persistedValueSets';
 
 export type ReasoningEffort = PersistedValue<'model_config.*_reasoning_effort'>;
 export type AiProvider = PersistedValue<'model_config.ai_provider'>;

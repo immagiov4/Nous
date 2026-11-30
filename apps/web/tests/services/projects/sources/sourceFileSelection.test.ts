@@ -1,4 +1,4 @@
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
 import JSZip from 'jszip';
 import { expect, test, vi } from 'vitest';
 import { setRenderingLocaleOverride } from '../../../../i18n/uiMessages';

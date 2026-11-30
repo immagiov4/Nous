@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { MAX_CONTEXT_CHAT_FIELD_CHARS } from './lessonSourceContext';
+import { MAX_CONTEXT_CHAT_FIELD_CHARS } from '../source/lessonSourceContext';
 
 const SnapshotIdSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 const PassageIdSchema = z.string().regex(/^(?:p[0-9a-z]+|s)$/u);

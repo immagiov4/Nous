@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { deflateSync } from 'node:zlib';
-import { PROJECT_IMPORT_BINARY_KIND } from '@shared/projectImportContract';
+import { PROJECT_IMPORT_BINARY_KIND } from '@shared/project/projectImportContract';
 import request, { type Response } from 'supertest';
 import { buildPdfPageFixture } from './pdfText.js';
 

@@ -577,4 +577,4 @@ export const callOpenRouterWithTools = async (
 import {
   SOURCE_ARCHIVE_TOOL_CONTEXT_MAX_BYTES,
   SOURCE_ARCHIVE_TOOL_STEP_LIMIT,
-} from '@shared/sourceArchiveIndex';
+} from '@shared/source/sourceArchiveIndex';

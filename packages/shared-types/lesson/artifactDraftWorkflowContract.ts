@@ -1,4 +1,4 @@
-import type { ProjectLessonVisual } from './projectAsset';
+import type { ProjectLessonVisual } from '../project/projectAsset';
 
 export const ARTIFACT_DRAFT_SLOT_ID = 'artifact-draft';
 

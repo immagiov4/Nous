@@ -1,7 +1,10 @@
-import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
-import type { LessonSceneRelationKind, LessonSceneType } from '@shared/lessonScene';
-import { sceneGeometryStudioIds, sceneSupportsBankGraphForms } from '@shared/lessonSceneRegistry';
 import type { GeometryStudioId } from '@shared/lessonStudios/geometry';
+import { LessonPlaybackBlockSchema } from '@shared/playback/lessonPlaybackSchema';
+import type { LessonSceneRelationKind, LessonSceneType } from '@shared/playback/lessonScene';
+import {
+  sceneGeometryStudioIds,
+  sceneSupportsBankGraphForms,
+} from '@shared/playback/lessonSceneRegistry';
 import * as z from 'zod';
 
 import { WorkflowExecutionDefaultsSchema } from './config.js';

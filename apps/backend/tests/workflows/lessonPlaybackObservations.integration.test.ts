@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   PLAYBACK_CANCELLATION_CAUSE_HEADER,
   PLAYBACK_DECISION_HEADER,
-} from '@shared/lessonPlaybackObservations';
+} from '@shared/playback/lessonPlaybackObservations';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { createApp } from '../../src/index.js';

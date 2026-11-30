@@ -1,4 +1,4 @@
-import { MAX_ARTIFACT_REVIEW_ROUNDS } from '@shared/modelProfiles';
+import { MAX_ARTIFACT_REVIEW_ROUNDS } from '@shared/account/modelProfiles';
 import * as z from 'zod';
 
 import {

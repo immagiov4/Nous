@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { INTERNAL_FAST_TASK_INSTRUCTION } from '@shared/aiPromptInstructions';
-import { authoredCatalogScene } from '@shared/authoredCatalogScene';
-import { MAX_TTS_TEXT_CHARS, MAX_VISUAL_LESSON_CHARS } from '@shared/lessonGenerationPolicy';
-import { LessonSceneAnimationShape } from '@shared/lessonPlaybackSchema';
+import { MAX_TTS_TEXT_CHARS, MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
+import { LESSON_MATH_DELIMITERS_RULE } from '@shared/lesson/lessonWritingContract';
+import { DIAGRAM_STUDIO_ID } from '@shared/lessonStudios/diagramSpec';
+import type { GeometryStudioId } from '@shared/lessonStudios/geometry';
+import { BANK_GRAPH_STUDIO_OPTION } from '@shared/lessonStudios/graphSpec';
+import type { StudioCheck } from '@shared/lessonStudios/layoutValidation';
+import { authoredCatalogScene } from '@shared/playback/authoredCatalogScene';
+import { LessonSceneAnimationShape } from '@shared/playback/lessonPlaybackSchema';
 import {
   findLessonSceneProblems,
   GENERATABLE_LESSON_SCENE_TYPES,
@@ -23,18 +27,14 @@ import {
   PROCESS_SCENE_MAX_STAGES,
   selectableLessonSceneTypes,
   supportsComparisonRelations,
-} from '@shared/lessonScene';
-import { interactiveSelectionRules } from '@shared/lessonSceneAnimation';
-import { DIAGRAM_STUDIO_ID } from '@shared/lessonStudios/diagramSpec';
-import type { GeometryStudioId } from '@shared/lessonStudios/geometry';
-import { BANK_GRAPH_STUDIO_OPTION } from '@shared/lessonStudios/graphSpec';
-import type { StudioCheck } from '@shared/lessonStudios/layoutValidation';
+} from '@shared/playback/lessonScene';
+import { interactiveSelectionRules } from '@shared/playback/lessonSceneAnimation';
 import {
   LESSON_SCENE_CLOSING_TEXT_RULE,
   LESSON_SCENE_INDEPENDENT_CONTENT_RULE,
-} from '@shared/lessonVisualContracts';
-import { LESSON_MATH_DELIMITERS_RULE } from '@shared/lessonWritingContract';
-import remarkMath from '@shared/remarkPandocMath';
+} from '@shared/playback/lessonVisualContracts';
+import { INTERNAL_FAST_TASK_INSTRUCTION } from '@shared/text/aiPromptInstructions';
+import remarkMath from '@shared/text/remarkPandocMath';
 import rehypeRaw from 'rehype-raw';
 import remarkParse from 'remark-parse';
 import remarkRehype from 'remark-rehype';

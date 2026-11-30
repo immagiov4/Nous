@@ -5,7 +5,7 @@ import { setProjectStoreForTesting } from '../../../apps/backend/src/projects/pe
 import { InMemoryProjectStore } from '../../../apps/backend/tests/helpers/inMemoryProjectStore';
 import { HttpProjectRepository } from '../../../apps/web/services/projects/repository/httpProjectRepository';
 import { AppState, type ProjectSnapshot } from '../../../apps/web/types';
-import { SOURCE_TRANSFER_LIMITS } from '../../../packages/shared-types/sourceTransfer';
+import { SOURCE_TRANSFER_LIMITS } from '../../../packages/shared-types/source/sourceTransfer';
 import { createFakeCloudflareProxy } from '../fakeCloudflareProxy';
 
 const servers: Server[] = [];

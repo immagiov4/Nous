@@ -1,5 +1,8 @@
-import { ContextNoteCatalogSchema, serializeContextNoteView } from '@shared/contextNoteCatalog';
-import { MAX_CONTEXT_CHAT_FIELD_CHARS } from '@shared/lessonSourceContext';
+import { MAX_CONTEXT_CHAT_FIELD_CHARS } from '@shared/source/lessonSourceContext';
+import {
+  ContextNoteCatalogSchema,
+  serializeContextNoteView,
+} from '@shared/text/contextNoteCatalog';
 import { expect, test, vi } from 'vitest';
 import {
   buildConversationNoteCatalog,

@@ -1,6 +1,6 @@
-import { PDF_TEXT_SOURCE_CHUNK_CHARS } from '@shared/pdfDocumentPolicy';
-import { buildPdfTextIndex } from '@shared/pdfTextIndex';
-import { sourceTextEndOffset } from '@shared/sourceTextSlice';
+import { PDF_TEXT_SOURCE_CHUNK_CHARS } from '@shared/pdf/pdfDocumentPolicy';
+import { buildPdfTextIndex } from '@shared/pdf/pdfTextIndex';
+import { sourceTextEndOffset } from '@shared/source/sourceTextSlice';
 
 import { type CourseSourceMaterial, sortCourseSourceMaterials } from './courseGenerationSources.js';
 import type { CourseDocumentIndex } from './courseGenerationWorkflowContract.js';

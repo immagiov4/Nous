@@ -1,5 +1,5 @@
-import type { LessonScene, LessonSceneGroup, LessonSceneItem } from '@shared/lessonScene';
-import type { ReadSceneAnimationFrame } from '@shared/lessonSceneAnimation';
+import type { LessonScene, LessonSceneGroup, LessonSceneItem } from '@shared/playback/lessonScene';
+import type { ReadSceneAnimationFrame } from '@shared/playback/lessonSceneAnimation';
 import {
   type CSSProperties,
   Fragment,

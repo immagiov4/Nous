@@ -1,4 +1,4 @@
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
 import type { PdfTextExtractionOptions } from './pdfTextExtractor.js';
 
 const MAX_PDF_TEXT_BYTES = 64_000_000;

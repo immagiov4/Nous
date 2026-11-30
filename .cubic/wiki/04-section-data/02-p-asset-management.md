@@ -3,12 +3,12 @@
 
 The following files were used as context for generating this wiki page:
 
-- [apps/backend/src/projects/persistence/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts)
-- [apps/backend/src/projects/assets/postgresProjectAssetStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectAssetStore.ts)
-- [apps/backend/src/projects/sources/projectSourceStorage.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectSourceStorage.ts)
+- [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts)
+- [apps/backend/src/projects/postgresProjectAssetStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectAssetStore.ts)
+- [apps/backend/src/projects/projectSourceStorage.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectSourceStorage.ts)
 - [packages/shared-types/projectAsset.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/projectAsset.ts)
-- [apps/backend/src/projects/assets/projectAsset.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectAsset.ts)
-- [apps/backend/tests/projects/persistence/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
+- [apps/backend/src/projects/projectAsset.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectAsset.ts)
+- [apps/backend/tests/projects/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
 - [apps/backend/tests/integration/supabaseLocal.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/integration/supabaseLocal.integration.test.ts)
 </details>
 
@@ -16,7 +16,7 @@ The following files were used as context for generating this wiki page:
 
 The Project & Asset Storage system manages the persistence and retrieval of learning projects and their associated media assets. It uses a hybrid architecture that combines a PostgreSQL database for structured metadata with Supabase Storage for large binary objects. The system ensures data integrity through transactional metadata writes and immutable object storage.
 
-Sources: [apps/backend/src/projects/persistence/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/src/projects/assets/projectAsset.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectAsset.ts)
+Sources: [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/src/projects/projectAsset.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectAsset.ts)
 
 ## System Architecture
 
@@ -43,7 +43,7 @@ graph TD
 ```
 The diagram illustrates how the API interacts with Project and Asset stores, which in turn coordinate activities between PostgreSQL and Supabase Storage.
 
-Sources: [apps/backend/src/projects/persistence/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/src/projects/sources/projectSourceStorage.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectSourceStorage.ts), [apps/backend/src/projects/assets/postgresProjectAssetStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectAssetStore.ts)
+Sources: [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/src/projects/projectSourceStorage.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectSourceStorage.ts), [apps/backend/src/projects/postgresProjectAssetStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectAssetStore.ts)
 
 ## Project Storage
 
@@ -58,7 +58,7 @@ The `PostgresProjectStore` manages the lifecycle of projects, including creation
 | `public.project_source_files` | References to secondary or multi-source document fragments. |
 | `public.project_source_entries` | Index entries for ZIP archive contents. |
 
-Sources: [apps/backend/tests/projects/persistence/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts), [apps/backend/tests/integration/supabaseLocal.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/integration/supabaseLocal.integration.test.ts)
+Sources: [apps/backend/tests/projects/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts), [apps/backend/tests/integration/supabaseLocal.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/integration/supabaseLocal.integration.test.ts)
 
 ### Transactional Integrity
 The system uses PostgreSQL transactions to ensure that metadata and object references remain synchronized. When a project is saved, the store first uploads bytes to immutable storage and then commits the metadata. If the metadata commit fails, the system provides a cleanup mechanism to remove the orphaned object.
@@ -79,7 +79,7 @@ sequenceDiagram
 ```
 The sequence shows the "upload-then-commit" pattern used to ensure that snapshots never reference non-existent storage objects.
 
-Sources: [apps/backend/src/projects/persistence/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/tests/projects/persistence/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
+Sources: [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/tests/projects/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
 
 ## Asset Management
 
@@ -92,7 +92,7 @@ Assets follow a two-stage lifecycle:
 
 Unadopted assets or those belonging to failed workflow runs are eventually cleaned up by a background process.
 
-Sources: [apps/backend/src/projects/assets/postgresProjectAssetStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectAssetStore.ts), [apps/backend/src/projects/assets/projectAsset.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectAsset.ts)
+Sources: [apps/backend/src/projects/postgresProjectAssetStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectAssetStore.ts), [apps/backend/src/projects/projectAsset.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectAsset.ts)
 
 ### Deterministic Object Paths
 The system generates storage paths using SHA-256 hashes of the file content and identity metadata. This ensures that identical files within the same project context share storage while remaining isolated across different users.
@@ -104,7 +104,7 @@ The system generates storage paths using SHA-256 hashes of the file content and 
 | `assets/{identityHash}` | Hash of (userId, projectId, runId, nodeInstanceId, idempotencyKey). |
 | `{contentHash}` | SHA-256 of the binary content. |
 
-Sources: [apps/backend/src/projects/assets/projectAsset.ts:89-106](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectAsset.ts#L89-L106)
+Sources: [apps/backend/src/projects/projectAsset.ts:89-106](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectAsset.ts#L89-L106)
 
 ## Storage Implementation
 
@@ -115,7 +115,7 @@ Key operations include:
 -   `download`: Retrieves bytes and verifies integrity using the expected byte size and hash.
 -   `delete`: Removes objects from the storage bucket.
 
-Sources: [apps/backend/src/projects/sources/projectSourceStorage.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectSourceStorage.ts), [apps/backend/src/projects/assets/projectAsset.ts:24-33](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectAsset.ts#L24-L33)
+Sources: [apps/backend/src/projects/projectSourceStorage.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectSourceStorage.ts), [apps/backend/src/projects/projectAsset.ts:24-33](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/projectAsset.ts#L24-L33)
 
 ## Cleanup and Reconciliation
 
@@ -123,7 +123,7 @@ The system maintains data hygiene through a deletion queue. When a project is de
 
 A worker claims these paths using advisory locks to perform the actual deletion from Supabase Storage without blocking user-facing requests.
 
-Sources: [apps/backend/src/projects/persistence/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/tests/projects/persistence/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
+Sources: [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/tests/projects/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
 
 ## Observability
 

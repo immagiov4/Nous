@@ -1,6 +1,6 @@
 import { open, stat } from 'node:fs/promises';
-import { SOURCE_UPLOAD_METADATA_TOO_LARGE_MESSAGE } from '@shared/courseSourceUpload';
-import { SOURCE_TRANSFER_LIMITS } from '@shared/sourceTransfer';
+import { SOURCE_UPLOAD_METADATA_TOO_LARGE_MESSAGE } from '@shared/source/courseSourceUpload';
+import { SOURCE_TRANSFER_LIMITS } from '@shared/source/sourceTransfer';
 import { ProjectImportInputError } from './projectImportChunks.js';
 
 /** Reads the snapshot prefix independently of the original source files on disk. */

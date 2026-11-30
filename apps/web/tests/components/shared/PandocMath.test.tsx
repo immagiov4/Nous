@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import { getRenderedMathSourceRanges } from '@shared/markdownMathNormalization';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { getRenderedMathSourceRanges } from '@shared/text/markdownMathNormalization';
 import { render } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { SceneText } from '../../../components/shared/lessonScene/SceneText';

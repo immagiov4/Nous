@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 
-import type { ProjectDocumentImageAsset } from '@shared/projectAsset';
+import type { ProjectDocumentImageAsset } from '@shared/project/projectAsset';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 

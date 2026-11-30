@@ -1,4 +1,4 @@
-import { AccountSetupStatusSchema, type FinishAccountSetup } from '@shared/accountSetup';
+import { AccountSetupStatusSchema, type FinishAccountSetup } from '@shared/account/accountSetup';
 import { fetchWithSupabaseAuth, readSupabaseSession } from '../auth/supabaseAuth.ts';
 import { getBackendUrl } from '../openrouter/transport/config.ts';
 

@@ -1,4 +1,4 @@
-import { profileProviderSummary } from '@shared/modelProfiles';
+import { profileProviderSummary } from '@shared/account/modelProfiles';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import type { AdminModelProfiles, AdminUser } from '../../services/admin/adminApi.ts';
 import { modelSelectClass } from './ModelWorkflowNode.tsx';

@@ -1,4 +1,7 @@
-import { deriveLegacyLessonContent, isCanonicalLessonContentBlock } from '@shared/lessonContent';
+import {
+  deriveLegacyLessonContent,
+  isCanonicalLessonContentBlock,
+} from '@shared/lesson/lessonContent';
 import { expect, test } from 'vitest';
 
 test('projects canonical Markdown blocks into trimmed legacy content', () => {

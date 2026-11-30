@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { ModelProfilesSchema, PROFILE_TEXT_SLOTS } from '@shared/modelProfiles';
+import { ModelProfilesSchema, PROFILE_TEXT_SLOTS } from '@shared/account/modelProfiles';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';

@@ -1,18 +1,18 @@
-import {
-  COURSE_SOURCE_UPLOAD_LIMITS,
-  type CourseSourceUploadFile,
-} from '@shared/courseSourceUpload';
-import { PDF_SCANNED_PAGE_LIMIT_CODE } from '@shared/pdfTranscription';
+import { PDF_SCANNED_PAGE_LIMIT_CODE } from '@shared/pdf/pdfTranscription';
 import {
   PROJECT_DEFERRED_WRITE_SUFFIX,
   PROJECT_DOCUMENT_TEXT_HEADER,
-} from '@shared/projectDocumentText';
+} from '@shared/project/projectDocumentText';
+import {
+  COURSE_SOURCE_UPLOAD_LIMITS,
+  type CourseSourceUploadFile,
+} from '@shared/source/courseSourceUpload';
 import {
   SOURCE_INGESTION_REQUIRED_CODE,
   SOURCE_PREPARATION_CANCELLED_CODE,
   SOURCE_PREPARATION_UNUSABLE_CODE,
   SOURCE_STAGING_UNAVAILABLE_CODE,
-} from '@shared/sourcePreparation';
+} from '@shared/source/sourcePreparation';
 import { deferProjectDocumentText } from '../../projects/sources/projectDocumentText.js';
 import {
   countRetainedScannedPages,
@@ -21,24 +21,27 @@ import {
 import { PdfScannedPageLimitError } from '../../services/pdfTranscriptionPolicy.js';
 // Exposes project CRUD routes for the backend API.
 
-import { normalizeLessonInstructionPacks } from '@shared/lessonInstructionPacks';
-import { LessonQuizStateSchema } from '@shared/lessonQuizState';
-import { SOURCE_ARCHIVE_VERSION_HASH_PATTERN } from '@shared/lessonSourceContext';
-import { isProjectCoverMediaType, PROJECT_COVER_MAX_BYTES } from '@shared/projectBackupArchive';
-import { InvalidProjectBackupAssetError } from '@shared/projectBackupAssets';
+import { normalizeLessonInstructionPacks } from '@shared/lesson/lessonInstructionPacks';
+import { LessonQuizStateSchema } from '@shared/lesson/lessonQuizState';
+import {
+  isProjectCoverMediaType,
+  PROJECT_COVER_MAX_BYTES,
+} from '@shared/project/projectBackupArchive';
+import { InvalidProjectBackupAssetError } from '@shared/project/projectBackupAssets';
 import {
   PROJECT_API_ERROR_CODE,
   PROJECT_PATCH_REBASE_MODE,
   PROJECT_REVISION_RESYNC_EVENT,
   type ProjectAnnotationWriteState,
   type ProjectPatchRebaseMode,
-} from '@shared/projectContract';
-import { PROJECT_IMPORT_BINARY_KIND } from '@shared/projectImportContract';
+} from '@shared/project/projectContract';
+import { PROJECT_IMPORT_BINARY_KIND } from '@shared/project/projectImportContract';
 import {
   decodeProjectSnapshotWire,
   type ProjectSnapshotWireDecodeOptions,
-} from '@shared/projectSnapshotWire';
-import { SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES } from '@shared/sourceArchiveSelectors';
+} from '@shared/project/projectSnapshotWire';
+import { SOURCE_ARCHIVE_VERSION_HASH_PATTERN } from '@shared/source/lessonSourceContext';
+import { SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES } from '@shared/source/sourceArchiveSelectors';
 import { type Request, type Response, Router } from 'express';
 import { getAuthMode, getCurrentUser } from '../../auth/currentUser.js';
 import {

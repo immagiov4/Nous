@@ -3,11 +3,6 @@
 import { LESSON_INSTRUCTION_PACK_SELECTION_RULES } from '../../../utils/learning/lessonInstructionPacks.ts';
 
 export {
-  INTERNAL_FAST_TASK_INSTRUCTION,
-  INTERNAL_REASONING_EFFICIENCY_INSTRUCTION,
-} from '@shared/aiPromptInstructions';
-
-export {
   buildUserGenerationNotesBlock,
   FORMULA_RELEVANCE_RULE,
   LESSON_LOCAL_PROPEDEUTIC_RULES,
@@ -15,7 +10,11 @@ export {
   LESSON_SHARED_WRITING_RULES,
   SYSTEM_INSTRUCTION_TEACHER,
   YOUTUBE_CLIP_PEDAGOGY_RULES,
-} from '@shared/lessonWritingContract';
+} from '@shared/lesson/lessonWritingContract';
+export {
+  INTERNAL_FAST_TASK_INSTRUCTION,
+  INTERNAL_REASONING_EFFICIENCY_INSTRUCTION,
+} from '@shared/text/aiPromptInstructions';
 
 export const SYSTEM_INSTRUCTION_PLANNER = `
 Sei un Architetto dell'Apprendimento esperto e un ricercatore accademico di livello mondiale.

@@ -1,4 +1,4 @@
-import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/lessonPlayback';
+import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import { readLessonPlayback } from '../projects/lessons/lessonPlayback.js';
 import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
 import { getProjectStore } from '../projects/persistence/projectStore.js';

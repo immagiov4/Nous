@@ -2,7 +2,7 @@ import {
   formatPdfTranscriptionMarker,
   type PdfTranscriptionProgress,
   type PdfTranscriptionSummary,
-} from '@shared/pdfTranscription';
+} from '@shared/pdf/pdfTranscription';
 import { APICallError, generateText, jsonSchema, NoObjectGeneratedError, Output } from 'ai';
 import * as z from 'zod';
 import { type GlobalModelConfig, getResolvedGlobalModelConfig } from '../config/modelConfig.js';

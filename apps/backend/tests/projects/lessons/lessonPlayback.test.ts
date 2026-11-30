@@ -1,14 +1,14 @@
-import { MAX_TTS_TEXT_CHARS } from '@shared/lessonGenerationPolicy';
+import { MAX_TTS_TEXT_CHARS } from '@shared/lesson/lessonGenerationPolicy';
 import {
   appendStudioSpeech,
   hasOmittedPlaybackMath,
   segmentLessonPlayback,
-} from '@shared/lessonPlayback';
+} from '@shared/playback/lessonPlayback';
 import {
   collectProjectAssetReferences,
   remapProjectAssetReferences,
-} from '@shared/projectBackupAssets';
-import { canonicalizeLessonNodeContent } from '@shared/projectSnapshotWire';
+} from '@shared/project/projectBackupAssets';
+import { canonicalizeLessonNodeContent } from '@shared/project/projectSnapshotWire';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 import { reconcileProjectAssets } from '../../../src/projects/assets/projectAssetReconciliation.js';

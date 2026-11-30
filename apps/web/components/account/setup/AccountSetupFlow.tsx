@@ -2,7 +2,7 @@ import {
   ACCOUNT_PREFERENCE_LIMITS,
   type AccountPreferences,
   AccountPreferencesSchema,
-} from '@shared/accountPreferences';
+} from '@shared/account/accountPreferences';
 import { ChevronDown, Moon, Sun } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import logoUrl from '@/assets/logo.svg';

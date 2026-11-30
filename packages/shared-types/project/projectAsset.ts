@@ -1,4 +1,4 @@
-import { isLessonScene, type LessonScene } from './lessonScene';
+import { isLessonScene, type LessonScene } from '../playback/lessonScene';
 
 export interface ProjectAssetRef {
   readonly byteSize: number;

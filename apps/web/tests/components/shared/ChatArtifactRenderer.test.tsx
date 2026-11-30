@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 
-import type { ProjectDocumentImageAsset } from '@shared/projectAsset';
+import type { ProjectDocumentImageAsset } from '@shared/project/projectAsset';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';

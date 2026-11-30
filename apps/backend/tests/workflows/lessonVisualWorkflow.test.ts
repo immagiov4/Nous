@@ -1,5 +1,5 @@
-import { HistoricalLessonSceneSchemas } from '@shared/lessonScene';
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import { HistoricalLessonSceneSchemas } from '@shared/playback/lessonScene';
+import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 

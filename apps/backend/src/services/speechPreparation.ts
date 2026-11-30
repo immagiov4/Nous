@@ -4,8 +4,8 @@ import {
   resolvePlaybackNarration,
   validatePlaybackFencedCode,
   validatePlaybackSpokenMath,
-} from '@shared/lessonPlayback';
-import { PlaybackSpokenMathSchema } from '@shared/lessonPlaybackSchema';
+} from '@shared/playback/lessonPlayback';
+import { PlaybackSpokenMathSchema } from '@shared/playback/lessonPlaybackSchema';
 import {
   type GlobalModelConfig,
   resolveAiProviderForSlot,

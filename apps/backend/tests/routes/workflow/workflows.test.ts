@@ -1,4 +1,4 @@
-import { PLAYBACK_CANCELLATION_CAUSE_HEADER } from '@shared/lessonPlaybackObservations';
+import { PLAYBACK_CANCELLATION_CAUSE_HEADER } from '@shared/playback/lessonPlaybackObservations';
 import request from 'supertest';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp } from '../../../src/index.js';

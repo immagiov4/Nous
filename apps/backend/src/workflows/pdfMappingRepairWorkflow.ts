@@ -2,7 +2,7 @@ import {
   getPdfMappingRepairState,
   needsPdfMappingRepair,
   type PdfMappingRepairResult,
-} from '@shared/pdfMappingRepairContract.js';
+} from '@shared/pdf/pdfMappingRepairContract.js';
 import * as z from 'zod';
 
 import type { GlobalModelConfig } from '../config/modelConfig.js';

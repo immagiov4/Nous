@@ -1,4 +1,7 @@
-import { parseYouTubeTranscript, type YouTubeTranscriptSegment } from '@shared/youtubeTranscript';
+import {
+  parseYouTubeTranscript,
+  type YouTubeTranscriptSegment,
+} from '@shared/source/youtubeTranscript';
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';
 import { getBackendUrl } from '../transport/config.ts';
 

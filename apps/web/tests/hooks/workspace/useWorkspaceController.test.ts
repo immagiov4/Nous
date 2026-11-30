@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { LessonWorkflowSnapshot } from '@shared/lessonWorkflowContract';
+import type { LessonWorkflowSnapshot } from '@shared/lesson/lessonWorkflowContract';
 import JSZip from 'jszip';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';

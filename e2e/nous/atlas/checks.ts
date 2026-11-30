@@ -1,4 +1,4 @@
-import type { PlaybackRange } from '../../../packages/shared-types/lessonPlayback';
+import type { PlaybackRange } from '../../../packages/shared-types/playback/lessonPlayback';
 
 export const POSITIONS = { start: 0, middle: 1 / 2, end: 1 } as const;
 export type Position = keyof typeof POSITIONS;

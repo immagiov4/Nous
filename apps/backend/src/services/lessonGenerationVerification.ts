@@ -8,12 +8,11 @@ import {
   MAX_LESSON_QUIZ_QUESTIONS,
   ORIGINAL_IMAGE_PRIORITY_RULE,
   ORIGINAL_IMAGE_USAGE_RULES,
-} from '@shared/lessonGenerationPolicy';
+} from '@shared/lesson/lessonGenerationPolicy';
 import {
   buildLessonVerificationChecklist,
   VISUAL_LEARNING_REQUIRED_REPRESENTATION_RULE,
-} from '@shared/lessonInstructionPacks';
-import { LESSON_VISUAL_PLANNING_RULES } from '@shared/lessonVisualContracts';
+} from '@shared/lesson/lessonInstructionPacks';
 import {
   buildLessonContinuityRule,
   buildLessonNoRepetitionRule,
@@ -43,7 +42,8 @@ import {
   LESSON_TECHNICAL_SOURCE_STRUCTURE_RULE,
   SYSTEM_INSTRUCTION_TEACHER,
   YOUTUBE_CLIP_PEDAGOGY_RULES,
-} from '@shared/lessonWritingContract';
+} from '@shared/lesson/lessonWritingContract';
+import { LESSON_VISUAL_PLANNING_RULES } from '@shared/playback/lessonVisualContracts';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import * as z from 'zod';

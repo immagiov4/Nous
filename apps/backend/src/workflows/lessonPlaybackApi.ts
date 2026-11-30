@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { LessonPlaybackBlock, PlaybackContentBlock } from '@shared/lessonPlayback';
-import type { PlaybackDecision, PlaybackStall } from '@shared/lessonPlaybackObservations';
-import { isRetiredLessonScene } from '@shared/lessonScene';
-import { hasPreparedVisualSections } from '@shared/playbackVisualSections';
+import type { LessonPlaybackBlock, PlaybackContentBlock } from '@shared/playback/lessonPlayback';
+import type { PlaybackDecision, PlaybackStall } from '@shared/playback/lessonPlaybackObservations';
+import { isRetiredLessonScene } from '@shared/playback/lessonScene';
+import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
 import type { GlobalModelConfig, ModelProfileAssignment } from '../config/modelConfig.js';
 
 import { lessonPlaybackContent, readLessonPlayback } from '../projects/lessons/lessonPlayback.js';

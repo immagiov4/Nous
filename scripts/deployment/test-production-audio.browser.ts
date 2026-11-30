@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { chromium, devices, firefox, type Page, type Request } from 'playwright';
 import { build, preview } from 'vite';
 import { FIXED_AUDIO_SECONDS, fixedAudio } from '../../apps/web/tests/fixtures/fixedAudio';
-import { segmentLessonPlayback } from '../../packages/shared-types/lessonPlayback';
+import { segmentLessonPlayback } from '../../packages/shared-types/playback/lessonPlayback';
 import { withMutedAudio } from '../development/browser-audio';
 
 declare global {

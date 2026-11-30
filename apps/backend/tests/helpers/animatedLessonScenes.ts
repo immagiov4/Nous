@@ -1,4 +1,4 @@
-import type { GuidedPathLessonScene, ProportionalLessonScene } from '@shared/lessonScene';
+import type { GuidedPathLessonScene, ProportionalLessonScene } from '@shared/playback/lessonScene';
 
 // The two examples in notes-live-lab/interactive-model.mjs, with description mapped to body.
 export const proportionalScene: ProportionalLessonScene = {

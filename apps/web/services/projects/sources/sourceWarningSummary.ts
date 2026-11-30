@@ -1,4 +1,4 @@
-import type { SourceArchivePdfWarningReason } from '@shared/sourceArchiveWarnings';
+import type { SourceArchivePdfWarningReason } from '@shared/source/sourceArchiveWarnings';
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';
 import type { ProjectSourceWarning } from '../../../types.ts';
 

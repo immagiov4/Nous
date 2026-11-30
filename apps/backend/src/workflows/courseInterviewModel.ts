@@ -1,9 +1,9 @@
-import type { CoursePreferenceDefaults } from '@shared/accountPreferences.js';
+import type { CoursePreferenceDefaults } from '@shared/account/accountPreferences.js';
 import {
   type CourseInterviewMessage,
   CourseInterviewMessageSchema,
   CourseInterviewProposalSchema,
-} from '@shared/courseInterviewContract.js';
+} from '@shared/course/courseInterviewContract.js';
 import * as z from 'zod';
 
 import type { GlobalModelConfig } from '../config/modelConfig.js';

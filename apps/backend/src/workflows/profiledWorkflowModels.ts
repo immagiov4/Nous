@@ -1,4 +1,4 @@
-import type { TextModelTarget } from '@shared/modelProfiles';
+import type { TextModelTarget } from '@shared/account/modelProfiles';
 import * as z from 'zod';
 import { type GlobalModelConfig, getResolvedGlobalModelConfig } from '../config/modelConfig.js';
 

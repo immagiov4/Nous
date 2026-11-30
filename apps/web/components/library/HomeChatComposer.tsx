@@ -1,4 +1,4 @@
-import type { SourcePreparationProgress } from '@shared/sourcePreparation';
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 import { ArrowUp, Check, Globe, Loader2, Paperclip, Plus, Sparkles, Square } from 'lucide-react';
 import type { RefObject, SyntheticEvent } from 'react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';

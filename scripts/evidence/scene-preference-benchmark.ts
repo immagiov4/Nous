@@ -6,12 +6,12 @@ import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import * as z from 'zod';
-import { MAX_VISUAL_LESSON_CHARS } from '../../packages/shared-types/lessonGenerationPolicy.js';
+import { MAX_VISUAL_LESSON_CHARS } from '../../packages/shared-types/lesson/lessonGenerationPolicy.js';
 import {
   CONSOLIDATED_CONCEPT_SCENE_TYPES,
   type LessonSceneType,
   selectableLessonSceneTypes,
-} from '../../packages/shared-types/lessonScene.js';
+} from '../../packages/shared-types/playback/lessonScene.js';
 import { readGitIdentity } from '../development/git-identity.js';
 
 /**

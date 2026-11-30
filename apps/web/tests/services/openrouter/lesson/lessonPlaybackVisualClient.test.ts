@@ -1,5 +1,5 @@
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import type { LessonScene } from '@shared/lessonScene';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import type { LessonScene } from '@shared/playback/lessonScene';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const { get, prepare, wait } = vi.hoisted(() => ({

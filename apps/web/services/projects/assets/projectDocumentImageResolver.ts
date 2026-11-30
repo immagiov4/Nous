@@ -1,4 +1,4 @@
-import type { ProjectDocumentImageAsset } from '@shared/projectAsset';
+import type { ProjectDocumentImageAsset } from '@shared/project/projectAsset';
 
 import type { PdfDocumentImageAsset } from '../../../types.ts';
 import { acquireProjectImageUrl } from './projectImageUrls.ts';

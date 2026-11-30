@@ -1,4 +1,4 @@
-import { isProjectAssetId } from '@shared/projectAsset';
+import { isProjectAssetId } from '@shared/project/projectAsset';
 import { type Request, type Response, Router } from 'express';
 
 import { getCurrentUser } from '../../auth/currentUser.js';

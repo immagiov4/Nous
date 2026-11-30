@@ -1,7 +1,7 @@
 import {
   CourseLanguageProficiencySchema,
   CoursePlanningControlsSchema,
-} from '@shared/coursePlanningControls';
+} from '@shared/course/coursePlanningControls';
 import type { ProjectStore, StoredProjectSourceFile } from '../projects/persistence/types.js';
 import { resolveProjectSourceTextKind } from '../projects/sources/projectSource.js';
 import { isRecord } from '../utils/validation.js';

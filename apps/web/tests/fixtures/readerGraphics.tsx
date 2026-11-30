@@ -1,6 +1,6 @@
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import type { LessonScene } from '@shared/lessonScene';
-import { narrationWords } from '@shared/playbackWordTiming';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import type { LessonScene } from '@shared/playback/lessonScene';
+import { narrationWords } from '@shared/playback/playbackWordTiming';
 import { createRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LAB_QUICK_SCENES } from '../../../backend/tests/helpers/lessonSceneLabExamples';

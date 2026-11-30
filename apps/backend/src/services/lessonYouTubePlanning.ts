@@ -1,4 +1,4 @@
-import { INTERNAL_FAST_TASK_INSTRUCTION } from '@shared/aiPromptInstructions';
+import { INTERNAL_FAST_TASK_INSTRUCTION } from '@shared/text/aiPromptInstructions';
 
 import type { GlobalModelConfig } from '../config/modelConfig.js';
 import { generateStructuredOutput } from './structuredGeneration.js';

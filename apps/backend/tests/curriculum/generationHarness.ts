@@ -2,12 +2,12 @@ import * as z from 'zod';
 import {
   type CourseCurriculum,
   CourseCurriculumSchema,
-} from '../../../../packages/shared-types/curriculum';
+} from '../../../../packages/shared-types/course/curriculum';
 import {
   CrossCourseAlignmentsSchema,
   DiagnosticCurriculumMappingsSchema,
   type DiagnosticMappingSource,
-} from '../../../../packages/shared-types/curriculumMapping';
+} from '../../../../packages/shared-types/course/curriculumMapping';
 import type { GlobalModelConfig } from '../../src/config/modelConfig.js';
 import {
   validateCrossCourseAlignment,

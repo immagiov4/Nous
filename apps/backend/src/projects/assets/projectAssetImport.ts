@@ -1,10 +1,10 @@
-import type { PersistedValue } from '@shared/persistedValueSets';
-import type { ProjectBackupAssetInput } from '@shared/projectBackupArchive';
+import type { PersistedValue } from '@shared/account/persistedValueSets';
+import type { ProjectBackupAssetInput } from '@shared/project/projectBackupArchive';
 import {
   buildImportedProjectAssetIdentity,
   collectProjectAssetReferences,
   remapProjectAssetReferences,
-} from '@shared/projectBackupAssets';
+} from '@shared/project/projectBackupAssets';
 import type { Sql, TransactionSql } from 'postgres';
 import { measureRequestPhase } from '../../workflows/requestObservability.js';
 import { releaseAdvisoryLockSession } from '../persistence/projectAdvisoryLockSession.js';

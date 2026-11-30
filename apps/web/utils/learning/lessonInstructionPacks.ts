@@ -1,1 +1,1 @@
-export * from '@shared/lessonInstructionPacks';
+export * from '@shared/lesson/lessonInstructionPacks';

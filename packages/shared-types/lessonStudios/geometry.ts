@@ -4,8 +4,8 @@ import {
   studioCueOffset,
   studioCueStartsWord,
   studioNarrationDuration,
-} from '../lessonSceneAnimation';
-import { ProjectAssetRefSchema } from '../projectAssetRefSchema';
+} from '../playback/lessonSceneAnimation';
+import { ProjectAssetRefSchema } from '../project/projectAssetRefSchema';
 import { AlgorithmDataSchema } from './algorithm';
 import { DIAGRAM_STUDIO_ID, DiagramSpecSchema, isPlayableDiagram } from './diagramSpec';
 import { checkFunctionPlotSpec, FunctionPlotSpecSchema } from './functionPlotSpec';

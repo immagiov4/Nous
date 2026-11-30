@@ -1,4 +1,6 @@
 import * as z from 'zod';
+import { isValidProjectAssetRef } from '../project/projectAsset';
+import { ProjectAssetRefSchema } from '../project/projectAssetRefSchema';
 import {
   type LessonPlayback,
   type LessonPlaybackBlock,
@@ -7,8 +9,6 @@ import {
   validatePlaybackSpokenMath,
 } from './lessonPlayback';
 import { isGridLessonScene, isLessonScene, LessonSceneSchema } from './lessonScene';
-import { isValidProjectAssetRef } from './projectAsset';
-import { ProjectAssetRefSchema } from './projectAssetRefSchema';
 
 export {
   HistoricalLessonSceneSchemas,

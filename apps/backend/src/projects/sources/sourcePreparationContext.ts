@@ -1,4 +1,4 @@
-import type { SourcePreparationProgress } from '@shared/sourcePreparation';
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 import type { PdfTranscriptionPool } from '../../services/pdfTranscriptionPool.js';
 import type { ProjectSnapshot } from '../persistence/types.js';
 

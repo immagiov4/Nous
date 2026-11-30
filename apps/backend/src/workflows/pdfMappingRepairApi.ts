@@ -4,7 +4,7 @@ import {
   type PdfMappingRepairSnapshot,
   type PdfMappingRepairStage,
   type PdfMappingRepairStatus,
-} from '@shared/pdfMappingRepairContract.js';
+} from '@shared/pdf/pdfMappingRepairContract.js';
 
 import type { GlobalModelConfig } from '../config/modelConfig.js';
 import type { ProjectStore } from '../projects/persistence/types.js';

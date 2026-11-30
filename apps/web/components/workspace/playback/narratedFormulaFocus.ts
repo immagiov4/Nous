@@ -1,5 +1,5 @@
-import type { getPlaybackFormulaCard } from '@shared/lessonPlayback';
-import { alignedRangeTime, type alignedWordTimes } from '@shared/playbackWordTiming';
+import type { getPlaybackFormulaCard } from '@shared/playback/lessonPlayback';
+import { alignedRangeTime, type alignedWordTimes } from '@shared/playback/playbackWordTiming';
 import { type RefObject, useLayoutEffect } from 'react';
 
 type FormulaRow = NonNullable<ReturnType<typeof getPlaybackFormulaCard>>['rows'][number];

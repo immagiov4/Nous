@@ -2,11 +2,11 @@ import type {
   CourseWorkflowResult,
   CourseWorkflowSnapshot,
   CourseWorkflowStage,
-} from '@shared/courseWorkflowContract';
+} from '@shared/course/courseWorkflowContract';
 import type {
   PdfMappingRepairResult,
   PdfMappingRepairSnapshot,
-} from '@shared/pdfMappingRepairContract';
+} from '@shared/pdf/pdfMappingRepairContract';
 import type { UiMessage } from '../../../i18n/uiMessages.ts';
 import type { Message } from '../../../types.ts';
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';

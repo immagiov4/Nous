@@ -1,4 +1,4 @@
-import type { SourcePreparationProgress } from '@shared/sourcePreparation';
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { DiagnosticAdapter } from '../../../components/library/diagnostic/diagnosticFlow.ts';
 import { pushNousDebugTrace } from '../../../services/core/debugTrace.ts';

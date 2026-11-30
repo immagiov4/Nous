@@ -1,9 +1,9 @@
+import type { ReadSceneAnimationFrame } from '@shared/playback/lessonSceneAnimation';
 import {
   type FormulaSpotlightData,
   renderSpotlightFormula,
   renderSpotlightSymbol,
-} from '@shared/formulaSpotlight';
-import type { ReadSceneAnimationFrame } from '@shared/lessonSceneAnimation';
+} from '@shared/text/formulaSpotlight';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import 'katex/dist/katex.min.css';
 

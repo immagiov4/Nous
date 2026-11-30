@@ -1,4 +1,4 @@
-import type { SectionPatch } from '@shared/projectContract';
+import type { SectionPatch } from '@shared/project/projectContract';
 import type { LearningPlan, ProjectSnapshot, WorkspaceDomainState } from '../../../types';
 
 import { findPathNodeById } from '../../../utils/learning/pathNodes.ts';

@@ -2,7 +2,7 @@ import {
   getPdfMappingRepairState,
   needsPdfMappingRepair,
   type PdfMappingRepairState,
-} from '@shared/pdfMappingRepairContract';
+} from '@shared/pdf/pdfMappingRepairContract';
 
 import type { FileData, LearningPlan, PdfTextIndex } from '../../types';
 

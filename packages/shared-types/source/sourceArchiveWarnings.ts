@@ -1,4 +1,4 @@
-import { PERSISTED_VALUE_SETS } from './persistedValueSets';
+import { PERSISTED_VALUE_SETS } from '../account/persistedValueSets';
 
 const SOURCE_ARCHIVE_PDF_WARNING_REASONS =
   PERSISTED_VALUE_SETS['project_source_entries.warning_reason'];

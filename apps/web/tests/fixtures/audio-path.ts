@@ -1,4 +1,4 @@
-import { alignedWordTimes, narrationWords } from '@shared/playbackWordTiming';
+import { alignedWordTimes, narrationWords } from '@shared/playback/playbackWordTiming';
 import { captionMotionEvents, motionStates } from '../../components/workspace/playback/stageMotion';
 import { LessonPlaybackAudio } from '../../utils/reader/lessonPlaybackAudio';
 

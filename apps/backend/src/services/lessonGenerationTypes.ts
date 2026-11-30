@@ -1,4 +1,4 @@
-import type { LessonInstructionPackId } from '@shared/lessonInstructionPacks';
+import type { LessonInstructionPackId } from '@shared/lesson/lessonInstructionPacks';
 import type { GlobalModelConfig } from '../config/modelConfig.js';
 import type { LessonEvidencePacket } from './lessonEvidence.js';
 import type { StoredLessonLearningAid } from './lessonGenerationAids.js';

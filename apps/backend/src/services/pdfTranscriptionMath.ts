@@ -1,6 +1,9 @@
-import { normalizeMathMarkdownSegment } from '@shared/markdownMathNormalization';
-import { getMarkdownMathDelimitersAt, getMarkdownMathRangeAt } from '@shared/markdownMathSyntax';
-import remarkMath from '@shared/remarkPandocMath';
+import { normalizeMathMarkdownSegment } from '@shared/text/markdownMathNormalization';
+import {
+  getMarkdownMathDelimitersAt,
+  getMarkdownMathRangeAt,
+} from '@shared/text/markdownMathSyntax';
+import remarkMath from '@shared/text/remarkPandocMath';
 import { renderToString } from 'katex';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';

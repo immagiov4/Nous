@@ -1,5 +1,5 @@
-import type { LessonScene } from '@shared/lessonScene';
 import { diagramViewports, renderDiagramFrame } from '@shared/lessonStudios/diagram';
+import type { LessonScene } from '@shared/playback/lessonScene';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const { generateStructuredOutputMock } = vi.hoisted(() => ({

@@ -1,4 +1,4 @@
-import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
+import { LessonPlaybackBlockSchema } from '@shared/playback/lessonPlaybackSchema';
 import { readLessonPlayback } from '../../src/projects/lessons/lessonPlayback.js';
 import type {
   LearningPlanNodeSnapshot,

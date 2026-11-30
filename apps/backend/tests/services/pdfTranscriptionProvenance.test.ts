@@ -1,5 +1,8 @@
-import { buildPdfTextIndex } from '@shared/pdfTextIndex';
-import { formatPdfTranscriptionMarker, TRANSCRIBED_SOURCE_RULE } from '@shared/pdfTranscription';
+import { buildPdfTextIndex } from '@shared/pdf/pdfTextIndex';
+import {
+  formatPdfTranscriptionMarker,
+  TRANSCRIBED_SOURCE_RULE,
+} from '@shared/pdf/pdfTranscription';
 import { expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
 import {

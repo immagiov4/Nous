@@ -3,7 +3,7 @@ import type { SourceArchiveSelector, SourceArchiveVersion } from '../../../types
 export {
   ASSESSMENT_SOURCE_ARCHIVE_PREVIEW_BUDGET_CHARS,
   formatSourceArchiveIndex,
-} from '@shared/sourceArchiveIndex';
+} from '@shared/source/sourceArchiveIndex';
 
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';
 import { getBackendUrl } from '../../openrouter/transport/config.ts';

@@ -1,4 +1,4 @@
-import { resolvePlaybackNarration, segmentLessonPlayback } from '@shared/lessonPlayback';
+import { resolvePlaybackNarration, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import request from 'supertest';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { readLessonPlayback } from '../../src/projects/lessons/lessonPlayback.js';

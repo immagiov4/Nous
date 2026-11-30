@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/lessonPlayback';
-import { LessonPlaybackResponseSchema } from '@shared/lessonPlaybackSchema';
-import { alignedWordTimes, narrationWords } from '@shared/playbackWordTiming';
+import { type LessonPlaybackBlock, segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { LessonPlaybackResponseSchema } from '@shared/playback/lessonPlaybackSchema';
+import { alignedWordTimes, narrationWords } from '@shared/playback/playbackWordTiming';
 import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';

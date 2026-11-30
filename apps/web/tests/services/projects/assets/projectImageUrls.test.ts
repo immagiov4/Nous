@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   clearSupabaseSession,

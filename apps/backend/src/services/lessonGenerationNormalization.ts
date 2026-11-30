@@ -1,18 +1,18 @@
-import { deriveLegacyLessonContent } from '@shared/lessonContent';
+import { deriveLegacyLessonContent } from '@shared/lesson/lessonContent';
 import {
   enforceLessonVisualTypeContract,
   MAX_GENERATED_VISUALS_PER_LESSON,
   MAX_LESSON_QUIZ_QUESTIONS,
-} from '@shared/lessonGenerationPolicy';
-import type { PdfImageContext } from '@shared/lessonPdfImageSelection';
-import { unwrapWholeQuizCodeFormatting } from '@shared/lessonQuizFormatting';
+} from '@shared/lesson/lessonGenerationPolicy';
+import { unwrapWholeQuizCodeFormatting } from '@shared/lesson/lessonQuizFormatting';
+import type { PdfImageContext } from '@shared/pdf/lessonPdfImageSelection';
 import {
   buildPdfImagePlaceholder,
   hasTextOutsidePdfImagePlaceholders,
   normalizePdfImagePlaceholder,
   rewritePdfImagePlaceholders,
-} from '@shared/pdfImagePlaceholder';
-import { isYouTubeClipWithinTranscriptBounds } from '@shared/youtubeTranscript';
+} from '@shared/pdf/pdfImagePlaceholder';
+import { isYouTubeClipWithinTranscriptBounds } from '@shared/source/youtubeTranscript';
 
 import { buildVisibleImageLabel, resolveLessonImageRefs } from './lessonGenerationImages.js';
 import type { ResearchSource } from './lessonGenerationSources.js';

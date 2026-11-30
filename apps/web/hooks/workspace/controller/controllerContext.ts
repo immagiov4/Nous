@@ -1,7 +1,7 @@
 export { getProjectSourceWarnings } from '../../../services/projects/sources/courseSources.ts';
 
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
-import type { SourcePreparationProgress } from '@shared/sourcePreparation';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 import { translateUiMessage as t } from '../../../i18n/uiMessages';
 import * as OpenRouterService from '../../../services/openrouter/index.ts';
 import {

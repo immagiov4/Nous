@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import { deriveLegacyLessonContent } from '@shared/lessonContent';
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import { MARKDOWN_RENDERING_CONTROL_PATTERN } from '@shared/markdownControlCharacters';
+import { deriveLegacyLessonContent } from '@shared/lesson/lessonContent';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { MARKDOWN_RENDERING_CONTROL_PATTERN } from '@shared/text/markdownControlCharacters';
 import { expect, test } from 'vitest';
 import { applySectionAnnotation } from '../../../utils/learning/sectionAnnotations.ts';
 import { buildVisibleProjection } from '../../../utils/markdown/textProjection.ts';
@@ -126,7 +126,10 @@ test('keeps a formula after a pending heading with its spoken block', () => {
   expect(blocks[1].visuals).toEqual([{ kind: 'markdown', markdown: '$$x = 2$$' }]);
 });
 
-import { getPlaybackFormulaSources, playbackNonProseVisuals } from '@shared/lessonPlayback';
+import {
+  getPlaybackFormulaSources,
+  playbackNonProseVisuals,
+} from '@shared/playback/lessonPlayback';
 
 test('projects all equations together and retains their source group for the following explanation', () => {
   const sources = [

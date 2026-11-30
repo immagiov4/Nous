@@ -32,7 +32,7 @@ import {
 } from '../../apps/backend/src/workflows/runtime/workflowRuntimeComposition.js';
 import type { WorkflowAiUsageRecord } from '../../apps/backend/src/workflows/workflowAiMetering.js';
 import type { WorkflowPublicRunState } from '../../apps/backend/src/workflows/workflowReadModel.js';
-import { LessonSceneSchema } from '../../packages/shared-types/lessonScene.js';
+import { LessonSceneSchema } from '../../packages/shared-types/playback/lessonScene.js';
 import {
   configureWorkflowProviderModels,
   loadOpenRouterWorkflowCatalogue,

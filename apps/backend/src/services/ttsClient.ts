@@ -2,7 +2,7 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MIMEType } from 'node:util';
-import { MAX_TTS_TEXT_CHARS } from '@shared/lessonGenerationPolicy';
+import { MAX_TTS_TEXT_CHARS } from '@shared/lesson/lessonGenerationPolicy';
 import { requireOpenRouterApiKey } from '../config/chatConfig.js';
 import { loadOptionalJsonFile } from '../config/jsonFile.js';
 import {

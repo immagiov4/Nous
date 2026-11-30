@@ -1,5 +1,5 @@
-import { findLibraryOrganizationIssue } from '@shared/libraryExportContract';
-import type { LibraryFolder } from '@shared/projectContract';
+import { findLibraryOrganizationIssue } from '@shared/project/libraryExportContract';
+import type { LibraryFolder } from '@shared/project/projectContract';
 import { expect, test } from 'vitest';
 
 const buildFolder = (id: string, parentFolderId: string | null): LibraryFolder => ({

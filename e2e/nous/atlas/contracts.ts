@@ -1,4 +1,4 @@
-import type { LessonPlaybackBlock } from '../../../packages/shared-types/lessonPlayback';
+import type { LessonPlaybackBlock } from '../../../packages/shared-types/playback/lessonPlayback';
 import type { AtlasFinding, Position } from './checks';
 import type { AtlasLesson } from './input';
 

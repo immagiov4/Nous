@@ -1,4 +1,4 @@
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import LessonPlaybackStage from '../../components/workspace/playback/LessonPlaybackStage';

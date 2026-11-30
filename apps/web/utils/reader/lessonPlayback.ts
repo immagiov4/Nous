@@ -1,15 +1,15 @@
-import { deriveLegacyLessonContent } from '@shared/lessonContent';
+import { deriveLegacyLessonContent } from '@shared/lesson/lessonContent';
 import {
   type LessonPlaybackBlock,
   type PlaybackContentBlock,
   resolvePlaybackNarration,
-} from '@shared/lessonPlayback';
+} from '@shared/playback/lessonPlayback';
 import {
   alignedWordIndex,
   alignedWordTimes,
   narrationWords,
   type PlaybackWordAlignment,
-} from '@shared/playbackWordTiming';
+} from '@shared/playback/playbackWordTiming';
 import { createSectionAnnotationSelector } from '../learning/sectionAnnotationAnchors.ts';
 import { buildVisibleProjection } from '../markdown/textProjection.ts';
 

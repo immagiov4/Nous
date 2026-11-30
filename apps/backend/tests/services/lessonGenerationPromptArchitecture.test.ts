@@ -2,7 +2,7 @@ import {
   LESSON_REFERENCE_SECTION_LABELS,
   LESSON_RESEARCH_TRANSFORMATION_RULE,
   LESSON_SOURCE_PRECEDENCE_RULE,
-} from '@shared/lessonWritingContract';
+} from '@shared/lesson/lessonWritingContract';
 import { describe, expect, test } from 'vitest';
 import { buildLessonGenerationPrompt } from '../../src/services/lessonGenerationPrompt.js';
 import type { LessonContentDraft } from '../../src/services/lessonGenerationTypes.js';

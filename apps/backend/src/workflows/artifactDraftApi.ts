@@ -2,7 +2,7 @@ import type {
   ArtifactDraftWorkflowSnapshot,
   ArtifactDraftWorkflowStage,
   ArtifactDraftWorkflowStatus,
-} from '@shared/artifactDraftWorkflowContract.js';
+} from '@shared/lesson/artifactDraftWorkflowContract.js';
 
 import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
 import type { ProjectSnapshot } from '../projects/persistence/types.js';

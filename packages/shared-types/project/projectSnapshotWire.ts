@@ -1,17 +1,17 @@
-import { ARTIFACT_DRAFT_SLOT_ID } from './artifactDraftWorkflowContract';
-import { CoursePlanningPreferencesSchema } from './coursePlanningControls';
+import { CoursePlanningPreferencesSchema } from '../course/coursePlanningControls';
+import { ARTIFACT_DRAFT_SLOT_ID } from '../lesson/artifactDraftWorkflowContract';
 import {
   deriveLegacyLessonContent,
   isCanonicalLessonContentBlock,
   isLessonContentBlockType,
   LESSON_GENERATED_VISUAL_BLOCK_TYPE,
   LESSON_MARKDOWN_BLOCK_TYPE,
-} from './lessonContent';
-import { isValidLessonPlayback } from './lessonPlaybackSchema';
-import { LessonQuizStateSchema } from './lessonQuizState';
+} from '../lesson/lessonContent';
+import { LessonQuizStateSchema } from '../lesson/lessonQuizState';
+import { isValidLessonPlayback } from '../playback/lessonPlaybackSchema';
+import { isSourceArchivePdfWarningReason } from '../source/sourceArchiveWarnings';
 import { isValidProjectLessonVisual } from './projectAsset';
 import type { ProjectSourceKind } from './projectContract';
-import { isSourceArchivePdfWarningReason } from './sourceArchiveWarnings';
 
 export const PROJECT_SNAPSHOT_FORMAT_VERSION = 1 as const;
 export type ProjectSnapshotFormatVersion = typeof PROJECT_SNAPSHOT_FORMAT_VERSION;

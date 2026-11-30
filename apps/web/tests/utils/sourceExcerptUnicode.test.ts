@@ -1,5 +1,5 @@
-import { buildCompactSnippet } from '@shared/pdfTextIndex';
-import { formatSourceArchiveIndex } from '@shared/sourceArchiveIndex';
+import { buildCompactSnippet } from '@shared/pdf/pdfTextIndex';
+import { formatSourceArchiveIndex } from '@shared/source/sourceArchiveIndex';
 import { expect, test } from 'vitest';
 import { clipText } from '../../utils/text';
 

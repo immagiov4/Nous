@@ -1,12 +1,12 @@
 import { useChat } from '@ai-sdk/react';
+import type { ContextSourceReference } from '@shared/source/lessonSourceContext';
+import { sanitizeContextSourceDisplayName } from '@shared/source/lessonSourceContext';
 import {
   type ContextNoteResult,
   createContextNoteValidationError,
   readContextNoteResult,
-} from '@shared/contextNote';
-import { serializeContextNoteView } from '@shared/contextNoteCatalog';
-import type { ContextSourceReference } from '@shared/lessonSourceContext';
-import { sanitizeContextSourceDisplayName } from '@shared/lessonSourceContext';
+} from '@shared/text/contextNote';
+import { serializeContextNoteView } from '@shared/text/contextNoteCatalog';
 import {
   isTextUIPart,
   isToolUIPart,

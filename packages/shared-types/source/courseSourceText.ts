@@ -1,4 +1,4 @@
-import type { PdfTextChunk, PdfTextIndex } from './pdfTextIndex';
+import type { PdfTextChunk, PdfTextIndex } from '../pdf/pdfTextIndex';
 import { sourceTextEndOffset } from './sourceTextSlice';
 
 export interface SourceOutlineNode {

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { SIBLING_ORDER_STEP } from '@shared/libraryOrdering';
+import { SIBLING_ORDER_STEP } from '@shared/project/libraryOrdering';
 import {
   buildProjectAnnotationWriteState,
   PROJECT_PATCH_REBASE_MODE,
-} from '@shared/projectContract';
+} from '@shared/project/projectContract';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { LibrarySiblingSetChangedError } from '../../../src/projects/library/librarySiblingOrder.js';

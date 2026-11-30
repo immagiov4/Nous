@@ -12,9 +12,9 @@ import {
   PDF_MAPPING_REPAIR_MAX_LESSONS_PER_REQUEST,
   PDF_MAPPING_REPAIR_MIN_CHUNK_CANDIDATES,
   PDF_MAPPING_TARGET_PROMPT_CHARS,
-} from '@shared/pdfDocumentPolicy';
-import { buildCompactSnippet } from '@shared/pdfTextIndex';
-import { clipSourceExcerptText } from '@shared/sourceTextSlice';
+} from '@shared/pdf/pdfDocumentPolicy';
+import { buildCompactSnippet } from '@shared/pdf/pdfTextIndex';
+import { clipSourceExcerptText } from '@shared/source/sourceTextSlice';
 import * as z from 'zod';
 
 import { generateCourseObject } from './courseGenerationModel.js';

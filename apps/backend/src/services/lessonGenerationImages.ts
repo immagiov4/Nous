@@ -2,12 +2,12 @@ import {
   type PdfImageContext,
   type PdfImageReference,
   resolvePdfImageRefs,
-} from '@shared/lessonPdfImageSelection';
+} from '@shared/pdf/lessonPdfImageSelection';
 
 export {
   buildVisibleImageLabel,
   selectCandidatePdfImages,
-} from '@shared/lessonPdfImageSelection';
+} from '@shared/pdf/lessonPdfImageSelection';
 
 export type LessonImageReference = PdfImageReference;
 

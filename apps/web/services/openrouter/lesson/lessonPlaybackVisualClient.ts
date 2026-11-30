@@ -1,5 +1,8 @@
-import { type LessonPlaybackBlock, resolvePlaybackNarration } from '@shared/lessonPlayback';
-import { isRetiredLessonScene } from '@shared/lessonScene';
+import {
+  type LessonPlaybackBlock,
+  resolvePlaybackNarration,
+} from '@shared/playback/lessonPlayback';
+import { isRetiredLessonScene } from '@shared/playback/lessonScene';
 import {
   PLAYBACK_PREPARATION_CONCURRENCY,
   playbackServerPreparations,

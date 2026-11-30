@@ -1,4 +1,4 @@
-import { projectAssetRefsMatch } from '@shared/projectAsset';
+import { projectAssetRefsMatch } from '@shared/project/projectAsset';
 import { useEffect, useState } from 'react';
 
 import {

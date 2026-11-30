@@ -1,7 +1,7 @@
 import {
   resolveSourceArchiveSelection,
   SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES,
-} from '@shared/sourceArchiveSelectors';
+} from '@shared/source/sourceArchiveSelectors';
 import { describe, expect, test } from 'vitest';
 
 const INDEX = [

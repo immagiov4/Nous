@@ -1,9 +1,9 @@
 import {
   ACTIVE_PAUSE_EXERCISE_TYPES,
   type ActivePauseExerciseType,
-} from '@shared/lessonGenerationPolicy';
+} from '@shared/lesson/lessonGenerationPolicy';
 
-export { ACTIVE_PAUSE_EXERCISE_PROMPT_GUIDE } from '@shared/lessonGenerationPolicy';
+export { ACTIVE_PAUSE_EXERCISE_PROMPT_GUIDE } from '@shared/lesson/lessonGenerationPolicy';
 
 export const DEFAULT_ACTIVE_PAUSE_EXERCISE_TYPE: ActivePauseExerciseType = 'concept-check';
 

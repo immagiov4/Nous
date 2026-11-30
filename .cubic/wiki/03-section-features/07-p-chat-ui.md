@@ -3,9 +3,9 @@
 
 The following files were used as context for generating this wiki page:
 
-- [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
-- [apps/backend/src/routes/assistant/contextChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/contextChat.ts)
-- [apps/backend/src/routes/assistant/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
+- [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
+- [apps/backend/src/routes/contextChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/contextChat.ts)
+- [apps/backend/src/routes/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
 - [apps/backend/src/services/codexChatStream.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexChatStream.ts)
 - [packages/shared-types/lessonVisualContracts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/shared-types/lessonVisualContracts.ts)
 - [apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/lessonScenes/lessonSceneGeneration.ts)
@@ -18,7 +18,7 @@ Nous provides an ADHD-friendly teaching assistant integrated into the reader env
 
 The assistant prioritizes active, pedagogical support. It transforms source material into accessible explanations, avoids conversational filler, and proactiveley suggests saving meaningful clarifications as notes to aid future study sessions.
 
-Sources: [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts), [PROJECT_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/PROJECT_RULES.md)
+Sources: [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts), [PROJECT_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/PROJECT_RULES.md)
 
 ## System Architecture and Data Flow
 
@@ -43,7 +43,7 @@ graph TD
     Pipe -->|JSON Text/Artifacts| User
 ```
 The diagram shows the flow from user input through context-aware prompt building to the AI provider and back to the interface.
-Sources: [apps/backend/src/routes/assistant/contextChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/contextChat.ts), [apps/backend/src/services/codexChatStream.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexChatStream.ts)
+Sources: [apps/backend/src/routes/contextChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/contextChat.ts), [apps/backend/src/services/codexChatStream.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/services/codexChatStream.ts)
 
 ## Chat Scopes and Prompts
 
@@ -58,7 +58,7 @@ Context Chat anchors the conversation to the current lesson. It supports three d
 Selection and annotation menus share one expanding question/note composer with independent drafts. On phones, Ask places speech beside the text field and groups More, the outlined highlight control and Send in that order; Highlight and Send share the same outer diameter. Note editing exposes discard through More; its saved preview remains rendered Markdown. Existing annotation attachment changes retain their immediate persistence, so cancelling note text preserves those committed links. The content region scrolls long attachment lists while preserving the header, editor and footer. Note submission freezes editing until the existing persistence callback settles, preserving rejected drafts. Opening a saved annotation starts with its rendered note; editing stays in the same menu. Existing artifact previews and kind-specific attachment controls remain available. Questions open the separate answer panel on desktop or the bottom answer sheet on mobile, and saved notes stay attached to the passage rather than entering lesson prose. The lesson-wide and playback composers retain their existing adapters. [ContextMenu](../../../apps/web/components/workspace/ContextMenu.tsx) owns the menu interior; [reader context](../../../apps/web/hooks/reader/useReaderContext.ts) owns passage capture and answer placement.
 
 The system prompt enforces strict rules: the assistant must stay concrete, simplify explanations without losing content, and prefer original source material for factual grounding.
-Sources: [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts), [apps/backend/src/routes/assistant/contextChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/contextChat.ts)
+Sources: [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts), [apps/backend/src/routes/contextChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/contextChat.ts)
 
 ### Library Chat
 Library Chat manages the user's broader educational repository. It uses an **Autonomous Execution Plan** to fulfill requests:
@@ -67,7 +67,7 @@ Library Chat manages the user's broader educational repository. It uses an **Aut
 3.  Retrieve specific content with `getLessonDetails`.
 4.  Translate technical identifiers (like `projectId`) into natural language titles for the user.
 
-Sources: [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts), [apps/backend/src/routes/assistant/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
+Sources: [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts), [apps/backend/src/routes/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
 
 ## Tool Integration
 
@@ -82,7 +82,7 @@ Tools extend the assistant's capabilities beyond simple text generation. Tools a
 | `searchLibrary` | Library | Searches across titles, descriptions, and lesson content in the library. |
 | `startCourseAssessment` | Library | Initiates an interview to create a new course when a topic is missing from the library. |
 
-Sources: [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts), [apps/backend/src/routes/assistant/contextChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/contextChat.ts), [apps/backend/src/routes/assistant/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
+Sources: [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts), [apps/backend/src/routes/contextChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/contextChat.ts), [apps/backend/src/routes/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
 
 ### Tool Mandates
 The assistant follows specific "Mandates" for tool usage:
@@ -90,7 +90,7 @@ The assistant follows specific "Mandates" for tool usage:
 *   **Rendering**: The assistant must not use dangling introductions (e.g., "I will do this:") and must never use positional references like "below" or "afterward" since the UI placement varies.
 *   **Note Proactive Usage**: If a student resolves a doubt, the assistant proactively calls `requestAddToNotes` even without an explicit request, provided the information adds real value to future study.
 
-Sources: [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
+Sources: [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
 
 ## Visual Artifact Generation
 

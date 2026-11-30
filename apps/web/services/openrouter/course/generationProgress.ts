@@ -1,4 +1,4 @@
-import type { LessonWorkflowFailure } from '@shared/lessonWorkflowContract';
+import type { LessonWorkflowFailure } from '@shared/lesson/lessonWorkflowContract';
 import { callOpenRouter } from '../transport/client.ts';
 import { LOW_REASONING_CONFIG } from '../transport/config.ts';
 import { parseCleanJson } from '../transport/json.ts';

@@ -1,4 +1,4 @@
-import { CONTEXT_SOURCE_ARCHIVE_TOOL_NAME } from '@shared/lessonSourceContext';
+import { CONTEXT_SOURCE_ARCHIVE_TOOL_NAME } from '@shared/source/lessonSourceContext';
 import { isToolUIPart, type UIMessage } from 'ai';
 import type { LucideIcon } from 'lucide-react';
 import {

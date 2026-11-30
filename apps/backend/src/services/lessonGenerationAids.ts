@@ -1,4 +1,4 @@
-import { getMarkdownHeadings } from '@shared/lessonPdfImageSelection';
+import { getMarkdownHeadings } from '@shared/pdf/lessonPdfImageSelection';
 
 import type { GlobalModelConfig } from '../config/modelConfig.js';
 import { generateStructuredOutput } from './structuredGeneration.js';

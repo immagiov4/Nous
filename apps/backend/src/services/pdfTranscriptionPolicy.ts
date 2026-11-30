@@ -1,4 +1,4 @@
-import { PDF_SCANNED_PAGE_LIMIT_MESSAGE } from '@shared/pdfTranscription';
+import { PDF_SCANNED_PAGE_LIMIT_MESSAGE } from '@shared/pdf/pdfTranscription';
 import * as z from 'zod';
 
 const effort = z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);

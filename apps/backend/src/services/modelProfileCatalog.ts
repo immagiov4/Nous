@@ -3,7 +3,7 @@ import type {
   ModelProfileCatalog,
   ModelProfiles,
   TextModelTarget,
-} from '@shared/modelProfiles';
+} from '@shared/account/modelProfiles';
 import { isRecord } from '../utils/validation.js';
 import {
   CODEX_IMAGE_TURN_SETTINGS,

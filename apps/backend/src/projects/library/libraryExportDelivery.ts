@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { LIBRARY_ARCHIVE_EXTENSION } from '@shared/libraryExportContract';
+import { LIBRARY_ARCHIVE_EXTENSION } from '@shared/project/libraryExportContract';
 
 import type { LibraryExportConfig } from './libraryExportConfig.js';
 import type { LibraryExportCoordinator } from './libraryExportCoordinator.js';

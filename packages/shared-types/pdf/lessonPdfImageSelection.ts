@@ -1,5 +1,5 @@
+import { getSearchKeywords, normalizeSearchText } from '../text/searchText';
 import { rewritePdfImagePlaceholders } from './pdfImagePlaceholder';
-import { getSearchKeywords, normalizeSearchText } from './searchText';
 
 export const getMarkdownHeadings = (contentMarkdown: string): string[] =>
   contentMarkdown

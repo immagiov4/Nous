@@ -1,5 +1,5 @@
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
-import { DEFAULT_MAX_ZIP_ENTRY_NAME_CHARS, isSafeZipEntryPath } from '@shared/zipSafety';
+import { DEFAULT_MAX_ZIP_ENTRY_NAME_CHARS, isSafeZipEntryPath } from '@shared/project/zipSafety';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
 import { translateUiMessage } from '../../../i18n/uiMessages';
 import type { ProjectSourceWarning } from '../../../types';
 import { readSourceZipDirectory, ZipEntryCountError } from '../archive/zipDirectory';

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
-import { PROJECT_IMPORT_BINARY_KIND } from '@shared/projectImportContract';
+import { PROJECT_IMPORT_BINARY_KIND } from '@shared/project/projectImportContract';
 import request from 'supertest';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { withMutedAudio } from '../../../../scripts/development/browser-audio';

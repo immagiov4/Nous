@@ -1,4 +1,4 @@
-import { SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES } from '@shared/sourceArchiveSelectors';
+import { SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES } from '@shared/source/sourceArchiveSelectors';
 import type {
   ProjectSourceArchiveIndex,
   ProjectSourceArchiveVersion,

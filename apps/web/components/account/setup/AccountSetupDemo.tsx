@@ -1,4 +1,4 @@
-import { EMPTY_ACCOUNT_PREFERENCES } from '@shared/accountPreferences';
+import { EMPTY_ACCOUNT_PREFERENCES } from '@shared/account/accountPreferences';
 import { useEffect, useMemo, useState } from 'react';
 import { useAppLocale } from '../../../hooks/useAppLocale.ts';
 import { setAccountLocale, translateUiMessage as t } from '../../../i18n/uiMessages.ts';

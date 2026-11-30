@@ -1,9 +1,9 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { type ContextNoteResult, createContextNoteValidationError } from '@shared/contextNote';
-import { type ContextNoteRecord, readContextNoteSnapshotId } from '@shared/contextNoteCatalog';
-import { MAX_CONTEXT_CHAT_FIELD_CHARS } from '@shared/lessonSourceContext';
-import { sourceTextStartOffset } from '@shared/sourceTextSlice';
+import { MAX_CONTEXT_CHAT_FIELD_CHARS } from '@shared/source/lessonSourceContext';
+import { sourceTextStartOffset } from '@shared/source/sourceTextSlice';
+import { type ContextNoteResult, createContextNoteValidationError } from '@shared/text/contextNote';
+import { type ContextNoteRecord, readContextNoteSnapshotId } from '@shared/text/contextNoteCatalog';
 import type { ConversationSelectionAnchor } from '../../components/workspace/shell/types.ts';
 import type { SectionAnnotationTextSelector } from '../../types.ts';
 import { createSectionAnnotationSelector } from '../learning/sectionAnnotationAnchors.ts';

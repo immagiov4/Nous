@@ -1,7 +1,7 @@
 import {
   type CoursePlanningPreferences,
   DEFAULT_COURSE_PLANNING_CONTROLS,
-} from '@shared/coursePlanningControls';
+} from '@shared/course/coursePlanningControls';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { useLibraryAssistantChat } from '../../hooks/library/useLibraryAssistantChat.ts';
 import type { useProjectLibrary } from '../../hooks/library/useProjectLibrary.ts';

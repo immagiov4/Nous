@@ -1,30 +1,30 @@
 import {
-  COURSE_SOURCE_UPLOAD_LIMITS,
-  SOURCE_UPLOAD_METADATA_TOO_LARGE_MESSAGE,
-} from '@shared/courseSourceUpload';
+  PDF_SCANNED_PAGE_LIMIT_CODE,
+  PDF_SCANNED_PAGE_LIMIT_MESSAGE,
+} from '@shared/pdf/pdfTranscription';
 import {
   LIBRARY_EXPORT_RETENTION_ERROR_CODE,
   type LibraryExportPhase,
   type LibraryExportProgress,
   type LibraryExportStatus,
-} from '@shared/libraryExportContract';
-import {
-  PDF_SCANNED_PAGE_LIMIT_CODE,
-  PDF_SCANNED_PAGE_LIMIT_MESSAGE,
-} from '@shared/pdfTranscription';
-import { PROJECT_API_ERROR_CODE } from '@shared/projectContract';
+} from '@shared/project/libraryExportContract';
+import { PROJECT_API_ERROR_CODE } from '@shared/project/projectContract';
 import {
   hasDeferredDocumentText,
   PROJECT_DEFERRED_WRITE_SUFFIX,
   PROJECT_DOCUMENT_TEXT_HEADER,
-} from '@shared/projectDocumentText';
-import { PROJECT_IMPORT_BINARY_KIND } from '@shared/projectImportContract';
+} from '@shared/project/projectDocumentText';
+import { PROJECT_IMPORT_BINARY_KIND } from '@shared/project/projectImportContract';
 import {
   type DecodedProjectSnapshotWire,
   decodeProjectSnapshotWire,
   type ProjectSnapshotWire,
-} from '@shared/projectSnapshotWire';
-import { isSourceArchivePdfWarningReason } from '@shared/sourceArchiveWarnings';
+} from '@shared/project/projectSnapshotWire';
+import {
+  COURSE_SOURCE_UPLOAD_LIMITS,
+  SOURCE_UPLOAD_METADATA_TOO_LARGE_MESSAGE,
+} from '@shared/source/courseSourceUpload';
+import { isSourceArchivePdfWarningReason } from '@shared/source/sourceArchiveWarnings';
 import {
   SOURCE_INGESTION_REQUIRED_CODE,
   SOURCE_INGESTION_REQUIRED_MESSAGE,
@@ -39,8 +39,11 @@ import {
   SOURCE_STAGING_UNAVAILABLE_CODE,
   SOURCE_STAGING_UNAVAILABLE_MESSAGE,
   type SourcePreparationProgress,
-} from '@shared/sourcePreparation';
-import { SOURCE_TRANSFER_LIMITS, type SourceTransferLimitModel } from '@shared/sourceTransfer';
+} from '@shared/source/sourcePreparation';
+import {
+  SOURCE_TRANSFER_LIMITS,
+  type SourceTransferLimitModel,
+} from '@shared/source/sourceTransfer';
 import { translateUiMessage } from '../../../i18n/uiMessages.ts';
 import type {
   FileData,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import { test } from 'vitest';
 import { createProjectSnapshot } from '../../../../services/projects/repository/projectSnapshot.ts';
 import {

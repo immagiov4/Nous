@@ -1,7 +1,7 @@
 import {
   SOURCE_PREPARATION_CONFLICT_CODE,
   SOURCE_PREPARATION_CONFLICT_MESSAGE,
-} from '@shared/sourcePreparation';
+} from '@shared/source/sourcePreparation';
 import type { NextFunction, Request, Response } from 'express';
 
 import { getCurrentUser } from '../../auth/currentUser.js';

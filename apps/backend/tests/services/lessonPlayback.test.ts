@@ -4,11 +4,11 @@ import {
   projectLessonPlayback,
   resolvePlaybackNarration,
   segmentLessonPlayback,
-} from '@shared/lessonPlayback';
+} from '@shared/playback/lessonPlayback';
 import {
   createLessonPlaybackBlockSchema,
   LessonPlaybackBlockSchema,
-} from '@shared/lessonPlaybackSchema';
+} from '@shared/playback/lessonPlaybackSchema';
 import { describe, expect, test } from 'vitest';
 
 const markdownBlock = (markdown: string): PlaybackContentBlock => ({ type: 'markdown', markdown });

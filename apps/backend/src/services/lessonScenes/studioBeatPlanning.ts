@@ -1,4 +1,3 @@
-import { findLessonSceneProblems, type StudioLessonScene } from '@shared/lessonScene';
 import { algorithmStudioTitle } from '@shared/lessonStudios/algorithm';
 import { ArraySpecSchema } from '@shared/lessonStudios/arrayAlgorithm';
 import { planArrayBeats } from '@shared/lessonStudios/arrayBeatPlan';
@@ -21,6 +20,7 @@ import {
   PrePrimGraphSpecSchema,
 } from '@shared/lessonStudios/graphSpec';
 import { planeMechanismCopy } from '@shared/lessonStudios/planeMechanism.copy.it';
+import { findLessonSceneProblems, type StudioLessonScene } from '@shared/playback/lessonScene';
 import * as z from 'zod';
 import { arrayExample, graphExample, perspectiveExample } from './studioExampleInputs.js';
 import {

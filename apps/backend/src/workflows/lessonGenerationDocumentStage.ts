@@ -1,4 +1,7 @@
-import { buildVisibleImageLabel, selectCandidatePdfImages } from '@shared/lessonPdfImageSelection';
+import {
+  buildVisibleImageLabel,
+  selectCandidatePdfImages,
+} from '@shared/pdf/lessonPdfImageSelection';
 import * as z from 'zod';
 
 import type { ProjectAssetWriter } from '../projects/assets/projectAsset.js';

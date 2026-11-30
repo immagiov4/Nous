@@ -1,6 +1,9 @@
 // Handles library-scoped chat requests for the backend API.
 
-import { LEGACY_ACCOUNT_INTERFACE_LOCALE, resolveAiLanguage } from '@shared/accountPreferences.js';
+import {
+  LEGACY_ACCOUNT_INTERFACE_LOCALE,
+  resolveAiLanguage,
+} from '@shared/account/accountPreferences.js';
 import {
   convertToModelMessages,
   generateId,

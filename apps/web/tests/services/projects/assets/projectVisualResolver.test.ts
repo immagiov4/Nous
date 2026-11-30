@@ -1,4 +1,4 @@
-import type { ProjectAssetRef, ProjectLessonVisual } from '@shared/projectAsset';
+import type { ProjectAssetRef, ProjectLessonVisual } from '@shared/project/projectAsset';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import {

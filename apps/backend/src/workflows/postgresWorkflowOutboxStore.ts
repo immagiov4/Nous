@@ -1,4 +1,4 @@
-import type { PersistedValue } from '@shared/persistedValueSets';
+import type { PersistedValue } from '@shared/account/persistedValueSets';
 import type { Sql } from 'postgres';
 
 import { asPostgresJson, toIsoString } from './postgresWorkflowPersistence.js';

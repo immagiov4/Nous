@@ -3,11 +3,11 @@ import {
   buildProjectAnnotationWriteState,
   PROJECT_PATCH_REBASE_MODE,
   type ProjectWriteOptions,
-} from '@shared/projectContract';
+} from '@shared/project/projectContract';
 import {
   canonicalizeLearningPlanContent,
   canonicalizeLessonNodeContent,
-} from '@shared/projectSnapshotWire';
+} from '@shared/project/projectSnapshotWire';
 import { isRecord } from '../../utils/validation.js';
 import { findProjectLessonSection } from '../lessons/projectLesson.js';
 import { restoreProjectDocumentText } from '../sources/projectDocumentText.js';

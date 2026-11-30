@@ -2,7 +2,7 @@ import {
   getSafeZipEntryPath,
   loadZipSafely,
   readZipEntryBytesWithinLimit,
-} from '@shared/zipSafety';
+} from '@shared/project/zipSafety';
 import type { ExerciseAttachment } from '../../types.ts';
 import { createEntityId } from '../../utils/ids.ts';
 import { isBinaryFile } from '../../utils/project/codebaseBundle.ts';

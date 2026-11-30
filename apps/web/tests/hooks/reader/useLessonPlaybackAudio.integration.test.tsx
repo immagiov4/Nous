@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import assert from 'node:assert/strict';
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
-import { LessonPlaybackResponseSchema } from '@shared/lessonPlaybackSchema';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
+import { LessonPlaybackResponseSchema } from '@shared/playback/lessonPlaybackSchema';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import SignalsmithStretch from 'signalsmith-stretch';

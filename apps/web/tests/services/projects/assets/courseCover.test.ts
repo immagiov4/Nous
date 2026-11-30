@@ -1,4 +1,4 @@
-import { COURSE_COVER_PROMPT_VERSION } from '@shared/courseCoverPrompt';
+import { COURSE_COVER_PROMPT_VERSION } from '@shared/course/courseCoverPrompt';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { requestGeneratedImage } from '../../../../services/openrouter/artifacts/imageClient.ts';
 import { callOpenRouter } from '../../../../services/openrouter/transport/client.ts';

@@ -1,14 +1,14 @@
 import {
   COURSE_INTERVIEW_DECISION_SIGNAL,
   COURSE_INTERVIEW_USER_ANSWER_SIGNAL,
-} from '@shared/courseInterviewContract';
-import type { CoursePlanningPreferences } from '@shared/coursePlanningControls';
+} from '@shared/course/courseInterviewContract';
+import type { CoursePlanningPreferences } from '@shared/course/coursePlanningControls';
 import type {
   CourseWorkflowResult,
   CourseWorkflowSnapshot,
   CourseWorkflowStage,
-} from '@shared/courseWorkflowContract';
-import { DIAGNOSTIC_SUBMISSION_SIGNAL } from '@shared/priorKnowledgeDiagnostic';
+} from '@shared/course/courseWorkflowContract';
+import { DIAGNOSTIC_SUBMISSION_SIGNAL } from '@shared/course/priorKnowledgeDiagnostic';
 import { DiagnosticStoppedError } from '../../../components/library/diagnostic/diagnosticFlow.ts';
 import { projectDiagnosticStage } from '../../../components/library/diagnostic/diagnosticStageProjection.ts';
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';

@@ -1,4 +1,4 @@
-import { COURSE_CONTROL_DEPTH_REVIEW_RULE } from './coursePlanningInstructions';
+import { COURSE_CONTROL_DEPTH_REVIEW_RULE } from '../course/coursePlanningInstructions';
 import { ACTIVE_PAUSE_REASONING_RULE } from './lessonGenerationPolicy';
 import { LESSON_COVERAGE_DEPTH_RULE } from './lessonWritingContract';
 

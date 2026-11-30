@@ -1,7 +1,7 @@
 import {
   ASSESSMENT_SOURCE_ARCHIVE_PREVIEW_BUDGET_CHARS,
   formatSourceArchiveIndex,
-} from '@shared/sourceArchiveIndex';
+} from '@shared/source/sourceArchiveIndex';
 import * as z from 'zod';
 import type { GlobalModelConfig, TextModelSlot } from '../config/modelConfig.js';
 import { isResearchProviderUnavailable } from '../services/researchProviderAvailability.js';

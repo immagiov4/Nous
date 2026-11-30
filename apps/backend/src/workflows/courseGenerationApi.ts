@@ -2,7 +2,7 @@ import type {
   CourseWorkflowSnapshot,
   CourseWorkflowStage,
   CourseWorkflowStatus,
-} from '@shared/courseWorkflowContract.js';
+} from '@shared/course/courseWorkflowContract.js';
 
 import type { ProjectSnapshot } from '../projects/persistence/types.js';
 import type { CourseGenerationStarter } from './courseGenerationStart.js';

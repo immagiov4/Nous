@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, vi } from 'vitest';
-import { MAX_VISUAL_LESSON_CHARS } from '../../packages/shared-types/lessonGenerationPolicy.js';
+import { MAX_VISUAL_LESSON_CHARS } from '../../packages/shared-types/lesson/lessonGenerationPolicy.js';
 import {
   measureCase,
   outsideRepository,

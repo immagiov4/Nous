@@ -2,11 +2,11 @@ import {
   PLAYBACK_DECISION_HEADER,
   type PlaybackDecision,
   type PlaybackStall,
-} from '@shared/lessonPlaybackObservations';
+} from '@shared/playback/lessonPlaybackObservations';
 import {
   LessonPlaybackResponseSchema,
   PrepareLessonPlaybackResponseSchema,
-} from '@shared/lessonPlaybackSchema';
+} from '@shared/playback/lessonPlaybackSchema';
 import * as z from 'zod';
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';
 import { subscribeToProjectRevisionStream } from '../../projects/repository/projectRevisionStream.ts';

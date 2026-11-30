@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { FeedbackProductContext } from '@shared/feedbackDiagnosticsContract';
-import type { PersistedValue } from '@shared/persistedValueSets';
+import type { FeedbackProductContext } from '@shared/account/feedbackDiagnosticsContract';
+import type { PersistedValue } from '@shared/account/persistedValueSets';
 import postgres from 'postgres';
 
 type PostgresSql = ReturnType<typeof postgres>;

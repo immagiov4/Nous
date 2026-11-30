@@ -2,8 +2,8 @@
 
 import '@testing-library/jest-dom/vitest';
 
-import { deriveLegacyLessonContent } from '@shared/lessonContent';
-import { segmentLessonPlayback } from '@shared/lessonPlayback';
+import { deriveLegacyLessonContent } from '@shared/lesson/lessonContent';
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { UIMessage } from 'ai';

@@ -1,5 +1,4 @@
-import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/courseSourceUpload';
-import type { ProjectAssetRef } from '@shared/projectAsset';
+import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import {
   createProjectBackupArchive,
   decodeProjectBackupArchive,
@@ -9,13 +8,17 @@ import {
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
   type ProjectBackupLimits,
-} from '@shared/projectBackupArchive';
-import { collectProjectAssetReferences, omitProjectPlayback } from '@shared/projectBackupAssets';
+} from '@shared/project/projectBackupArchive';
+import {
+  collectProjectAssetReferences,
+  omitProjectPlayback,
+} from '@shared/project/projectBackupAssets';
 import {
   type DecodedProjectSnapshotWire,
   decodeProjectSnapshotWire,
-} from '@shared/projectSnapshotWire';
-import { DEFAULT_MAX_ZIP_ENTRY_NAME_CHARS, isSafeZipEntryPath } from '@shared/zipSafety';
+} from '@shared/project/projectSnapshotWire';
+import { DEFAULT_MAX_ZIP_ENTRY_NAME_CHARS, isSafeZipEntryPath } from '@shared/project/zipSafety';
+import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
 
 import type { FileData, ProjectSnapshot } from '../../../types.ts';
 import { exportProjectData } from '../repository/projectSnapshot.ts';
