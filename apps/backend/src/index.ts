@@ -12,38 +12,38 @@ import {
 } from './projects/projectAssetReader.js';
 import { admitProjectImportRequest } from './projects/projectImportAdmission.js';
 import { projectImportConfig } from './projects/projectImportConfig.js';
-import { createAccountRouter } from './routes/account.js';
-import adminRouter from './routes/admin.js';
-import { createArtifactDraftRouter } from './routes/artifactDrafts.js';
-import authRouter from './routes/auth.js';
-import chatRouter from './routes/chat.js';
-import codexRouter from './routes/codex.js';
-import { createCourseInterviewRouter } from './routes/courseInterviews.js';
-import { createCourseWorkflowRouter } from './routes/courseWorkflows.js';
-import feedbackRouter from './routes/feedback.js';
-import imagesRouter from './routes/images.js';
-import { createLessonPlaybackRouter } from './routes/lessonPlayback.js';
-import { createLessonVisualRetryRouter } from './routes/lessonVisualRetries.js';
-import { createLessonWorkflowRouter } from './routes/lessonWorkflows.js';
+import { createAccountRouter } from './routes/account/account.js';
+import adminRouter from './routes/account/admin.js';
+import authRouter from './routes/account/auth.js';
+import feedbackRouter from './routes/account/feedback.js';
+import statusRouter from './routes/account/status.js';
+import waitlistRouter from './routes/account/waitlist.js';
+import chatRouter from './routes/assistant/chat.js';
+import codexRouter from './routes/assistant/codex.js';
+import openRouterProxyRouter from './routes/assistant/openRouterProxy.js';
+import { createCourseInterviewRouter } from './routes/course/courseInterviews.js';
+import { createCourseWorkflowRouter } from './routes/course/courseWorkflows.js';
+import { createArtifactDraftRouter } from './routes/lesson/artifactDrafts.js';
+import { createLessonPlaybackRouter } from './routes/lesson/lessonPlayback.js';
+import { createLessonVisualRetryRouter } from './routes/lesson/lessonVisualRetries.js';
+import { createLessonWorkflowRouter } from './routes/lesson/lessonWorkflows.js';
 import {
   createLibraryExportDownloadRouter,
   createLibraryExportRouter,
-} from './routes/libraryExports.js';
-import openRouterProxyRouter from './routes/openRouterProxy.js';
-import pdfRouter from './routes/pdf.js';
-import { createProjectAssetRouter } from './routes/projectAssets.js';
-import projectsRouter from './routes/projects.js';
-import statusRouter from './routes/status.js';
-import sttRouter from './routes/stt.js';
-import ttsRouter from './routes/tts.js';
-import voicesRouter from './routes/voices.js';
-import waitlistRouter from './routes/waitlist.js';
+} from './routes/library/libraryExports.js';
+import { createProjectAssetRouter } from './routes/library/projectAssets.js';
+import projectsRouter from './routes/library/projects.js';
+import imagesRouter from './routes/media/images.js';
+import pdfRouter from './routes/media/pdf.js';
+import sttRouter from './routes/media/stt.js';
+import ttsRouter from './routes/media/tts.js';
+import voicesRouter from './routes/media/voices.js';
+import youtubeRouter from './routes/media/youtube.js';
 import {
   createWorkflowOutboxAdminRouter,
   type WorkflowOutboxAdmin,
-} from './routes/workflowOutboxAdmin.js';
-import { createWorkflowRouter } from './routes/workflows.js';
-import youtubeRouter from './routes/youtube.js';
+} from './routes/workflow/workflowOutboxAdmin.js';
+import { createWorkflowRouter } from './routes/workflow/workflows.js';
 import { sanitizeDiagnosticText } from './utils/sanitizeDiagnosticText.js';
 import { timestampIso } from './utils/time.js';
 import {
