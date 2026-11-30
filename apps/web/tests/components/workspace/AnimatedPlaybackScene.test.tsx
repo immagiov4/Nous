@@ -89,7 +89,7 @@ function mount(scene: LessonScene | LessonScene[], speech: string, duration = 9.
   };
 }
 
-function mountDrawing(narration: string, anchors: string[]) {
+function mountDrawing(narration: string, anchors: string[], world: [number, number] = [12, 6]) {
   const parts = anchors.map((_, index) => ({
     id: `line-${index}`,
     kind: 'segment',
@@ -113,7 +113,7 @@ function mountDrawing(narration: string, anchors: string[]) {
       spec: {
         kind: 'drawing',
         title: 'Construction',
-        world: [12, 6],
+        world,
         parts,
         beats: parts.map(({ id }) => ({ show: [id] })),
       },
@@ -122,9 +122,26 @@ function mountDrawing(narration: string, anchors: string[]) {
   if (!isStudioLessonScene(scene)) throw new Error('Expected a diagram studio');
   const host = document.createElement('div');
   vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 403, 204.72));
-  const renderer = algorithmRenderer(host, scene, true);
-  return { renderer, drawing: host.querySelector<HTMLElement>('[data-studio=diagram]') };
+  const onCatalogFallback = vi.fn();
+  const renderer = algorithmRenderer(host, scene, true, { onCatalogFallback });
+  return {
+    renderer,
+    drawing: host.querySelector<HTMLElement>('[data-studio=diagram]'),
+    onCatalogFallback,
+  };
 }
+
+test('uses the catalog fallback for a saved drawing far outside the stage', () => {
+  const { renderer, drawing, onCatalogFallback } = mountDrawing('Ada.', ['Ada.'], [0.1, 0.1]);
+  try {
+    renderer.render({ elapsedMs: 0, durationMs: 1000, cueTimes: [0] });
+    expect(onCatalogFallback).toHaveBeenLastCalledWith(true);
+    expect(drawing?.hidden).toBe(true);
+    expect(drawing?.querySelector('path')).toBeNull();
+  } finally {
+    renderer.dispose();
+  }
+});
 
 test('draws a diagram beat within its motion window on the recording clock', () => {
   const { renderer, drawing } = mountDrawing('Intro. Ada. Bruno.', ['Ada.', 'Bruno.']);
@@ -151,6 +168,89 @@ test('restores a mounted diagram after its recording cues become playable', () =
     renderer.render({ elapsedMs: 2000, durationMs: 2500, cueTimes: [1900] });
     expect(drawing?.hidden).toBe(false);
     expect(drawing?.querySelector('path')).not.toBeNull();
+  } finally {
+    renderer.dispose();
+  }
+});
+
+test('does not draw a cue at 1400 ms in a 1000 ms playback window', () => {
+  const { renderer, drawing } = mountDrawing('Intro. Ada. Bruno.', ['Ada.', 'Bruno.']);
+  const durationMs = 1000;
+  const cueTimes = [500, 1400].filter(time => time < durationMs);
+  try {
+    renderer.render({ elapsedMs: 750, durationMs, cueTimes });
+    expect(drawing?.hidden).toBe(false);
+    expect(drawing?.querySelectorAll('path')).toHaveLength(1);
+    renderer.render({ elapsedMs: 999, durationMs, cueTimes });
+    expect(drawing?.querySelectorAll('path')).toHaveLength(1);
+    renderer.render({ elapsedMs: 1399, durationMs: 1600, cueTimes: [500, 1400] });
+    expect(drawing?.querySelectorAll('path')).toHaveLength(1);
+    renderer.render({ elapsedMs: 1400, durationMs: 1600, cueTimes: [500, 1400] });
+    expect(drawing?.querySelectorAll('path')).toHaveLength(2);
+  } finally {
+    renderer.dispose();
+  }
+});
+
+test('reveals an in-window cue after a long lead-in to clipped playback', () => {
+  const { renderer, drawing } = mountDrawing('Intro. Uno Due Tre Ada. Poi Bruno.', [
+    'Ada.',
+    'Bruno.',
+  ]);
+  const durationMs = 3000;
+  const cueTimes = [2100, 4200].filter(time => time < durationMs);
+  try {
+    renderer.render({ elapsedMs: 2000, durationMs, cueTimes });
+    expect(drawing?.querySelectorAll('path')).toHaveLength(0);
+    renderer.render({ elapsedMs: 2400, durationMs, cueTimes });
+    expect(drawing?.hidden).toBe(false);
+    expect(drawing?.querySelectorAll('path')).toHaveLength(1);
+  } finally {
+    renderer.dispose();
+  }
+});
+
+test('draws coincident recording cues together in a clipped diagram', () => {
+  const anchors = ['Ada.', 'Bruno.', 'Carla.'];
+  const { renderer, drawing } = mountDrawing(anchors.join(' '), anchors);
+  const frame = { durationMs: 1000, cueTimes: [500, 500] };
+  try {
+    renderer.render({ ...frame, elapsedMs: 499 });
+    expect(drawing?.querySelectorAll('path')).toHaveLength(0);
+    renderer.render({ ...frame, elapsedMs: 750 });
+    expect(drawing?.hidden).toBe(false);
+    expect(drawing?.querySelectorAll('path')).toHaveLength(2);
+  } finally {
+    renderer.dispose();
+  }
+});
+
+test('opens a clipped diagram with all past cues already drawn', () => {
+  const anchors = ['Ada.', 'Bruno.', 'Carla.', 'Dario.'];
+  const { renderer, drawing } = mountDrawing(anchors.join(' '), anchors);
+  const frame = { durationMs: 2000, cueTimes: [0, 0, 1000], pastCueCount: 2 };
+  try {
+    renderer.render({ ...frame, elapsedMs: 0 });
+    expect(drawing?.hidden).toBe(false);
+    expect(drawing?.querySelectorAll('path')).toHaveLength(2);
+    expect(drawing?.querySelector('path[stroke-dashoffset]')).toBeNull();
+    renderer.render({ ...frame, elapsedMs: 999 });
+    expect(drawing?.querySelectorAll('path')).toHaveLength(2);
+    renderer.render({ ...frame, elapsedMs: 1000 });
+    expect(drawing?.querySelectorAll('path')).toHaveLength(3);
+  } finally {
+    renderer.dispose();
+  }
+});
+
+test('keeps a diagram waiting when the clip ends before its first cue', () => {
+  const { renderer, drawing, onCatalogFallback } = mountDrawing('Intro. Ada.', ['Ada.']);
+  const durationMs = 1000;
+  const cueTimes = [1400].filter(time => time < durationMs);
+  try {
+    renderer.render({ elapsedMs: 750, durationMs, cueTimes });
+    expect(drawing?.querySelectorAll('path')).toHaveLength(0);
+    expect(onCatalogFallback).not.toHaveBeenCalledWith(true);
   } finally {
     renderer.dispose();
   }
@@ -191,10 +291,10 @@ test('holds the drawing and re-emphasises its focus during a long explanation', 
   }
 });
 
-test('rejects a diagram when its cues do not advance', () => {
+test('rejects a diagram when its cues go backward', () => {
   const { renderer, drawing } = mountDrawing('Ada. Bruno.', ['Ada.', 'Bruno.']);
   try {
-    renderer.render({ elapsedMs: 1000, durationMs: 17_000, cueTimes: [0, 0] });
+    renderer.render({ elapsedMs: 1000, durationMs: 17_000, cueTimes: [500, 100] });
     expect(drawing?.hidden).toBe(true);
   } finally {
     renderer.dispose();

@@ -16,6 +16,8 @@ import {
 } from '@shared/lessonStudios/diagramSpec';
 import { findGeometryProblems, GeometryDataSchema } from '@shared/lessonStudios/geometry';
 import { descendants } from '@shared/lessonStudios/vectorScene';
+import { midpointArea } from '@shared/lessonStudios/whiteboard';
+import { layoutWhiteboard } from '@shared/lessonStudios/whiteboardLayout';
 import { expect, test } from 'vitest';
 import { resolveTablerOutlineConcepts } from '../../../src/services/lessonScenes/lessonSceneIcons.js';
 
@@ -71,12 +73,93 @@ const getBoard = () => {
   return plan.geometryStudio.spec;
 };
 
+test('fills the available stage and pads a saved nested whiteboard', () => {
+  const spec = getBoard();
+  spec.nodes[0].shape = 'region';
+  spec.nodes[1].parent = 'ada';
+  spec.links = [];
+  spec.beats = spec.beats.slice(0, 2);
+  for (const viewport of [diagramViewports.briefPhone, diagramViewports.wideDesktop]) {
+    const placements = layoutWhiteboard(spec, viewport);
+    const outer = placements.get('ada');
+    const inner = placements.get('bruno');
+    if (!outer || !inner) throw new Error('Expected both saved cards');
+    expect(inner.at[0] - outer.at[0]).toBeGreaterThanOrEqual(8);
+    expect(outer.at[0] + outer.width - inner.at[0] - inner.width).toBeGreaterThanOrEqual(8);
+    expect(
+      Math.max(outer.width / viewport.width, outer.height / viewport.height)
+    ).toBeGreaterThanOrEqual(0.8);
+    expect(renderDiagramFrame(spec, viewport, 1, 1).problems).toEqual([]);
+  }
+});
+
 test('composes a stated relationship and a generic icon fallback', () => {
   expect(getBoard().nodes).toMatchObject([
     { label: 'Ada', icon: 'user' },
     { label: 'Bruno', icon: 'point' },
   ]);
   expect(getBoard().links).toMatchObject([{ from: 'ada', to: 'bruno' }]);
+});
+
+test('fits the actual cards of a saved radial board to the phone stage', () => {
+  const spec = getBoard();
+  spec.layout = 'radial';
+  spec.nodes = ['A', 'B', 'C'].map((label, index) => ({
+    id: ['ada', 'bruno', 'third'][index],
+    label,
+    shape: 'box',
+  }));
+  spec.links[0].arrow = false;
+  spec.beats.splice(2, 0, { kind: 'reveal', target: 'third' });
+  expect(renderDiagramFrame(spec, phone, 3, 1).problems).toEqual([]);
+});
+
+test('wraps a long connector caption beside a vertical route', () => {
+  const spec = getBoard();
+  spec.layout = 'column';
+  spec.nodes = [
+    { id: 'ada', label: 'I', shape: 'box' },
+    { id: 'bruno', label: '1', shape: 'box' },
+  ];
+  spec.links[0].label = 'WWWWWWWW WWWWWWWW';
+  const frame = renderDiagramFrame(spec, phone, 2, 1);
+  expect(frame.problems).toEqual([]);
+  expect(
+    [...descendants(frame.surface)].some(node => node.textContent === 'WWWWWWWW\nWWWWWWWW')
+  ).toBe(true);
+});
+
+test('keeps a saved text-only board and its circle emphasis visible', () => {
+  const spec = getBoard();
+  spec.nodes = [{ id: 'status', label: 'Upcoming arrangements', shape: 'text' }];
+  spec.links = [];
+  spec.beats = [
+    { kind: 'reveal', target: 'status' },
+    { kind: 'emphasis', target: 'status', mark: 'circle' },
+  ];
+  expect(renderDiagramFrame(spec, phone, 1, 1).problems).toEqual([]);
+});
+
+test('keeps room beside a saved single-card callout', () => {
+  const spec = getBoard();
+  spec.nodes = [{ id: 'status', label: 'Note', shape: 'box' }];
+  spec.links = [];
+  spec.callouts = [
+    { id: 'detail', target: 'status', label: 'Stored lab record', style: 'callout' },
+  ];
+  spec.beats = [
+    { kind: 'reveal', target: 'status' },
+    { kind: 'reveal', target: 'detail' },
+  ];
+  expect(renderDiagramFrame(spec, phone, 1, 1).problems).toEqual([]);
+});
+
+test('centers a long saved card that fits within the stage', () => {
+  const spec = getBoard();
+  spec.nodes = [{ id: 'status', label: 'WWWWWWWWWWWWWWWWWi', shape: 'box' }];
+  spec.links = [];
+  spec.beats = [{ kind: 'reveal', target: 'status' }];
+  expect(renderDiagramFrame(spec, phone, 0, 1).problems).toEqual([]);
 });
 
 test('looks up unrelated outline keywords in the complete catalog', async () => {
@@ -358,6 +441,25 @@ test('accepts timely cues and a short settling interval', () => {
   ).toEqual([]);
 });
 
+test('leaves the connector caption without an anchor when its route is empty', () => {
+  expect(midpointArea([])).toBeUndefined();
+});
+
+test('anchors a connector caption at the midpoint of the longest segment', () => {
+  expect(
+    midpointArea([
+      [0, 0],
+      [2, 0],
+      [2, 8],
+    ])
+  ).toEqual({
+    left: 2,
+    top: 4,
+    right: 2,
+    bottom: 4,
+  });
+});
+
 test('counts crossing connectors at a bend and allows shared terminal points', () => {
   const crossed = [
     [0, 0],
@@ -373,6 +475,117 @@ test('counts crossing connectors at a bend and allows shared terminal points', (
     [10, 3],
   ] as const;
   expect(countRouteCrossings([crossed, throughBend, sharedTip])).toBe(1);
+});
+
+test('counts arrows that cross after projecting a small drawing to the stage', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Crossing arrows',
+    world: [0.00001, 0.00001],
+    parts: [
+      {
+        id: 'up',
+        kind: 'arrow',
+        points: [
+          [0, 0],
+          [0.00001, 0.00001],
+        ],
+      },
+      {
+        id: 'down',
+        kind: 'arrow',
+        points: [
+          [0, 0.00001],
+          [0.00001, 0],
+        ],
+      },
+    ],
+    beats: [{ show: ['up', 'down'] }],
+  });
+  for (const viewport of Object.values(diagramViewports)) {
+    const frame = renderDiagramFrame(spec, viewport, 0, 1);
+    expect(frame.problems).toEqual([]);
+    expect(frame.crossings).toBe(1);
+  }
+});
+
+test('rejects a saved drawing off stage without constructing its ink', () => {
+  const scene = GeometryDataSchema.parse({
+    type: 'geometry',
+    autoplay: true,
+    narration: 'Raggi.',
+    studioCues: [{ anchor: 'Raggi.' }],
+    geometryStudio: {
+      id: 'diagram',
+      spec: {
+        kind: 'drawing',
+        title: 'Raggi',
+        world: [0.1, 0.1],
+        parts: [{ id: 'ray', kind: 'segment', from: [40, 35], to: [48, 48] }],
+        beats: [{ show: ['ray'] }],
+      },
+    },
+  });
+  if (scene.geometryStudio.id !== 'diagram') throw new Error('Expected diagram');
+  for (const viewport of Object.values(diagramViewports)) {
+    const drawing = buildDiagram(scene.geometryStudio.spec, viewport, [0], 1000);
+    expect(drawing.checks).toContain('overlap');
+    expect([...descendants(drawing.surface)].some(node => node.tag === 'path')).toBe(false);
+  }
+});
+
+test('renders the visible sweep of an arc whose full ellipse does not fit', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Arc',
+    world: [12, 6],
+    parts: [{ id: 'arc', kind: 'arc', at: [6, 0], rx: 2, arc: [0.5, 2.5] }],
+    beats: [{ show: ['arc'] }],
+  });
+  const frame = renderDiagramFrame(spec, diagramViewports.briefDesktop, 0, 1);
+  expect(frame.problems).toEqual([]);
+  expect([...descendants(frame.surface)].some(node => node.tag === 'path')).toBe(true);
+});
+
+test('starts a full-turn arc from its authored angle', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Arc',
+    world: [12, 6],
+    parts: [{ id: 'arc', kind: 'arc', at: [6, 3], rx: 2, arc: [Math.PI, 3 * Math.PI] }],
+    beats: [{ show: ['arc'] }],
+  });
+  const viewport = diagramViewports.briefDesktop;
+  const frame = renderDiagramFrame(spec, viewport, 0, 0.5);
+  const path = frame.surface.children.find(node => node.tag === 'path');
+  const firstX = Number(String(path?.attrs.d).match(/^M\s*([\d.-]+)/u)?.[1]);
+  expect(frame.problems).toEqual([]);
+  expect(firstX).toBeLessThan(viewport.width / 2);
+});
+
+test('draws the clockwise half-turn of a saved arc that wraps across zero', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Arc',
+    world: [12, 6],
+    parts: [{ id: 'arc', kind: 'arc', at: [6, 3], rx: 2, arc: [(3 * Math.PI) / 2, Math.PI / 2] }],
+    beats: [{ show: ['arc'] }],
+  });
+  const viewport = diagramViewports.briefDesktop;
+  const frame = renderDiagramFrame(spec, viewport, 0, 1);
+  const path = frame.surface.children.find(node => node.tag === 'path');
+  expect(frame.problems).toEqual([]);
+  const coordinates =
+    String(path?.attrs.d)
+      .match(/-?\d+(?:\.\d+)?/gu)
+      ?.map(Number) ?? [];
+  const xs = coordinates.filter((_, index) => index % 2 === 0);
+  const ys = coordinates.filter((_, index) => index % 2 === 1);
+  const quarterHeight = viewport.height / 4;
+  expect(Math.min(...xs)).toBeGreaterThan(viewport.width / 2 - quarterHeight / 2);
+  expect(Math.max(...xs)).toBeGreaterThan(viewport.width / 2 + quarterHeight / 2);
+  expect(ys[0]).toBeLessThan(viewport.height / 2 - quarterHeight / 2);
+  expect(ys.at(-1)).toBeGreaterThan(viewport.height / 2 + quarterHeight / 2);
 });
 
 test('seeks a narrated drawing from the saved diagram contract', () => {

@@ -113,7 +113,7 @@ export function buildAlgorithmLayout(
         reduced = false,
         { frame }: { frame?: SceneAnimationFrame } = {}
       ) => {
-        const timeline = frame && whiteboardTimeline(frame, cues);
+        const timeline = frame && whiteboardTimeline(frame);
         drawing.seek(elapsedMs / 1000, reduced, {
           timeline,
           remind: !frame?.cueTimes || !!timeline,

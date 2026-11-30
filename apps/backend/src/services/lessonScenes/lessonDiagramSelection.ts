@@ -394,6 +394,13 @@ function layoutChoices(spec: DiagramSpec): DiagramSpec[] {
   return [spec, { ...spec, layout: 'column' }, { ...spec, layout: 'grid' }];
 }
 
+const MIN_CONTAINMENT_RELATIONS = 2;
+
+function hasBoardRelation(spec: WhiteboardSpec): boolean {
+  if (spec.links.length || spec.beats.some(beat => beat.kind === 'replace')) return true;
+  return spec.nodes.filter(node => node.parent).length >= MIN_CONTAINMENT_RELATIONS;
+}
+
 async function compile(
   input: DiagramRequest,
   planned: ProposedScene,
@@ -418,6 +425,8 @@ async function compile(
   const { spec } = compiled;
   if (!spec || !isPlayableDiagram(spec))
     return { feedback: { stage: 'geometry', reason: 'Invalid IDs or containment' } };
+  if (spec.kind === 'whiteboard' && !hasBoardRelation(spec))
+    return { feedback: { stage: 'structure', reason: 'The board does not show a relation' } };
   const studioCues = narrationCues(input.narration, spec.beats.length);
   if (!studioCues)
     return { feedback: { stage: 'timing', reason: 'Too many visual changes for the narration' } };
