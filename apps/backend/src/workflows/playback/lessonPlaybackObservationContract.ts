@@ -14,7 +14,8 @@ type PlaybackBoundaryTarget = PlaybackTarget & {
   lessonKey: string;
 };
 
-export type PlaybackDecisionObservation = PlaybackDecision & PlaybackBoundaryTarget;
+export type PlaybackDecisionObservation = PlaybackDecision &
+  PlaybackBoundaryTarget & { receivedAt?: string };
 
 export interface PlaybackObservationStore {
   recordDecision(input: PlaybackDecisionObservation & { runId?: string }): Promise<void>;

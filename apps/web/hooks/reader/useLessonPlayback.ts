@@ -208,7 +208,7 @@ async function observePreparation({
   try {
     await waitForLessonPlayback(response.runId, target.projectId, signal, {
       optionalPreparation: response.voice !== target.voice || response.visualOnly,
-      allowEarlyPersistence: response.matchingRecording ?? response.created === true,
+      allowEarlyPersistence: response.audioCheckpoint ?? response.created === true,
     });
     tracePlayback('preparation', blockIndex, attachedAt, {
       stage: 'server',

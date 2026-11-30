@@ -37,7 +37,7 @@ export type PlaybackPreparationResult =
       blockId: string;
       voice: string;
       created: boolean;
-      matchingRecording?: true;
+      audioCheckpoint?: true;
       recorded?: RecordedPlaybackResult;
       visualOnly?: boolean;
     };
@@ -119,6 +119,7 @@ export const createLessonPlaybackApi = (dependencies: {
       return { lessonKey: playback.lessonKey, blocks: playback.blocks };
     },
     prepare: async ({ decision, ...input }) => {
+      const receivedAt = new Date().toISOString();
       if (!ttsClient.getVoiceProfiles().some(profile => profile.id === input.voice)) {
         throw new LessonPlaybackVoiceError();
       }
@@ -130,6 +131,7 @@ export const createLessonPlaybackApi = (dependencies: {
         decision && playback.blocks[decision.blockIndex]?.id === block.id
           ? {
               ...decision,
+              receivedAt,
               userId: input.userId,
               projectId: input.projectId,
               sectionId: input.sectionId,
@@ -169,7 +171,7 @@ export const createLessonPlaybackApi = (dependencies: {
           ? { configOverride: { liveModels: snapshotProfiledLiveModels(models) } }
           : {}),
         input: { ...input, incarnationId: project.incarnationId, model },
-        // Voices share one block preparation so narration stays canonical; other blocks can fill the buffer.
+        // Share the initial narration, then prepare recordings independently of earlier visual work.
         dedupeKey: JSON.stringify([
           LESSON_PLAYBACK_WORKFLOW_ID,
           input.projectId,
@@ -177,6 +179,7 @@ export const createLessonPlaybackApi = (dependencies: {
           input.sectionId,
           input.lessonKey,
           input.blockId,
+          ...(input.visualOnly ? ['visuals'] : block.prepared ? [model, voice] : []),
         ]),
         projectId: input.projectId,
         playbackDecision: observation,
@@ -193,11 +196,7 @@ export const createLessonPlaybackApi = (dependencies: {
         blockId: active.blockId,
         voice: active.voice,
         created,
-        ...(!active.visualOnly &&
-          active.model === model &&
-          ttsClient.resolveVoice(active.model, active.voice) === voice && {
-            matchingRecording: true as const,
-          }),
+        ...(!active.visualOnly && { audioCheckpoint: true as const }),
         ...(block.audio.some(audio => audio.voice === voice && audio.model === model)
           ? { recorded: { block, voice, model } }
           : {}),

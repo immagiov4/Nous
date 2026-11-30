@@ -458,6 +458,7 @@ function PlaybackPassage({
   alignment,
   seekRevision = 0,
   loading = false,
+  requestMissingVisual = true,
   questionContextRef,
 }: Readonly<{
   lessonKey?: string;
@@ -472,6 +473,7 @@ function PlaybackPassage({
   alignment?: PlaybackWordAlignment;
   seekRevision?: number;
   loading?: boolean;
+  requestMissingVisual?: boolean;
   questionContextRef?: RefObject<(() => PlaybackQuestionContext) | null>;
 }>) {
   const source = useMemo(() => captionSource(block, sources), [block, sources]);
@@ -728,7 +730,7 @@ function PlaybackPassage({
   const needsVisual = visualCandidates.length === 0 && !visualTimeline?.length;
   const { projectId, activeSectionId: sectionId } = content;
   useEffect(() => {
-    if (!needsVisual || !projectId || !sectionId) return;
+    if (!requestMissingVisual || !needsVisual || !projectId || !sectionId) return;
     const controller = new AbortController();
     const { signal } = controller;
     void import('../../../services/openrouter/lesson/lessonPlaybackVisualClient.ts')
@@ -744,7 +746,7 @@ function PlaybackPassage({
         }
       );
     return () => controller.abort();
-  }, [needsVisual, projectId, sectionId, block, lessonKey]);
+  }, [requestMissingVisual, needsVisual, projectId, sectionId, block, lessonKey]);
   const visualProjection = JSON.stringify(visualCandidates, (_key, value: unknown) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(

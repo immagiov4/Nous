@@ -297,7 +297,7 @@ describe('lesson playback routes', () => {
       voice: 'Zephyr',
       runId: expect.any(String),
       created: true,
-      matchingRecording: true,
+      audioCheckpoint: true,
     });
     expect(createRun).toHaveBeenCalledOnce();
   });
