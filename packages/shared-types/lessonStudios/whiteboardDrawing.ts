@@ -2,6 +2,7 @@ import rough from 'roughjs';
 import { diagram, textAt } from './chart';
 import { type DiagramIconNodes, diagramInk } from './diagramInk';
 import { countRouteCrossings } from './diagramRoute';
+import { NEUTRAL_DIAGRAM_ICON } from './geometryStudioSpec';
 import type { StudioCheck } from './layoutValidation';
 import { MIN_TEXT_GAP_PX, MIN_TEXT_PX } from './layoutValidation';
 import { studioTextShape } from './studioTypography';
@@ -398,6 +399,7 @@ function drawGeometry(
     case 'perpendicular':
       return drawRelation(part, p, draw, options);
     case 'icon': {
+      if (part.keyword === NEUTRAL_DIAGRAM_ICON) return;
       const [x, y] = p.point(part.at);
       const size = (part.size ?? 1.5) * p.scale;
       const left = x - size / 2;

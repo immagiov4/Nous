@@ -1,3 +1,4 @@
+import { NEUTRAL_DIAGRAM_ICON } from './geometryStudioSpec';
 import { MIN_TEXT_GAP_PX, MIN_TEXT_PX } from './layoutValidation';
 import { studioTextShape } from './studioTypography';
 import type { Point } from './vectorScene';
@@ -161,7 +162,7 @@ export function layoutWhiteboard(spec: WhiteboardSpec, { width, height }: Area) 
   }
   function place(node: WhiteboardNode, maxWidth: number, glyphSize: number): DiagramPlacement {
     const available = maxWidth - 2 * INSET;
-    const iconSize = node.icon ? glyphSize : 0;
+    const iconSize = node.icon && node.icon !== NEUTRAL_DIAGRAM_ICON ? glyphSize : 0;
     const iconWidth = iconSize ? iconSize + GAP : 0;
     const labels = new Map(
       (variants.get(node.id) ?? [node.label]).map(label => [

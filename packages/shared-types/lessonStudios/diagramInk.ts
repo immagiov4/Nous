@@ -155,10 +155,7 @@ export function diagramInk(surface: VectorNode) {
   }
 
   function symbol([x, y]: Point, size: number, iconNodes: DiagramIconNodes[string] | undefined) {
-    if (!iconNodes?.length) {
-      appendSketch(surface, generator.circle(x + size / 2, y + size / 2, size * 0.6, stroke()));
-      return;
-    }
+    if (!iconNodes?.length) return;
     const group = svg(surface, 'g', {
       transform: `translate(${x} ${y}) scale(${size / 24})`,
       fill: 'none',

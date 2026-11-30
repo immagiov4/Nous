@@ -1,4 +1,5 @@
 import type { LessonScene } from '@shared/lessonScene';
+import { diagramViewports, renderDiagramFrame } from '@shared/lessonStudios/diagram';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const { generateStructuredOutputMock } = vi.hoisted(() => ({
@@ -10,7 +11,7 @@ vi.mock('../../../src/services/structuredGeneration.js', () => ({
 }));
 
 // Each query text embeds to a one-hot vector over a tiny catalog, so retrieval is predictable.
-const ICONS = ['school', 'search', 'file-text', 'certificate', 'point'];
+const ICONS = ['school', 'search', 'file-text', 'certificate', 'point', 'device-desktop'];
 vi.mock('../../../src/services/lessonScenes/lessonSceneIcons.js', () => ({
   describeTablerIcon: (icon: { name: string }) => `${icon.name} [-: ]`,
   embedTexts: vi.fn(async (_model: string, texts: string[]) =>
@@ -39,6 +40,7 @@ vi.mock('../../../src/services/lessonScenes/lessonSceneIcons.js', () => ({
 }));
 
 import { getGlobalModelConfig } from '../../../src/config/modelConfig.js';
+import { selectLessonDiagram } from '../../../src/services/lessonScenes/lessonDiagramSelection.js';
 import { chooseLessonSceneIcons } from '../../../src/services/lessonScenes/lessonSceneIconChoice.js';
 import { embedTexts } from '../../../src/services/lessonScenes/lessonSceneIcons.js';
 import { LAB_COMPOSITION_SCENE, LAB_QUICK_SCENES } from '../../helpers/lessonSceneLabExamples';
@@ -71,6 +73,125 @@ const entries = [
 
 beforeEach(() => {
   generateStructuredOutputMock.mockReset();
+});
+
+test('keeps a semantic whiteboard match when a retry for another card fails', async () => {
+  const workstationConcept = 'networked office workstations';
+  let retried = false;
+  generateStructuredOutputMock.mockImplementation(async ({ output }) => {
+    switch (output.name) {
+      case 'lesson_specialist_claim':
+        return { studio: 'none', imageFit: false };
+      case 'lesson_whiteboard_extraction':
+        return {
+          route: 'diagram',
+          spec: {
+            kind: 'whiteboard',
+            title: 'Dipendenza di stampa',
+            entities: [
+              { id: 'workstations', label: 'Postazioni B', iconConcept: workstationConcept },
+              { id: 'printers', label: 'Stampanti B', iconConcept: 'point' },
+            ],
+            relations: [
+              { kind: 'arrow', from: 'workstations', to: 'printers', label: 'stampano su' },
+            ],
+          },
+        };
+      case 'lesson_scene_icons':
+        if (retried) throw new Error('Icon choice provider failed');
+        retried = true;
+        return {
+          choices: [
+            { slot: 'workstations', concept: 'postazione', icon: 'device-desktop' },
+            { slot: 'printers', concept: 'stampa', icon: 'point' },
+          ],
+        };
+      case 'lesson_whiteboard_source_review':
+        return { supported: true };
+      default:
+        throw new Error(`Unexpected model call: ${output.name}`);
+    }
+  });
+  vi.mocked(embedTexts).mockImplementationOnce(async (_model, texts) =>
+    texts.map(text =>
+      Float32Array.from(ICONS, name =>
+        Number(text === workstationConcept ? name === 'device-desktop' : text === name)
+      )
+    )
+  );
+  const section = 'Le postazioni B stampano su stampanti B. Le due classi dipendono dalla rete.';
+  const result = await selectLessonDiagram({
+    section,
+    narration: section,
+    decisionId: 'test-diagram-icons',
+    config: getGlobalModelConfig(),
+    model: { provider: 'openrouter', model: 'openai/gpt-6-luna', reasoningEffort: 'none' },
+    signal: new AbortController().signal,
+    tryImage: async () => undefined,
+  });
+  if (
+    result?.route !== 'scene' ||
+    result.scene.type !== 'geometry' ||
+    result.scene.geometryStudio.id !== 'diagram' ||
+    result.scene.geometryStudio.spec.kind !== 'whiteboard'
+  )
+    throw new Error('Expected the whiteboard to play');
+  expect(result.scene.geometryStudio.spec.nodes.map(({ label, icon }) => [label, icon])).toEqual([
+    ['Postazioni B', 'device-desktop'],
+    ['Stampanti B', undefined],
+  ]);
+});
+
+test('omits a declined drawing glyph while its beat can still hide a shape', async () => {
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({
+      route: 'diagram',
+      spec: {
+        kind: 'drawing',
+        title: 'Disegno',
+        world: [12, 6],
+        parts: [
+          { id: 'mark', kind: 'point', at: [3, 3] },
+          { id: 'accepted', kind: 'icon', keyword: 'device-desktop', at: [6, 3] },
+          { id: 'declined', kind: 'icon', keyword: 'school', at: [9, 3] },
+        ],
+        beats: [{ show: ['mark'] }, { show: ['accepted'] }, { show: ['declined'], hide: ['mark'] }],
+      },
+    })
+    .mockResolvedValueOnce({
+      choices: [
+        { slot: 'accepted', concept: 'computer', icon: 'device-desktop' },
+        { slot: 'declined', concept: 'school', icon: '' },
+      ],
+    })
+    .mockResolvedValueOnce({ supported: true });
+  const section = 'Prima appare un punto. Poi appare una postazione di lavoro. Infine la pausa.';
+  const result = await selectLessonDiagram({
+    section,
+    narration: section,
+    decisionId: 'test-drawing-icons',
+    config: getGlobalModelConfig(),
+    model: { provider: 'openrouter', model: 'openai/gpt-6-luna', reasoningEffort: 'none' },
+    signal: new AbortController().signal,
+    tryImage: async () => undefined,
+  });
+  if (
+    result?.route !== 'scene' ||
+    result.scene.type !== 'geometry' ||
+    result.scene.geometryStudio.id !== 'diagram' ||
+    result.scene.geometryStudio.spec.kind !== 'drawing'
+  )
+    throw new Error('Expected the drawing to play');
+  const spec = result.scene.geometryStudio.spec;
+  const frame = renderDiagramFrame(spec, diagramViewports.briefPhone, 2, 1, {
+    'device-desktop': [['path', { d: 'M 4 7 h 16' }]],
+    point: [['circle', { cx: '12', cy: '12', r: '2' }]],
+    school: [['path', { d: 'M 4 8 h 16' }]],
+  });
+  expect(frame.problems).toEqual([]);
+  expect(frame.surface.children.map(child => child.tag)).toEqual(['g']);
+  expect(frame.surface.children[0].children[0].attrs.d).toBe('M 4 7 h 16');
 });
 
 test('applies resolved icons to group headings, entities, centers, and composition items', async () => {
