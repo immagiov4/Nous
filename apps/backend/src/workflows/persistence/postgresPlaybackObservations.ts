@@ -10,27 +10,40 @@ import { DEFAULT_WORKFLOW_LEASE_MS } from '../runtime/workflowStepAttempt.js';
 import type { WorkflowStepClaim } from '../shared/types.js';
 import { asPostgresJson } from './postgresWorkflowPersistence.js';
 
-const PLAYBACK_DECISION_PUBLICATION_BUDGET_MS = 250;
+const PLAYBACK_OBSERVATION_BUDGET_MS = 250;
 
-/** Bound the observation write while a new or joined workflow holds its identity lock. */
-export async function insertPlaybackDecisionDuringAdmission(
+/** Observation contention must stay within the claim or admission transaction's budget. */
+export async function withinPlaybackObservationBudget<T>(
+  transaction: TransactionSql,
+  timeout: 'lock_timeout' | 'statement_timeout',
+  operation: (transaction: TransactionSql) => Promise<T>
+): Promise<T> {
+  const { result } = await transaction.savepoint(async sql => {
+    const [previous] = await sql<{ timeout: string }[]>`
+      select current_setting(${timeout}) as timeout
+    `;
+    await sql`select set_config(${timeout}, ${String(PLAYBACK_OBSERVATION_BUDGET_MS)}, true)`;
+    const result = await operation(sql);
+    await sql`select set_config(${timeout}, ${previous.timeout}, true)`;
+    return { result };
+  });
+  return result;
+}
+
+export const insertPlaybackDecisionDuringAdmission = (
   transaction: TransactionSql,
   input: PlaybackDecisionObservation & { runId: string }
-) {
-  await transaction.savepoint(async sql => {
-    const [previous] = await sql<{ timeout: string }[]>`
-      select current_setting('statement_timeout') as timeout
-    `;
-    await sql`select set_config('statement_timeout', ${String(PLAYBACK_DECISION_PUBLICATION_BUDGET_MS)}, true)`;
-    await insertPlaybackDecision(sql, input);
-    await sql`select set_config('statement_timeout', ${previous.timeout}, true)`;
-  });
-}
+) =>
+  withinPlaybackObservationBudget(transaction, 'statement_timeout', sql =>
+    insertPlaybackDecision(sql, input)
+  );
 
 async function insertPlaybackDecision(
   transaction: TransactionSql,
   input: PlaybackDecisionObservation & { runId?: string }
 ) {
+  const admissionElapsedMs =
+    input.receivedAtMonotonicMs === undefined ? 0 : performance.now() - input.receivedAtMonotonicMs;
   await transaction`
     insert into public.lesson_playback_decisions (
       user_id, project_id, section_id, incarnation_id, lesson_key, block_id,
@@ -41,7 +54,7 @@ async function insertPlaybackDecision(
       ${input.lessonKey}, ${input.blockId}, ${input.runId ?? null},
       ${input.sessionId}, ${input.epoch}, ${input.blockIndex},
       ${input.leadTimeMs}, ${input.horizonSeconds}, ${input.concurrency}, ${input.queueWaitMs},
-      coalesce(${input.receivedAt ?? null}::timestamptz, clock_timestamp())
+      clock_timestamp() - (${admissionElapsedMs}::double precision * interval '1 millisecond')
     from public.projects p
     where p.user_id = ${input.userId} and p.id = ${input.projectId}
     on conflict do nothing

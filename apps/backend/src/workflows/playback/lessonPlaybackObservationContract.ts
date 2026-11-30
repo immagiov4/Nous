@@ -15,7 +15,7 @@ type PlaybackBoundaryTarget = PlaybackTarget & {
 };
 
 export type PlaybackDecisionObservation = PlaybackDecision &
-  PlaybackBoundaryTarget & { receivedAt?: string };
+  PlaybackBoundaryTarget & { receivedAtMonotonicMs?: number };
 
 export interface PlaybackObservationStore {
   recordDecision(input: PlaybackDecisionObservation & { runId?: string }): Promise<void>;
