@@ -37,3 +37,35 @@ test('public health omits the release when the backend cannot supply it', async 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ status: 'ok' });
 });
+
+test.each([
+  null,
+  'not a release payload',
+  {},
+  { commit: 42 },
+  { commit: 'not-a-commit' },
+])('public health omits invalid backend release data: %j', async body => {
+  const backend = vi.fn(async () => Response.json(body));
+
+  const response = await frontendHealth('GET', backendUrl, backend);
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ status: 'ok' });
+});
+
+test('public health omits release data from an unsuccessful backend response', async () => {
+  const backend = vi.fn(async () => Response.json({ commit }, { status: 503 }));
+
+  const response = await frontendHealth('GET', backendUrl, backend);
+
+  expect(await response.json()).toEqual({ status: 'ok' });
+});
+
+test('public health stays available without a backend release URL', async () => {
+  const backend = vi.fn<typeof fetch>();
+
+  const response = await frontendHealth('GET', undefined, backend);
+
+  expect(await response.json()).toEqual({ status: 'ok' });
+  expect(backend).not.toHaveBeenCalled();
+});

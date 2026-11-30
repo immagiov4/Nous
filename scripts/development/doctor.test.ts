@@ -258,6 +258,35 @@ describe('inspectSonarService', () => {
     );
   });
 
+  test.each([
+    { exitCode: 1, stdout: '', detail: 'Unable to inspect' },
+    { exitCode: 0, stdout: 'not compose JSON', detail: 'could not be verified' },
+  ])('reports unusable SonarQube provisioner status: $detail', async result => {
+    const request = async () => Response.json({ status: 'UP' });
+
+    await expect(
+      inspectSonarService(request, async () => ({
+        exitCode: result.exitCode,
+        stdout: result.stdout,
+        stderr: '',
+      }))
+    ).resolves.toContainEqual(
+      expect.objectContaining({
+        detail: expect.stringContaining(result.detail),
+        label: 'SonarQube permissions',
+        status: 'FAIL',
+      })
+    );
+  });
+
+  test('uses the HTTP status when SonarQube returns a non-JSON error', async () => {
+    const request = async () => new Response('bad gateway', { status: 502 });
+
+    await expect(inspectSonarService(request)).resolves.toContainEqual(
+      expect.objectContaining({ detail: 'Service returned HTTP 502.', status: 'FAIL' })
+    );
+  });
+
   test('reports an unreachable local SonarQube service', async () => {
     const request = vi.fn(async () => Promise.reject(new TypeError('Connection refused')));
 

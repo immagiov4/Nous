@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import {
   assertNoFallowRegression,
+  attachFallowFindingsToBaseline,
   classifyFallowFindings,
   collectFallowFindings,
   formatFallowComparison,
+  parseFallowBaselineFingerprints,
 } from './check-fallow-regression';
 
 const reportWithUnusedExport = (path: string, exportName: string, line = 1) => ({
@@ -92,5 +94,41 @@ describe('Fallow finding identity', () => {
         total_issues: 0,
       })
     ).toThrow('exposed 1 identifiable findings');
+  });
+});
+
+describe('Fallow baseline file', () => {
+  const report = reportWithUnusedExport('src/example.ts', 'unused');
+  const baseline = attachFallowFindingsToBaseline({ check: { total_issues: 1 } }, report);
+
+  test('accepts a saved baseline for the same findings', () => {
+    const current = collectFallowFindings(report);
+    const comparison = classifyFallowFindings(parseFallowBaselineFingerprints(baseline), current);
+
+    expect(comparison.unchangedFindings).toEqual(current);
+    expect(() => assertNoFallowRegression(comparison)).not.toThrow();
+  });
+
+  test('rejects a baseline generated from a different report total', () => {
+    expect(() => attachFallowFindingsToBaseline({ check: { total_issues: 2 } }, report)).toThrow(
+      'totals do not match'
+    );
+  });
+
+  test.each([
+    {
+      check: { total_issues: 1 },
+      finding_identity: { schema_version: 2, finding_fingerprints: [] },
+    },
+    {
+      check: { total_issues: 1 },
+      finding_identity: { schema_version: 1, finding_fingerprints: ['invalid'] },
+    },
+    {
+      check: { total_issues: 1 },
+      finding_identity: { schema_version: 1, finding_fingerprints: [] },
+    },
+  ])('rejects a saved baseline that cannot account for its findings', invalidBaseline => {
+    expect(() => parseFallowBaselineFingerprints(invalidBaseline)).toThrow();
   });
 });
