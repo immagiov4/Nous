@@ -120,6 +120,14 @@ This suite runs in GitHub Actions on the disposable Supabase stack already start
 
 When a write accepts a new closed set for a CHECK, enum, or lookup constraint, declare its runtime tuple in the [persisted value registry](../packages/shared-types/persistedValueSets.ts) and derive the TypeScript type from it. The [writer table](../apps/backend/tests/integration/persistedValues.integration.test.ts) requires a case for every registered set. For database defaults and states produced by lifecycle commands, cover the transition that writes the value.
 
+### Migration lock lint
+
+The **Migration lock lint** workflow compares the pull request base with GitHub's merge commit and runs the pinned Squawk CLI on added or changed SQL files directly under `supabase/migrations/`. It also runs when a pull request is edited, so changing its base rechecks the diff. Unchanged migration history stays outside the check. When a pull request edits a migration, Squawk checks the entire file. On failure, use the file, line and rule in the Actions log to find and address the risky statement before redeploy.
+
+The [Squawk configuration](../supabase/.squawk.toml) targets the self-hosted PostgreSQL version and assumes one transaction per Supabase migration file. Index DDL can still block live traffic, so review its lock scope and retain the lock and statement timeout checks. For a new CHECK on an existing table, add it with `NOT VALID` and validate it in a later file so the first transaction releases its lock before the scan. See [Squawk's migration guidance](https://squawkhq.com/docs/safe_migrations).
+
+The goal is fewer lock-unsafe migrations reaching deploy. Track the step duration in Actions and review findings that block safe migrations. In a local Windows replay, the CI step rejected [the first #717 migration](https://github.com/immagiov4/Nous/commit/4fcc7e99090d3a0fe5d24cd0ebd1693b5da9241c) with `constraint-missing-not-valid` in 3.4–3.5 s with an empty npm cache and about 1.5 s with the tool cached. The empty diff against current main took about 0.1 s. Hosted CI overhead and the false-positive rate are unmeasured.
+
 ## Durable workflow PostgreSQL contract
 
 Run the real persistence, claim, fencing, recovery, signal, fan-out, outbox, undo, and abrupt worker-process recovery contract against an isolated migrated PostgreSQL database:
