@@ -2,7 +2,7 @@ import type {
   SourceArchiveAccess,
   SourceArchiveIndexedFile,
   SourceArchiveSearchMatch,
-} from '../../projects/sourceArchiveAccess.js';
+} from '../../projects/sources/sourceArchiveAccess.js';
 
 interface SearchPosition {
   atFileStart: boolean;

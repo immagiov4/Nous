@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostgresAccountStore } from '../../../apps/backend/src/account/accountStore';
 import { getGlobalModelConfig } from '../../../apps/backend/src/config/modelConfig';
-import { PostgresProjectStore } from '../../../apps/backend/src/projects/postgresProjectStore';
-import { buildProjectMeta } from '../../../apps/backend/src/projects/projectMeta';
-import type { ProjectSnapshotWithRevision } from '../../../apps/backend/src/projects/types';
+import { PostgresProjectStore } from '../../../apps/backend/src/projects/persistence/postgresProjectStore';
+import { buildProjectMeta } from '../../../apps/backend/src/projects/persistence/projectMeta';
+import type { ProjectSnapshotWithRevision } from '../../../apps/backend/src/projects/persistence/types';
 import { PostgresWorkflowStore } from '../../../apps/backend/src/workflows/persistence/postgresWorkflowStore';
 import type { Story } from '../../../packages/playtest/src/types';
 import {

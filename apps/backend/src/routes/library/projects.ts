@@ -13,7 +13,7 @@ import {
   SOURCE_PREPARATION_UNUSABLE_CODE,
   SOURCE_STAGING_UNAVAILABLE_CODE,
 } from '@shared/sourcePreparation';
-import { deferProjectDocumentText } from '../../projects/projectDocumentText.js';
+import { deferProjectDocumentText } from '../../projects/sources/projectDocumentText.js';
 import {
   countRetainedScannedPages,
   withPdfTranscriptionCollection,
@@ -44,12 +44,30 @@ import { getAuthMode, getCurrentUser } from '../../auth/currentUser.js';
 import {
   LIBRARY_SIBLING_CONFLICT_MESSAGE,
   LibrarySiblingSetChangedError,
-} from '../../projects/librarySiblingOrder.js';
+} from '../../projects/library/librarySiblingOrder.js';
 import {
   publishProjectRevision,
   subscribeToProjectRevisionCatchUps,
   subscribeToProjectRevisions,
-} from '../../projects/projectEvents.js';
+} from '../../projects/persistence/projectEvents.js';
+import {
+  buildProjectMeta,
+  normalizeProjectSnapshot,
+} from '../../projects/persistence/projectMeta.js';
+import { isNavigationProjectPatch } from '../../projects/persistence/projectPatch.js';
+import {
+  ProjectNotFoundError,
+  ProjectRevisionConflictError,
+} from '../../projects/persistence/projectRevision.js';
+import { getProjectStore } from '../../projects/persistence/projectStore.js';
+import type {
+  ProjectCoverFile,
+  ProjectPatch,
+  ProjectRevisionEvent,
+  ProjectSnapshot,
+  ProjectSourceArchiveVersion,
+  SectionPatch,
+} from '../../projects/persistence/types.js';
 import {
   bindSourcePreparationProject,
   cancelProjectImportUpload,
@@ -67,43 +85,28 @@ import {
   SourcePreparationCancelledError,
   startSourcePreparation,
   storeProjectImportChunk,
-} from '../../projects/projectImportChunks.js';
+} from '../../projects/sources/projectImportChunks.js';
 import {
   getPublicProjectImportConfig,
   projectImportConfig,
-} from '../../projects/projectImportConfig.js';
-import { buildProjectMeta, normalizeProjectSnapshot } from '../../projects/projectMeta.js';
-import { isNavigationProjectPatch } from '../../projects/projectPatch.js';
-import {
-  ProjectNotFoundError,
-  ProjectRevisionConflictError,
-} from '../../projects/projectRevision.js';
-import { getProjectStore } from '../../projects/projectStore.js';
+} from '../../projects/sources/projectImportConfig.js';
 import {
   SourceArchivePreparationCapacityError,
   SourceArchivePreparationError,
   SourceArchiveUnusableError,
-} from '../../projects/sourceArchive.js';
+} from '../../projects/sources/sourceArchive.js';
 import {
   SourceArchiveAccess,
   type SourceArchiveSelector,
-} from '../../projects/sourceArchiveAccess.js';
+} from '../../projects/sources/sourceArchiveAccess.js';
 import {
   prepareSourceCollection,
   SourceIngestionRequiredError,
   SourcePreparationUnusableError,
-} from '../../projects/sourceIngestion.js';
-import type { SourcePreparationJobContext } from '../../projects/sourcePreparationContext.js';
-import { SourceStagingUnavailableError } from '../../projects/sourceStaging.js';
-import { readSourceUploadMetadata } from '../../projects/sourceUploadPayload.js';
-import type {
-  ProjectCoverFile,
-  ProjectPatch,
-  ProjectRevisionEvent,
-  ProjectSnapshot,
-  ProjectSourceArchiveVersion,
-  SectionPatch,
-} from '../../projects/types.js';
+} from '../../projects/sources/sourceIngestion.js';
+import type { SourcePreparationJobContext } from '../../projects/sources/sourcePreparationContext.js';
+import { SourceStagingUnavailableError } from '../../projects/sources/sourceStaging.js';
+import { readSourceUploadMetadata } from '../../projects/sources/sourceUploadPayload.js';
 import {
   getCourseCoverRegenerationStatus,
   startOrResumeCourseCoverRegeneration,

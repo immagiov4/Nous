@@ -5,9 +5,9 @@ import { isRetiredLessonScene } from '@shared/lessonScene';
 import { hasPreparedVisualSections } from '@shared/playbackVisualSections';
 import type { GlobalModelConfig, ModelProfileAssignment } from '../config/modelConfig.js';
 
-import { lessonPlaybackContent, readLessonPlayback } from '../projects/lessonPlayback.js';
-import { findProjectLessonSection } from '../projects/projectLesson.js';
-import type { ProjectStore } from '../projects/types.js';
+import { lessonPlaybackContent, readLessonPlayback } from '../projects/lessons/lessonPlayback.js';
+import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
+import type { ProjectStore } from '../projects/persistence/types.js';
 import { ttsClient } from '../services/ttsClient.js';
 import type { WorkflowRegistry } from './definition.js';
 import {

@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import express from 'express';
 import request from 'supertest';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { unavailableLibraryExportApi } from '../../../src/projects/libraryExport.js';
-import type { LibraryExportDownload } from '../../../src/projects/libraryExportDelivery.js';
+import { unavailableLibraryExportApi } from '../../../src/projects/library/libraryExport.js';
+import type { LibraryExportDownload } from '../../../src/projects/library/libraryExportDelivery.js';
 import { createLibraryExportDownloadRouter } from '../../../src/routes/library/libraryExports.js';
 
 const route = '/library-exports/3207883a-862a-447f-b9ed-6148effeb8ea/download';

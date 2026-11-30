@@ -9,12 +9,12 @@ import {
   patchAndPersistGlobalModelConfig,
   resetModelConfigForTesting,
 } from '../../src/config/modelConfig.js';
-import { PostgresLibraryExportRunStore } from '../../src/projects/libraryExportRunStore.js';
-import { PostgresProjectAssetStore } from '../../src/projects/postgresProjectAssetStore.js';
-import { PostgresProjectStore } from '../../src/projects/postgresProjectStore.js';
-import { publishImportedProjectAssets } from '../../src/projects/projectAssetImport.js';
-import * as sourceArchive from '../../src/projects/sourceArchive.js';
-import type { ProjectSnapshot } from '../../src/projects/types.js';
+import { PostgresProjectAssetStore } from '../../src/projects/assets/postgresProjectAssetStore.js';
+import { publishImportedProjectAssets } from '../../src/projects/assets/projectAssetImport.js';
+import { PostgresLibraryExportRunStore } from '../../src/projects/library/libraryExportRunStore.js';
+import { PostgresProjectStore } from '../../src/projects/persistence/postgresProjectStore.js';
+import type { ProjectSnapshot } from '../../src/projects/persistence/types.js';
+import * as sourceArchive from '../../src/projects/sources/sourceArchive.js';
 import {
   type AppFeedbackCategory,
   type FeedbackScreenshot,

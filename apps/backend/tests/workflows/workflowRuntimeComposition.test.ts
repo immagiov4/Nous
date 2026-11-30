@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 
-import type { ProjectAssetReader } from '../../src/projects/projectAssetReader.js';
+import type { ProjectAssetReader } from '../../src/projects/assets/projectAssetReader.js';
 import { ARTIFACT_DRAFT_WORKFLOW_ID } from '../../src/workflows/artifactDraftWorkflow.js';
 import type { CourseGenerationApi } from '../../src/workflows/courseGenerationApi.js';
 import { COURSE_GENERATION_WORKFLOW_ID } from '../../src/workflows/courseGenerationWorkflow.js';

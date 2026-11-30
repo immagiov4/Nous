@@ -18,12 +18,12 @@ import {
   getResolvedGlobalModelConfig,
   getResolvedModelConfigForUser,
 } from '../../config/modelConfig.js';
-import type { ProjectAssetObjectStorage } from '../../projects/projectAsset.js';
+import type { ProjectAssetObjectStorage } from '../../projects/assets/projectAsset.js';
 import {
   type ProjectAssetReader,
   unavailableProjectAssetReader,
-} from '../../projects/projectAssetReader.js';
-import { getProjectStore } from '../../projects/projectStore.js';
+} from '../../projects/assets/projectAssetReader.js';
+import { getProjectStore } from '../../projects/persistence/projectStore.js';
 import {
   type LessonVisualModelConfig,
   resolveLessonVisualModelConfig,

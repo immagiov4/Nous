@@ -3,9 +3,9 @@
 
 The following files were used as context for generating this wiki page:
 
-- [apps/backend/src/projects/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts)
-- [apps/backend/src/projects/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts)
-- [apps/backend/tests/projects/libraryExport.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/libraryExport.test.ts)
+- [apps/backend/src/projects/library/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts)
+- [apps/backend/src/projects/library/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts)
+- [apps/backend/tests/projects/library/libraryExport.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/libraryExport.test.ts)
 - [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
 - [apps/backend/src/routes/assistant/libraryChat.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/libraryChat.ts)
 - [apps/backend/tests/routes/library/projects.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/projects.test.ts)
@@ -18,7 +18,7 @@ The Library & Workspace Export system manages the generation, staging, and deliv
 
 The system ensures data integrity through SHA-256 checksums and uses a durable checkpoint mechanism to resume interrupted exports. It operates within a specialized workspace directory, managing temporary partial files before finalizing the delivery.
 
-Sources: [apps/backend/src/projects/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/src/projects/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts)
+Sources: [apps/backend/src/projects/library/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/src/projects/library/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts)
 
 ## System Architecture
 
@@ -35,7 +35,7 @@ flowchart TD
     Store --> DB[(Postgres)]
 ```
 The diagram shows the coordination between high-level API interfaces and the underlying persistence layers.
-Sources: [apps/backend/src/projects/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/tests/projects/libraryExport.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/libraryExport.test.ts)
+Sources: [apps/backend/src/projects/library/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/tests/projects/library/libraryExport.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/libraryExport.test.ts)
 
 ### Key Components
 
@@ -47,7 +47,7 @@ Sources: [apps/backend/src/projects/libraryExport.ts](https://github.com/immagio
 | `LibraryExportRunStore` | Persists the state of current and past export runs, including project checkpoints. |
 | `LibraryExportDelivery` | Handles retention policies, cleanup, and one-time download token verification. |
 
-Sources: [apps/backend/src/projects/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/src/projects/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts)
+Sources: [apps/backend/src/projects/library/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/src/projects/library/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts)
 
 ## Export Process Flow
 
@@ -77,7 +77,7 @@ sequenceDiagram
     A-->>U: status: "completed"
 ```
 The sequence illustrates the progression from user request to background completion and checkpointing.
-Sources: [apps/backend/src/projects/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/src/projects/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts), [apps/backend/tests/projects/libraryExport.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/libraryExport.test.ts)
+Sources: [apps/backend/src/projects/library/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/src/projects/library/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts), [apps/backend/tests/projects/library/libraryExport.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/libraryExport.test.ts)
 
 ## Workspace Management
 
@@ -85,11 +85,11 @@ The `LibraryExportWorkspace` handles file operations in a root directory defined
 
 ### File Atomicity
 To prevent corrupted downloads, the workspace writes data to `.partial` files. Once a write operation completes and the system verifies the data, it renames the partial file to its final destination.
-Sources: [apps/backend/src/projects/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts)
+Sources: [apps/backend/src/projects/library/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts)
 
 ### Checkpoint Verification
 The system uses checkpoints to avoid re-processing projects if a run is interrupted. A project is skipped if the existing file in the workspace matches the `archiveBytes` and `archiveSha256` stored in the checkpoint.
-Sources: [apps/backend/src/projects/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts), [apps/backend/src/projects/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts)
+Sources: [apps/backend/src/projects/library/libraryExportWorkspace.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExportWorkspace.ts), [apps/backend/src/projects/library/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts)
 
 ## Resumability and Conflict Handling
 
@@ -99,7 +99,7 @@ The export system is designed to handle backend restarts and project modificatio
 *   **Stale Projects**: If a project selected for export is deleted or modified (revision change) before its checkpoint is written, the run fails with `LIBRARY_EXPORT_EXPECTED_PROJECT_CHANGED`.
 *   **Identity Verification**: The system tracks `incarnationId` and `revision` for every project. It refuses to resume a run if the project identity in the database no longer matches the identity captured when the run started.
 
-Sources: [apps/backend/src/projects/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/tests/projects/libraryExport.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/libraryExport.test.ts)
+Sources: [apps/backend/src/projects/library/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/tests/projects/library/libraryExport.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/libraryExport.test.ts)
 
 ## Delivery and Download
 
@@ -110,7 +110,7 @@ Downloads are protected by a one-time use token mechanism to ensure security and
 3.  **Expiration**: Upon successful download, the system marks the run as "downloaded" and schedules immediate cleanup of the workspace files.
 4.  **Retention**: Completed archives that are not downloaded are automatically reclaimed after a configurable retention period (defaulting to 24 hours).
 
-Sources: [apps/backend/src/projects/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/tests/projects/libraryExport.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/libraryExport.test.ts)
+Sources: [apps/backend/src/projects/library/libraryExport.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/libraryExport.ts), [apps/backend/tests/projects/library/libraryExport.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/libraryExport.test.ts)
 
 ## Library Retrieval in Chat
 
@@ -136,7 +136,7 @@ A note or saved playback visual can commit across an unrelated project revision 
 
 ## 👁️ Observability
 
-The [project routes](../../../apps/backend/src/routes/library/projects.ts) report revision conflicts as HTTP 409 with an error code. `[Nous][ProjectWrite] Revision conflict` records the request correlation and available expected/current revisions without course, note or annotation identifiers. HTTP lifecycle logs use the canonical declared template for aliased routes, preserving the request duration and response size. A request ID links the rejection to that lifecycle event; revisions can be unavailable for a late compare-and-set failure, and these signals do not establish which edit should win. [Library export](../../../apps/backend/src/projects/libraryExport.ts) exposes persisted progress and logs checkpoints, completion and failure with the export run, phase and elapsed time. The [database contract tests](../../../apps/backend/tests/projects/libraryExportRunStore.integration.test.ts) cover restart persistence and rejection of stale completion. These signals locate a rejected save or interrupted export; they do not explain the semantic differences between competing project edits.
+The [project routes](../../../apps/backend/src/routes/library/projects.ts) report revision conflicts as HTTP 409 with an error code. `[Nous][ProjectWrite] Revision conflict` records the request correlation and available expected/current revisions without course, note or annotation identifiers. HTTP lifecycle logs use the canonical declared template for aliased routes, preserving the request duration and response size. A request ID links the rejection to that lifecycle event; revisions can be unavailable for a late compare-and-set failure, and these signals do not establish which edit should win. [Library export](../../../apps/backend/src/projects/library/libraryExport.ts) exposes persisted progress and logs checkpoints, completion and failure with the export run, phase and elapsed time. The [database contract tests](../../../apps/backend/tests/projects/library/libraryExportRunStore.integration.test.ts) cover restart persistence and rejection of stale completion. These signals locate a rejected save or interrupted export; they do not explain the semantic differences between competing project edits.
 
 Interview startup traces identify preserved drafts and safe failure metadata; abandoned starts suppress stale source warnings. [Controller regressions](../../../apps/web/tests/hooks/workspace/useWorkspaceController.test.ts) verify overlapping opens, Stop and answerability of adopted runs. The [Chromium recovery proof](../../../e2e/nous/tests/interviewRecovery.browser.ts) verifies that a failed startup survives reload with the same objective, sources and project identity. These checks establish recovery behavior; they do not identify the cause of a historical provider failure.
 

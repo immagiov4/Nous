@@ -1,7 +1,7 @@
 import postgres, { type Sql } from 'postgres';
 import * as z from 'zod';
 
-import type { ProjectAssetObjectStorage } from '../../src/projects/projectAsset.js';
+import type { ProjectAssetObjectStorage } from '../../src/projects/assets/projectAsset.js';
 import { WorkflowExecutionDefaultsSchema } from '../../src/workflows/config.js';
 import {
   createWorkflowRegistry,

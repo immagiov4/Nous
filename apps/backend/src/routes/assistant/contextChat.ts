@@ -35,7 +35,7 @@ import {
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
 } from '../../config/modelConfig.js';
-import { getProjectStore } from '../../projects/projectStore.js';
+import { getProjectStore } from '../../projects/persistence/projectStore.js';
 import { createConfiguredTextModel } from '../../services/aiSdkTextModel.js';
 import {
   assertCodexRequestAccess,

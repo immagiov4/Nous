@@ -3,7 +3,7 @@ import { appendFileSync } from 'node:fs';
 const EXACT_CONTRACT_PATHS = new Set([
   '.github/workflows/ci.yml',
   'apps/backend/package.json',
-  'apps/backend/tests/projects/projectTransaction.integration.test.ts',
+  'apps/backend/tests/projects/persistence/projectTransaction.integration.test.ts',
   'apps/web/tests/setup.ts',
   'apps/web/vitest.config.ts',
   'bun.lock',

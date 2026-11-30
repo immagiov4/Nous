@@ -475,7 +475,7 @@ export async function withMemoryProjectBrowserStack<T>(
     '../../apps/backend/tests/helpers/inMemoryProjectStore'
   );
   const { setProjectStoreForTesting } = await import(
-    '../../apps/backend/src/projects/projectStore'
+    '../../apps/backend/src/projects/persistence/projectStore'
   );
   const store = new InMemoryProjectStore();
   setProjectStoreForTesting(store);

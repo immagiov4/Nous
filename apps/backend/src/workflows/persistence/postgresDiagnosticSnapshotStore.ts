@@ -1,6 +1,6 @@
 import type { DiagnosticSnapshotRef } from '@shared/priorKnowledgePlanning.js';
 import type { Sql, TransactionSql } from 'postgres';
-import { toPostgresJson } from '../../projects/projectPersistence.js';
+import { toPostgresJson } from '../../projects/persistence/projectPersistence.js';
 import {
   type DiagnosticSnapshot,
   DiagnosticSnapshotSchema,
