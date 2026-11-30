@@ -27,7 +27,7 @@ const LOAD_SENSITIVE_TESTS = [
   'apps/backend/tests/services/pdf/pdfTextFallbackProcess.test.ts',
   'apps/backend/tests/services/pdf/pdfFallbackProtocol.test.ts',
   'apps/backend/tests/services/pdf/pdfPageTranscription.test.ts',
-  'apps/backend/tests/workflows/*Compatibility.test.ts',
+  'apps/backend/tests/workflows/**/*Compatibility.test.ts',
   'apps/backend/tests/workflows/runtime/workflowRuntimeComposition.test.ts',
   'apps/backend/tests/workflows/runtime/workflowProcessCrash.integration.test.ts',
   'apps/backend/tests/workflows/persistence/postgresWorkflowRunStore.integration.test.ts',
