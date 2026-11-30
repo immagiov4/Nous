@@ -832,11 +832,12 @@ describe.skipIf(!context.enabled)('PostgresWorkflowStore execution integration',
       .map(role => `'${role}'::text`)
       .join(', ');
     const [constraint] = await sql`
-      select pg_get_expr(conbin, conrelid) as expression
+      select convalidated as validated, pg_get_expr(conbin, conrelid) as expression
       from pg_constraint
       where conrelid = 'public.workflow_ai_usage'::regclass
         and conname = 'workflow_ai_usage_decision_attribution_check'
     `;
+    expect(constraint?.validated).toBe(true);
     expect(constraint?.expression).toBe(
       '(((decision_id IS NULL) AND (call_role IS NULL)) OR ' +
         `((decision_id IS NOT NULL) AND (call_role IS NOT NULL) AND (call_role = ANY (ARRAY[${roleList}]))))`

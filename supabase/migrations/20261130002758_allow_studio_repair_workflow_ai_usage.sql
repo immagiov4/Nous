@@ -6,4 +6,4 @@ alter table public.workflow_ai_usage
       decision_id is not null and call_role is not null
       and call_role in ('catalog-fallback', 'catalog-repair', 'studio-repair', 'studio-selection')
     )
-  );
+  ) not valid;
