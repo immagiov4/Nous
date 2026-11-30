@@ -328,7 +328,7 @@ describe('generated feature-map journey observations', () => {
       ],
       modules: [
         'apps/web/services/openrouter/lessonGenerationClient.ts',
-        'apps/backend/src/routes/lessonWorkflows.ts',
+        'apps/backend/src/routes/lesson/lessonWorkflows.ts',
         'apps/backend/src/workflows/lessonGenerationApi.ts',
       ],
       network: [{ method: 'POST', path: '/api/lesson-workflows/lessons', status: response.status }],
@@ -411,7 +411,7 @@ describe('generated feature-map journey observations', () => {
       modules: [
         'apps/web/components/workspace/shell/ContextAnswerPanel.tsx',
         'apps/web/components/workspace/shell/WorkspaceReaderOverlays.tsx',
-        'apps/backend/src/routes/chat.ts',
+        'apps/backend/src/routes/assistant/chat.ts',
       ],
       network: [{ method: 'POST', path: '/api/chat/context', status: rejectedBoundary.status }],
       persistence: [
