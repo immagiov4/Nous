@@ -8,7 +8,7 @@ The following files were used as context for generating this wiki page:
 - [apps/backend/tests/services/pdfTextExtractor.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/pdfTextExtractor.test.ts)
 - [apps/backend/tests/services/sourcePreparationSlowProof.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/services/sourcePreparationSlowProof.test.ts)
 - [apps/backend/tests/workflows/courseSourceFinalization.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseSourceFinalization.test.ts)
-- [apps/backend/src/routes/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
+- [apps/backend/src/routes/assistant/chatPrompts.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts)
 </details>
 
 # PDF Processing Workers
@@ -127,6 +127,6 @@ After extraction, the system maps the processed PDF text to the course structure
 2.  **Mapping**: The `CourseChunkMappingBatch` process maps these chunks to specific lessons.
 3.  **Finalization**: `completeCourseSourceFinalization` attaches `primaryChunkIds` and `sourceReferences` to lessons, allowing the UI to link directly to specific PDF pages.
 
-Sources: [apps/backend/tests/workflows/courseSourceFinalization.test.ts:233-261](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseSourceFinalization.test.ts#L233-L261), [apps/backend/src/routes/chatPrompts.ts:404-421](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts#L404-L421)
+Sources: [apps/backend/tests/workflows/courseSourceFinalization.test.ts:233-261](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseSourceFinalization.test.ts#L233-L261), [apps/backend/src/routes/assistant/chatPrompts.ts:404-421](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/routes/chatPrompts.ts#L404-L421)
 
 PDF Processing Workers ensure that didactic content is extracted with high precision, balancing the efficiency of native extraction with the robust capabilities of AI-driven vision transcription.

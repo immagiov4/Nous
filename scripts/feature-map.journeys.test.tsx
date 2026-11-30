@@ -8,8 +8,8 @@ import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { createApp } from '../apps/backend/src/index.js';
-import { setProjectStoreForTesting } from '../apps/backend/src/projects/projectStore.js';
-import type { ProjectSnapshot } from '../apps/backend/src/projects/types.js';
+import { setProjectStoreForTesting } from '../apps/backend/src/projects/persistence/projectStore.js';
+import type { ProjectSnapshot } from '../apps/backend/src/projects/persistence/types.js';
 import type { LessonGenerationApi } from '../apps/backend/src/workflows/lessonGenerationApi.js';
 import { createSupabaseTestToken } from '../apps/backend/tests/helpers/auth.js';
 import { InMemoryProjectStore } from '../apps/backend/tests/helpers/inMemoryProjectStore.js';
@@ -328,7 +328,7 @@ describe('generated feature-map journey observations', () => {
       ],
       modules: [
         'apps/web/services/openrouter/lessonGenerationClient.ts',
-        'apps/backend/src/routes/lessonWorkflows.ts',
+        'apps/backend/src/routes/lesson/lessonWorkflows.ts',
         'apps/backend/src/workflows/lessonGenerationApi.ts',
       ],
       network: [{ method: 'POST', path: '/api/lesson-workflows/lessons', status: response.status }],
@@ -411,7 +411,7 @@ describe('generated feature-map journey observations', () => {
       modules: [
         'apps/web/components/workspace/shell/ContextAnswerPanel.tsx',
         'apps/web/components/workspace/shell/WorkspaceReaderOverlays.tsx',
-        'apps/backend/src/routes/chat.ts',
+        'apps/backend/src/routes/assistant/chat.ts',
       ],
       network: [{ method: 'POST', path: '/api/chat/context', status: rejectedBoundary.status }],
       persistence: [

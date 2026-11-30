@@ -72,6 +72,7 @@ interface PrepareLessonPlaybackBlockInput {
   readonly stageStudioImage?: GenerateLessonSceneInput['stageStudioImage'];
   readonly useOrderedSceneSelection?: boolean;
   readonly useClosedLoopSelection?: boolean;
+  readonly stackStageLimit?: number;
   readonly requireWhiteboardValue?: boolean;
   readonly allowedSceneTypes?: readonly LessonSceneType[];
   readonly providerEffect?: WorkflowProviderEffectExecutor;
@@ -240,6 +241,7 @@ const generateNarratedScene = async (
       supportsBankGraphForms: input.supportsBankGraphForms,
       useOrderedSceneSelection: input.useOrderedSceneSelection,
       useClosedLoopSelection: input.useClosedLoopSelection,
+      stackStageLimit: input.stackStageLimit,
       requireWhiteboardValue: input.requireWhiteboardValue,
       config: resolveLessonVisualModelConfig(config),
       ...(config.liveModelTargets || config.modelProfile ? { models: config } : {}),
@@ -496,6 +498,7 @@ const generateSectionScene = async (
       supportsBankGraphForms: input.supportsBankGraphForms,
       useOrderedSceneSelection: input.useOrderedSceneSelection,
       useClosedLoopSelection: input.useClosedLoopSelection,
+      stackStageLimit: input.stackStageLimit,
       requireWhiteboardValue: input.requireWhiteboardValue,
       lessonMarkdown: speech,
       narration: speech,

@@ -3,8 +3,11 @@ import { buildCoursePlanningInstructions } from '@shared/coursePlanningInstructi
 import { normalizeLessonInstructionPacks } from '@shared/lessonInstructionPacks';
 
 import type { GlobalModelConfig } from '../config/modelConfig.js';
-import { readLessonAuthoringContext, readPreviousLessonTitles } from '../projects/projectLesson.js';
-import type { ProjectSnapshot, ProjectStore } from '../projects/types.js';
+import {
+  readLessonAuthoringContext,
+  readPreviousLessonTitles,
+} from '../projects/lessons/projectLesson.js';
+import type { ProjectSnapshot, ProjectStore } from '../projects/persistence/types.js';
 import {
   buildArchiveSourceContext,
   buildMappedSourceContext,

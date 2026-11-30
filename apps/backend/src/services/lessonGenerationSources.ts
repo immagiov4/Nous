@@ -18,8 +18,12 @@ import {
   parseYouTubeTranscript,
   type YouTubeTranscript,
 } from '@shared/youtubeTranscript';
-import { SourceArchiveAccess } from '../projects/sourceArchiveAccess.js';
-import type { ProjectSnapshot, ProjectSourceFile, ProjectStore } from '../projects/types.js';
+import type {
+  ProjectSnapshot,
+  ProjectSourceFile,
+  ProjectStore,
+} from '../projects/persistence/types.js';
+import { SourceArchiveAccess } from '../projects/sources/sourceArchiveAccess.js';
 import { buildSha256HexDigest } from '../utils/hash.js';
 import { isRecord } from '../utils/validation.js';
 import {

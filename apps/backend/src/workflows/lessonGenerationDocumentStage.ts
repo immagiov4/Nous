@@ -1,9 +1,9 @@
 import { buildVisibleImageLabel, selectCandidatePdfImages } from '@shared/lessonPdfImageSelection';
 import * as z from 'zod';
 
-import type { ProjectAssetWriter } from '../projects/projectAsset.js';
-import { findProjectLessonSection } from '../projects/projectLesson.js';
-import type { ProjectSnapshot } from '../projects/types.js';
+import type { ProjectAssetWriter } from '../projects/assets/projectAsset.js';
+import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
+import type { ProjectSnapshot } from '../projects/persistence/types.js';
 import type {
   LessonPdfImageAsset,
   LessonPdfImageExtractionOutcome,

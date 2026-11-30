@@ -23,8 +23,8 @@ vi.mock('../src/workflows/runtime/workflowRuntimeComposition.js', () => ({
   createWorkflowRuntimeComposition: () => ({ checkRelease, close: closeRuntime, start }),
 }));
 vi.mock('../src/index.js', () => ({ createApp: () => ({ listen }) }));
-vi.mock('../src/projects/projectStore.js', () => ({ getProjectStore: () => ({}) }));
-vi.mock('../src/projects/libraryExport.js', () => ({
+vi.mock('../src/projects/persistence/projectStore.js', () => ({ getProjectStore: () => ({}) }));
+vi.mock('../src/projects/library/libraryExport.js', () => ({
   createLibraryExportApi: () => ({ recoverPendingRuns: recover }),
 }));
 vi.mock('../src/services/feedbackService.js', () => ({

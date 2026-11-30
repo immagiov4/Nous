@@ -8,15 +8,15 @@ import {
 import { LessonPlaybackBlockSchema } from '@shared/lessonPlaybackSchema';
 import { hasPreparedVisualSections } from '@shared/playbackVisualSections';
 import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/projectAsset';
+import type { ProjectAssetWriter } from '../projects/assets/projectAsset.js';
 import {
   lessonPlaybackContent,
   lessonPlaybackVisuals,
   readLessonPlayback,
-} from '../projects/lessonPlayback.js';
-import type { ProjectAssetWriter } from '../projects/projectAsset.js';
-import { findProjectLessonSection } from '../projects/projectLesson.js';
-import { getProjectStore } from '../projects/projectStore.js';
-import type { ProjectStore } from '../projects/types.js';
+} from '../projects/lessons/lessonPlayback.js';
+import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
+import { getProjectStore } from '../projects/persistence/projectStore.js';
+import type { ProjectStore } from '../projects/persistence/types.js';
 import { readProjectLanguage } from '../services/lessonGenerationSources.js';
 import {
   prepareLessonPlaybackBlock,
@@ -120,6 +120,7 @@ export const createProductionLessonPlaybackServices = (
     allowedGeometryStudios,
     supportsBankGraphForms,
     prepareStudios = false,
+    stackStageLimit,
     requireWhiteboardValue = false
   ) => {
     const { config, input, signal, execution, idempotencyKey, providerEffect } = context;
@@ -190,6 +191,7 @@ export const createProductionLessonPlaybackServices = (
       supportsBankGraphForms,
       useOrderedSceneSelection,
       useClosedLoopSelection,
+      stackStageLimit,
       requireWhiteboardValue,
       allowedSceneTypes,
       ...(prepareStudios && {

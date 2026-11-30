@@ -10,6 +10,7 @@ import {
   FrozenConceptLayoutSceneSchema,
   FrozenPreDiagramStudioSceneSchema,
   FrozenUnlinkedFormulaSceneSchema,
+  STACK_SCENE_MAX_STAGES_V29,
   supportsComparisonRelations,
 } from '@shared/lessonScene';
 import { readCurrentAccountPreferences } from '../../account/accountStore.js';
@@ -18,12 +19,12 @@ import {
   getResolvedGlobalModelConfig,
   getResolvedModelConfigForUser,
 } from '../../config/modelConfig.js';
-import type { ProjectAssetObjectStorage } from '../../projects/projectAsset.js';
+import type { ProjectAssetObjectStorage } from '../../projects/assets/projectAsset.js';
 import {
   type ProjectAssetReader,
   unavailableProjectAssetReader,
-} from '../../projects/projectAssetReader.js';
-import { getProjectStore } from '../../projects/projectStore.js';
+} from '../../projects/assets/projectAssetReader.js';
+import { getProjectStore } from '../../projects/persistence/projectStore.js';
 import {
   type LessonVisualModelConfig,
   resolveLessonVisualModelConfig,
@@ -190,7 +191,7 @@ const DEFAULT_WORKFLOW_STEP_CONCURRENCY = 4;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 29;
+export const WORKFLOW_SET_VERSION = 30;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -323,23 +324,24 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     visual,
   };
   // The first profiled workflow set shipped with the built-in catalog.
-  const profiledSceneSchemas = [
+  const stackSceneSchemas = [
     sceneSchema,
-    ...[LessonSceneSchema, FrozenPreDiagramStudioSceneSchema].filter(
-      schema => !schemasMatch(schema, sceneSchema)
-    ),
+    ...[LessonSceneSchema].filter(schema => !schemasMatch(schema, sceneSchema)),
   ];
-  const previousWhiteboardCatalogs = profiledSceneSchemas
-    .slice(1)
-    .filter(schema => schema === LessonSceneSchema);
+  const profiledSceneSchemas = [
+    ...stackSceneSchemas,
+    ...[FrozenPreDiagramStudioSceneSchema].filter(schema => !schemasMatch(schema, sceneSchema)),
+  ];
   const createProfiledSceneWorkflows = (
     schema: typeof LessonSceneSchema,
+    stackStageLimit?: number,
     requireWhiteboardValue = false
   ) => {
     const contract = createSceneLessonVisualContractSchemas(
       schema,
       true,
       true,
+      stackStageLimit,
       requireWhiteboardValue
     );
     return {
@@ -360,11 +362,41 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       ),
     };
   };
-  const profiledScenes = createProfiledSceneWorkflows(sceneSchema, true);
-  const historicalProfiledScenes = [
-    ...previousWhiteboardCatalogs.map(schema => createProfiledSceneWorkflows(schema, true)),
-    ...profiledSceneSchemas.map(schema => createProfiledSceneWorkflows(schema)),
-  ];
+  const createStackSceneWorkflows = (
+    schema: typeof LessonSceneSchema,
+    requireWhiteboardValue = false
+  ) => {
+    const { artifact, lesson, retry } = createProfiledSceneWorkflows(
+      schema,
+      STACK_SCENE_MAX_STAGES_V29,
+      requireWhiteboardValue
+    );
+    return {
+      artifact: {
+        ...artifact,
+        compatibilityId: requireWhiteboardValue
+          ? 'lesson-artifact-draft-v4'
+          : 'lesson-artifact-draft-v3',
+      },
+      lesson: {
+        ...lesson,
+        compatibilityId: requireWhiteboardValue ? 'lesson-generation-v3' : 'lesson-generation-v2',
+      },
+      retry: {
+        ...retry,
+        compatibilityId: requireWhiteboardValue
+          ? 'retry-lesson-visual-v3'
+          : 'retry-lesson-visual-v2',
+      },
+    };
+  };
+  const [profiledScenes, ...previousWhiteboardProfiles] = stackSceneSchemas.map(schema =>
+    createStackSceneWorkflows(schema, true)
+  );
+  const previousStackProfiles = stackSceneSchemas.map(schema => createStackSceneWorkflows(schema));
+  const historicalProfiledScenes = profiledSceneSchemas.map(schema =>
+    createProfiledSceneWorkflows(schema)
+  );
   // These policies change generation while keeping the saved scene shape.
   const createOrderedSceneWorkflows = (
     schema: typeof LessonSceneSchema,
@@ -642,6 +674,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   registry.register({
     current: profiledScenes.artifact,
     previous: [
+      ...previousWhiteboardProfiles.map(definition => definition.artifact),
+      ...previousStackProfiles.map(definition => definition.artifact),
       ...historicalProfiledScenes.map(definition => definition.artifact),
       cycleScenes.artifact,
       ...historicalCycleScenes.map(definition => definition.artifact),
@@ -660,6 +694,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   registry.register({
     current: profiledScenes.retry,
     previous: [
+      ...previousWhiteboardProfiles.map(definition => definition.retry),
+      ...previousStackProfiles.map(definition => definition.retry),
       ...historicalProfiledScenes.map(definition => definition.retry),
       cycleScenes.retry,
       ...historicalCycleScenes.map(definition => definition.retry),
@@ -736,6 +772,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   registry.register({
     current: profiledScenes.lesson,
     previous: [
+      ...previousWhiteboardProfiles.map(definition => definition.lesson),
+      ...previousStackProfiles.map(definition => definition.lesson),
       ...historicalProfiledScenes.map(definition => definition.lesson),
       cycleScenes.lesson,
       ...historicalCycleScenes.map(definition => definition.lesson),
@@ -803,6 +841,7 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     useClosedLoopSelection = false,
     profiled = false,
     prepareStudios = false,
+    stackStageLimit?: number,
     requireWhiteboardValue = false
   ) =>
     createLessonPlaybackWorkflow(
@@ -815,14 +854,20 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       useClosedLoopSelection,
       profiled ? ProfiledLessonPlaybackConfigSchema : undefined,
       prepareStudios,
+      stackStageLimit,
       requireWhiteboardValue
     );
+  const createStackPlayback = (schema: typeof LessonSceneSchema) => ({
+    ...createTextOnlyPlayback(schema, true, true, true, true, STACK_SCENE_MAX_STAGES_V29),
+    compatibilityId: 'prepare-lesson-playback-block-v5',
+  });
+  const createWhiteboardPlayback = (schema: typeof LessonSceneSchema) =>
+    createTextOnlyPlayback(schema, true, true, true, true, STACK_SCENE_MAX_STAGES_V29, true);
   registry.register({
-    current: createTextOnlyPlayback(sceneSchema, true, true, true, true, true),
+    current: createWhiteboardPlayback(sceneSchema),
     previous: [
-      ...previousWhiteboardCatalogs.map(schema =>
-        createTextOnlyPlayback(schema, true, true, true, true, true)
-      ),
+      ...stackSceneSchemas.slice(1).map(createWhiteboardPlayback),
+      ...stackSceneSchemas.map(createStackPlayback),
       ...profiledSceneSchemas.map(schema => createTextOnlyPlayback(schema, true, true, true, true)),
       createTextOnlyPlayback(FrozenPreDiagramStudioSceneSchema, true, true, true),
       createTextOnlyPlayback(FrozenPreDiagramStudioSceneSchema, true, true),

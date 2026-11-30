@@ -228,6 +228,7 @@ const createLessonVisualContractSchemas = ({
   sceneSchema = LessonSceneSchema,
   useOrderedSceneSelection = false,
   useClosedLoopSelection = false,
+  stackStageLimit,
   requireWhiteboardValue = false,
 }: {
   includeScene: boolean;
@@ -235,6 +236,7 @@ const createLessonVisualContractSchemas = ({
   sceneSchema?: typeof LessonSceneSchema;
   useOrderedSceneSelection?: boolean;
   useClosedLoopSelection?: boolean;
+  stackStageLimit?: number;
   requireWhiteboardValue?: boolean;
 }) => {
   const LessonVisualPlanSchema = z.object({
@@ -377,6 +379,7 @@ const createLessonVisualContractSchemas = ({
     supportsConceptLayout: 'conceptLayout' in sceneSchema.shape,
     useOrderedSceneSelection,
     useClosedLoopSelection,
+    stackStageLimit,
     requireWhiteboardValue,
     supportsScenes: includeScene,
   };
@@ -442,6 +445,7 @@ export const createSceneLessonVisualContractSchemas = (
   sceneSchema = LessonSceneSchema,
   useOrderedSceneSelection = false,
   useClosedLoopSelection = false,
+  stackStageLimit?: number,
   requireWhiteboardValue = false
 ) =>
   createLessonVisualContractSchemas({
@@ -450,12 +454,12 @@ export const createSceneLessonVisualContractSchemas = (
     sceneSchema,
     useOrderedSceneSelection,
     useClosedLoopSelection,
+    stackStageLimit,
     requireWhiteboardValue,
   });
 
 export const CurrentLessonVisualContractSchemas = createSceneLessonVisualContractSchemas(
   LessonSceneSchema,
-  true,
   true,
   true
 );

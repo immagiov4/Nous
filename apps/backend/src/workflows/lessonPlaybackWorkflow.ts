@@ -70,6 +70,7 @@ export interface LessonPlaybackServices {
     allowedGeometryStudios?: readonly GeometryStudioId[],
     supportsBankGraphForms?: boolean,
     prepareStudios?: boolean,
+    stackStageLimit?: number,
     requireWhiteboardValue?: boolean
   ) => Promise<LessonPlaybackResult>;
   persistPlayback: (
@@ -92,6 +93,7 @@ export const createLessonPlaybackWorkflow = (
   useClosedLoopSelection = false,
   configSchema: z.ZodType<PlaybackExecutionConfig> = WorkflowExecutionDefaultsSchema,
   prepareStudios = false,
+  stackStageLimit?: number,
   requireWhiteboardValue = false
 ) => {
   const inputSchema = (
@@ -135,6 +137,7 @@ export const createLessonPlaybackWorkflow = (
         sceneGeometryStudioIds(sceneSchema),
         sceneSupportsBankGraphForms(sceneSchema),
         prepareStudios,
+        stackStageLimit,
         requireWhiteboardValue
       ),
   });
@@ -181,7 +184,7 @@ export const createLessonPlaybackWorkflow = (
   return workflow({
     id: LESSON_PLAYBACK_WORKFLOW_ID,
     compatibilityId: requireWhiteboardValue
-      ? 'prepare-lesson-playback-block-v5'
+      ? 'prepare-lesson-playback-block-v6'
       : previousCompatibilityId,
     configSchema,
     executionDefaults,
