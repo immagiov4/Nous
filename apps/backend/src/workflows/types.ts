@@ -1,3 +1,4 @@
+import type { PersistedValue } from '@shared/persistedValueSets';
 import type { TransactionSql } from 'postgres';
 import type { ZodType } from 'zod';
 
@@ -25,15 +26,7 @@ export type DeepReadonly<Value> = Value extends (...arguments_: never[]) => unkn
     ? { readonly [Key in keyof Value]: DeepReadonly<Value[Key]> }
     : Value;
 
-export type WorkflowNodeKind =
-  | 'emit'
-  | 'fanOut'
-  | 'repeat'
-  | 'routeBy'
-  | 'sequence'
-  | 'step'
-  | 'workflow'
-  | 'waitForSignal';
+export type WorkflowNodeKind = PersistedValue<'workflow_node_runs.kind'>;
 
 export type JsonValue =
   | boolean

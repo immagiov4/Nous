@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { PERSISTED_VALUE_SETS } from '@shared/persistedValueSets';
 import type { ZodType } from 'zod';
 import { isRecord } from '../utils/validation.js';
 import {
@@ -52,16 +53,9 @@ export const attestRegisteredWorkflow = <Definition extends object>(
 const registeredWorkflowHashMode = (definition: object): RegisteredWorkflowHashMode | undefined =>
   registeredWorkflowSnapshots.get(definition);
 
-const WORKFLOW_NODE_KINDS = new Set<WorkflowNodeKind>([
-  'emit',
-  'fanOut',
-  'repeat',
-  'routeBy',
-  'sequence',
-  'step',
-  'workflow',
-  'waitForSignal',
-]);
+const WORKFLOW_NODE_KINDS = new Set<WorkflowNodeKind>(
+  PERSISTED_VALUE_SETS['workflow_node_runs.kind']
+);
 
 // Retain the matching normalizer while runs with an older version remain resumable.
 export const WORKFLOW_DEFINITION_HASH_VERSION = 1;

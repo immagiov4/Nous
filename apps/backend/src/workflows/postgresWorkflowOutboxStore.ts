@@ -1,3 +1,4 @@
+import type { PersistedValue } from '@shared/persistedValueSets';
 import type { Sql } from 'postgres';
 
 import { asPostgresJson, toIsoString } from './postgresWorkflowPersistence.js';
@@ -232,7 +233,8 @@ export class PostgresWorkflowOutboxStore {
   }): Promise<void> {
     assertNonNegativeInteger(input.retryDelayMs, 'retryDelayMs');
     const failure = parseStepFailure(input.failure);
-    const status = failure.kind === 'operational' ? 'pending' : 'dead-letter';
+    const status: PersistedValue<'workflow_outbox.status'> =
+      failure.kind === 'operational' ? 'pending' : 'dead-letter';
     const rows = await this.sql`
       update public.workflow_outbox
       set status = ${status},

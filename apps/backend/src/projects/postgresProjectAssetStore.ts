@@ -1,3 +1,4 @@
+import type { PersistedValue } from '@shared/persistedValueSets';
 import { isProjectAssetId, type ProjectAssetRef } from '@shared/projectAsset';
 import type { Sql, TransactionSql } from 'postgres';
 
@@ -17,7 +18,7 @@ import {
 import type { ProjectAssetDownload, ProjectAssetReader } from './projectAssetReader.js';
 import { ProjectSourceStorageError } from './projectSourceStorage.js';
 
-type ProjectAssetState = 'active' | 'deletion-pending' | 'staged';
+type ProjectAssetState = PersistedValue<'project_assets.state'>;
 
 interface ProjectAssetRow {
   byte_size: number | string;
@@ -29,7 +30,7 @@ interface ProjectAssetRow {
   media_type: string;
   node_instance_id: string | null;
   object_path: string;
-  origin_kind: 'archive-import' | 'workflow';
+  origin_kind: PersistedValue<'project_assets.origin_kind'>;
   project_id: string;
   state: ProjectAssetState;
   user_id: string;

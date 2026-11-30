@@ -7,9 +7,10 @@ import {
   type TextModelTarget,
   TextModelTargetSchema,
 } from '@shared/modelProfiles';
+import { PERSISTED_VALUE_SETS, type PersistedValue } from '@shared/persistedValueSets';
 
-export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high';
-export type AiProvider = 'codex' | 'openrouter';
+export type ReasoningEffort = PersistedValue<'model_config.*_reasoning_effort'>;
+export type AiProvider = PersistedValue<'model_config.ai_provider'>;
 export type TextModelSlot =
   | 'artifact'
   | 'artifactInteractive'
@@ -266,8 +267,8 @@ interface PersistedModelConfigRow {
 const readConfigValue = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined;
 
-const REASONING_EFFORTS = new Set<ReasoningEffort>(['none', 'minimal', 'low', 'medium', 'high']);
-const AI_PROVIDERS = new Set<AiProvider>(['codex', 'openrouter']);
+const REASONING_EFFORTS = new Set<string>(PERSISTED_VALUE_SETS['model_config.*_reasoning_effort']);
+const AI_PROVIDERS = new Set<string>(PERSISTED_VALUE_SETS['model_config.ai_provider']);
 const TEXT_MODEL_SLOTS = new Set<TextModelSlot>([
   'artifact',
   'artifactInteractive',
@@ -297,10 +298,10 @@ const DURABLE_TEXT_MODEL_SLOTS = new Set(
 const MODEL_PROVIDER_SLOTS = new Set<ModelProviderSlot>([...DURABLE_TEXT_MODEL_SLOTS, 'image']);
 
 export const isReasoningEffort = (value: unknown): value is ReasoningEffort =>
-  typeof value === 'string' && REASONING_EFFORTS.has(value as ReasoningEffort);
+  typeof value === 'string' && REASONING_EFFORTS.has(value);
 
 export const isAiProvider = (value: unknown): value is AiProvider =>
-  typeof value === 'string' && AI_PROVIDERS.has(value as AiProvider);
+  typeof value === 'string' && AI_PROVIDERS.has(value);
 
 export const isTextModelSlot = (value: unknown): value is TextModelSlot =>
   typeof value === 'string' && TEXT_MODEL_SLOTS.has(value as TextModelSlot);
