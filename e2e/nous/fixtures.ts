@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { PostgresProjectStore } from '../../apps/backend/src/projects/postgresProjectStore';
+import type { PostgresProjectStore } from '../../apps/backend/src/projects/persistence/postgresProjectStore';
 import { readLibraryArchive } from '../../apps/web/services/projects/archive/libraryArchive';
 import { normalizeStoredProject } from '../../apps/web/services/projects/repository/projectSnapshot';
 import { flattenLessons } from '../../apps/web/utils/learning/pathNodes';

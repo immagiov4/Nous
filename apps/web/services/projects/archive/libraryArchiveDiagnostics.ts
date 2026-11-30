@@ -1,5 +1,5 @@
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';
-import { getBackendUrl } from '../../openrouter/config.ts';
+import { getBackendUrl } from '../../openrouter/transport/config.ts';
 import { ProjectStorageError } from '../repository/projectRepository.ts';
 import { LibraryArchiveError } from './libraryArchive.ts';
 

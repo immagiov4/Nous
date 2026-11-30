@@ -7,7 +7,7 @@ import {
 import type { TransactionSql } from 'postgres';
 import * as z from 'zod';
 
-import type { StageProjectAssetInput } from '../projects/projectAsset.js';
+import type { StageProjectAssetInput } from '../projects/assets/projectAsset.js';
 import { inspectLessonVisualForReview } from '../services/lessonGenerationVisualReview.js';
 import type {
   GeneratedLessonVisualImage,
@@ -567,6 +567,7 @@ export const createLessonVisualWorkflows = <
         supportsConceptLayout: visualContract.supportsConceptLayout,
         useOrderedSceneSelection: visualContract.useOrderedSceneSelection,
         useClosedLoopSelection: visualContract.useClosedLoopSelection,
+        stackStageLimit: visualContract.stackStageLimit,
         ...(visualContract.supportsImageAnnotate
           ? {
               stageStudioImage: raster =>

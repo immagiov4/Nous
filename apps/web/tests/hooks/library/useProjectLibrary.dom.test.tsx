@@ -8,8 +8,8 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import JSZip from 'jszip';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { ProjectRevisionConflictError } from '../../../../backend/src/projects/projectRevision.ts';
-import type { ProjectSnapshot as StoredProjectSnapshot } from '../../../../backend/src/projects/types.ts';
+import { ProjectRevisionConflictError } from '../../../../backend/src/projects/persistence/projectRevision.ts';
+import type { ProjectSnapshot as StoredProjectSnapshot } from '../../../../backend/src/projects/persistence/types.ts';
 import { InMemoryProjectStore } from '../../../../backend/tests/helpers/inMemoryProjectStore.ts';
 import { preparedPlayback } from '../../../../backend/tests/helpers/lessonPlayback.ts';
 import { useReaderShellProps } from '../../../app/useReaderShellProps.ts';

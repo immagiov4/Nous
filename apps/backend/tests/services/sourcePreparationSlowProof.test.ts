@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { PROJECT_IMPORT_BINARY_KIND } from '@shared/projectImportContract';
 import request from 'supertest';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { withMutedAudio } from '../../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../../scripts/development/browser-audio';
 import { buildPdfPageFixture } from '../fixtures/pdfText.js';
 import { InMemoryProjectStore } from '../helpers/inMemoryProjectStore.js';
 
@@ -19,7 +19,9 @@ vi.mock('../../src/services/aiSdkTextModel.js', async original => ({
   createConfiguredTextModel: () => ({ model: {}, providerOptions: {} }),
 }));
 const { createApp } = await import('../../src/index.js');
-const { setProjectStoreForTesting } = await import('../../src/projects/projectStore.js');
+const { setProjectStoreForTesting } = await import(
+  '../../src/projects/persistence/projectStore.js'
+);
 
 beforeEach(() => {
   provider.generateText.mockReset();

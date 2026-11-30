@@ -9,7 +9,7 @@ import {
   createProjectSourceStorageBackup,
   restoreProjectSourceStorageBackup,
   verifyProjectSourceStorageBackup,
-} from '../../../../scripts/project-source-storage-artifact.js';
+} from '../../../../scripts/evidence/project-source-storage-artifact.js';
 
 const encoder = new TextEncoder();
 const SERVICE_ROLE_KEY = 'service-role-key';

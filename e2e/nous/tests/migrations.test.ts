@@ -4,7 +4,10 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { type ProofMigration, reconcileProofMigrations } from '../../../scripts/proof-migrations';
+import {
+  type ProofMigration,
+  reconcileProofMigrations,
+} from '../../../scripts/evidence/proof-migrations';
 import {
   ensureSharedSupabase,
   releaseSharedSupabase,
@@ -12,7 +15,7 @@ import {
   sharedSupabaseStatus,
   stopIdleSupabase,
   watchIdleSupabase,
-} from '../../../scripts/shared-supabase';
+} from '../../../scripts/evidence/shared-supabase';
 import { processIdentity } from '../processIdentity';
 
 let root: string;

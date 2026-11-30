@@ -5,7 +5,7 @@ import { afterEach, expect, test } from 'vitest';
 import {
   prepareSourceCollection,
   SourcePreparationUnusableError,
-} from '../../src/projects/sourceIngestion.js';
+} from '../../src/projects/sources/sourceIngestion.js';
 
 const directories: string[] = [];
 afterEach(async () => {

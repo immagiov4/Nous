@@ -1,8 +1,8 @@
 import { once } from 'node:events';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createApp, isPrivateNetworkFrontendOrigin } from '../src/index.js';
-import { PostgresProjectStore } from '../src/projects/postgresProjectStore.js';
-import { setProjectStoreForTesting } from '../src/projects/projectStore.js';
+import { PostgresProjectStore } from '../src/projects/persistence/postgresProjectStore.js';
+import { setProjectStoreForTesting } from '../src/projects/persistence/projectStore.js';
 import type { LessonGenerationApi } from '../src/workflows/lessonGenerationApi.js';
 import { createSupabaseTestToken } from './helpers/auth.js';
 

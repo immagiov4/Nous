@@ -311,7 +311,7 @@ switch ($Command) {
       )
       $databaseSha256 = Get-Sha256 $databasePartPath
       Invoke-SourceStorageTool @(
-        'bun', 'run', 'scripts/project-source-storage-artifact.ts',
+        'bun', 'run', 'scripts/evidence/project-source-storage-artifact.ts',
         'backup', "/backups/$workName/artifact", $databaseSha256
       )
 
@@ -320,7 +320,7 @@ switch ($Command) {
       & tar -xf $storagePartPath -C $verifyDirectory
       if ($LASTEXITCODE -ne 0) { throw 'Project source archive extraction failed.' }
       Invoke-SourceStorageTool @(
-        'bun', 'run', 'scripts/project-source-storage-artifact.ts',
+        'bun', 'run', 'scripts/evidence/project-source-storage-artifact.ts',
         'verify', "/backups/$verifyName", $databaseSha256
       )
 
@@ -364,7 +364,7 @@ switch ($Command) {
       & tar -xf $storagePath -C $restoreDirectory
       if ($LASTEXITCODE -ne 0) { throw 'Project source archive extraction failed.' }
       Invoke-SourceStorageTool @(
-        'bun', 'run', 'scripts/project-source-storage-artifact.ts',
+        'bun', 'run', 'scripts/evidence/project-source-storage-artifact.ts',
         'verify', "/backups/$restoreName", $databaseSha256
       )
       Invoke-Compose @(
@@ -372,7 +372,7 @@ switch ($Command) {
         "pg_restore --list `"/backups/$databaseCopyName`" >/dev/null && pg_restore --dbname=`"`$DATABASE_URL`" --clean --if-exists --no-owner --exit-on-error --single-transaction `"/backups/$databaseCopyName`""
       )
       Invoke-SourceStorageTool @(
-        'bun', 'run', 'scripts/project-source-storage-artifact.ts',
+        'bun', 'run', 'scripts/evidence/project-source-storage-artifact.ts',
         'restore', "/backups/$restoreName", $databaseSha256
       )
     }

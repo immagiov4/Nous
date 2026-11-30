@@ -69,7 +69,8 @@ export interface LessonPlaybackServices {
     useClosedLoopSelection?: boolean,
     allowedGeometryStudios?: readonly GeometryStudioId[],
     supportsBankGraphForms?: boolean,
-    prepareStudios?: boolean
+    prepareStudios?: boolean,
+    stackStageLimit?: number
   ) => Promise<LessonPlaybackResult>;
   persistPlayback: (
     context: StepCommitContext<
@@ -90,7 +91,8 @@ export const createLessonPlaybackWorkflow = (
   useOrderedSceneSelection = false,
   useClosedLoopSelection = false,
   configSchema: z.ZodType<PlaybackExecutionConfig> = WorkflowExecutionDefaultsSchema,
-  prepareStudios = false
+  prepareStudios = false,
+  stackStageLimit?: number
 ) => {
   const inputSchema = (
     supportsVisualPreparation ? LessonPlaybackPreparationInputSchema : LessonPlaybackInputSchema
@@ -132,7 +134,8 @@ export const createLessonPlaybackWorkflow = (
         useClosedLoopSelection,
         sceneGeometryStudioIds(sceneSchema),
         sceneSupportsBankGraphForms(sceneSchema),
-        prepareStudios
+        prepareStudios,
+        stackStageLimit
       ),
   });
   const persist = step<

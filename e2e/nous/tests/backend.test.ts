@@ -6,7 +6,7 @@ import {
   getResolvedGlobalModelConfig,
   getResolvedModelConfigForProvider,
 } from '../../../apps/backend/src/config/modelConfig';
-import { OPENROUTER_WORKFLOW_MODELS } from '../../../scripts/real-workflow-provider-config';
+import { OPENROUTER_WORKFLOW_MODELS } from '../../../scripts/evidence/real-workflow-provider-config';
 import { resolveGenerationModels, startPlaytestBackend, withGenerationSettings } from '../backend';
 
 const boot = vi.hoisted(() =>
@@ -15,7 +15,7 @@ const boot = vi.hoisted(() =>
   )
 );
 vi.mock('../../../apps/backend/src/server', () => ({ startBackend: boot }));
-vi.mock('../../../scripts/git-identity', () => ({
+vi.mock('../../../scripts/development/git-identity', () => ({
   readGitIdentity: () => ({ commitSha: 'revision', dirty: true }),
 }));
 let root: string;

@@ -5,7 +5,7 @@ import {
 } from '@shared/projectAsset';
 
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';
-import { getBackendUrl } from '../../openrouter/config.ts';
+import { getBackendUrl } from '../../openrouter/transport/config.ts';
 
 type TransportFailureCause = 'authenticated-fetch-rejected' | 'response-body-read-failed';
 

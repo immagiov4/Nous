@@ -5,8 +5,8 @@ import {
   findProjectLessonSection,
   findResearchLesson,
   readPreviousLessonTitles,
-} from '../projects/projectLesson.js';
-import type { ProjectSnapshot, ProjectStore } from '../projects/types.js';
+} from '../projects/lessons/projectLesson.js';
+import type { ProjectSnapshot, ProjectStore } from '../projects/persistence/types.js';
 import {
   type LessonEvidencePacket,
   restoreLessonEvidence,

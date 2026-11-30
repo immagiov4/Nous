@@ -43,13 +43,13 @@ import {
   visualWindowAtTime,
 } from '../../../components/workspace/playback/stageMotion.ts';
 import type { WorkspaceReaderContentModel } from '../../../components/workspace/shell/types.ts';
-import { prepareLessonPlaybackVisual } from '../../../services/openrouter/lessonPlaybackVisualClient.ts';
+import { prepareLessonPlaybackVisual } from '../../../services/openrouter/lesson/lessonPlaybackVisualClient.ts';
 import { resolveProjectVisual } from '../../../services/projects/assets/projectVisualResolver.ts';
 import { useShouldAnimate } from '../../../utils/motion/useShouldAnimate.ts';
 import { controllerScene } from '../../helpers/playbackQuestion.ts';
 
 vi.mock('../../../utils/motion/useShouldAnimate.ts', () => ({ useShouldAnimate: vi.fn() }));
-vi.mock('../../../services/openrouter/lessonPlaybackVisualClient.ts', () => ({
+vi.mock('../../../services/openrouter/lesson/lessonPlaybackVisualClient.ts', () => ({
   prepareLessonPlaybackVisual: vi.fn(),
 }));
 vi.mock('../../../services/projects/assets/projectVisualResolver.ts', () => ({
@@ -3176,6 +3176,14 @@ test.each([
 
 test.each([
   { cue: 'a step hidden after fitting', groups: [['item:1']], firstTop: 0, fitDuringCue: true },
+  {
+    type: 'stack' as const,
+    cue: 'a step hidden after fitting',
+    groups: [['item:1']],
+    firstTop: 0,
+    fitDuringCue: true,
+    animate: true,
+  },
   { cue: 'one step', groups: [['item:1']], firstTop: 0 },
   { cue: 'a group that fits', groups: [['item:0', 'item:1']], firstTop: 215 },
   {
@@ -3184,12 +3192,14 @@ test.each([
     firstTop: 0,
   },
   { cue: 'simultaneous events', groups: [['item:0'], ['item:1']], firstTop: 0 },
-])('a process focus on $cue follows recording and seeks while manual scrolling persists', async ({
+])('ordered playback focus on $cue follows recording and seeks while manual scrolling persists', async ({
   groups,
   firstTop,
+  animate = false,
   fitDuringCue = false,
+  type: sceneType = 'process' as const,
 }) => {
-  vi.mocked(useShouldAnimate).mockReturnValue(false);
+  vi.mocked(useShouldAnimate).mockReturnValue(animate);
   const frames = new Map<number, FrameRequestCallback>();
   let frameId = 0;
   vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
@@ -3204,7 +3214,7 @@ test.each([
   );
   const sources = [{ type: 'markdown' as const, markdown: 'First sample. Final report.' }];
   const scene: LessonScene = {
-    type: 'process',
+    type: sceneType,
     title: 'Sampling process',
     body: '',
     items: [
@@ -3251,12 +3261,14 @@ test.each([
   const card = container.querySelector<HTMLElement>('[data-ordered-scroll]');
   const firstStep = container.querySelector<HTMLElement>('[data-playback-item="0"]');
   const finalStep = container.querySelector<HTMLElement>('[data-playback-item="1"]');
-  if (!card || !firstStep || !finalStep) throw new Error('The process card must render both steps');
+  if (!card || !firstStep || !finalStep) throw new Error('The ordered card must render both steps');
   const scroll = vi.fn(({ top }: ScrollToOptions) => {
     card.scrollTop = top ?? 0;
   });
   const host = card.parentElement!;
   let viewportHeight = 100;
+  let viewportWidth = 100;
+  let finalStepTop = 240;
   if (fitDuringCue) {
     const stage = host.closest<HTMLElement>('.listening-stage')!;
     stage.style.padding = '0px';
@@ -3268,15 +3280,16 @@ test.each([
       get: () =>
         fitDuringCue && !host.style.getPropertyValue('--scene-height-limit') ? 300 : viewportHeight,
     },
+    clientWidth: { get: () => viewportWidth },
     offsetHeight: { value: 100 },
-    scrollHeight: { value: 300 },
+    scrollHeight: { get: () => finalStepTop + 60 },
     scrollTo: { value: scroll },
   });
   Object.defineProperty(firstStep, 'getBoundingClientRect', {
     value: () => new DOMRect(0, firstTop - card.scrollTop, 100, 16),
   });
   Object.defineProperty(finalStep, 'getBoundingClientRect', {
-    value: () => new DOMRect(0, 240 - card.scrollTop, 100, 60),
+    value: () => new DOMRect(0, finalStepTop - card.scrollTop, viewportWidth, 60),
   });
   const tick = () =>
     act(() => {
@@ -3302,7 +3315,10 @@ test.each([
   expect(firstStep.style.getPropertyValue('--motion-emphasis')).toBe(
     groups.flat().includes('item:0') ? '1' : '0'
   );
-  expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: 200, behavior: 'instant' });
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({
+    top: 200,
+    behavior: animate ? 'smooth' : 'instant',
+  });
   card.scrollTop = 10;
   heard = 6.3;
   tick();
@@ -3321,10 +3337,27 @@ test.each([
     tick();
     expect(host).toHaveAttribute('data-ordered-overflow');
     expect(card.scrollTop).toBe(220);
+    viewportWidth = 80;
+    finalStepTop = 340;
+    resizeProcessViewport?.();
+    tick();
+    expect(card.scrollTop).toBe(320);
     card.scrollTop = 10;
     resizeProcessViewport?.();
     tick();
     expect(card.scrollTop).toBe(10);
+
+    if (animate) {
+      // The width changes while the reveal is still moving after the cue ends.
+      expect(scroll).toHaveBeenLastCalledWith({ top: 320, behavior: 'smooth' });
+      scroll.mockClear();
+      heard = 9.9;
+      tick();
+      viewportWidth = 75;
+      resizeProcessViewport?.();
+      tick();
+      expect(scroll).not.toHaveBeenCalled();
+    }
   }
   if (groups.length > 1) {
     // The second step is now visible. Seeking to the shared cue must reveal the first.

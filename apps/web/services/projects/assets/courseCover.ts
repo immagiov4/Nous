@@ -10,10 +10,10 @@ import {
 } from '@shared/courseCoverPrompt';
 import type { FileData } from '../../../types.ts';
 import { optimizeCourseCoverDataUrl } from '../../../utils/visuals/courseCoverImage.ts';
-import { callOpenRouter } from '../../openrouter/client.ts';
-import { MODEL_ASSESSMENT } from '../../openrouter/config.ts';
-import { requestGeneratedImage } from '../../openrouter/imageClient.ts';
-import { parseCleanJson } from '../../openrouter/json.ts';
+import { requestGeneratedImage } from '../../openrouter/artifacts/imageClient.ts';
+import { callOpenRouter } from '../../openrouter/transport/client.ts';
+import { MODEL_ASSESSMENT } from '../../openrouter/transport/config.ts';
+import { parseCleanJson } from '../../openrouter/transport/json.ts';
 
 const coverGenerationByProjectId = new Map<string, Promise<string>>();
 const COURSE_COVER_STORAGE_VERSION = 3;

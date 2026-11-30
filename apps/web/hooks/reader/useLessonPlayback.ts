@@ -16,7 +16,7 @@ import {
   reportLessonPlaybackStall,
   subscribeToPlaybackChanges,
   waitForLessonPlayback,
-} from '../../services/openrouter/lessonPlaybackClient.ts';
+} from '../../services/openrouter/lesson/lessonPlaybackClient.ts';
 import { downloadProjectAssetBytes } from '../../services/projects/assets/projectAssetClient.ts';
 import { mergeRecordingAlignment, playbackTimeline } from '../../utils/reader/lessonPlayback.ts';
 import {

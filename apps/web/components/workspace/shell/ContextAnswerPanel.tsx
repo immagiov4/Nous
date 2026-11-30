@@ -56,9 +56,9 @@ import {
   isLibraryAssistantToolName,
   type LibraryAssistantDataSource,
 } from '../../../services/library/toolExecutor.ts';
-import type { GeneratedLessonArtifactDraft } from '../../../services/openrouter/artifactDrafts.ts';
-import { generateLessonArtifactDraft } from '../../../services/openrouter/artifactDrafts.ts';
-import { getBackendUrl } from '../../../services/openrouter/config.ts';
+import type { GeneratedLessonArtifactDraft } from '../../../services/openrouter/artifacts/artifactDrafts.ts';
+import { generateLessonArtifactDraft } from '../../../services/openrouter/artifacts/artifactDrafts.ts';
+import { getBackendUrl } from '../../../services/openrouter/transport/config.ts';
 import type {
   LearningArtifactRenderPayload,
   LearningSection,

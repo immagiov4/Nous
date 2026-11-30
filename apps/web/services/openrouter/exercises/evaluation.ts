@@ -1,8 +1,8 @@
 import type { ApplicationExerciseNode, ExerciseFeedback, UserProfile } from '../../../types.ts';
 import { timestampIso } from '../../../utils/time.ts';
 import type { ExerciseDeliverableValidationResult } from '../../exercises/deliverables.ts';
-import { MEDIUM_REASONING_CONFIG, MODEL_ASSESSMENT } from '../config.ts';
-import { callOpenRouter, parseCleanJson } from '../shared.ts';
+import { MEDIUM_REASONING_CONFIG, MODEL_ASSESSMENT } from '../transport/config.ts';
+import { callOpenRouter, parseCleanJson } from '../transport/shared.ts';
 
 const EXERCISE_EVALUATOR_INSTRUCTION = `Sei il valutatore degli esercizi applicativi di Nous Reader.
 Valuta esclusivamente rispetto alla traccia, all'obiettivo dichiarato e alle prove presenti nella consegna.

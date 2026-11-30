@@ -15,8 +15,8 @@ import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';
 import { pushNousDebugTrace } from '../../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../../services/core/errorMessage.ts';
 import { recordFeedbackWorkflowSnapshot } from '../../../services/feedback/browserDiagnostics.ts';
-import type { CourseInterviewSnapshot } from '../../../services/openrouter/courseInterviewClient.ts';
-import { createGenerationProgressBridge } from '../../../services/openrouter/generationProgress.ts';
+import type { CourseInterviewSnapshot } from '../../../services/openrouter/course/courseInterviewClient.ts';
+import { createGenerationProgressBridge } from '../../../services/openrouter/course/generationProgress.ts';
 import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
 import {
   COURSE_INTERVIEW_INITIAL_MESSAGE_KEY,

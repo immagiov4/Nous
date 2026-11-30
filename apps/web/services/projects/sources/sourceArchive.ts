@@ -6,8 +6,8 @@ export {
 } from '@shared/sourceArchiveIndex';
 
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';
-import { getBackendUrl } from '../../openrouter/config.ts';
-import type { OpenRouterToolCall } from '../../openrouter/types.ts';
+import { getBackendUrl } from '../../openrouter/transport/config.ts';
+import type { OpenRouterToolCall } from '../../openrouter/transport/types.ts';
 
 export const SOURCE_ARCHIVE_ANALYSIS_TOOLS: Record<string, unknown>[] = [
   {

@@ -7,7 +7,7 @@ import {
   getProjectSourcePreparation,
   startSourcePreparation,
   storeProjectImportChunk,
-} from '../../src/projects/projectImportChunks.js';
+} from '../../src/projects/sources/projectImportChunks.js';
 
 const upload = async () => {
   const uploadId = randomUUID();
@@ -38,7 +38,9 @@ describe('asynchronous source preparation', () => {
     });
     const completion = {
       projectId: 'prepared-course',
-      meta: { id: 'prepared-course' } as import('../../src/projects/types.js').SavedProjectMeta,
+      meta: {
+        id: 'prepared-course',
+      } as import('../../src/projects/persistence/types.js').SavedProjectMeta,
     };
     const accepted = startSourcePreparation({
       ...identity,
@@ -116,7 +118,7 @@ describe('asynchronous source preparation', () => {
   });
 });
 
-vi.mock('../../src/projects/sourceStaging.js', () => ({
+vi.mock('../../src/projects/sources/sourceStaging.js', () => ({
   assertSourceStagingAvailable: vi.fn(async () => {}),
 }));
 
@@ -143,7 +145,7 @@ test('retry joins the project preparation before capacity admission and does not
     await blocked;
     return {
       projectId,
-      meta: { id: projectId } as import('../../src/projects/types.js').SavedProjectMeta,
+      meta: { id: projectId } as import('../../src/projects/persistence/types.js').SavedProjectMeta,
     };
   });
   try {
@@ -206,11 +208,15 @@ test('deleting a queued project releases its capacity before another project fin
   const finish = Promise.withResolvers<void>();
   const firstCompletion = {
     projectId: first.projectId,
-    meta: { id: first.projectId } as import('../../src/projects/types.js').SavedProjectMeta,
+    meta: {
+      id: first.projectId,
+    } as import('../../src/projects/persistence/types.js').SavedProjectMeta,
   };
   const queuedWork = vi.fn(async () => ({
     projectId: second.projectId,
-    meta: { id: second.projectId } as import('../../src/projects/types.js').SavedProjectMeta,
+    meta: {
+      id: second.projectId,
+    } as import('../../src/projects/persistence/types.js').SavedProjectMeta,
   }));
   try {
     startSourcePreparation({
@@ -252,7 +258,7 @@ test.each([
   });
   const entered = Promise.withResolvers<void>();
   const waitForCancellation = async (
-    context: import('../../src/projects/sourcePreparationContext.js').SourcePreparationJobContext
+    context: import('../../src/projects/sources/sourcePreparationContext.js').SourcePreparationJobContext
   ) => {
     entered.resolve();
     await new Promise<void>((_resolve, reject) =>

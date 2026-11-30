@@ -7,14 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostgresAccountStore } from '../../../apps/backend/src/account/accountStore';
-import { PostgresProjectStore } from '../../../apps/backend/src/projects/postgresProjectStore';
-import { buildProjectMeta } from '../../../apps/backend/src/projects/projectMeta';
+import { PostgresProjectStore } from '../../../apps/backend/src/projects/persistence/postgresProjectStore';
+import { buildProjectMeta } from '../../../apps/backend/src/projects/persistence/projectMeta';
 import { createProjectArchiveBlob } from '../../../apps/web/services/projects/archive/projectArchive';
 import { openOperatorSession } from '../../../packages/playtest/src/operator/session';
 import { runPlaytest } from '../../../packages/playtest/src/runner';
 import { loadPersonas, loadStories } from '../../../packages/playtest/src/stories';
 import type { Story } from '../../../packages/playtest/src/types';
-import { withMutedAudio } from '../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../scripts/development/browser-audio';
 import adapter from '../adapter';
 import { prepare, syntheticCourse } from '../prepare';
 import {

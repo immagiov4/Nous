@@ -12,7 +12,7 @@ import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import type {
   GenerationProgressSnapshot,
   GenerationStage,
-} from '../../services/openrouter/generationProgress.ts';
+} from '../../services/openrouter/course/generationProgress.ts';
 
 interface GenerationProgressProps {
   readonly displayMode?: 'embedded' | 'page';

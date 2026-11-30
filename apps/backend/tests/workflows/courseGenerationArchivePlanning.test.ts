@@ -2,7 +2,7 @@ import { SOURCE_ARCHIVE_LESSON_CONTEXT_MAX_BYTES } from '@shared/sourceArchiveSe
 import { describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
 
-import { SourceArchiveAccess } from '../../src/projects/sourceArchiveAccess.js';
+import { SourceArchiveAccess } from '../../src/projects/sources/sourceArchiveAccess.js';
 import {
   createCourseArchivePlanningStages,
   type OpenedCourseArchive,

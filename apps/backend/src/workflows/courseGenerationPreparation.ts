@@ -2,8 +2,8 @@ import {
   CourseLanguageProficiencySchema,
   CoursePlanningControlsSchema,
 } from '@shared/coursePlanningControls';
-import { resolveProjectSourceTextKind } from '../projects/projectSource.js';
-import type { ProjectStore, StoredProjectSourceFile } from '../projects/types.js';
+import type { ProjectStore, StoredProjectSourceFile } from '../projects/persistence/types.js';
+import { resolveProjectSourceTextKind } from '../projects/sources/projectSource.js';
 import { isRecord } from '../utils/validation.js';
 import type { CourseGenerationWorkflowServices } from './courseGenerationWorkflow.js';
 import { CoursePreparationStateSchema } from './courseGenerationWorkflowContract.js';

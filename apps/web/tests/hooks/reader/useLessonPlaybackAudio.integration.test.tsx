@@ -13,14 +13,14 @@ import { useLessonPlayback } from '../../../hooks/reader/useLessonPlayback.ts';
 import {
   getLessonPlayback,
   prepareLessonPlayback,
-} from '../../../services/openrouter/lessonPlaybackClient.ts';
+} from '../../../services/openrouter/lesson/lessonPlaybackClient.ts';
 import { downloadProjectAssetBytes } from '../../../services/projects/assets/projectAssetClient.ts';
 import { LessonPlaybackAudio } from '../../../utils/reader/lessonPlaybackAudio.ts';
 import workletUrl from '../../../utils/reader/signalsmithWorklet?worker&url';
 
-vi.mock('../../../services/openrouter/lessonPlaybackClient.ts', async importOriginal => ({
+vi.mock('../../../services/openrouter/lesson/lessonPlaybackClient.ts', async importOriginal => ({
   ...(await importOriginal<
-    typeof import('../../../services/openrouter/lessonPlaybackClient.ts')
+    typeof import('../../../services/openrouter/lesson/lessonPlaybackClient.ts')
   >()),
   getLessonPlayback: vi.fn(),
   prepareLessonPlayback: vi.fn(),

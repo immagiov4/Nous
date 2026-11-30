@@ -15,7 +15,7 @@ import {
   reportLessonPlaybackStall,
   subscribeToPlaybackChanges,
   waitForLessonPlayback,
-} from '../../../services/openrouter/lessonPlaybackClient.ts';
+} from '../../../services/openrouter/lesson/lessonPlaybackClient.ts';
 import { downloadProjectAssetBytes } from '../../../services/projects/assets/projectAssetClient.ts';
 import type { LessonPlaybackAudio } from '../../../utils/reader/lessonPlaybackAudio.ts';
 import { loadSceneIconNodes } from '../../../utils/visuals/sceneIconNodes.ts';
@@ -26,9 +26,9 @@ vi.mock('../../../utils/visuals/sceneIconNodes.ts', () => ({
   loadSceneIconNodes: vi.fn(async () => ({})),
 }));
 
-vi.mock('../../../services/openrouter/lessonPlaybackClient.ts', async importOriginal => ({
+vi.mock('../../../services/openrouter/lesson/lessonPlaybackClient.ts', async importOriginal => ({
   ...(await importOriginal<
-    typeof import('../../../services/openrouter/lessonPlaybackClient.ts')
+    typeof import('../../../services/openrouter/lesson/lessonPlaybackClient.ts')
   >()),
   cancelLessonPlaybackPreparation,
   getLessonPlayback: vi.fn(),

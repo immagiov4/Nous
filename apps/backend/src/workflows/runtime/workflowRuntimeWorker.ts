@@ -1,5 +1,5 @@
-import type { ProjectAssetCleanupClaim } from '../../projects/projectAsset.js';
-import type { ProjectAssetDeletionClaim } from '../../projects/projectAssetDeletionQueue.js';
+import type { ProjectAssetCleanupClaim } from '../../projects/assets/projectAsset.js';
+import type { ProjectAssetDeletionClaim } from '../../projects/assets/projectAssetDeletionQueue.js';
 import { bindModelExchangeCapture } from '../modelExchanges.js';
 import type {
   PostgresWorkflowOutboxStore,

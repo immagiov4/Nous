@@ -2,7 +2,7 @@ import CourseSetupHeader from '../../../components/library/CourseSetupHeader.tsx
 import DiagnosticFlow from '../../../components/library/diagnostic/DiagnosticFlow.tsx';
 import type { DiagnosticAdapter } from '../../../components/library/diagnostic/diagnosticFlow.ts';
 import { setRenderingLocaleOverride } from '../../../i18n/uiMessages.ts';
-import { CourseGenerationError } from '../../../services/openrouter/courseGenerationClient.ts';
+import { CourseGenerationError } from '../../../services/openrouter/course/courseGenerationClient.ts';
 import * as sourceSelection from '../../../services/projects/sources/sourceFileSelection.ts';
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';

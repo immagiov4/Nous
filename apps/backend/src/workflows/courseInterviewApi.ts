@@ -17,7 +17,7 @@ import {
   DIAGNOSTIC_STAGE_EVENT,
   DiagnosticStageEventSchema,
 } from '@shared/priorKnowledgeDiagnostic.js';
-import type { ProjectSnapshot } from '../projects/types.js';
+import type { ProjectSnapshot } from '../projects/persistence/types.js';
 import type { CourseInterviewStarter } from './courseInterviewStart.js';
 import { CourseInterviewWorkflowInputSchema } from './courseInterviewWorkflow.js';
 import { WorkflowRuntimeUnavailableError } from './runtime/workflowRuntimeApi.js';

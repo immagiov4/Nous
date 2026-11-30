@@ -9,7 +9,7 @@ import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import {
   LESSON_SOURCE_UNAVAILABLE_MESSAGE,
   LessonSourceUnavailableError,
-} from '../../services/openrouter/lessonGenerationClient.ts';
+} from '../../services/openrouter/lesson/lessonGenerationClient.ts';
 import {
   documentTextSourceIdentity,
   loadDocumentText,

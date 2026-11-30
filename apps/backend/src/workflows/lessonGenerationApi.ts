@@ -4,8 +4,8 @@ import type {
   LessonWorkflowStatus,
 } from '@shared/lessonWorkflowContract.js';
 
-import { findProjectLessonSection } from '../projects/projectLesson.js';
-import type { ProjectSnapshot } from '../projects/types.js';
+import { findProjectLessonSection } from '../projects/lessons/projectLesson.js';
+import type { ProjectSnapshot } from '../projects/persistence/types.js';
 import type { LessonGenerationStarter } from './lessonGenerationStart.js';
 import { LESSON_GENERATION_WORKFLOW_ID } from './lessonGenerationStart.js';
 import {

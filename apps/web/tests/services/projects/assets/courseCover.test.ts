@@ -1,16 +1,16 @@
 import { COURSE_COVER_PROMPT_VERSION } from '@shared/courseCoverPrompt';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { callOpenRouter } from '../../../../services/openrouter/client.ts';
-import { requestGeneratedImage } from '../../../../services/openrouter/imageClient.ts';
+import { requestGeneratedImage } from '../../../../services/openrouter/artifacts/imageClient.ts';
+import { callOpenRouter } from '../../../../services/openrouter/transport/client.ts';
 import {
   ensureProjectCover,
   getProjectCoverDataUrl,
 } from '../../../../services/projects/assets/courseCover.ts';
 
-vi.mock('../../../../services/openrouter/imageClient.ts', () => ({
+vi.mock('../../../../services/openrouter/artifacts/imageClient.ts', () => ({
   requestGeneratedImage: vi.fn(),
 }));
-vi.mock('../../../../services/openrouter/client.ts', () => ({
+vi.mock('../../../../services/openrouter/transport/client.ts', () => ({
   callOpenRouter: vi.fn(),
 }));
 
