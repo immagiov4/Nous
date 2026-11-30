@@ -24,8 +24,17 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
-      - name: Build production backend with separate aeneas process
-        run: docker build --target backend .
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Build production backend and verify its release commit
+        env:
+          NOUS_TEST_RELEASE_CONTAINER: '1'
+        run: |
+          bun install --frozen-lockfile
+          bun --bun vitest run --config apps/web/vitest.config.ts scripts/deploy-redeploy.test.ts -t "production Compose profile"
 
   test:
     runs-on: ubuntu-latest

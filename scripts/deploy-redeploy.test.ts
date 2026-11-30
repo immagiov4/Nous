@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -8,11 +9,24 @@ const isWindows = process.platform === 'win32';
 const shell = isWindows
   ? join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git/bin/bash.exe')
   : 'sh';
+const releaseContainerTimeoutMs = 600_000;
+const dockerEnvironmentKeys = new Set([
+  'PATH',
+  'HOME',
+  'USERPROFILE',
+  'SYSTEMROOT',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'TEMP',
+  'TMP',
+  'TMPDIR',
+  'XDG_CONFIG_HOME',
+  'XDG_RUNTIME_DIR',
+]);
 let directory: string;
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'nous-redeploy-'));
-  writeFileSync(join(directory, 'deploy.env'), 'SUPABASE_DEPLOYMENT=managed\n');
   writeFileSync(join(directory, 'calls'), '');
   const doubles = {
     uname: `#!/bin/sh
@@ -26,6 +40,10 @@ case " $* " in
   *" --short "*) echo 2.24.0 ;;
   *" build "*)
     [ "$NOUS_RELEASE_COMMIT" = "$TEST_EXPECTED_RELEASE" ] || exit 97
+    if [ "$SUPABASE_DEPLOYMENT_FIXTURE" = self-hosted ]; then
+      case " $* " in *"/deploy/compose.self-hosted.yml "*) ;; *) exit 96 ;; esac
+    fi
+    printf '%s' "$NOUS_RELEASE_COMMIT" > "$TEST_DIRECTORY/build-release"
     echo build >> "$TEST_DIRECTORY/calls" ;;
   *" run "*" migrate "*)
     echo migrate >> "$TEST_DIRECTORY/calls"
@@ -65,29 +83,67 @@ esac
 
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
-function releaseCheckout(state: 'clean' | 'modified' | 'archive') {
+function releaseCheckout(
+  state:
+    | 'clean'
+    | 'modified'
+    | 'archive'
+    | 'operator-file'
+    | 'tracked-edit'
+    | 'docker-ignore'
+    | 'migration'
+) {
   const checkout = join(directory, 'release-source');
   const deployDirectory = join(checkout, 'deploy');
   mkdirSync(deployDirectory, { recursive: true });
   for (const script of ['nous.sh', 'nous.ps1']) {
     copyFileSync(resolve('deploy', script), join(deployDirectory, script));
   }
+  copyFileSync(resolve('compose.yml'), join(checkout, 'compose.yml'));
+  copyFileSync(
+    resolve('deploy/compose.self-hosted.yml'),
+    join(deployDirectory, 'compose.self-hosted.yml')
+  );
   if (state === 'archive') return { checkout, commit: '' };
 
   git(checkout, 'init', '--initial-branch=main');
   git(checkout, 'config', 'user.name', 'Deploy fixture');
   git(checkout, 'config', 'user.email', 'deploy-fixture@example.invalid');
-  git(checkout, 'add', 'deploy');
+  git(checkout, 'add', 'deploy', 'compose.yml');
   git(checkout, 'commit', '-m', 'Deployment sources');
   if (state === 'modified') {
-    writeFileSync(join(checkout, 'local-source.ts'), 'export const localChange = true;\n');
+    mkdirSync(join(checkout, 'apps/backend/src'), { recursive: true });
+    writeFileSync(
+      join(checkout, 'apps/backend/src/local-source.ts'),
+      'export const localChange = true;\n'
+    );
     return { checkout, commit: '' };
   }
+  if (state === 'tracked-edit') {
+    writeFileSync(join(checkout, 'compose.yml'), '# locally edited\n');
+    return { checkout, commit: '' };
+  }
+  if (state === 'docker-ignore') {
+    writeFileSync(join(checkout, 'Dockerfile.dockerignore'), 'apps/backend/src/worker.ts\n');
+    return { checkout, commit: '' };
+  }
+  if (state === 'migration') {
+    mkdirSync(join(checkout, 'supabase/migrations'), { recursive: true });
+    writeFileSync(join(checkout, 'supabase/migrations/20261130000000_local.sql'), 'select 1;\n');
+    return { checkout, commit: '' };
+  }
+  if (state === 'operator-file')
+    writeFileSync(join(checkout, 'operator-notes.txt'), 'Local deployment notes\n');
   return { checkout, commit: git(checkout, 'rev-parse', 'HEAD') };
 }
 
-function redeploy(reject = '', state: 'clean' | 'modified' | 'archive' = 'clean') {
+function redeploy(
+  reject = '',
+  state: Parameters<typeof releaseCheckout>[0] = 'clean',
+  profile = 'managed'
+) {
   const { checkout, commit } = releaseCheckout(state);
+  writeFileSync(join(directory, 'deploy.env'), `SUPABASE_DEPLOYMENT=${profile}\n`);
   return spawnSync(
     shell,
     [
@@ -102,6 +158,7 @@ function redeploy(reject = '', state: 'clean' | 'modified' | 'archive' = 'clean'
         ...process.env,
         NOUS_ENV_FILE: join(directory, 'deploy.env').replaceAll('\\', '/'),
         NOUS_RELEASE_COMMIT: 'stale',
+        SUPABASE_DEPLOYMENT_FIXTURE: profile,
         TEST_EXPECTED_RELEASE: commit,
         TEST_DIRECTORY: directory.replaceAll('\\', '/'),
         TEST_REJECT: reject,
@@ -230,9 +287,105 @@ test('a healthy candidate is checked before cutover and the public-service smoke
   expect(calls()).toEqual(['build', 'migrate', 'candidate', 'backend', 'frontend', 'smoke']);
 });
 
+test('self-hosted redeploy preserves the release SHA when the checkout contains operator notes', () => {
+  const healthy = redeploy('', 'operator-file', 'self-hosted');
+  expect(healthy.status, healthy.stderr).toBe(0);
+  expect(readFileSync(join(directory, 'build-release'), 'utf8')).toBe(
+    git(join(directory, 'release-source'), 'rev-parse', 'HEAD')
+  );
+});
+
+test.skipIf(process.env.NOUS_TEST_RELEASE_CONTAINER !== '1')(
+  'the production Compose profile carries the wrapper SHA into the backend container',
+  () => {
+    const redeployed = redeploy('', 'operator-file', 'self-hosted');
+    expect(redeployed.status, redeployed.stderr).toBe(0);
+    const checkout = join(directory, 'release-source');
+    const commit = git(checkout, 'rev-parse', 'HEAD');
+    const project = `nous-release-test-${randomUUID()}`;
+    const override = join(directory, 'compose.test.yml');
+    writeFileSync(
+      override,
+      `services:
+  backend:
+    build:
+      context: "\${NOUS_RELEASE_TEST_CONTEXT}"
+networks:
+  supabase:
+    external: false
+    name: ${project}-supabase
+`
+    );
+    const compose = (...args: string[]) =>
+      spawnSync(
+        'docker',
+        [
+          'compose',
+          '--project-name',
+          project,
+          '-f',
+          join(checkout, 'compose.yml'),
+          '-f',
+          join(checkout, 'deploy/compose.self-hosted.yml'),
+          '-f',
+          override,
+          ...args,
+        ],
+        {
+          encoding: 'utf8',
+          timeout: releaseContainerTimeoutMs,
+          killSignal: 'SIGKILL',
+          windowsHide: true,
+          env: {
+            ...Object.fromEntries(
+              Object.entries(process.env).filter(
+                ([name]) =>
+                  name.startsWith('DOCKER_') || dockerEnvironmentKeys.has(name.toUpperCase())
+              )
+            ),
+            NOUS_RELEASE_TEST_CONTEXT: resolve('.'),
+            SUPABASE_DEPLOYMENT: 'self-hosted',
+            DATABASE_URL: 'postgresql://fixture:fixture@db/fixture',
+            SUPABASE_SERVICE_ROLE_KEY: 'fixture',
+            SUPABASE_URL: 'http://kong:8000',
+            CORS_ALLOWED_ORIGINS: 'https://reader.example.invalid',
+            OPENROUTER_API_KEY: 'fixture',
+            NOUS_PUBLIC_URL: 'https://reader.example.invalid',
+            NOUS_BACKEND_PUBLIC_URL: 'https://reader.example.invalid',
+            NOUS_SUPABASE_ANON_KEY: 'fixture',
+            NOUS_SUPABASE_PUBLIC_URL: 'https://reader.example.invalid',
+            NOUS_RELEASE_COMMIT: readFileSync(join(directory, 'build-release'), 'utf8'),
+          },
+        }
+      );
+    try {
+      const build = compose('build', 'backend');
+      expect(build.status, build.stderr).toBe(0);
+      const backend = compose(
+        'run',
+        '--rm',
+        '--no-deps',
+        '-T',
+        'backend',
+        'printenv',
+        'NOUS_RELEASE_COMMIT'
+      );
+      expect(backend.status, backend.stderr).toBe(0);
+      expect(backend.stdout.trim()).toBe(commit);
+    } finally {
+      const cleanup = compose('down', '--volumes', '--rmi', 'local');
+      expect.soft(cleanup.status, cleanup.stderr).toBe(0);
+    }
+  },
+  releaseContainerTimeoutMs
+);
+
 test.each([
   'modified',
   'archive',
+  'tracked-edit',
+  'docker-ignore',
+  'migration',
 ] as const)('redeploy accepts %s sources without a release SHA', state => {
   const healthy = redeploy('', state);
   expect(healthy.status, healthy.stderr).toBe(0);
@@ -244,11 +397,14 @@ test.skipIf(!isWindows).each([
   ['setup', 'clean'],
   ['redeploy', 'clean'],
   ['redeploy', 'modified'],
+  ['redeploy', 'operator-file'],
+  ['redeploy', 'docker-ignore'],
   ['setup', 'archive'],
 ] as const)(
   'PowerShell %s builds with the expected release SHA for %s sources',
   (command, state) => {
     const { checkout, commit } = releaseCheckout(state);
+    writeFileSync(join(directory, 'deploy.env'), 'SUPABASE_DEPLOYMENT=managed\n');
     writeFileSync(
       join(directory, 'docker.ps1'),
       `if ($args -contains '--short') { '2.24.0' }
