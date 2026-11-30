@@ -400,7 +400,6 @@ async function assertInitialized(
 /** The lifecycle owner reconciles main's migrations before shared admission. */
 export async function ensureSharedSupabase(
   options: {
-    forceIsolated?: boolean;
     run?: typeof command;
     health?: typeof healthy;
     watch?: () => Promise<void>;
@@ -421,9 +420,6 @@ export async function ensureSharedSupabase(
       let current: SharedSupabaseStatus;
       if (isolatedProof || process.env.NOUS_PROOF_SUPABASE_WORKDIR) {
         dedicated = true;
-        if (options.forceIsolated) {
-          throw new Error('Run a dedicated Supabase proof from a shell outside the active proof.');
-        }
         current = await sharedSupabaseStatus(run, options.signal);
         await (options.health ?? healthy)(current, options.signal);
         return current;
@@ -432,10 +428,8 @@ export async function ensureSharedSupabase(
         throw new Error(
           'A dedicated Supabase project is recorded for this proof. Run bun run e2e/nous/stack.ts --stop with the same NOUS_E2E_DATA before starting another proof.'
         );
-      const snapshot = options.forceIsolated
-        ? undefined
-        : await (options.snapshot ?? proofMigrationSnapshot)(ROOT, options.signal);
-      if (!snapshot || !checkoutTracksMain(snapshot)) {
+      const snapshot = await (options.snapshot ?? proofMigrationSnapshot)(ROOT, options.signal);
+      if (!checkoutTracksMain(snapshot)) {
         dedicated = true;
         return await (options.isolate ?? isolateProof)(options.signal);
       }
@@ -619,12 +613,10 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     await watchIdleSupabase();
     await rm(join(stateRoot(), 'watcher'), { force: true });
   } else {
-    const forceIsolated = args[0] === '--isolated';
-    const forwarded = forceIsolated ? args.slice(1) : args;
-    const command = forwarded[0] === '--' ? forwarded.slice(1) : forwarded;
+    const command = args[0] === '--' ? args.slice(1) : args;
     if (!command[0] || command[0].startsWith('-'))
-      throw new Error('Usage: shared-supabase.ts [--isolated] -- command [args...]');
-    const status = await ensureSharedSupabase({ forceIsolated });
+      throw new Error('Usage: shared-supabase.ts -- command [args...]');
+    const status = await ensureSharedSupabase();
     try {
       const child = Bun.spawn(command, {
         windowsHide: true,

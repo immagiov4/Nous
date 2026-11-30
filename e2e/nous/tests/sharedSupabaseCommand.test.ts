@@ -168,10 +168,6 @@ it('recovers dedicated ownership in a fresh manager instance and keeps an inheri
   vi.resetModules();
   const fresh = await import('../../../scripts/shared-supabase');
   vi.stubEnv('NOUS_PROOF_SUPABASE_WORKDIR', selected.PROOF_WORKDIR);
-  await expect(fresh.ensureSharedSupabase({ forceIsolated: true })).rejects.toThrow(
-    'outside the active proof'
-  );
-  expect(await readdir(join(root, 'proofs'))).toHaveLength(1);
   await fresh.releaseSharedSupabase();
   expect(containers.some(container => container.id === 'isolated-id')).toBe(true);
   vi.stubEnv('NOUS_PROOF_SUPABASE_WORKDIR', '');

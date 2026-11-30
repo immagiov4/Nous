@@ -42,10 +42,9 @@ const unusedAssetStorage: ProjectAssetObjectStorage = {
   },
 };
 
-export const createPostgresWorkflowIntegrationContext = (
-  databaseUrl = process.env.WORKFLOW_INTEGRATION_DATABASE_URL
-): PostgresWorkflowIntegrationContext => {
+export const createPostgresWorkflowIntegrationContext = (): PostgresWorkflowIntegrationContext => {
   const shouldRun = process.env.RUN_WORKFLOW_INTEGRATION_TESTS === '1';
+  const databaseUrl = process.env.WORKFLOW_INTEGRATION_DATABASE_URL;
   if (shouldRun && !databaseUrl) {
     throw new Error(
       'WORKFLOW_INTEGRATION_DATABASE_URL is required for workflow integration tests.'

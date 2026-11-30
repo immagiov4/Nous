@@ -116,7 +116,7 @@ Pull requests run this contract against the disposable local Supabase stack. CI 
 
 The **Verify persisted application values** step runs on the disposable Supabase stack for every pull request. Each case names a column and application value, calls the repository that writes it, and checks the saved value. A rejected write identifies the failing case in the Actions log. The same step reports the added CI wall time.
 
-Run `bun run test:persisted-values` locally. It starts a dedicated Supabase stack with the checkout's migrations and stops it after the run. GitHub Actions uses the disposable stack already started by the job.
+This suite runs in GitHub Actions on the disposable Supabase stack already started by the job. It reconciles feedback and writes the global model configuration, so it requires a database dedicated to that run.
 
 When a write accepts a new closed set for a CHECK, enum, or lookup constraint, declare its runtime tuple in the [persisted value registry](../packages/shared-types/persistedValueSets.ts) and derive the TypeScript type from it. The [writer table](../apps/backend/tests/integration/persistedValues.integration.test.ts) requires a case for every registered set. For database defaults and states produced by lifecycle commands, cover the transition that writes the value.
 

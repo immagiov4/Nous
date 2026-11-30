@@ -37,12 +37,11 @@ import {
   teardownPostgresWorkflowIntegrationContext,
 } from '../workflows/postgresWorkflowStore.integration.fixture.js';
 
-const isCi = process.env.GITHUB_ACTIONS === 'true';
-const isIsolatedProof = !isCi && Boolean(process.env.NOUS_PROOF_SUPABASE_WORKDIR);
-const databaseEndpoint = isIsolatedProof
-  ? process.env.DATABASE_URL
-  : process.env.WORKFLOW_INTEGRATION_DATABASE_URL;
-const context = createPostgresWorkflowIntegrationContext(databaseEndpoint);
+if (process.env.RUN_WORKFLOW_INTEGRATION_TESTS === '1' && process.env.GITHUB_ACTIONS !== 'true') {
+  throw new Error('The persisted-values contract runs only in GitHub Actions.');
+}
+
+const context = createPostgresWorkflowIntegrationContext();
 const issueUrlPrefix = `https://example.invalid/persisted-values/${context.userId}/`;
 const pendingModelConfigWrites = new Set<ReturnType<typeof patchAndPersistGlobalModelConfig>>();
 let modelConfigWriteStarted = false;
@@ -566,12 +565,7 @@ describe.skipIf(!context.enabled)('Persisted application values', () => {
   let fixtureStarted = false;
 
   beforeAll(async () => {
-    if (!isIsolatedProof && !isCi) {
-      throw new Error(
-        'Run bun run test:persisted-values to start a dedicated local Supabase stack.'
-      );
-    }
-    const databaseUrl = localProofUrl(databaseEndpoint);
+    const databaseUrl = localProofUrl(process.env.WORKFLOW_INTEGRATION_DATABASE_URL);
     const apiUrl = localProofUrl(process.env.SUPABASE_URL);
     if (!['http:', 'https:'].includes(apiUrl.protocol) || apiUrl.href !== `${apiUrl.origin}/`) {
       throw new Error('Use the disposable Supabase API origin without a path, query, or fragment.');

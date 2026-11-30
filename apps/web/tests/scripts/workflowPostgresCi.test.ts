@@ -50,6 +50,27 @@ function requireStep(name: string): WorkflowStep {
 }
 
 describe('workflow PostgreSQL CI contract', () => {
+  test('refuses to configure the persisted-values database outside GitHub Actions', () => {
+    const result = spawnSync(
+      'bun',
+      ['run', 'test:persisted-values:runner', '--project', 'general'],
+      {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GITHUB_ACTIONS: '',
+          NOUS_PROOF_SUPABASE_WORKDIR: 'another-local-proof',
+          WORKFLOW_INTEGRATION_DATABASE_URL: '',
+          DATABASE_URL: '',
+        },
+        timeout: 15_000,
+        windowsHide: true,
+      }
+    );
+    expect(result.status, result.stderr).toBe(1);
+    expect(result.stderr).toContain('The persisted-values contract runs only in GitHub Actions.');
+  });
+
   test('runs pull request branches once and cancels superseded runs', () => {
     expect(workflow.on.push.branches).toEqual(['main']);
     expect(workflow.on.pull_request).toBeNull();
