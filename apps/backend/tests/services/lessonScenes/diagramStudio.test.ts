@@ -15,6 +15,7 @@ import {
   isPlayableDiagram,
 } from '@shared/lessonStudios/diagramSpec';
 import { findGeometryProblems, GeometryDataSchema } from '@shared/lessonStudios/geometry';
+import { vectorPath } from '@shared/lessonStudios/vectorPath';
 import { descendants } from '@shared/lessonStudios/vectorScene';
 import { midpointArea } from '@shared/lessonStudios/whiteboard';
 import { layoutWhiteboard } from '@shared/lessonStudios/whiteboardLayout';
@@ -89,6 +90,43 @@ test('fills the available stage and pads a saved nested whiteboard', () => {
       Math.max(outer.width / viewport.width, outer.height / viewport.height)
     ).toBeGreaterThanOrEqual(0.8);
     expect(renderDiagramFrame(spec, viewport, 1, 1).problems).toEqual([]);
+  }
+});
+
+test('rounds both filled outlines of a nested whiteboard consistently at every size', () => {
+  const spec = getBoard();
+  spec.nodes[0].shape = 'region';
+  spec.nodes[1].parent = 'ada';
+  spec.links = [];
+  spec.beats = spec.beats.slice(0, 2);
+  for (const viewport of Object.values(diagramViewports)) {
+    const placements = layoutWhiteboard(spec, viewport);
+    const draw = () => renderDiagramFrame(spec, viewport, 1, 1);
+    const frame = draw();
+    expect(frame.problems).toEqual([]);
+    expect(frame.surface.children.map(node => node.attrs.d)).toEqual(
+      draw().surface.children.map(node => node.attrs.d)
+    );
+    for (const [id, fill] of [
+      ['ada', 'var(--diagram-region-a)'],
+      ['bruno', 'var(--diagram-paper)'],
+    ]) {
+      const placement = placements.get(id);
+      const silhouette = frame.surface.children.find(node => node.attrs.fill === fill);
+      if (!placement || !silhouette) throw new Error(`Expected the filled outline for ${id}`);
+      const [left, top] = placement.at;
+      const path = vectorPath(silhouette);
+      const steps = Math.ceil(path.getTotalLength());
+      const points = Array.from({ length: steps }, (_, index) => path.getPointAtLength(index));
+      for (const x of [left, left + placement.width]) {
+        for (const y of [top, top + placement.height]) {
+          // A rounded corner leaves more clearance than the old seeded jitter.
+          expect(
+            Math.min(...points.map(point => Math.hypot(point.x - x, point.y - y)))
+          ).toBeGreaterThan(2);
+        }
+      }
+    }
   }
 });
 

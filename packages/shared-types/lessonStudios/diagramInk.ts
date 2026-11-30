@@ -15,6 +15,8 @@ const ink = 'var(--diagram-ink)';
 const accent = 'var(--diagram-accent)';
 const paper = 'var(--diagram-paper)';
 const regionColors = ['var(--diagram-region-a)', 'var(--diagram-region-b)'];
+const BOX_CORNER_FRACTION = 0.25;
+const MAX_BOX_CORNER_RADIUS = 12;
 const STROKE_SAMPLE_LENGTH = 2;
 
 type Sketch = ReturnType<typeof generator.rectangle>;
@@ -107,9 +109,24 @@ export function diagramInk(surface: VectorNode) {
 
   function box(x: number, y: number, width: number, height: number, region?: number) {
     const fill = region === undefined ? paper : regionColors[region % regionColors.length];
+    const radius = Math.min(MAX_BOX_CORNER_RADIUS, Math.min(width, height) * BOX_CORNER_FRACTION);
+    const right = x + width;
+    const bottom = y + height;
+    const corner = `A ${radius} ${radius} 0 0 1`;
+    const outline = [
+      `M ${right - radius} ${y}`,
+      `${corner} ${right} ${y + radius}`,
+      `V ${bottom - radius}`,
+      `${corner} ${right - radius} ${bottom}`,
+      `H ${x + radius}`,
+      `${corner} ${x} ${bottom - radius}`,
+      `V ${y + radius}`,
+      `${corner} ${x + radius} ${y}`,
+      'Z',
+    ].join(' ');
     appendSketch(
       surface,
-      generator.rectangle(x, y, width, height, { ...stroke(), fill, fillStyle: 'solid' })
+      generator.path(outline, { ...stroke(), fill, fillStyle: 'solid', preserveVertices: true })
     );
   }
 
