@@ -297,13 +297,21 @@ type SceneSelection = Required<
 > &
   Pick<GenerateLessonSceneInput, 'stackStageLimit'>;
 
+const stackStageRule = (stackStageLimit?: number): string =>
+  stackStageLimit === undefined
+    ? '2–6 ordered levels, without implying that one level leads to the next or contains it.'
+    : `Use numbered cards for ${LESSON_SCENE_LIMITS.minItems}–${stackStageLimit} ordered stages or levels. Keep the source order and each necessary stage detail.`;
+
 const catalogText = (
   types: readonly LessonSceneType[],
   variants: readonly (typeof sceneVariants)[number][],
-  { supportsConceptLayout, useClosedLoopSelection }: SceneSelection
+  { supportsConceptLayout, useClosedLoopSelection, stackStageLimit }: SceneSelection
 ): string =>
   types
     .map(type => {
+      if (type === 'stack' && stackStageLimit !== undefined) {
+        return `- stack: ${stackStageRule(stackStageLimit)}`;
+      }
       if (type === 'flywheel' && !useClosedLoopSelection) {
         return '- flywheel: Un ciclo esplicito che aggiorna un elemento comune.';
       }
@@ -345,11 +353,6 @@ const flywheelContract = (useClosedLoopSelection: boolean): string =>
   useClosedLoopSelection
     ? '2–6 ordered items, only when the last station explicitly leads to the first. Keep each necessary station detail with that item. If a cycle of 3–6 stations explicitly updates a shared subject, put that subject in center (at most 80 characters). Leave center absent for an ordinary repeating sequence.'
     : '3–6 ordered items and center (at most 80 characters), only for a real cycle.';
-
-const stackStageRule = (stackStageLimit?: number): string =>
-  stackStageLimit === undefined
-    ? '2–6 ordered levels, without implying that one level leads to the next or contains it.'
-    : `Use numbered cards for ${LESSON_SCENE_LIMITS.minItems}–${stackStageLimit} ordered stages or levels. Keep the source order and each necessary stage detail.`;
 
 const sceneSystemPrompt = (
   types: readonly LessonSceneType[],

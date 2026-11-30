@@ -4987,6 +4987,31 @@ test('prefers cards for a short ordered list and keeps deployed process generati
   });
 });
 
+test('agrees on ordered stack stages across the v29 provider prompt and preserves v28 guidance', async () => {
+  const draft = { ...orderedDraft(2), type: 'stack' };
+  const input = unplannedInput(draft.evidence);
+  const describeStack = async (stackStageLimit?: number) => {
+    generateStructuredOutputMock.mockResolvedValueOnce(draft);
+    await expect(generateLessonScene({ ...input, stackStageLimit })).resolves.toMatchObject({
+      kind: 'scene',
+      scene: { type: 'stack' },
+    });
+    const system = generateStructuredOutputMock.mock.lastCall?.[0].system;
+    if (typeof system !== 'string') throw new Error('Expected a provider system prompt');
+    return system
+      .split('\nCATALOG\n')
+      .map(section => section.split('\n').find(line => line.startsWith('- stack: ')));
+  };
+
+  const [rule, entry] = await describeStack(STACK_SCENE_MAX_STAGES_V29);
+  expect(rule).toContain(`2–${STACK_SCENE_MAX_STAGES_V29} ordered stages or levels`);
+  expect(entry).toBe(rule);
+  await expect(describeStack()).resolves.toEqual([
+    '- stack: 2–6 ordered levels, without implying that one level leads to the next or contains it.',
+    '- stack: Livelli separati e ordinati, senza implicare contenimento.',
+  ]);
+});
+
 test('keeps every stage of an ordered list that is too long for stack', async () => {
   const draft = orderedDraft(STACK_SCENE_MAX_STAGES_V29 + 1);
   const input = { ...unplannedInput(draft.evidence), stackStageLimit: STACK_SCENE_MAX_STAGES_V29 };
