@@ -8,8 +8,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const host = vi.hoisted(() => ({ execute: vi.fn(), spawn: vi.fn() }));
 const migrations = vi.hoisted(() => ({ divergent: false, unknown: false }));
-vi.mock('../../../scripts/proof-migrations', async importOriginal => ({
-  ...(await importOriginal<typeof import('../../../scripts/proof-migrations')>()),
+vi.mock('../../../scripts/evidence/proof-migrations', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../scripts/evidence/proof-migrations')>()),
   proofMigrationSnapshot: async () => ({
     revision: 'main',
     main: [],
@@ -37,7 +37,7 @@ import {
   SUPABASE_IDLE_MS,
   sharedSupabaseStatus,
   watchIdleSupabase,
-} from '../../../scripts/shared-supabase';
+} from '../../../scripts/evidence/shared-supabase';
 
 let root: string;
 let containers: { name: string; id: string; running: boolean }[];
@@ -166,7 +166,7 @@ it('recovers dedicated ownership in a fresh manager instance and keeps an inheri
   assert(selected.PROOF_WORKDIR);
   expect(await readdir(join(root, 'proofs'))).toHaveLength(1);
   vi.resetModules();
-  const fresh = await import('../../../scripts/shared-supabase');
+  const fresh = await import('../../../scripts/evidence/shared-supabase');
   vi.stubEnv('NOUS_PROOF_SUPABASE_WORKDIR', selected.PROOF_WORKDIR);
   await fresh.releaseSharedSupabase();
   expect(containers.some(container => container.id === 'isolated-id')).toBe(true);
@@ -231,7 +231,7 @@ it('keeps startup intent recoverable when Docker inspection fails before identit
   ).toBeUndefined();
   unavailable = false;
   vi.resetModules();
-  const fresh = await import('../../../scripts/shared-supabase');
+  const fresh = await import('../../../scripts/evidence/shared-supabase');
   await expect(fresh.ensureSharedSupabase()).rejects.toThrow(
     'dedicated Supabase project is recorded'
   );

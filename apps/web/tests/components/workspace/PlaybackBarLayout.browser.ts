@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { build, loadConfigFromFile, preview } from 'vite';
-import { withMutedAudio } from '../../../../../scripts/browser-audio.ts';
+import { withMutedAudio } from '../../../../../scripts/development/browser-audio.ts';
 
 const output = await realpath(await mkdtemp(path.join(tmpdir(), 'nous-playback-focus-')));
 try {

@@ -22,7 +22,7 @@ import * as operator from '../../../packages/playtest/src/operator/session';
 import * as reports from '../../../packages/playtest/src/report/writeReports';
 import { loadStories } from '../../../packages/playtest/src/stories';
 import type { Story } from '../../../packages/playtest/src/types';
-import { RunEvidenceRecorder, type RunManifest } from '../../../scripts/run-evidence';
+import { RunEvidenceRecorder, type RunManifest } from '../../../scripts/evidence/run-evidence';
 import adapter from '../adapter';
 import { importFixture } from '../fixtures';
 import {
@@ -43,7 +43,7 @@ vi.mock('postgres', async importOriginal => {
   const actual = await importOriginal<{ default: typeof postgresModule.default }>();
   return { ...actual, default: vi.fn(actual.default) };
 });
-vi.mock('../../../scripts/git-identity', () => ({
+vi.mock('../../../scripts/development/git-identity', () => ({
   readGitIdentity: (cwd: string) => ({
     commitSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim(),
     dirty: execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }).trim() !== '',

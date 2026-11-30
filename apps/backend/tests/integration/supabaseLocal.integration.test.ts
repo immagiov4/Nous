@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
-import { queryProjectSourceReferences } from '../../../../scripts/project-source-storage-artifact.ts';
+import { queryProjectSourceReferences } from '../../../../scripts/evidence/project-source-storage-artifact.ts';
 import { createApp } from '../../src/index.js';
 import { PostgresProjectStore } from '../../src/projects/persistence/postgresProjectStore.js';
 import { setProjectStoreForTesting } from '../../src/projects/persistence/projectStore.js';
