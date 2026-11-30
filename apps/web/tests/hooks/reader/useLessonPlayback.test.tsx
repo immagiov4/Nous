@@ -265,23 +265,30 @@ test('starts text-only playback while scene paths remain pending', async () => {
   expect(result.current.loading).toBe(false);
 });
 
-test('loads scene paths after Play and waits for them while preparing audio', async () => {
+test('starts narration while scene paths and visual drawing are pending', async () => {
   vi.mocked(prepareLessonPlayback).mockImplementation(async request => ({
     block: sceneBlocks[Number(request.blockId)],
     voice: 'Kore',
     model: 'tts',
   }));
   const paths = deferred<Awaited<ReturnType<typeof loadSceneIconNodes>>>();
+  const drawing = deferred<void>();
+  const prepareVisuals = vi.fn(() => drawing.promise);
   vi.mocked(loadSceneIconNodes).mockReturnValueOnce(paths.promise);
-  const { result } = renderHook(() => useLessonPlayback(target));
+  const { result } = renderHook(() => useLessonPlayback({ ...target, prepareVisuals }));
   expect(loadSceneIconNodes).not.toHaveBeenCalled();
   act(() => {
     void result.current.play();
   });
-  await waitFor(() => expect(downloadProjectAssetBytes).toHaveBeenCalled());
-  expect(audio.start).not.toHaveBeenCalled();
-  await act(async () => paths.resolve({}));
-  expect(audio.start).toHaveBeenCalledOnce();
+  try {
+    await waitFor(() => expect(audio.start).toHaveBeenCalledOnce());
+    expect(result.current.loading).toBe(false);
+  } finally {
+    await act(async () => {
+      paths.resolve({});
+      drawing.resolve();
+    });
+  }
 });
 
 test('keeps complete scene text and audio available when decorative paths fail', async () => {
@@ -1533,7 +1540,25 @@ test('retains an alignment notification received while the recording is decoding
   expect(audio.start).toHaveBeenCalledOnce();
 });
 
-test('keeps narration paused until prepared visuals are ready', async () => {
+test('skips a visual that arrives during its passage and adopts it for a later passage', async () => {
+  const { result } = renderHook(() => useLessonPlayback(target));
+  await act(async () => result.current.play());
+  expect(result.current.playing).toBe(true);
+  vi.mocked(getLessonPlayback).mockResolvedValueOnce({
+    lessonKey: 'a'.repeat(64),
+    blocks: sceneBlocks,
+  });
+  const notify = vi.mocked(subscribeToPlaybackChanges).mock.calls.at(-1)?.[1];
+  if (!notify) throw new Error('Playback revision listener is required');
+  await act(async () => notify());
+  expect(result.current.blocks[0].prepared?.scene).toBeUndefined();
+  expect(result.current.blocks[1].prepared?.scene).toEqual(sceneBlocks[1].prepared.scene);
+  act(() => audio.moveTo(1));
+  expect(result.current.index).toBe(1);
+  expect(audio.start).toHaveBeenCalledOnce();
+});
+
+test('keeps drawing an available scene while narration plays', async () => {
   vi.mocked(prepareLessonPlayback).mockImplementation(async request => ({
     block: sceneBlocks[Number(request.blockId)],
     voice: 'Kore',
@@ -1549,8 +1574,8 @@ test('keeps narration paused until prepared visuals are ready', async () => {
   });
   await waitFor(() => expect(prepareVisuals).toHaveBeenCalled());
   expect(prepareVisuals.mock.calls[0][0][0].prepared?.scene).toEqual(sceneBlocks[0].prepared.scene);
-  expect(audio.start).not.toHaveBeenCalled();
-  expect(result.current.loading).toBe(true);
+  expect(audio.start).toHaveBeenCalledOnce();
+  expect(result.current.playing).toBe(true);
   await act(async () => {
     visuals.resolve();
   });
@@ -1558,7 +1583,7 @@ test('keeps narration paused until prepared visuals are ready', async () => {
   expect(result.current.playing).toBe(true);
 });
 
-test('keeps a newly generated future scene out of the audio buffer until its visuals are ready', async () => {
+test('buffers a future recording while its visual is still being drawn', async () => {
   const future = deferred<Awaited<ReturnType<typeof prepareLessonPlayback>>>();
   const visual = deferred<void>();
   vi.mocked(prepareLessonPlayback).mockImplementation(async request =>
@@ -1585,15 +1610,8 @@ test('keeps a newly generated future scene out of the audio buffer until its vis
     audio.append.mock.calls.every(([recordings]) =>
       recordings.every(recording => recording.index !== 2)
     )
-  ).toBe(true);
+  ).toBe(false);
   await act(async () => visual.resolve());
-  await waitFor(() =>
-    expect(
-      audio.append.mock.calls.some(([recordings]) =>
-        recordings.some(recording => recording.index === 2)
-      )
-    ).toBe(true)
-  );
   expect(audio.start).toHaveBeenCalledOnce();
 });
 
@@ -1616,13 +1634,13 @@ test('admits later media requests while earlier diagrams are still being drawn',
     useLessonPlayback({ ...target, initialBlocks: lesson, prepareVisuals })
   );
   await act(async () => result.current.play());
-  expect(audio.recordings.map(recording => recording.index)).toEqual([0, 1]);
+  expect(audio.recordings.map(recording => recording.index)).toEqual([0, 1, 2, 3, 4]);
   act(() => audio.moveTo(1));
   expect(vi.mocked(prepareLessonPlayback).mock.calls.map(([request]) => request.blockId)).toContain(
     '5'
   );
   await act(async () => laterMedia.resolve());
-  expect(audio.recordings.map(recording => recording.index)).toEqual([0, 1]);
+  expect(audio.recordings.map(recording => recording.index)).toEqual([0, 1, 2, 3, 4, 5]);
   await act(async () => diagrams.resolve());
   for (const index of [2, 3, 4, 5]) act(() => audio.moveTo(index));
   expect(result.current.index).toBe(5);
@@ -1675,30 +1693,23 @@ test('draws the next passage before a later passage whose media arrived first', 
   );
   try {
     await act(async () => nextMedia.resolve());
-    expect(audio.append).toHaveBeenCalledWith([
-      expect.objectContaining({ index: 0 }),
-      expect.objectContaining({ index: 1 }),
-    ]);
+    expect(audio.recordings.map(recording => recording.index)).toEqual([0, 1, 2]);
   } finally {
     await act(async () => laterDrawing.resolve());
   }
 });
 
-test('a pause during visual preparation prevents a late audio start and permits resuming', async () => {
-  const visuals = deferred<void>();
-  const prepareVisuals = vi.fn(
-    (_blocks: readonly LessonPlaybackBlock[], _signal: AbortSignal) => visuals.promise
-  );
-  const { result } = renderHook(() => useLessonPlayback({ ...target, prepareVisuals }));
+test('a pause during audio decoding prevents a late start and permits resuming', async () => {
+  const decoded = deferred<AudioBuffer>();
+  audio.decode.mockImplementationOnce(() => decoded.promise);
+  const { result } = renderHook(() => useLessonPlayback(target));
   act(() => {
     void result.current.play();
   });
-  await waitFor(() => expect(prepareVisuals).toHaveBeenCalled());
-  const signal = prepareVisuals.mock.calls[0][1];
+  await waitFor(() => expect(audio.decode).toHaveBeenCalled());
   act(() => result.current.pause());
-  expect(signal.aborted).toBe(true);
   await act(async () => {
-    visuals.resolve();
+    decoded.resolve({ duration: 10 } as AudioBuffer);
   });
   expect(audio.start).not.toHaveBeenCalled();
   expect(result.current.loading).toBe(false);

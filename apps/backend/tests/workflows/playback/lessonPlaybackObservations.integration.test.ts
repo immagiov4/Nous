@@ -131,7 +131,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
     }
   });
 
-  test('joins an early stall to a prepared block and keeps each retry claim wait', async () => {
+  test('serves saved narration before preparing visuals and records each retry claim wait', async () => {
     const { sql, projectId, userId } = context;
     if (!sql || !registry) throw new Error('Workflow integration database is required.');
     const definition = registry.current(LESSON_PLAYBACK_WORKFLOW_ID);
@@ -203,6 +203,10 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         .send({ lessonKey, voice: 'Kore' });
       expect(prepare.status).toBe(202);
       const { runId } = prepare.body;
+      const joined = await request(app)
+        .post(`${url}/blocks/0/prepare`)
+        .send({ lessonKey, voice: 'Kore' });
+      expect(joined.body).toMatchObject({ runId, created: false, matchingRecording: true });
       const runStep = async () => {
         const claim = await claimNextStep(store, definition, 'playback-observations-worker');
         if (!claim || claim.runId !== runId)
@@ -216,9 +220,23 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         where run_id = ${runId} and status = 'retrying'
         returning available_at::text as eligible_at
       `;
-      for (const _step of ['prepare-synchronized-block', 'persist-block', 'queue-alignment']) {
+      for (const _step of ['prepare-synchronized-block', 'persist-block']) {
         expect((await runStep()).status).toBe('checkpointed');
       }
+      expect(scene).not.toHaveBeenCalled();
+      const during = await request(app)
+        .post(`${url}/blocks/0/prepare`)
+        .send({ lessonKey, voice: 'Kore' });
+      expect(during.status).toBe(200);
+      expect(during.body.block.audio).toHaveLength(1);
+      expect(during.body.block.prepared.scene).toBeUndefined();
+      for (const _step of ['queue-alignment', 'prepare-visuals', 'persist-visuals']) {
+        expect((await runStep()).status).toBe('checkpointed');
+      }
+      const complete = await request(app).get(url);
+      expect(complete.status).toBe(200);
+      expect(complete.body.blocks[0].audio).toEqual(during.body.block.audio);
+      expect(complete.body.blocks[0].prepared.textOnlyRanges).not.toHaveLength(0);
       const readAttempts = () => sql`
         select n.node_definition_id as step, a.attempt_number as attempt, a.status,
           a.eligible_at::text, a.finished_at::text,
@@ -240,7 +258,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       `;
       const rows = await vi.waitFor(async () => {
         const attempts = await readAttempts();
-        expect(attempts).toHaveLength(4);
+        expect(attempts).toHaveLength(6);
         expect(attempts.slice(0, 3).every(row => row.observation)).toBe(true);
         return attempts;
       });
@@ -249,6 +267,8 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         ['prepare-synchronized-block', 2, 'completed'],
         ['persist-block', 1, 'completed'],
         ['queue-alignment', 1, 'completed'],
+        ['prepare-visuals', 1, 'completed'],
+        ['persist-visuals', 1, 'completed'],
       ]);
       expect(rows.every(row => row.run_id === runId && Number(row.claim_wait_ms) >= 0)).toBe(true);
       expect(rows[0].eligible_at).not.toBe(retry.eligible_at);
@@ -256,7 +276,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       expect(new Date(rows[3].eligible_at).getTime()).toBeGreaterThanOrEqual(
         new Date(rows[2].finished_at).getTime()
       );
-      expect(rows[0].observation.sceneAttemptCount).toBeGreaterThan(0);
+      expect(rows[4].observation.sceneAttemptCount).toBeGreaterThan(0);
       expect(rows[0].observation.stages).toContainEqual(
         expect.objectContaining({
           name: 'playback-tts',
@@ -268,18 +288,11 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         ready_ahead_seconds: 0,
         observation: {
           ttsProviderCost: null,
-          sectionCount: 0,
           spokenCharacters: 'Prima frase.'.length,
           spokenSeconds: 1,
           targets: { tts: expect.stringContaining('"voiceId":"') },
           stages: expect.arrayContaining(
-            [
-              'playback-speech',
-              'playback-visuals',
-              'playback-tts',
-              'playback-encoding',
-              'stage-assets',
-            ].map(name =>
+            ['playback-speech', 'playback-tts', 'playback-encoding', 'stage-assets'].map(name =>
               expect.objectContaining({
                 name,
                 durationMs: expect.any(Number),

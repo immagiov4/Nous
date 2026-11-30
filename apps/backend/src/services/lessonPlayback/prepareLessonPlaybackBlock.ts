@@ -302,12 +302,13 @@ const prepareScene = async (
 
 /** Prepares one block's visual cues and audio; the caller owns its eventual asset reference. */
 export const prepareLessonPlaybackBlock = async (
-  input: PrepareLessonPlaybackBlockInput
+  input: PrepareLessonPlaybackBlockInput,
+  audioOnly = false
 ): Promise<PreparedLessonPlaybackBlock> => {
   const { signal } = input;
   signal.throwIfAborted();
   validatePlaybackText(input.block.speech);
-  validatePlaybackSceneTypes(input);
+  if (!audioOnly) validatePlaybackSceneTypes(input);
   const speechRequest = { ...input, sourceProvenance: input.lesson.sourceProvenance };
   const speech = await (input.diagnostics?.run('playback-speech', () =>
     prepareSpeech(speechRequest)
@@ -319,12 +320,19 @@ export const prepareLessonPlaybackBlock = async (
     block: speech.block,
   };
   validatePlaybackText(request.block.speech);
+  const prepareRecording = () =>
+    input.diagnostics?.run('playback-audio', () => prepareAudio(request)) ?? prepareAudio(request);
+  if (audioOnly) {
+    const audio = await prepareRecording();
+    signal.throwIfAborted();
+    return { prepared: input.block.prepared ?? { motion: [], ...narration }, audio };
+  }
   // Audio does not depend on the scene, so both are prepared at the same time. Both settle
   // before a failure propagates, so a retry never overlaps paid work still in flight.
   const [visuals, audio] = await Promise.allSettled([
     input.diagnostics?.run('playback-visuals', () => prepareLessonPlaybackVisuals(request)) ??
       prepareLessonPlaybackVisuals(request),
-    input.diagnostics?.run('playback-audio', () => prepareAudio(request)) ?? prepareAudio(request),
+    prepareRecording(),
   ]);
   if (visuals.status === 'rejected') throw visuals.reason;
   if (audio.status === 'rejected') throw audio.reason;

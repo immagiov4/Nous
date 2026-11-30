@@ -76,7 +76,8 @@ export interface LessonPlaybackServices {
     supportsBankGraphForms?: boolean,
     prepareStudios?: boolean,
     stackStageLimit?: number,
-    requireWhiteboardValue?: boolean
+    requireWhiteboardValue?: boolean,
+    phase?: 'audio' | 'visual-followup'
   ) => Promise<LessonPlaybackResult>;
   persistPlayback: (
     context: StepCommitContext<
@@ -99,7 +100,8 @@ export const createLessonPlaybackWorkflow = (
   configSchema: z.ZodType<PlaybackExecutionConfig> = WorkflowExecutionDefaultsSchema,
   prepareStudios = false,
   stackStageLimit?: number,
-  requireWhiteboardValue = false
+  requireWhiteboardValue = false,
+  audioFirst = false
 ) => {
   const inputSchema = (
     supportsVisualPreparation ? LessonPlaybackPreparationInputSchema : LessonPlaybackInputSchema
@@ -115,6 +117,34 @@ export const createLessonPlaybackWorkflow = (
   const supportsUnlinkedFormulaSymbols =
     sceneTypes.includes('formula-spotlight') &&
     sceneSchema.shape.symbols.unwrap().element.shape.anchor.safeParse('').success;
+  const prepareBlock = (
+    context: StepExecutionContext<
+      LessonPlaybackInput,
+      PlaybackExecutionConfig,
+      LessonPlaybackServices
+    >,
+    phase?: 'audio' | 'visual-followup'
+  ) =>
+    context.services.preparePlayback(
+      context,
+      sceneTypes,
+      supportsSpokenMath,
+      supportsFencedCode,
+      supportsUnlinkedFormulaSymbols,
+      synchronizeAnimations,
+      'sections' in blockSchema.shape.prepared.unwrap().shape,
+      'textOnlyRanges' in blockSchema.shape.prepared.unwrap().shape,
+      'conceptLayout' in sceneSchema.shape,
+      relationKinds,
+      useOrderedSceneSelection,
+      useClosedLoopSelection,
+      sceneGeometryStudioIds(sceneSchema),
+      sceneSupportsBankGraphForms(sceneSchema),
+      prepareStudios,
+      stackStageLimit,
+      requireWhiteboardValue,
+      ...(phase ? [phase] : [])
+    );
   const prepare = step<
     typeof LessonPlaybackPreparationInputSchema,
     typeof resultSchema,
@@ -125,26 +155,7 @@ export const createLessonPlaybackWorkflow = (
     externalEffect: 'provider-with-postprocessing',
     inputSchema,
     outputSchema: resultSchema,
-    run: context =>
-      context.services.preparePlayback(
-        context,
-        sceneTypes,
-        supportsSpokenMath,
-        supportsFencedCode,
-        supportsUnlinkedFormulaSymbols,
-        synchronizeAnimations,
-        'sections' in blockSchema.shape.prepared.unwrap().shape,
-        'textOnlyRanges' in blockSchema.shape.prepared.unwrap().shape,
-        'conceptLayout' in sceneSchema.shape,
-        relationKinds,
-        useOrderedSceneSelection,
-        useClosedLoopSelection,
-        sceneGeometryStudioIds(sceneSchema),
-        sceneSupportsBankGraphForms(sceneSchema),
-        prepareStudios,
-        stackStageLimit,
-        requireWhiteboardValue
-      ),
+    run: context => prepareBlock(context, audioFirst ? 'audio' : undefined),
   });
   const persist = step<
     typeof resultSchema,
@@ -153,6 +164,37 @@ export const createLessonPlaybackWorkflow = (
     LessonPlaybackServices
   >({
     id: 'persist-block',
+    inputSchema: resultSchema,
+    outputSchema: resultSchema,
+    run: async ({ input }) => input,
+    commit: async context => {
+      if (!audioFirst || !context.input.target.visualOnly)
+        await context.services.persistPlayback(context);
+    },
+  });
+  const prepareVisual = step<
+    typeof resultSchema,
+    typeof resultSchema,
+    PlaybackExecutionConfig,
+    LessonPlaybackServices
+  >({
+    id: 'prepare-visuals',
+    externalEffect: 'provider-with-postprocessing',
+    inputSchema: resultSchema,
+    outputSchema: resultSchema,
+    run: context =>
+      prepareBlock(
+        { ...context, input: { ...context.input.target, visualOnly: true } },
+        context.input.target.visualOnly ? undefined : 'visual-followup'
+      ),
+  });
+  const persistVisual = step<
+    typeof resultSchema,
+    typeof resultSchema,
+    WorkflowExecutionDefaults,
+    LessonPlaybackServices
+  >({
+    id: 'persist-visuals',
     inputSchema: resultSchema,
     outputSchema: resultSchema,
     run: async ({ input }) => input,
@@ -186,11 +228,15 @@ export const createLessonPlaybackWorkflow = (
   const previousCompatibilityId = prepareStudios
     ? 'prepare-lesson-playback-block-v4'
     : closedLoopCompatibilityId;
+  const combinedCompatibilityId = requireWhiteboardValue
+    ? 'prepare-lesson-playback-block-v6'
+    : previousCompatibilityId;
+  const combinedNodes = queueAlignment
+    ? ([prepare, persist, align] as const)
+    : ([prepare, persist] as const);
   return workflow({
     id: LESSON_PLAYBACK_WORKFLOW_ID,
-    compatibilityId: requireWhiteboardValue
-      ? 'prepare-lesson-playback-block-v6'
-      : previousCompatibilityId,
+    compatibilityId: audioFirst ? 'prepare-lesson-playback-block-v7' : combinedCompatibilityId,
     configSchema,
     executionDefaults,
     inputSchema,
@@ -204,7 +250,9 @@ export const createLessonPlaybackWorkflow = (
     },
     root: sequence({
       id: 'root',
-      nodes: queueAlignment ? ([prepare, persist, align] as const) : ([prepare, persist] as const),
+      nodes: audioFirst
+        ? ([prepare, persist, align, prepareVisual, persistVisual] as const)
+        : combinedNodes,
     }),
   });
 };

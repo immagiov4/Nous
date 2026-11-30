@@ -121,7 +121,8 @@ export const createProductionLessonPlaybackServices = (
     supportsBankGraphForms,
     prepareStudios = false,
     stackStageLimit,
-    requireWhiteboardValue = false
+    requireWhiteboardValue = false,
+    phase
   ) => {
     const { config, input, signal, execution, idempotencyKey, providerEffect } = context;
     const diagnostics = playbackStageDiagnostics(context);
@@ -144,22 +145,25 @@ export const createProductionLessonPlaybackServices = (
       });
     }
     signal.throwIfAborted();
+    if (phase === 'audio' && input.visualOnly)
+      return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     const lesson = {
       title: typeof section.title === 'string' ? section.title : '',
       description: typeof section.description === 'string' ? section.description : '',
       generatedVisuals: lessonPlaybackVisuals(section),
       sources: lessonPlaybackContent(section),
     };
-    validatePlaybackSceneTypes({
-      block,
-      lesson,
-      allowedSceneRelationKinds,
-      allowedSceneTypes,
-      supportsUnlinkedFormulaSymbols,
-      supportsConceptLayout,
-      allowedGeometryStudios,
-      supportsBankGraphForms,
-    });
+    if (phase !== 'audio')
+      validatePlaybackSceneTypes({
+        block,
+        lesson,
+        allowedSceneRelationKinds,
+        allowedSceneTypes,
+        supportsUnlinkedFormulaSymbols,
+        supportsConceptLayout,
+        allowedGeometryStudios,
+        supportsBankGraphForms,
+      });
     const visualSources = supportsVisualSections ? lesson.sources : [];
     const visualReady = (candidate: LessonPlaybackBlock) =>
       isPlaybackVisualReady(candidate, visualSources) ||
@@ -235,11 +239,14 @@ export const createProductionLessonPlaybackServices = (
         const prepared = await prepareLessonPlaybackVisuals(
           {
             ...preparationInput,
-            block: {
-              ...resolved,
-              visuals: [],
-              prepared: { ...block.prepared, scene: undefined, motion: [] },
-            },
+            block:
+              phase === 'visual-followup'
+                ? resolved
+                : {
+                    ...resolved,
+                    visuals: [],
+                    prepared: { ...block.prepared, scene: undefined, motion: [] },
+                  },
           },
           true
         );
@@ -256,7 +263,7 @@ export const createProductionLessonPlaybackServices = (
         };
       });
     }
-    const prepared = await prepareLessonPlaybackBlock(preparationInput);
+    const prepared = await prepareLessonPlaybackBlock(preparationInput, phase === 'audio');
     const { bytes, mediaType, ...audio } = prepared.audio;
     const imageAssetIds = newPlaybackImageAssetIds(
       block,

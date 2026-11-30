@@ -150,7 +150,7 @@ test.each([
   await expect(prepareLessonPlaybackVisual(target)).rejects.toThrow('Visual preparation failed');
   expect(wait).toHaveBeenCalledWith('visual-run', 'project', expect.any(AbortSignal), {
     optionalPreparation: false,
-    allowEarlyPersistence: true,
+    allowEarlyPersistence: false,
   });
   expect(prepare).toHaveBeenCalledOnce();
 });

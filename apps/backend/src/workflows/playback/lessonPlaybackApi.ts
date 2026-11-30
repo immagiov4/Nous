@@ -37,6 +37,7 @@ export type PlaybackPreparationResult =
       blockId: string;
       voice: string;
       created: boolean;
+      matchingRecording?: true;
       recorded?: RecordedPlaybackResult;
       visualOnly?: boolean;
     };
@@ -192,6 +193,11 @@ export const createLessonPlaybackApi = (dependencies: {
         blockId: active.blockId,
         voice: active.voice,
         created,
+        ...(!active.visualOnly &&
+          active.model === model &&
+          ttsClient.resolveVoice(active.model, active.voice) === voice && {
+            matchingRecording: true as const,
+          }),
         ...(block.audio.some(audio => audio.voice === voice && audio.model === model)
           ? { recorded: { block, voice, model } }
           : {}),

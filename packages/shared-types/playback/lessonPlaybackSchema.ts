@@ -264,6 +264,7 @@ export const PrepareLessonPlaybackResponseSchema = z.union([
     blockId: z.string().min(1),
     voice: z.string().min(1),
     created: z.boolean().optional(),
+    matchingRecording: z.literal(true).optional(),
     recorded: RecordedPlaybackResultSchema.optional(),
     visualOnly: z.boolean().optional(),
   }),

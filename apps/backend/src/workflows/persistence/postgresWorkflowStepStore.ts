@@ -255,9 +255,14 @@ export class PostgresWorkflowStepStore {
       if (schedulePlayback)
         await sql`select pg_advisory_xact_lock(hashtextextended('workflow-claim-lesson-playback', 0))`;
       const accountLimit = Math.min(PLAYBACK_PREPARATION_CONCURRENCY, playbackLimit);
+      // Leave a slot for narration when the worker pool can run stages concurrently.
+      const visualLimit = Math.max(1, playbackLimit - 1);
+      const accountVisualLimit = Math.max(1, accountLimit - 1);
       const candidates = await sql<ClaimCandidateRow[]>`
         with active_playback as (
-          select active_run.user_id, count(*) as account_steps
+          select active_run.user_id, count(*) as account_steps,
+            count(*) filter (where active_node.node_definition_id in ('prepare-visuals', 'persist-visuals'))
+              as visual_steps
           from public.workflow_node_runs active_node
           join public.workflow_runs active_run on active_run.id = active_node.run_id
           where ${schedulePlayback}
@@ -267,7 +272,9 @@ export class PostgresWorkflowStepStore {
             and active_node.node_definition_id <> 'queue-alignment'
           group by active_run.user_id
         ), playback_capacity as (
-          select coalesce(sum(account_steps), 0) as active_steps from active_playback
+          select coalesce(sum(account_steps), 0) as active_steps,
+            coalesce(sum(visual_steps), 0) as active_visuals
+          from active_playback
         )
         select
           node.run_id,
@@ -325,6 +332,13 @@ export class PostgresWorkflowStepStore {
             or (
               coalesce(active_playback.account_steps, 0) < ${accountLimit}
               and capacity.active_steps < ${playbackLimit}
+              and (
+                node.node_definition_id not in ('prepare-visuals', 'persist-visuals')
+                or (
+                  capacity.active_visuals < ${visualLimit}
+                  and coalesce(active_playback.visual_steps, 0) < ${accountVisualLimit}
+                )
+              )
             )
           )
           and exists (
@@ -339,6 +353,10 @@ export class PostgresWorkflowStepStore {
               and supported.definition_hash_version = run.definition_hash_version
           )
         order by
+          case when ${schedulePlayback} and run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
+            and node.node_definition_id in ('prepare-visuals', 'persist-visuals') then 1
+            else 0
+          end,
           case when ${schedulePlayback} and run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
             and node.node_definition_id <> 'queue-alignment' then
             case

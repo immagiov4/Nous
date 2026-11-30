@@ -76,7 +76,7 @@ export const prepareLessonPlaybackVisual = async (
     while ('runId' in result) {
       await waitForLessonPlayback(result.runId, target.projectId, new AbortController().signal, {
         optionalPreparation: result.created === false && !result.visualOnly,
-        allowEarlyPersistence: result.created === true,
+        allowEarlyPersistence: false,
       });
       result = await submit();
     }
