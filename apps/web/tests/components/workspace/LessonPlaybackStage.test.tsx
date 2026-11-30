@@ -3265,6 +3265,8 @@ test.each([
   });
   const host = card.parentElement!;
   let viewportHeight = 100;
+  let viewportWidth = 100;
+  let finalStepTop = 240;
   if (fitDuringCue) {
     const stage = host.closest<HTMLElement>('.listening-stage')!;
     stage.style.padding = '0px';
@@ -3276,15 +3278,16 @@ test.each([
       get: () =>
         fitDuringCue && !host.style.getPropertyValue('--scene-height-limit') ? 300 : viewportHeight,
     },
+    clientWidth: { get: () => viewportWidth },
     offsetHeight: { value: 100 },
-    scrollHeight: { value: 300 },
+    scrollHeight: { get: () => finalStepTop + 60 },
     scrollTo: { value: scroll },
   });
   Object.defineProperty(firstStep, 'getBoundingClientRect', {
     value: () => new DOMRect(0, firstTop - card.scrollTop, 100, 16),
   });
   Object.defineProperty(finalStep, 'getBoundingClientRect', {
-    value: () => new DOMRect(0, 240 - card.scrollTop, 100, 60),
+    value: () => new DOMRect(0, finalStepTop - card.scrollTop, viewportWidth, 60),
   });
   const tick = () =>
     act(() => {
@@ -3329,6 +3332,11 @@ test.each([
     tick();
     expect(host).toHaveAttribute('data-ordered-overflow');
     expect(card.scrollTop).toBe(220);
+    viewportWidth = 80;
+    finalStepTop = 340;
+    resizeProcessViewport?.();
+    tick();
+    expect(card.scrollTop).toBe(320);
     card.scrollTop = 10;
     resizeProcessViewport?.();
     tick();
