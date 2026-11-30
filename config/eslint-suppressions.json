@@ -9,17 +9,17 @@
       "count": 1
     }
   },
-  "apps/backend/src/projects/libraryExportDelivery.ts": {
+  "apps/backend/src/projects/library/libraryExportDelivery.ts": {
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
-  "apps/backend/src/projects/libraryExportRunStore.ts": {
+  "apps/backend/src/projects/library/libraryExportRunStore.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
-  "apps/backend/src/projects/postgresProjectStore.ts": {
+  "apps/backend/src/projects/persistence/postgresProjectStore.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     },
@@ -30,22 +30,22 @@
       "count": 2
     }
   },
-  "apps/backend/src/projects/projectImportChunks.ts": {
+  "apps/backend/src/projects/sources/projectImportChunks.ts": {
     "unicorn/consistent-function-scoping": {
       "count": 1
     }
   },
-  "apps/backend/src/projects/projectSource.ts": {
+  "apps/backend/src/projects/sources/projectSource.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 2
     }
   },
-  "apps/backend/src/projects/sourceArchive.ts": {
+  "apps/backend/src/projects/sources/sourceArchive.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }
   },
-  "apps/backend/src/projects/sourceArchiveAccess.ts": {
+  "apps/backend/src/projects/sources/sourceArchiveAccess.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     }

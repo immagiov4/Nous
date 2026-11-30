@@ -15,7 +15,9 @@ import JSZip from 'jszip';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp } from '../../../src/index.js';
-import { LibrarySiblingSetChangedError } from '../../../src/projects/librarySiblingOrder.js';
+import { LibrarySiblingSetChangedError } from '../../../src/projects/library/librarySiblingOrder.js';
+import { setProjectStoreForTesting } from '../../../src/projects/persistence/projectStore.js';
+import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
 import {
   bindSourcePreparationProject,
   cancelProjectSourcePreparation,
@@ -25,19 +27,17 @@ import {
   SourcePreparationCancelledError,
   startSourcePreparation,
   storeProjectImportChunk,
-} from '../../../src/projects/projectImportChunks.js';
-import { setProjectStoreForTesting } from '../../../src/projects/projectStore.js';
+} from '../../../src/projects/sources/projectImportChunks.js';
 import {
   SourceArchivePreparationCapacityError,
   SourceArchivePreparationError,
   SourceArchiveUnusableError,
-} from '../../../src/projects/sourceArchive.js';
+} from '../../../src/projects/sources/sourceArchive.js';
 import {
   SourceIngestionRequiredError,
   SourcePreparationUnusableError,
-} from '../../../src/projects/sourceIngestion.js';
-import { SourceStagingUnavailableError } from '../../../src/projects/sourceStaging.js';
-import type { ProjectSnapshot } from '../../../src/projects/types.js';
+} from '../../../src/projects/sources/sourceIngestion.js';
+import { SourceStagingUnavailableError } from '../../../src/projects/sources/sourceStaging.js';
 import { createSupabaseTestToken } from '../../helpers/auth.js';
 import { InMemoryProjectStore } from '../../helpers/inMemoryProjectStore.js';
 
@@ -591,7 +591,7 @@ describe('/api/projects', () => {
           projectId: blocker.projectId,
           meta: {
             id: blocker.projectId,
-          } as import('../../../src/projects/types.js').SavedProjectMeta,
+          } as import('../../../src/projects/persistence/types.js').SavedProjectMeta,
         };
       },
     });
@@ -648,7 +648,7 @@ describe('/api/projects', () => {
           projectId: blocker.projectId,
           meta: {
             id: blocker.projectId,
-          } as import('../../../src/projects/types.js').SavedProjectMeta,
+          } as import('../../../src/projects/persistence/types.js').SavedProjectMeta,
         };
       },
     });

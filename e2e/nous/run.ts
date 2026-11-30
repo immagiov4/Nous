@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import postgres from 'postgres';
-import { createProjectAssetStorage } from '../../apps/backend/src/projects/projectAsset';
+import { createProjectAssetStorage } from '../../apps/backend/src/projects/assets/projectAsset';
 import { PostgresWorkflowStore } from '../../apps/backend/src/workflows/persistence/postgresWorkflowStore';
 import type { WorkflowAiUsageRecord } from '../../apps/backend/src/workflows/workflowAiMetering';
 import {

@@ -8,11 +8,11 @@ import { type Browser, chromium } from 'playwright';
 import * as postgresModule from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../../apps/backend/src/config/modelConfig';
-import { PostgresProjectStore } from '../../../apps/backend/src/projects/postgresProjectStore';
+import { PostgresProjectStore } from '../../../apps/backend/src/projects/persistence/postgresProjectStore';
 import {
   buildProjectMeta,
   normalizeProjectSnapshot,
-} from '../../../apps/backend/src/projects/projectMeta';
+} from '../../../apps/backend/src/projects/persistence/projectMeta';
 import { PostgresWorkflowStore } from '../../../apps/backend/src/workflows/persistence/postgresWorkflowStore';
 import type { PlaytestAdapter } from '../../../packages/playtest/src/adapter';
 import type { LearnerDecision } from '../../../packages/playtest/src/learner/loop';

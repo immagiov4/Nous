@@ -1,5 +1,5 @@
-import { patchProjectInTransaction } from '../projects/projectTransaction.js';
-import type { ProjectStore } from '../projects/types.js';
+import { patchProjectInTransaction } from '../projects/persistence/projectTransaction.js';
+import type { ProjectStore } from '../projects/persistence/types.js';
 import {
   type CourseGenerationResolvedStartDependencies,
   startCourseGenerationWithModels,

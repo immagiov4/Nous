@@ -19,7 +19,9 @@ vi.mock('../../src/services/aiSdkTextModel.js', async original => ({
   createConfiguredTextModel: () => ({ model: {}, providerOptions: {} }),
 }));
 const { createApp } = await import('../../src/index.js');
-const { setProjectStoreForTesting } = await import('../../src/projects/projectStore.js');
+const { setProjectStoreForTesting } = await import(
+  '../../src/projects/persistence/projectStore.js'
+);
 
 beforeEach(() => {
   provider.generateText.mockReset();

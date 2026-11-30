@@ -10,14 +10,14 @@ import {
   resolveTextModelConfig,
 } from '../../apps/backend/src/config/modelConfig.js';
 import { createApp } from '../../apps/backend/src/index.js';
-import { PostgresProjectStore } from '../../apps/backend/src/projects/postgresProjectStore.js';
-import { findProjectLessonSection } from '../../apps/backend/src/projects/projectLesson.js';
-import { verifyProjectSourceBytes } from '../../apps/backend/src/projects/projectSourceStorage.js';
-import { setProjectStoreForTesting } from '../../apps/backend/src/projects/projectStore.js';
+import { findProjectLessonSection } from '../../apps/backend/src/projects/lessons/projectLesson.js';
+import { PostgresProjectStore } from '../../apps/backend/src/projects/persistence/postgresProjectStore.js';
+import { setProjectStoreForTesting } from '../../apps/backend/src/projects/persistence/projectStore.js';
 import type {
   LearningPlanNodeSnapshot,
   ProjectSnapshot,
-} from '../../apps/backend/src/projects/types.js';
+} from '../../apps/backend/src/projects/persistence/types.js';
+import { verifyProjectSourceBytes } from '../../apps/backend/src/projects/sources/projectSourceStorage.js';
 import {
   CODEX_IMAGE_TURN_SETTINGS,
   closeManagedCodexAccountClient,

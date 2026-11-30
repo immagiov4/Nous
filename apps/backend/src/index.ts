@@ -5,13 +5,16 @@ import cors from 'cors';
 import express from 'express';
 import { resolveCurrentUser, resolveCurrentUserForPasswordSetup } from './auth/currentUser.js';
 import { getBackendServerConfig, loadServerConfig } from './config/serverConfig.js';
-import { type LibraryExportApi, unavailableLibraryExportApi } from './projects/libraryExport.js';
 import {
   type ProjectAssetReader,
   unavailableProjectAssetReader,
-} from './projects/projectAssetReader.js';
-import { admitProjectImportRequest } from './projects/projectImportAdmission.js';
-import { projectImportConfig } from './projects/projectImportConfig.js';
+} from './projects/assets/projectAssetReader.js';
+import {
+  type LibraryExportApi,
+  unavailableLibraryExportApi,
+} from './projects/library/libraryExport.js';
+import { admitProjectImportRequest } from './projects/sources/projectImportAdmission.js';
+import { projectImportConfig } from './projects/sources/projectImportConfig.js';
 import { createAccountRouter } from './routes/account/account.js';
 import adminRouter from './routes/account/admin.js';
 import authRouter from './routes/account/auth.js';

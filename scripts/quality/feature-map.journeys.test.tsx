@@ -8,8 +8,8 @@ import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { createApp } from '../../apps/backend/src/index.js';
-import { setProjectStoreForTesting } from '../../apps/backend/src/projects/projectStore.js';
-import type { ProjectSnapshot } from '../../apps/backend/src/projects/types.js';
+import { setProjectStoreForTesting } from '../../apps/backend/src/projects/persistence/projectStore.js';
+import type { ProjectSnapshot } from '../../apps/backend/src/projects/persistence/types.js';
 import type { LessonGenerationApi } from '../../apps/backend/src/workflows/lessonGenerationApi.js';
 import { createSupabaseTestToken } from '../../apps/backend/tests/helpers/auth.js';
 import { InMemoryProjectStore } from '../../apps/backend/tests/helpers/inMemoryProjectStore.js';

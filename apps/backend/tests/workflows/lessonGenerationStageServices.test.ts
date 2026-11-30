@@ -4,7 +4,7 @@ import {
   resolveAiProviderForSlot,
   resolveTextModelConfig,
 } from '../../src/config/modelConfig.js';
-import type { ProjectSnapshot, ProjectStore } from '../../src/projects/types.js';
+import type { ProjectSnapshot, ProjectStore } from '../../src/projects/persistence/types.js';
 import { CodexAppServerError } from '../../src/services/codexAppServer.js';
 import {
   buildLessonEvidenceMaterials,

@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-import type { ProjectSourceArchiveVersion } from '../../projects/types.js';
+import type { ProjectSourceArchiveVersion } from '../../projects/persistence/types.js';
 import type { ContextSourceArchiveSearchState } from './contextSourceArchiveSearch.js';
 
 const SEARCH_CURSOR_VERSION = 1;
