@@ -19,8 +19,8 @@ import {
   LIBRARY_ASSISTANT_TOOL_NAMES,
   type LibraryAssistantToolName,
 } from '../../services/library/toolExecutor.ts';
-import { generateLessonArtifactDraft } from '../../services/openrouter/artifactDrafts.ts';
-import { getBackendUrl } from '../../services/openrouter/config.ts';
+import { generateLessonArtifactDraft } from '../../services/openrouter/artifacts/artifactDrafts.ts';
+import { getBackendUrl } from '../../services/openrouter/transport/config.ts';
 import type {
   HomeChatToolPreferences,
   LearningArtifactRenderPayload,

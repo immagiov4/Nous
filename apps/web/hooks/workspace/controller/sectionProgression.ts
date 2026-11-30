@@ -17,13 +17,13 @@ import {
   withUpdatedExerciseDeliverable,
 } from '../../../services/exercises/plan.ts';
 import { recordFeedbackWorkflowSnapshot } from '../../../services/feedback/browserDiagnostics.ts';
-import { createGenerationProgressBridge } from '../../../services/openrouter/generationProgress.ts';
+import { createGenerationProgressBridge } from '../../../services/openrouter/course/generationProgress.ts';
 import {
   type DurableLessonRecovery,
   type DurableLessonResult,
   LESSON_SOURCE_UNAVAILABLE_MESSAGE,
   LessonSourceUnavailableError,
-} from '../../../services/openrouter/lessonGenerationClient.ts';
+} from '../../../services/openrouter/lesson/lessonGenerationClient.ts';
 import { loadDocumentText, releaseDocumentText } from '../../../services/projects/documentText';
 import {
   selectIsBlocking,

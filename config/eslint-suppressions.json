@@ -422,7 +422,7 @@
       "count": 1
     }
   },
-  "apps/web/services/openrouter/config.ts": {
+  "apps/web/services/openrouter/transport/config.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
@@ -432,7 +432,7 @@
       "count": 1
     }
   },
-  "apps/web/services/openrouter/generationProgress.ts": {
+  "apps/web/services/openrouter/course/generationProgress.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
     },
@@ -440,7 +440,7 @@
       "count": 1
     }
   },
-  "apps/web/services/openrouter/json.ts": {
+  "apps/web/services/openrouter/transport/json.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 3
     }

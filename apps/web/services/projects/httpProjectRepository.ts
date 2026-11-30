@@ -58,7 +58,7 @@ import type {
 import { isRecord } from '../../utils/records.ts';
 import { fetchWithSupabaseAuth } from '../auth/supabaseAuth.ts';
 import { pushNousDebugTrace } from '../core/debugTrace.ts';
-import { getBackendUrl } from '../openrouter/config.ts';
+import { getBackendUrl } from '../openrouter/transport/config.ts';
 import { createProjectSourceFromDescriptors, getCourseSourceDescriptors } from './courseSources.ts';
 import type {
   LibraryExportProgressListener,

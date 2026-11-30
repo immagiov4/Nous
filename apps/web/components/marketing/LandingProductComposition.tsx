@@ -16,7 +16,7 @@ import {
   setRenderingLocaleOverride,
   translateUiMessage as t,
 } from '../../i18n/uiMessages.ts';
-import type { GenerationProgressSnapshot } from '../../services/openrouter/generationProgress.ts';
+import type { GenerationProgressSnapshot } from '../../services/openrouter/course/generationProgress.ts';
 import {
   type AudioPanelTab,
   DEFAULT_AUDIO_PANEL_TAB,

@@ -731,7 +731,7 @@ function PlaybackPassage({
     if (!needsVisual || !projectId || !sectionId) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void import('../../../services/openrouter/lessonPlaybackVisualClient.ts')
+    void import('../../../services/openrouter/lesson/lessonPlaybackVisualClient.ts')
       .then(({ prepareLessonPlaybackVisual }) =>
         prepareLessonPlaybackVisual({ projectId, sectionId, block, lessonKey }, signal)
       )

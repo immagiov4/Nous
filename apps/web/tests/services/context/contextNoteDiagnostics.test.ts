@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 const fetchMock = vi.hoisted(() => vi.fn());
 vi.mock('../../../services/auth/supabaseAuth.ts', () => ({ fetchWithSupabaseAuth: fetchMock }));
-vi.mock('../../../services/openrouter/config.ts', () => ({
+vi.mock('../../../services/openrouter/transport/config.ts', () => ({
   getBackendUrl: () => 'https://api.nous.test',
 }));
 

@@ -1,5 +1,5 @@
 import type { SourcePreparationProgress } from '@shared/sourcePreparation';
-import type { GenerationProgressSnapshot } from '../../../services/openrouter/generationProgress.ts';
+import type { GenerationProgressSnapshot } from '../../../services/openrouter/course/generationProgress.ts';
 import type {
   ProjectPersistenceOptions,
   ProjectSaveResult,
