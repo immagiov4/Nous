@@ -393,7 +393,7 @@ export function useLessonPlayback({
         lastPassage.current = position.index;
         const latestRevision = latestRecordingTimings.current;
         const playback = playbackRef.current;
-        if (latestRevision && playback?.lessonKey === latestRevision.lessonKey) {
+        if (playback && latestRevision?.lessonKey === playback.lessonKey) {
           const update = recordingTimingUpdate(latestRevision);
           playbackRef.current = { ...playback, blocks: update.blocks(playback.blocks) };
           setBlocks(update.blocks);
