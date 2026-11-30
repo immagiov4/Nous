@@ -23,6 +23,7 @@ import type {
 } from '../shared/types.js';
 import { lockAuthorizedWorkflowDefinitions } from '../shared/workflowDefinitionReconciler.js';
 import type { MaterializedWorkflowEvent } from './materialization.js';
+import { withinPlaybackObservationBudget } from './postgresPlaybackObservations.js';
 import {
   failExpiredWorkflowStep,
   failWorkflowForMissingDefinition,
@@ -57,15 +58,21 @@ interface ClaimCandidateRow {
   workflow_id: string;
 }
 
-async function canReadPlaybackDeadlines(sql: TransactionSql): Promise<boolean> {
+const lockPlaybackCapacity = (sql: TransactionSql) =>
+  sql`select pg_advisory_xact_lock(hashtextextended('workflow-claim-lesson-playback', 0))`;
+
+async function selectWithPlaybackDeadlines(
+  sql: TransactionSql,
+  select: (sql: TransactionSql, includeDeadlines: boolean) => Promise<ClaimCandidateRow[]>
+): Promise<ClaimCandidateRow[]> {
   try {
-    await sql.savepoint(async transaction => {
-      await transaction`lock table public.lesson_playback_decisions in access share mode nowait`;
-    });
-    return true;
+    return await withinPlaybackObservationBudget(sql, 'lock_timeout', transaction =>
+      select(transaction, true)
+    );
   } catch (error) {
     // A maintenance lock can hide deadlines temporarily. Eligible work can still run.
-    if (error instanceof Error && 'code' in error && error.code === '55P03') return false;
+    if (error instanceof Error && 'code' in error && error.code === '55P03')
+      return select(sql, false);
     throw error;
   }
 }
@@ -268,13 +275,10 @@ export class PostgresWorkflowStepStore {
       const playbackLimit = input.playbackStepConcurrency ?? 0;
       const schedulePlayback =
         playbackLimit > 0 && supportedDefinitions.workflowIds.includes(LESSON_PLAYBACK_WORKFLOW_ID);
-      const readDeadlines = schedulePlayback && (await canReadPlaybackDeadlines(sql));
-      if (schedulePlayback)
-        await sql`select pg_advisory_xact_lock(hashtextextended('workflow-claim-lesson-playback', 0))`;
+      if (schedulePlayback) await lockPlaybackCapacity(sql);
       const accountLimit = Math.min(PLAYBACK_PREPARATION_CONCURRENCY, playbackLimit);
       const lastPlaybackSlot = playbackLimit - 1;
-      const deadline = readDeadlines
-        ? sql`(
+      const deadline = sql`(
             select min(extract(epoch from decision.received_at)::double precision
                        + decision.lead_time_ms / 1000)
             from public.lesson_playback_decisions decision
@@ -285,9 +289,9 @@ export class PostgresWorkflowStepStore {
               and decision.run_id = run.id
               and abs(decision.lead_time_ms) <= ${PLAYBACK_BUFFER_SECONDS * 1000}
               and decision.received_at >= statement_timestamp() - (${PLAYBACK_BUFFER_SECONDS} * interval '1 second')
-          )`
-        : sql`null::double precision`;
-      const candidates = await sql<ClaimCandidateRow[]>`
+          )`;
+      const selectCandidates = (transaction: TransactionSql, readDeadlines: boolean) =>
+        transaction<ClaimCandidateRow[]>`
         with active_playback as (
           select active_run.user_id, count(*) as account_steps
           from public.workflow_node_runs active_node
@@ -324,7 +328,7 @@ export class PostgresWorkflowStepStore {
         join public.workflow_runs run on run.id = node.run_id
         cross join playback_capacity capacity
         left join active_playback on active_playback.user_id = run.user_id
-        cross join lateral (select ${deadline} as deadline) playback
+        cross join lateral (select ${readDeadlines ? deadline : transaction`null::double precision`} as deadline) playback
         left join lateral (
           select attempt.attempt_number, attempt.error
           from public.workflow_node_attempts attempt
@@ -369,6 +373,9 @@ export class PostgresWorkflowStepStore {
         for update of node, run skip locked
         limit 1
       `;
+      const candidates = schedulePlayback
+        ? await selectWithPlaybackDeadlines(sql, selectCandidates)
+        : await selectCandidates(sql, false);
       const candidate = candidates[0];
       if (!candidate) return null;
 
@@ -480,6 +487,7 @@ export class PostgresWorkflowStepStore {
         ]);
         if (authorized.length !== 1) return { status: 'lost' as const };
       }
+      if (input.claim.workflowId === LESSON_PLAYBACK_WORKFLOW_ID) await lockPlaybackCapacity(sql);
       const rows = await sql<HeartbeatRow[]>`
         with renewed as (
           update public.workflow_node_runs node

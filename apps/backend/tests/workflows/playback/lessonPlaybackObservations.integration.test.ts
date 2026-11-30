@@ -159,6 +159,16 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       const canProceed = await start(peer, 13, 0);
       expect((await claimNext(1))?.runId).toBe(canProceed);
 
+      const duringReindex = await start(context, 15, 0);
+      const indexMaintenance = await sql.begin(async transaction => {
+        await transaction`reindex index public.lesson_playback_decisions_received_at_idx`;
+        const claim = claimNext(2);
+        const beforeUnlock = await Promise.race([claim, Bun.sleep(1000).then(() => null)]);
+        return { claim, beforeUnlock };
+      });
+      await indexMaintenance.claim;
+      expect(indexMaintenance.beforeUnlock?.runId).toBe(duringReindex);
+
       const joining = await start(context, 14, 0);
       await sql.begin(async transaction => {
         await transaction`delete from public.lesson_playback_decisions where run_id = ${joining}`;
