@@ -148,7 +148,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       const duringMaintenance = await sql.begin(async transaction => {
         await transaction`lock table public.lesson_playback_decisions in access exclusive mode`;
         const claim = claimNext(1);
-        const beforeUnlock = await Promise.race([claim, Bun.sleep(500).then(() => null)]);
+        const beforeUnlock = await Promise.race([claim, Bun.sleep(2000).then(() => null)]);
         return { claim, beforeUnlock };
       });
       await duringMaintenance.claim;
@@ -163,7 +163,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       const indexMaintenance = await sql.begin(async transaction => {
         await transaction`reindex index public.lesson_playback_decisions_received_at_idx`;
         const claim = claimNext(2);
-        const beforeUnlock = await Promise.race([claim, Bun.sleep(1000).then(() => null)]);
+        const beforeUnlock = await Promise.race([claim, Bun.sleep(2000).then(() => null)]);
         return { claim, beforeUnlock };
       });
       await indexMaintenance.claim;

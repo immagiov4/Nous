@@ -181,12 +181,12 @@ import {
   type WorkflowRuntimeApiStore,
 } from './workflowRuntimeApi.js';
 import { createWorkflowRuntimeWorker } from './workflowRuntimeWorker.js';
+import { DEFAULT_WORKFLOW_POLL_INTERVAL_MS } from './workflowStepAttempt.js';
 
 const VISUAL_WORKFLOW_MAX_ATTEMPTS = 3;
 const VISUAL_WORKFLOW_TIMEOUT_MS = 10 * 60_000;
 const GENERATION_WORKFLOW_MAX_ATTEMPTS = 3;
 const GENERATION_WORKFLOW_TIMEOUT_MS = 10 * 60_000;
-const DEFAULT_WORKFLOW_POLL_INTERVAL_MS = 1_000;
 const DEFAULT_WORKFLOW_STEP_CONCURRENCY = 4;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;

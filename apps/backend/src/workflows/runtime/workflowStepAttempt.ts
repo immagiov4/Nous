@@ -5,6 +5,7 @@ import {
 
 export const DEFAULT_WORKFLOW_LEASE_MS = 60_000;
 export const DEFAULT_WORKFLOW_HEARTBEAT_INTERVAL_MS = 20_000;
+export const DEFAULT_WORKFLOW_POLL_INTERVAL_MS = 1_000;
 
 export type WorkflowOperationRole = 'forward' | 'undo';
 
