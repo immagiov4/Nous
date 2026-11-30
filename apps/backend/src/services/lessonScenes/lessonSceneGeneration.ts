@@ -112,6 +112,7 @@ export type GenerateLessonSceneInput = Omit<RenderResolvedLessonVisualInput, 'pl
   readonly supportsConceptLayout?: boolean;
   readonly useOrderedSceneSelection?: boolean;
   readonly useClosedLoopSelection?: boolean;
+  readonly stackStageLimit?: number;
   readonly narration?: string;
   /** Canonical speech of this planned visual's owning playback block during lesson generation. */
   readonly studioNarration?: string;
@@ -293,7 +294,8 @@ type SceneSelection = Required<
     GenerateLessonSceneInput,
     'supportsConceptLayout' | 'useOrderedSceneSelection' | 'useClosedLoopSelection'
   >
->;
+> &
+  Pick<GenerateLessonSceneInput, 'stackStageLimit'>;
 
 const catalogText = (
   types: readonly LessonSceneType[],
@@ -318,7 +320,7 @@ const catalogText = (
 
 const orderedStageRules = (
   types: readonly LessonSceneType[],
-  useOrderedSceneSelection: boolean
+  { useOrderedSceneSelection, stackStageLimit }: SceneSelection
 ) => {
   const { minItems, items: compactLimit } = LESSON_SCENE_LIMITS;
   const processLimit = useOrderedSceneSelection ? PROCESS_SCENE_MAX_STAGES : compactLimit;
@@ -329,7 +331,9 @@ const orderedStageRules = (
     'ORDERED STAGES',
     "Keep the lesson's explicit order and the granularity needed for its teaching goal. Identify the actor when responsibility matters and the outcome when it explains the next stage. When both matter, keep both in the stage's label and detail. Preserve the person's perspective in a linear path. Use an item for each necessary stage and leave groups empty.",
     types.includes('process') &&
-      `- process: the standard card for ordered actions, successive stages, or linear journeys. Use ${minItems}–${processLimit} labeled items with iconQueries.${longerProcess}`,
+      (stackStageLimit === undefined
+        ? `- process: the standard card for ordered actions, successive stages, or linear journeys. Use ${minItems}–${processLimit} labeled items with iconQueries.${longerProcess}`
+        : `- process: use only when the source requires ${stackStageLimit + 1}–${processLimit} stages. Keep each necessary stage and its detail.`),
     types.includes('steps') &&
       `- steps: use the compact numbered reference when the reader needs a short list of ordered actions and ordinal numbers and text are enough. Use ${minItems}–${compactLimit} items.`,
   ]
@@ -342,13 +346,18 @@ const flywheelContract = (useClosedLoopSelection: boolean): string =>
     ? '2–6 ordered items, only when the last station explicitly leads to the first. Keep each necessary station detail with that item. If a cycle of 3–6 stations explicitly updates a shared subject, put that subject in center (at most 80 characters). Leave center absent for an ordinary repeating sequence.'
     : '3–6 ordered items and center (at most 80 characters), only for a real cycle.';
 
+const stackStageRule = (stackStageLimit?: number): string =>
+  stackStageLimit === undefined
+    ? '2–6 ordered levels, without implying that one level leads to the next or contains it.'
+    : `Use numbered cards for ${LESSON_SCENE_LIMITS.minItems}–${stackStageLimit} ordered stages or levels. Keep the source order and each necessary stage detail.`;
+
 const sceneSystemPrompt = (
   types: readonly LessonSceneType[],
   variants: readonly (typeof sceneVariants)[number][],
   relationKinds: readonly LessonSceneRelationKind[],
   selection: SceneSelection
 ) => {
-  const { supportsConceptLayout, useOrderedSceneSelection, useClosedLoopSelection } = selection;
+  const { supportsConceptLayout, useClosedLoopSelection, stackStageLimit } = selection;
   const comparisonConsolidated =
     types.includes('comparison') && supportsComparisonRelations(relationKinds);
   const comparisonForms = comparisonConsolidated
@@ -418,7 +427,7 @@ ${comparisonConsolidated ? '- For clues that should be read alongside their inte
 - A concluding question belongs in quote, an additional limit in note. If one choice is explicitly discouraged and another recommended, group verdicts may be avoid and prefer; never assign verdicts to a quiz.
 - Keep quizzes open without suggesting the answer. Supplied code is teaching material: represent its boundaries and relations without executing it. Never invent transitions, branches, emotions, scores, usefulness, or causes.
 
-${orderedStageRules(types, useOrderedSceneSelection)}
+${orderedStageRules(types, selection)}
 
 ADDITIONAL STATIC FORMS
 These forms have a title of at most 160 characters, optional body and note of at most 600 characters, at most 12 items (label at most 160 characters, detail at most 240), and at most 6 groups with at most 6 entries each. Groups containing multiple entities need complete iconQueries, one per entity. Colours and geometry belong to the component: never invent palettes, per-entry styles, or colour variations. A different colour requires a necessary semantic distinction. These forms are static: no motion fields, timer, or user commands. Keep every description brief and understandable. Never invent permissions, deadlines, causal categories, or values to fit a form.
@@ -426,7 +435,7 @@ These forms have a title of at most 160 characters, optional body and note of at
 - polar: choose this for 3–6 measures when reading the wrap from the last category to the first matters, such as night leading back to morning. Preserve cyclic order and supply max and unit. Copy the stated upper bound into max even when every measurement is lower (a 0–100 scale requires max:100). Values stay between zero and max, with at least one positive value. Use bars for independent criteria.
 - flywheel: ${flywheelContract(useClosedLoopSelection)}
 - tree: items with unique id (at most 40 characters), optional parent, exactly one root, acyclic, at most three levels. Use it for a direct parent and its children as well as for deeper hierarchies. Give the root the title when both name the same thing. Keep each child's description in its own detail.
-- stack: 2–6 ordered levels, without implying that one level leads to the next or contains it.
+- stack: ${stackStageRule(stackStageLimit)}
 - venn: three groups (left only, intersection, right only), with qualitative areas; each label at most 24 characters and at most one description of at most 48 characters per region. If the content does not fit, choose comparison rather than making the text ambiguous.
 - Distribution shows frequencies of adjacent ordered classes. Donut shows shares of a known whole. Treemap uses labelled areas for flat parts of a whole. Funnel follows the surviving part of one population through ordered stages.
 - funnel/treemap: items with value and explicit unit; funnel values never increase, treemap values are positive. For funnel, the title identifies the common quantity or entity once (for example Requests); labels contain only stage names (Received, Valid, Successful), without repeating units or numbers. The component shows quantities and retention on a common cell scale, including fractions; never draw or count cells yourself.
@@ -1135,6 +1144,11 @@ const findDraftProblems = (
 ): string[] => [
   ...findMatrixDraftProblems(scene),
   ...findOrderedDraftProblems(draft, input.useOrderedSceneSelection ?? true),
+  ...(draft.type === 'process' &&
+  input.stackStageLimit !== undefined &&
+  draft.items.length <= input.stackStageLimit
+    ? [`Use stack for ordered lists of up to ${input.stackStageLimit} stages.`]
+    : []),
   ...(input.useClosedLoopSelection === false && scene.type === 'flywheel' && !scene.center
     ? ['Cycle requires 3–6 stations and a center.']
     : []),
@@ -1274,6 +1288,7 @@ function catalogSelection(
     supportsConceptLayout: input.supportsConceptLayout ?? true,
     useOrderedSceneSelection: input.useOrderedSceneSelection ?? true,
     useClosedLoopSelection: input.useClosedLoopSelection ?? true,
+    stackStageLimit: input.stackStageLimit,
   };
   const { supportsConceptLayout } = selection;
   // A resumed workflow must generate within the catalog admitted by its saved contract.
