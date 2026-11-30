@@ -6,7 +6,7 @@ import { getCurrentUser } from '../../auth/currentUser.js';
 import {
   type CourseInterviewApi,
   CourseInterviewTargetNotFoundError,
-} from '../../workflows/courseInterviewApi.js';
+} from '../../workflows/course/interview/courseInterviewApi.js';
 import { createWorkflowAsyncRoute, type WorkflowRouteErrorHandler } from '../workflow/workflows.js';
 
 const COURSE_INTERVIEW_CACHE_CONTROL = 'private, no-store';

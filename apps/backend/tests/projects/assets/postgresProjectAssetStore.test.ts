@@ -12,7 +12,7 @@ import {
   parseStepFailure,
   runWorkflowStage,
   toStepFailure,
-} from '../../../src/workflows/retryPolicy.js';
+} from '../../../src/workflows/runtime/retryPolicy.js';
 
 const ASSET_ID = 'a'.repeat(64);
 const assetRef = {

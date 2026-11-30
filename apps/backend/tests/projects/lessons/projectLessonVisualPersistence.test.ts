@@ -2,15 +2,15 @@ import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
 import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
-import { buildLessonVisualContextFingerprint } from '../../../src/workflows/lessonVisualContext.js';
+import { buildLessonVisualContextFingerprint } from '../../../src/workflows/visuals/lessonVisualContext.js';
 import {
   buildLessonVisualRetryCommitPatch,
   buildLessonVisualRetryUndoPatch,
   createLessonVisualRetryFinalizer,
   PostgresLessonVisualPersistence,
   ProjectLessonVisualTargetError,
-} from '../../../src/workflows/lessonVisualPersistence.js';
-import type { LessonVisualWorkflowResult } from '../../../src/workflows/lessonVisualWorkflow.js';
+} from '../../../src/workflows/visuals/lessonVisualPersistence.js';
+import type { LessonVisualWorkflowResult } from '../../../src/workflows/visuals/lessonVisualWorkflow.js';
 
 const retryPlan = {
   altText: 'Schema',

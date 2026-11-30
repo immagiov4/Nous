@@ -15,17 +15,17 @@ import {
   withSettledCodexUsage,
 } from '../../apps/backend/src/services/providers/codexAppServer.js';
 import {
-  type ModelExchange,
-  withModelExchanges,
-} from '../../apps/backend/src/workflows/modelExchanges.js';
-import {
   runWithWorkflowAttemptMetering,
   type WorkflowAiUsageRecord,
-} from '../../apps/backend/src/workflows/workflowAiMetering.js';
+} from '../../apps/backend/src/workflows/diagnostics/workflowAiMetering.js';
 import type {
   WorkflowNodeRunState,
   WorkflowPublicRunState,
-} from '../../apps/backend/src/workflows/workflowReadModel.js';
+} from '../../apps/backend/src/workflows/persistence/workflowReadModel.js';
+import {
+  type ModelExchange,
+  withModelExchanges,
+} from '../../apps/backend/src/workflows/shared/modelExchanges.js';
 import { readGitIdentity } from '../development/git-identity.js';
 
 const repositoryDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../..');

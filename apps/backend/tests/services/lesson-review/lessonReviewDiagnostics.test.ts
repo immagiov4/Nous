@@ -2,16 +2,16 @@ import { describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../../src/config/modelConfig.js';
 import { verifyLessonContentDraft } from '../../../src/services/lesson-review/lessonGenerationVerification.js';
 import {
-  createLessonGenerationStageServices,
-  type LessonGenerationStageDependencies,
-} from '../../../src/workflows/lessonGenerationStageServices.js';
-import { LessonDraftStateSchema } from '../../../src/workflows/lessonGenerationWorkflowContract.js';
-import { readLessonReviewRetry } from '../../../src/workflows/lessonReviewCheckpoint.js';
-import { parseStepFailure, toStepFailure } from '../../../src/workflows/retryPolicy.js';
-import {
   readWorkflowErrorDiagnostic,
   toWorkflowErrorDiagnostic,
-} from '../../../src/workflows/workflowErrorDiagnostics.js';
+} from '../../../src/workflows/diagnostics/workflowErrorDiagnostics.js';
+import {
+  createLessonGenerationStageServices,
+  type LessonGenerationStageDependencies,
+} from '../../../src/workflows/lesson/lessonGenerationStageServices.js';
+import { LessonDraftStateSchema } from '../../../src/workflows/lesson/lessonGenerationWorkflowContract.js';
+import { readLessonReviewRetry } from '../../../src/workflows/lesson/lessonReviewCheckpoint.js';
+import { parseStepFailure, toStepFailure } from '../../../src/workflows/runtime/retryPolicy.js';
 
 const { generateStructuredOutput, classifyMermaidInputs } = vi.hoisted(() => ({
   generateStructuredOutput: vi.fn(),

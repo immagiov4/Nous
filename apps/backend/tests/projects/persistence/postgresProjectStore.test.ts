@@ -36,7 +36,7 @@ import {
 import {
   getRequestTimings,
   runWithCorrelationId,
-} from '../../../src/workflows/requestObservability.js';
+} from '../../../src/workflows/diagnostics/requestObservability.js';
 
 const PROJECT_META: SavedProjectMeta = {
   id: 'large-pdf-project',

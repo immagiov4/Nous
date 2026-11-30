@@ -2,7 +2,10 @@ import { type NextFunction, type Request, type Response, Router, urlencoded } fr
 
 import { getCurrentUser } from '../../auth/currentUser.js';
 import type { LibraryExportApi } from '../../projects/library/libraryExport.js';
-import { createCorrelationId, getCorrelationId } from '../../workflows/requestObservability.js';
+import {
+  createCorrelationId,
+  getCorrelationId,
+} from '../../workflows/diagnostics/requestObservability.js';
 
 const EXPORT_START_ERROR = 'Impossibile avviare il backup completo.';
 const EXPORT_STATUS_ERROR = 'Impossibile leggere lo stato del backup completo.';

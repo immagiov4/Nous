@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Sql } from 'postgres';
 import { afterEach, expect, it, vi } from 'vitest';
-import { PostgresWorkflowCancellationStore } from '../../../apps/backend/src/workflows/postgresWorkflowCancellationStore';
+import { PostgresWorkflowCancellationStore } from '../../../apps/backend/src/workflows/persistence/postgresWorkflowCancellationStore';
 import { STACK_SHUTDOWN_GRACE_MS } from '../stack';
 import { settleAccountWorkflows } from '../workflowCleanup';
 

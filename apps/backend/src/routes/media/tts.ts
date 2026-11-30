@@ -17,7 +17,7 @@ import {
 import {
   LessonPlaybackStaleError,
   LessonPlaybackTargetError,
-} from '../../workflows/lessonPlaybackApi.js';
+} from '../../workflows/playback/lessonPlaybackApi.js';
 
 const router = Router();
 const speechTargetSchema = z

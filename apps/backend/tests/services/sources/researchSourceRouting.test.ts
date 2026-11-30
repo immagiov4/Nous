@@ -5,7 +5,7 @@ import {
   type ResearchSourceRoutingInput,
   validateResearchSourceRouting,
 } from '../../../src/services/sources/researchSourceRouting.js';
-import { getRetryDecision, WorkflowStepError } from '../../../src/workflows/retryPolicy.js';
+import { getRetryDecision, WorkflowStepError } from '../../../src/workflows/runtime/retryPolicy.js';
 
 const decision = {
   suppliedSourcesSufficient: true,

@@ -7,18 +7,18 @@ import * as z from 'zod';
 
 import { getCurrentUser } from '../../auth/currentUser.js';
 import {
-  type WorkflowRuntimeApi,
-  WorkflowRuntimeUnavailableError,
-} from '../../workflows/runtime/workflowRuntimeApi.js';
-import type { StepFailure } from '../../workflows/types.js';
-import {
   WorkflowReplicaOutdatedError,
   WorkflowRunNotFoundError,
   WorkflowRunRequestConflictError,
   WorkflowSignalError,
   type WorkflowSignalErrorCode,
-} from '../../workflows/workflowErrors.js';
-import type { WorkflowPublicRunState } from '../../workflows/workflowReadModel.js';
+} from '../../workflows/diagnostics/workflowErrors.js';
+import type { WorkflowPublicRunState } from '../../workflows/persistence/workflowReadModel.js';
+import {
+  type WorkflowRuntimeApi,
+  WorkflowRuntimeUnavailableError,
+} from '../../workflows/runtime/workflowRuntimeApi.js';
+import type { StepFailure } from '../../workflows/shared/types.js';
 
 const WORKFLOW_CACHE_CONTROL = 'private, no-store';
 const INVALID_REQUEST_RESPONSE = {

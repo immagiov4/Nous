@@ -4,8 +4,8 @@ import * as z from 'zod';
 import { getGlobalModelConfig } from '../../../src/config/modelConfig.js';
 import { generateStructuredOutput } from '../../../src/services/providers/structuredGeneration.js';
 import { isRecord } from '../../../src/utils/validation.js';
-import { createModelCallObserver } from '../../../src/workflows/modelCallDiagnostics.js';
-import { toWorkflowErrorDiagnostic } from '../../../src/workflows/workflowErrorDiagnostics.js';
+import { createModelCallObserver } from '../../../src/workflows/diagnostics/modelCallDiagnostics.js';
+import { toWorkflowErrorDiagnostic } from '../../../src/workflows/diagnostics/workflowErrorDiagnostics.js';
 
 const { createConfiguredTextModelFromResolution, generateText, runCodexAppServerTurn } = vi.hoisted(
   () => ({

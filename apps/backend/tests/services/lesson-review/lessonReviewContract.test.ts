@@ -8,7 +8,7 @@ import type {
   LessonGenerationInput,
 } from '../../../src/services/lesson-generation/lessonGenerationTypes.js';
 import { verifyLessonContentDraft } from '../../../src/services/lesson-review/lessonGenerationVerification.js';
-import { runWithWorkflowAttemptMetering } from '../../../src/workflows/workflowAiMetering.js';
+import { runWithWorkflowAttemptMetering } from '../../../src/workflows/diagnostics/workflowAiMetering.js';
 
 const { generateStructuredOutput } = vi.hoisted(() => ({ generateStructuredOutput: vi.fn() }));
 vi.mock('../../../src/services/providers/structuredGeneration.js', () => ({

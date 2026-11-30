@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
-import { createCourseObjectGenerator } from '../../src/workflows/courseGenerationModel.js';
+import { createCourseObjectGenerator } from '../../src/workflows/course/generation/courseGenerationModel.js';
 import { crossCourseFixture, curriculumFixture, diagnosticFixture } from './fixtures';
 import { CurriculumGenerationProbeSchema, runCurriculumGenerationProbe } from './generationHarness';
 

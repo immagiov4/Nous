@@ -11,7 +11,7 @@ import {
   type ProjectLessonVisual,
 } from '@shared/project/projectAsset';
 
-import { canonicalJson } from '../../workflows/schemaFingerprint.js';
+import { canonicalJson } from '../../workflows/shared/schemaFingerprint.js';
 import type { LearningPlanNodeSnapshot, ProjectSnapshot } from '../persistence/types.js';
 import { findProjectLessonSection } from './projectLesson.js';
 

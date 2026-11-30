@@ -4,7 +4,7 @@ import {
   ApifyYouTubeProvider,
   buildYouTubeResearchDiagnostic,
 } from '../../../src/services/sources/youtubeResearch.js';
-import { readRetryAfterMs } from '../../../src/workflows/retryPolicy.js';
+import { readRetryAfterMs } from '../../../src/workflows/runtime/retryPolicy.js';
 import items from '../fixtures/apify-youtube-items.json';
 
 // Recorded public trial for #508, 2026-11-01; segments shortened to two per video.

@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Sql } from 'postgres';
-import { PostgresWorkflowCancellationStore } from '../../apps/backend/src/workflows/postgresWorkflowCancellationStore';
-import { raceOperationWithAbort } from '../../apps/backend/src/workflows/workflowStepAttempt';
+import { PostgresWorkflowCancellationStore } from '../../apps/backend/src/workflows/persistence/postgresWorkflowCancellationStore';
+import { raceOperationWithAbort } from '../../apps/backend/src/workflows/runtime/workflowStepAttempt';
 import { withRunCleanup } from '../../scripts/evidence/run-evidence';
 import { STACK_READINESS_POLL_INTERVAL_MS, STACK_SHUTDOWN_GRACE_MS } from './stack';
 

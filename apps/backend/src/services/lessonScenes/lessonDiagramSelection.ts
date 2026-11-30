@@ -13,8 +13,8 @@ import type { StudioNarrationCue } from '@shared/playback/lessonSceneAnimation';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
 import { isRecord } from '../../utils/validation.js';
-import { runWithWorkflowAiCallAttribution } from '../../workflows/modelExchanges.js';
-import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
+import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
+import { runWithWorkflowAiCallAttribution } from '../../workflows/shared/modelExchanges.js';
 import {
   generateStructuredOutput,
   type ResolvedStructuredModel,

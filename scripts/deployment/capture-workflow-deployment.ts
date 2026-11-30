@@ -6,7 +6,7 @@ import {
   createProductionRegistry,
   WORKFLOW_SET_VERSION,
 } from '../../apps/backend/src/workflows/runtime/workflowRuntimeComposition.js';
-import type { WorkflowDefinitionDeployment } from '../../apps/backend/src/workflows/types.js';
+import type { WorkflowDefinitionDeployment } from '../../apps/backend/src/workflows/shared/types.js';
 
 const workflowRegistryScope = 'nous-reader';
 const repositoryRoot = resolve(import.meta.dirname, '../..');
@@ -147,7 +147,7 @@ export async function captureWorkflowDeployment(
     throw new Error('Check out the deployed commit for the selected workflow-set version.');
   }
   const { parseDefinitionManifest } = await import(
-    '../../apps/backend/src/workflows/workflowDefinitionReconciler.js'
+    '../../apps/backend/src/workflows/shared/workflowDefinitionReconciler.js'
   );
   const deployments = parseDefinitionManifest(manifest);
   writeFileSync(

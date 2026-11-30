@@ -9,7 +9,7 @@ import {
 import {
   markModelCallPhase,
   withModelCallDiagnostics,
-} from '../../workflows/modelCallDiagnostics.js';
+} from '../../workflows/diagnostics/modelCallDiagnostics.js';
 import { createConfiguredTextModel } from '../providers/aiSdkTextModel.js';
 import { runCodexAppServerTurn } from '../providers/codexAppServer.js';
 

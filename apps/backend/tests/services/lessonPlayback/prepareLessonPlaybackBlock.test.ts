@@ -54,9 +54,9 @@ import {
   prepareLessonPlaybackVisuals,
 } from '../../../src/services/lessonPlayback/prepareLessonPlaybackBlock.js';
 import { MAX_TTS_TEXT_CHARS } from '../../../src/services/speech/ttsClient.js';
-import { toStepFailure } from '../../../src/workflows/retryPolicy.js';
-import type { WorkflowProviderEffectExecutor } from '../../../src/workflows/types.js';
-import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/workflowSubstageDiagnostics.js';
+import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/diagnostics/workflowSubstageDiagnostics.js';
+import { toStepFailure } from '../../../src/workflows/runtime/retryPolicy.js';
+import type { WorkflowProviderEffectExecutor } from '../../../src/workflows/shared/types.js';
 import { guidedPathScene, proportionalScene } from '../../helpers/animatedLessonScenes';
 
 const scene: LessonScene = {

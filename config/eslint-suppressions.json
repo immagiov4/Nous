@@ -128,7 +128,7 @@
       "count": 1
     }
   },
-  "apps/backend/src/workflows/definition.ts": {
+  "apps/backend/src/workflows/shared/definition.ts": {
     "sonarjs/no-nested-conditional": {
       "count": 1
     },
@@ -136,7 +136,7 @@
       "count": 1
     }
   },
-  "apps/backend/src/workflows/validation.ts": {
+  "apps/backend/src/workflows/shared/validation.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 3
     }

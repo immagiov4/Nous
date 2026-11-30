@@ -20,8 +20,11 @@ import type { AiProvider, ReasoningEffort } from '../../config/modelConfig.js';
 import { getBackendServerUrl } from '../../config/serverConfig.js';
 import { runCodexAppServerTurn } from '../../services/providers/codexAppServer.js';
 import { isRecord } from '../../utils/validation.js';
-import { createCorrelationId, getCorrelationId } from '../../workflows/requestObservability.js';
-import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
+import {
+  createCorrelationId,
+  getCorrelationId,
+} from '../../workflows/diagnostics/requestObservability.js';
+import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
 
 export const MAX_CONTEXT_CHARS = MAX_CONTEXT_CHAT_FIELD_CHARS;
 const MAX_WEB_SEARCH_RESULTS = 8;

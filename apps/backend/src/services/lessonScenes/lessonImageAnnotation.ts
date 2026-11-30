@@ -5,8 +5,8 @@ import { findLessonSceneProblems, type GeometryLessonScene } from '@shared/playb
 import { studioReaderCues } from '@shared/playback/lessonSceneAnimation';
 import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import * as z from 'zod';
-import { runWithWorkflowAiCallAttribution } from '../../workflows/modelExchanges.js';
-import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
+import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
+import { runWithWorkflowAiCallAttribution } from '../../workflows/shared/modelExchanges.js';
 import {
   generateStructuredOutput,
   type ResolvedStructuredModel,

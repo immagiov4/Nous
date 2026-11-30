@@ -2,8 +2,11 @@ import { getAmbiguousFencedBlocks } from '@shared/playback/lessonPlayback';
 import * as z from 'zod';
 import type { ReasoningEffort } from '../../config/modelConfig.js';
 import { isRecord } from '../../utils/validation.js';
-import { currentWorkflowAttempt } from '../../workflows/workflowAiMetering.js';
-import { consoleWorkflowLogger, emitWorkflowLog } from '../../workflows/workflowObservability.js';
+import { currentWorkflowAttempt } from '../../workflows/diagnostics/workflowAiMetering.js';
+import {
+  consoleWorkflowLogger,
+  emitWorkflowLog,
+} from '../../workflows/diagnostics/workflowObservability.js';
 import { generateStructuredOutput } from '../providers/structuredGeneration.js';
 import {
   isLessonStructuredOutputError,

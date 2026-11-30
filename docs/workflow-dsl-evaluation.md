@@ -25,43 +25,43 @@ report records only the findings that affect the DSL decision.
 ## Findings for #9
 
 The definition module exposes eight constructors: `step`, `sequence`, `emit`, `waitForSignal`, `fanOut`,
-`routeBy`, `repeat`, and `workflow` ([definition.ts:40](../apps/backend/src/workflows/definition.ts#L40)).
+`routeBy`, `repeat`, and `workflow` ([definition.ts:40](../apps/backend/src/workflows/shared/definition.ts#L40)).
 The main authoring cost is repeated input and output schemas, explicit context generics, and nested structural
 values.
 
 `sequence` propagates one `Config` and `Services` context through `FirstNodeContext` and
-`CompatibleNodes` ([definition.ts:119](../apps/backend/src/workflows/definition.ts#L119),
-[definition.ts:142](../apps/backend/src/workflows/definition.ts#L142)). Compile-time tests reject mixed service
-contexts, incompatible roots, and invalid configuration overrides ([workflowTypes.test.ts:95](../apps/backend/tests/workflows/workflowTypes.test.ts#L95)).
+`CompatibleNodes` ([definition.ts:119](../apps/backend/src/workflows/shared/definition.ts#L119),
+[definition.ts:142](../apps/backend/src/workflows/shared/definition.ts#L142)). Compile-time tests reject mixed service
+contexts, incompatible roots, and invalid configuration overrides ([workflowTypes.test.ts:95](../apps/backend/tests/workflows/shared/workflowTypes.test.ts#L95)).
 The interview definition has two explicit `as unknown as WorkflowNode` casts around signal waits
-([courseInterviewWorkflow.ts:536](../apps/backend/src/workflows/courseInterviewWorkflow.ts#L536),
-[courseInterviewWorkflow.ts:549](../apps/backend/src/workflows/courseInterviewWorkflow.ts#L549)).
+([courseInterviewWorkflow.ts:536](../apps/backend/src/workflows/course/interview/courseInterviewWorkflow.ts#L536),
+[courseInterviewWorkflow.ts:549](../apps/backend/src/workflows/course/interview/courseInterviewWorkflow.ts#L549)).
 
 The production registry creates six top-level definitions and historical variants
 ([workflowRuntimeComposition.ts:189](../apps/backend/src/workflows/runtime/workflowRuntimeComposition.ts#L189)).
 The starters resolve the current definition, parse the input and configuration, materialize the run, and pass
-the definition hash to the store ([workflowStart.ts:41](../apps/backend/src/workflows/workflowStart.ts#L41)).
+the definition hash to the store ([workflowStart.ts:41](../apps/backend/src/workflows/runtime/workflowStart.ts#L41)).
 A facade therefore needs to change definition modules first. The API, worker, and database can remain unchanged
 if the lowered result keeps the existing runtime contract.
 
 Materialization produces in-memory node records. `PostgresWorkflowStore.createRun` later persists those
-records through `insertMaterializedNode` ([materialization.ts:472](../apps/backend/src/workflows/materialization.ts#L472),
+records through `insertMaterializedNode` ([materialization.ts:472](../apps/backend/src/workflows/persistence/materialization.ts#L472),
 [postgresWorkflowStore.ts:467](../apps/backend/src/workflows/persistence/postgresWorkflowStore.ts#L467),
-[postgresWorkflowPersistence.ts:26](../apps/backend/src/workflows/postgresWorkflowPersistence.ts#L26)).
+[postgresWorkflowPersistence.ts:26](../apps/backend/src/workflows/persistence/postgresWorkflowPersistence.ts#L26)).
 
 The definition manifest contains structural data and excludes callback bodies. A matching manifest hash is
 therefore necessary but not sufficient evidence that a rewritten definition behaves the same. The compatibility
 review must also compare callback and `compatibilityId` intent, or provide behavioral coverage. Structural
 hash tests remain useful evidence, but they are not the sole compatibility oracle
-([validation.ts:362](../apps/backend/src/workflows/validation.ts#L362),
-[workflowDefinitions.test.ts:129](../apps/backend/tests/workflows/workflowDefinitions.test.ts#L129),
-[workflowDefinitions.test.ts:255](../apps/backend/tests/workflows/workflowDefinitions.test.ts#L255)).
+([validation.ts:362](../apps/backend/src/workflows/shared/validation.ts#L362),
+[workflowDefinitions.test.ts:129](../apps/backend/tests/workflows/shared/workflowDefinitions.test.ts#L129),
+[workflowDefinitions.test.ts:255](../apps/backend/tests/workflows/shared/workflowDefinitions.test.ts#L255)).
 
 The registry resolves historical definitions by exact workflow ID and definition hash. Resume and claim
 boundaries then compare the stored hash version before using that definition. A new source form must not
-replace the old definition needed to resume a persisted run ([definition.ts:501](../apps/backend/src/workflows/definition.ts#L501),
-[workflowStepResolution.ts:89](../apps/backend/src/workflows/workflowStepResolution.ts#L89),
-[workflowDefinitions.test.ts:273](../apps/backend/tests/workflows/workflowDefinitions.test.ts#L273)).
+replace the old definition needed to resume a persisted run ([definition.ts:501](../apps/backend/src/workflows/shared/definition.ts#L501),
+[workflowStepResolution.ts:89](../apps/backend/src/workflows/runtime/workflowStepResolution.ts#L89),
+[workflowDefinitions.test.ts:273](../apps/backend/tests/workflows/shared/workflowDefinitions.test.ts#L273)).
 
 ## Alternatives
 

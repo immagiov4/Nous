@@ -20,12 +20,15 @@ import {
   startCodexAppServerClient,
   withSettledCodexUsage,
 } from '../../../src/services/providers/codexAppServer.js';
-import { type ModelExchange, withModelExchanges } from '../../../src/workflows/modelExchanges.js';
 import {
   runWithWorkflowAiCallAttribution,
   runWithWorkflowAttemptMetering,
-} from '../../../src/workflows/workflowAiMetering.js';
-import { toWorkflowErrorDiagnostic } from '../../../src/workflows/workflowErrorDiagnostics.js';
+} from '../../../src/workflows/diagnostics/workflowAiMetering.js';
+import { toWorkflowErrorDiagnostic } from '../../../src/workflows/diagnostics/workflowErrorDiagnostics.js';
+import {
+  type ModelExchange,
+  withModelExchanges,
+} from '../../../src/workflows/shared/modelExchanges.js';
 
 vi.mock('../../../../../scripts/development/git-identity.js', () => ({
   readGitIdentity: () => ({ commitSha: 'fixture-commit', dirty: false }),

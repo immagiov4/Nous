@@ -5,8 +5,8 @@ import { createApp } from '../../../src/index.js';
 import {
   type ArtifactDraftApi,
   ArtifactDraftTargetNotFoundError,
-} from '../../../src/workflows/artifactDraftApi.js';
-import { WorkflowRunRequestConflictError } from '../../../src/workflows/workflowErrors.js';
+} from '../../../src/workflows/artifacts/artifactDraftApi.js';
+import { WorkflowRunRequestConflictError } from '../../../src/workflows/diagnostics/workflowErrors.js';
 
 const job = {
   createdAt: '2026-07-30T10:00:00.000Z',

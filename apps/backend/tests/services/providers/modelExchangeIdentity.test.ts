@@ -12,11 +12,14 @@ import {
   runCodexAppServerTurnWithClient,
 } from '../../../src/services/providers/codexAppServer.js';
 import { generateStructuredOutput } from '../../../src/services/providers/structuredGeneration.js';
-import { generateCourseObject } from '../../../src/workflows/courseGenerationModel.js';
-import { createModelCallObserver } from '../../../src/workflows/modelCallDiagnostics.js';
-import { type ModelExchange, withModelExchanges } from '../../../src/workflows/modelExchanges.js';
-import { runWithWorkflowAttemptMetering } from '../../../src/workflows/workflowAiMetering.js';
-import { toWorkflowErrorDiagnostic } from '../../../src/workflows/workflowErrorDiagnostics.js';
+import { generateCourseObject } from '../../../src/workflows/course/generation/courseGenerationModel.js';
+import { createModelCallObserver } from '../../../src/workflows/diagnostics/modelCallDiagnostics.js';
+import { runWithWorkflowAttemptMetering } from '../../../src/workflows/diagnostics/workflowAiMetering.js';
+import { toWorkflowErrorDiagnostic } from '../../../src/workflows/diagnostics/workflowErrorDiagnostics.js';
+import {
+  type ModelExchange,
+  withModelExchanges,
+} from '../../../src/workflows/shared/modelExchanges.js';
 
 const { chat, doGenerate, runCodexAppServerTurn } = vi.hoisted(() => ({
   chat: vi.fn(),

@@ -7,14 +7,14 @@ import type { ReasoningEffort } from '../../config/modelConfig.js';
 import {
   bindModelCallPhase,
   withModelCallDiagnostics,
-} from '../../workflows/modelCallDiagnostics.js';
-import { startModelExchange } from '../../workflows/modelExchanges.js';
+} from '../../workflows/diagnostics/modelCallDiagnostics.js';
 import {
   currentWorkflowAttempt,
   recordWorkflowAiUsage,
   type WorkflowAiUsage,
-} from '../../workflows/workflowAiMetering.js';
-import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
+} from '../../workflows/diagnostics/workflowAiMetering.js';
+import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
+import { startModelExchange } from '../../workflows/shared/modelExchanges.js';
 
 const CODEX_REQUEST_TIMEOUT_MS = 30_000;
 const CODEX_PARSER_REJECTION = 'Failed to deserialize JSONRPCMessage';

@@ -122,7 +122,7 @@ import {
   readOptionalString,
   readStringArray,
 } from '../../utils/validation.js';
-import { getCorrelationId } from '../../workflows/requestObservability.js';
+import { getCorrelationId } from '../../workflows/diagnostics/requestObservability.js';
 
 const router = Router();
 

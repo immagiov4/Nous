@@ -2,12 +2,12 @@ import request from 'supertest';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createApp } from '../../../src/index.js';
+import { WorkflowRunRequestConflictError } from '../../../src/workflows/diagnostics/workflowErrors.js';
+import type { WorkflowRun } from '../../../src/workflows/shared/types.js';
 import {
   type LessonVisualRetryStarter,
   LessonVisualRetryTargetError,
-} from '../../../src/workflows/lessonVisualRetryStart.js';
-import type { WorkflowRun } from '../../../src/workflows/types.js';
-import { WorkflowRunRequestConflictError } from '../../../src/workflows/workflowErrors.js';
+} from '../../../src/workflows/visuals/lessonVisualRetryStart.js';
 
 const RUN_ID = '9de19290-0dab-470d-a554-9a214073283e';
 

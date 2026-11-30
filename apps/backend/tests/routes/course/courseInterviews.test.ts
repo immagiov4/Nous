@@ -5,7 +5,7 @@ import { createApp } from '../../../src/index.js';
 import {
   type CourseInterviewApi,
   CourseInterviewTargetNotFoundError,
-} from '../../../src/workflows/courseInterviewApi.js';
+} from '../../../src/workflows/course/interview/courseInterviewApi.js';
 
 const run = {
   createdAt: '2026-08-08T10:00:00.000Z',

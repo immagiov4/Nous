@@ -24,13 +24,13 @@ import { closeManagedCodexAccountClient } from './services/providers/codexAppSer
 import { closeSpeechPreparationCache } from './services/speech/speechPreparationCache.js';
 import { DEFAULT_TTS_MODEL } from './services/speech/ttsClient.js';
 import {
+  WorkflowDefinitionDeploymentConflictError,
+  WorkflowDefinitionRegistryDeploymentConflictError,
+} from './workflows/diagnostics/workflowErrors.js';
+import {
   type CreateWorkflowRuntimeCompositionOptions,
   createWorkflowRuntimeComposition,
 } from './workflows/runtime/workflowRuntimeComposition.js';
-import {
-  WorkflowDefinitionDeploymentConflictError,
-  WorkflowDefinitionRegistryDeploymentConflictError,
-} from './workflows/workflowErrors.js';
 
 const RELEASE_REJECTED_STATUS = 65;
 

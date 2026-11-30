@@ -4,7 +4,7 @@ import type {
   LearningPlanNodeSnapshot,
   ProjectSnapshot,
 } from '../../src/projects/persistence/types.js';
-import type { LessonPlaybackResult } from '../../src/workflows/lessonPlaybackWorkflow.js';
+import type { LessonPlaybackResult } from '../../src/workflows/playback/lessonPlaybackWorkflow.js';
 
 export const playbackAsset = {
   id: 'a'.repeat(64),

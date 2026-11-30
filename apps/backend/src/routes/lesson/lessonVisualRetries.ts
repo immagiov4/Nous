@@ -6,7 +6,7 @@ import {
   LessonVisualRetryPlanError,
   type LessonVisualRetryStarter,
   LessonVisualRetryTargetError,
-} from '../../workflows/lessonVisualRetryStart.js';
+} from '../../workflows/visuals/lessonVisualRetryStart.js';
 import { createWorkflowAsyncRoute, type WorkflowRouteErrorHandler } from '../workflow/workflows.js';
 
 const parametersSchema = z.object({

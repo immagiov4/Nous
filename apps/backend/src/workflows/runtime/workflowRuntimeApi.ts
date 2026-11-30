@@ -1,23 +1,23 @@
-import type { WorkflowRegistry } from '../definition.js';
-import type {
-  WorkflowCancellationRequest,
-  WorkflowCancellationRequestResult,
-} from '../postgresWorkflowCancellationStore.js';
-import type {
-  ReceiveWorkflowSignalInput,
-  ReceiveWorkflowSignalResult,
-} from '../postgresWorkflowSignalStore.js';
-import type { JsonValue, RegisteredWorkflow } from '../types.js';
 import {
   publishWorkflowTransientEvents,
   type WorkflowTransientEventPublisher,
-} from '../workflowObservability.js';
+} from '../diagnostics/workflowObservability.js';
+import type {
+  WorkflowCancellationRequest,
+  WorkflowCancellationRequestResult,
+} from '../persistence/postgresWorkflowCancellationStore.js';
+import type {
+  ReceiveWorkflowSignalInput,
+  ReceiveWorkflowSignalResult,
+} from '../persistence/postgresWorkflowSignalStore.js';
 import {
   createWorkflowPublicRunState,
   type WorkflowPublicRunState,
   type WorkflowPublishedEventState,
   type WorkflowRunState,
-} from '../workflowReadModel.js';
+} from '../persistence/workflowReadModel.js';
+import type { WorkflowRegistry } from '../shared/definition.js';
+import type { JsonValue, RegisteredWorkflow } from '../shared/types.js';
 
 export type WorkflowPublishedEventProjector = (
   state: WorkflowRunState

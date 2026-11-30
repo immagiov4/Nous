@@ -19,12 +19,12 @@ import {
 } from './run-workflow-postgres-contract.js';
 
 const STORE_CONTRACT_FILES = [
-  'apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts',
-  'apps/backend/tests/workflows/postgresWorkflowExecutionStore.integration.test.ts',
-  'apps/backend/tests/workflows/postgresWorkflowSignalStore.integration.test.ts',
-  'apps/backend/tests/workflows/courseDiagnostic.integration.test.ts',
-  'apps/backend/tests/workflows/researchSourceRouting.integration.test.ts',
-  'apps/backend/tests/workflows/lessonPlaybackObservations.integration.test.ts',
+  'apps/backend/tests/workflows/persistence/postgresWorkflowRunStore.integration.test.ts',
+  'apps/backend/tests/workflows/persistence/postgresWorkflowExecutionStore.integration.test.ts',
+  'apps/backend/tests/workflows/persistence/postgresWorkflowSignalStore.integration.test.ts',
+  'apps/backend/tests/workflows/course/diagnostic/courseDiagnostic.integration.test.ts',
+  'apps/backend/tests/workflows/course/generation/researchSourceRouting.integration.test.ts',
+  'apps/backend/tests/workflows/playback/lessonPlaybackObservations.integration.test.ts',
 ];
 
 describe('workflow PostgreSQL contract runner', () => {
@@ -67,7 +67,7 @@ describe('workflow PostgreSQL contract runner', () => {
           'run',
           '--config',
           'apps/web/vitest.config.ts',
-          'apps/backend/tests/workflows/workflowProcessCrash.integration.test.ts',
+          'apps/backend/tests/workflows/runtime/workflowProcessCrash.integration.test.ts',
         ],
         env: { RUN_WORKFLOW_INTEGRATION_TESTS: '1' },
       },
@@ -79,7 +79,7 @@ describe('workflow PostgreSQL contract runner', () => {
 
     expect(storeCommand?.args).toEqual(
       expect.arrayContaining([
-        'apps/backend/tests/workflows/postgresWorkflowUndoStore.integration.test.ts',
+        'apps/backend/tests/workflows/persistence/postgresWorkflowUndoStore.integration.test.ts',
         'apps/backend/tests/projects/persistence/projectTransaction.integration.test.ts',
       ])
     );

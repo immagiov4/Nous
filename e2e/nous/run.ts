@@ -3,8 +3,8 @@ import { readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import postgres from 'postgres';
 import { createProjectAssetStorage } from '../../apps/backend/src/projects/assets/projectAsset';
+import type { WorkflowAiUsageRecord } from '../../apps/backend/src/workflows/diagnostics/workflowAiMetering';
 import { PostgresWorkflowStore } from '../../apps/backend/src/workflows/persistence/postgresWorkflowStore';
-import type { WorkflowAiUsageRecord } from '../../apps/backend/src/workflows/workflowAiMetering';
 import {
   parsePlaytestArgs,
   main as runPlaytestCli,

@@ -12,7 +12,7 @@ import {
 import {
   markModelCallPhase,
   withModelCallDiagnostics,
-} from '../../workflows/modelCallDiagnostics.js';
+} from '../../workflows/diagnostics/modelCallDiagnostics.js';
 import { createConfiguredTextModelFromResolution } from './aiSdkTextModel.js';
 import { runCodexAppServerTurn } from './codexAppServer.js';
 import { prepareStrictStructuredOutput } from './strictStructuredOutput.js';

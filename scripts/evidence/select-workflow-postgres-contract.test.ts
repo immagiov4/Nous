@@ -15,7 +15,7 @@ describe('workflow PostgreSQL contract selection', () => {
     'apps/backend/src/utils/validation.ts',
     'apps/backend/src/workflows/persistence/postgresWorkflowStore.ts',
     'apps/backend/tests/projects/persistence/projectTransaction.integration.test.ts',
-    'apps/backend/tests/workflows/workflowProcessCrash.integration.test.ts',
+    'apps/backend/tests/workflows/runtime/workflowProcessCrash.integration.test.ts',
     'apps/web/tests/setup.ts',
     'apps/web/vitest.config.ts',
     'bun.lock',

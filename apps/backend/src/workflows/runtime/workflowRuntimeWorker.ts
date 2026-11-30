@@ -1,20 +1,7 @@
 import type { ProjectAssetCleanupClaim } from '../../projects/assets/projectAsset.js';
 import type { ProjectAssetDeletionClaim } from '../../projects/assets/projectAssetDeletionQueue.js';
-import { bindModelExchangeCapture } from '../modelExchanges.js';
-import type {
-  PostgresWorkflowOutboxStore,
-  WorkflowOutboxClaim,
-} from '../postgresWorkflowOutboxStore.js';
-import type { ExpiredStepRecoveryResult } from '../postgresWorkflowStepStore.js';
-import type { WorkflowUndoClaim } from '../postgresWorkflowUndoStore.js';
-import { WorkflowStepError } from '../retryPolicy.js';
-import type {
-  RegisteredWorkflow,
-  WorkflowDefinitionBoundary,
-  WorkflowStepClaim,
-} from '../types.js';
-import { toWorkflowErrorDiagnostic } from '../workflowErrorDiagnostics.js';
-import { WorkflowOutboxLeaseLostError } from '../workflowErrors.js';
+import { toWorkflowErrorDiagnostic } from '../diagnostics/workflowErrorDiagnostics.js';
+import { WorkflowOutboxLeaseLostError } from '../diagnostics/workflowErrors.js';
 import {
   consoleWorkflowLogger,
   emitWorkflowLog,
@@ -23,16 +10,29 @@ import {
   type WorkflowLogger,
   type WorkflowRuntimeLoop,
   type WorkflowTransientEventPublisher,
-} from '../workflowObservability.js';
-import { raceOperationWithAbort, startWorkflowAttemptMonitor } from '../workflowStepAttempt.js';
-import type { WorkflowDefinitionResolver } from '../workflowStepResolution.js';
+} from '../diagnostics/workflowObservability.js';
+import type {
+  PostgresWorkflowOutboxStore,
+  WorkflowOutboxClaim,
+} from '../persistence/postgresWorkflowOutboxStore.js';
+import type { ExpiredStepRecoveryResult } from '../persistence/postgresWorkflowStepStore.js';
+import type { WorkflowUndoClaim } from '../persistence/postgresWorkflowUndoStore.js';
+import { bindModelExchangeCapture } from '../shared/modelExchanges.js';
+import type {
+  RegisteredWorkflow,
+  WorkflowDefinitionBoundary,
+  WorkflowStepClaim,
+} from '../shared/types.js';
+import { WorkflowStepError } from './retryPolicy.js';
+import { raceOperationWithAbort, startWorkflowAttemptMonitor } from './workflowStepAttempt.js';
+import type { WorkflowDefinitionResolver } from './workflowStepResolution.js';
 import {
   DEFAULT_WORKFLOW_HEARTBEAT_INTERVAL_MS,
   DEFAULT_WORKFLOW_LEASE_MS,
   runWorkflowStepClaim,
   type WorkflowStepRunnerStore,
-} from '../workflowStepRunner.js';
-import { runWorkflowUndoClaim, type WorkflowUndoRunnerStore } from '../workflowUndoRunner.js';
+} from './workflowStepRunner.js';
+import { runWorkflowUndoClaim, type WorkflowUndoRunnerStore } from './workflowUndoRunner.js';
 
 export type WorkflowRuntimeWake = 'all' | WorkflowRuntimeLoop;
 

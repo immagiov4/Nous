@@ -8,12 +8,12 @@ import {
   CourseGenerationRetryChainError,
   CourseGenerationTargetNotFoundError,
   isReservedCourseGenerationRequestKey,
-} from '../../workflows/courseGenerationApi.js';
+} from '../../workflows/course/generation/courseGenerationApi.js';
 import {
   type PdfMappingRepairApi,
   PdfMappingRepairTargetNotFoundError,
   unavailablePdfMappingRepairApi,
-} from '../../workflows/pdfMappingRepairApi.js';
+} from '../../workflows/pdf/pdfMappingRepairApi.js';
 import { createWorkflowAsyncRoute, type WorkflowRouteErrorHandler } from '../workflow/workflows.js';
 
 const COURSE_WORKFLOW_CACHE_CONTROL = 'private, no-store';

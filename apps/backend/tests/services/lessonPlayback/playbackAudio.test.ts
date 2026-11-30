@@ -16,7 +16,7 @@ vi.mock('../../../src/config/modelConfig.js', () => ({ getResolvedGlobalModelCon
 import { preparePlaybackAudio } from '../../../src/services/lessonPlayback/playbackAudio.js';
 import { mp3DurationSeconds } from '../../../src/services/lessonPlayback/playbackMp3.js';
 import { MAX_TTS_TEXT_CHARS } from '../../../src/services/speech/ttsClient.js';
-import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/workflowSubstageDiagnostics.js';
+import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/diagnostics/workflowSubstageDiagnostics.js';
 
 beforeEach(() => {
   vi.resetAllMocks();

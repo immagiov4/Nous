@@ -1,6 +1,6 @@
 import { collectProjectAssetReferences } from '@shared/project/projectBackupAssets';
 import type { TransactionSql } from 'postgres';
-import { measureRequestPhase } from '../../workflows/requestObservability.js';
+import { measureRequestPhase } from '../../workflows/diagnostics/requestObservability.js';
 import type { ProjectSnapshot } from '../persistence/types.js';
 import { ProjectAssetStoreError } from './projectAsset.js';
 

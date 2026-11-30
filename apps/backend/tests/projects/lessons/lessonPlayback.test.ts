@@ -21,7 +21,7 @@ import { planStudioScene } from '../../../src/services/lessonScenes/studioBeatPl
 import {
   buildLessonGenerationSourceFingerprint,
   snapshotLessonGenerationTarget,
-} from '../../../src/workflows/lessonGenerationAuthority.js';
+} from '../../../src/workflows/lesson/lessonGenerationAuthority.js';
 import {
   playbackAsset,
   playbackProject,

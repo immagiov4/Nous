@@ -1,4 +1,4 @@
-import { measureRequestPhase } from '../../workflows/requestObservability.js';
+import { measureRequestPhase } from '../../workflows/diagnostics/requestObservability.js';
 import { buildProjectMeta } from './projectMeta.js';
 import { applyProjectPatch } from './projectPatch.js';
 import { mergeProjectSnapshotRow } from './projectPersistence.js';

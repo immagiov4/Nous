@@ -2,9 +2,9 @@ import request from 'supertest';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createApp } from '../../../src/index.js';
-import type { LessonGenerationApi } from '../../../src/workflows/lessonGenerationApi.js';
-import { LessonGenerationTargetNotFoundError } from '../../../src/workflows/lessonGenerationApi.js';
-import { WorkflowRunRequestConflictError } from '../../../src/workflows/workflowErrors.js';
+import { WorkflowRunRequestConflictError } from '../../../src/workflows/diagnostics/workflowErrors.js';
+import type { LessonGenerationApi } from '../../../src/workflows/lesson/lessonGenerationApi.js';
+import { LessonGenerationTargetNotFoundError } from '../../../src/workflows/lesson/lessonGenerationApi.js';
 
 const job = {
   createdAt: '2026-07-29T20:00:00.000Z',

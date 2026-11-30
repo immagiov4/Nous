@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { getRetryDecision, toStepFailure } from '../../../src/workflows/retryPolicy.js';
+import { getRetryDecision, toStepFailure } from '../../../src/workflows/runtime/retryPolicy.js';
 
 vi.mock('../../../src/config/chatConfig.js', () => ({ requireOpenRouterApiKey: () => 'test-key' }));
 const { ttsClient } = await import('../../../src/services/speech/ttsClient.js');

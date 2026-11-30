@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { findLessonSceneProblems, type LessonScene } from '@shared/playback/lessonScene';
 import { devices, type Locator, type Page } from 'playwright';
-import { unavailableCourseGenerationApi } from '../../../apps/backend/src/workflows/courseGenerationApi';
+import { unavailableCourseGenerationApi } from '../../../apps/backend/src/workflows/course/generation/courseGenerationApi';
 import { UI_PREFERENCES_KEY } from '../../../apps/web/services/preferences/uiPreferencesStorage';
 import { dataRoot, withMemoryProjectBrowserStack } from '../stack';
 import { syntheticCourse } from '../syntheticCourse';

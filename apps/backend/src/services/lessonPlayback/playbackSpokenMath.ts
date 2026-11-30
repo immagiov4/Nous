@@ -10,7 +10,7 @@ import {
 } from '@shared/playback/lessonPlaybackSchema';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
-import { failPermanently } from '../../workflows/retryPolicy.js';
+import { failPermanently } from '../../workflows/runtime/retryPolicy.js';
 import type { LessonSourceProvenance } from '../lesson-generation/lessonPrimarySourceContext.js';
 import { generateStructuredOutput } from '../providers/structuredGeneration.js';
 import { isInvalidLessonVisualStructuredOutput } from '../visuals/lessonGenerationVisuals.js';

@@ -33,13 +33,13 @@ import type { ProjectLessonVisual } from '@shared/project/projectAsset';
 import { type FormulaSpotlightData, formulaSpotlightCovers } from '@shared/text/formulaSpotlight';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
-import { failPermanently } from '../../workflows/retryPolicy.js';
-import type { WorkflowProviderEffectExecutor } from '../../workflows/types.js';
 import {
   toWorkflowErrorDiagnostic,
   type WorkflowErrorDiagnostic,
-} from '../../workflows/workflowErrorDiagnostics.js';
-import type { WorkflowSubstageDiagnostics } from '../../workflows/workflowSubstageDiagnostics.js';
+} from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
+import type { WorkflowSubstageDiagnostics } from '../../workflows/diagnostics/workflowSubstageDiagnostics.js';
+import { failPermanently } from '../../workflows/runtime/retryPolicy.js';
+import type { WorkflowProviderEffectExecutor } from '../../workflows/shared/types.js';
 import type { LessonSourceProvenance } from '../lesson-generation/lessonPrimarySourceContext.js';
 import {
   type GenerateLessonSceneInput,

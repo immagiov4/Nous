@@ -20,7 +20,7 @@ import {
   closeManagedCodexAccountClient,
   runCodexAppServerTurn,
 } from '../../apps/backend/src/services/providers/codexAppServer.js';
-import { getRetryDecision } from '../../apps/backend/src/workflows/retryPolicy.js';
+import { getRetryDecision } from '../../apps/backend/src/workflows/runtime/retryPolicy.js';
 import { createProductionRegistry } from '../../apps/backend/src/workflows/runtime/workflowRuntimeComposition.js';
 import {
   automationCourse,

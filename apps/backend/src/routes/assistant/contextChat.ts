@@ -48,7 +48,7 @@ import {
 } from '../../services/providers/codexChatStream.js';
 import { sendErrorResponse } from '../../utils/httpResponses.js';
 import { isRecord, readOptionalString } from '../../utils/validation.js';
-import { getCorrelationId } from '../../workflows/requestObservability.js';
+import { getCorrelationId } from '../../workflows/diagnostics/requestObservability.js';
 
 import {
   buildContextSystemPrompt,

@@ -45,11 +45,11 @@ import {
   getResolvedLessonSceneConfig,
   resolveStudioSelectionModel,
 } from '../../config/modelConfig.js';
-import { runWithWorkflowAiCallAttribution } from '../../workflows/modelExchanges.js';
 import {
   toWorkflowErrorDiagnostic,
   type WorkflowErrorDiagnostic,
-} from '../../workflows/workflowErrorDiagnostics.js';
+} from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
+import { runWithWorkflowAiCallAttribution } from '../../workflows/shared/modelExchanges.js';
 import type { LessonSourceProvenance } from '../lesson-generation/lessonPrimarySourceContext.js';
 import { CodexAppServerError } from '../providers/codexAppServer.js';
 import {

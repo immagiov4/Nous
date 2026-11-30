@@ -52,45 +52,48 @@ import { timestampIso } from './utils/time.js';
 import {
   type ArtifactDraftApi,
   unavailableArtifactDraftApi,
-} from './workflows/artifactDraftApi.js';
+} from './workflows/artifacts/artifactDraftApi.js';
 import {
   type CourseGenerationApi,
   unavailableCourseGenerationApi,
-} from './workflows/courseGenerationApi.js';
+} from './workflows/course/generation/courseGenerationApi.js';
 import {
   type CourseInterviewApi,
   unavailableCourseInterviewApi,
-} from './workflows/courseInterviewApi.js';
-import {
-  type LessonGenerationApi,
-  unavailableLessonGenerationApi,
-} from './workflows/lessonGenerationApi.js';
-import {
-  type LessonPlaybackApi,
-  unavailableLessonPlaybackApi,
-} from './workflows/lessonPlaybackApi.js';
-import {
-  type LessonVisualRetryStarter,
-  unavailableLessonVisualRetryStarter,
-} from './workflows/lessonVisualRetryStart.js';
-import {
-  type PdfMappingRepairApi,
-  unavailablePdfMappingRepairApi,
-} from './workflows/pdfMappingRepairApi.js';
+} from './workflows/course/interview/courseInterviewApi.js';
 import {
   createCorrelationId,
   getCorrelationId,
   getRequestTimings,
   recordRequestTiming,
   runWithCorrelationId,
-} from './workflows/requestObservability.js';
+} from './workflows/diagnostics/requestObservability.js';
+import { toWorkflowErrorDiagnostic } from './workflows/diagnostics/workflowErrorDiagnostics.js';
+import {
+  consoleWorkflowLogger,
+  emitWorkflowLog,
+} from './workflows/diagnostics/workflowObservability.js';
+import {
+  type LessonGenerationApi,
+  unavailableLessonGenerationApi,
+} from './workflows/lesson/lessonGenerationApi.js';
+import {
+  type PdfMappingRepairApi,
+  unavailablePdfMappingRepairApi,
+} from './workflows/pdf/pdfMappingRepairApi.js';
+import {
+  type LessonPlaybackApi,
+  unavailableLessonPlaybackApi,
+} from './workflows/playback/lessonPlaybackApi.js';
 import {
   unavailableWorkflowRuntimeApi,
   type WorkflowRuntimeApi,
 } from './workflows/runtime/workflowRuntimeApi.js';
-import type { StepFailure } from './workflows/types.js';
-import { toWorkflowErrorDiagnostic } from './workflows/workflowErrorDiagnostics.js';
-import { consoleWorkflowLogger, emitWorkflowLog } from './workflows/workflowObservability.js';
+import type { StepFailure } from './workflows/shared/types.js';
+import {
+  type LessonVisualRetryStarter,
+  unavailableLessonVisualRetryStarter,
+} from './workflows/visuals/lessonVisualRetryStart.js';
 
 const DEFAULT_FRONTEND_PORT = '5173';
 const DEFAULT_FRONTEND_ORIGINS = [

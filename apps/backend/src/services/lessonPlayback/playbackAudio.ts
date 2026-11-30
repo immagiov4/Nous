@@ -1,8 +1,8 @@
 import type { PlaybackAudio } from '@shared/playback/lessonPlayback';
 
 import { getResolvedGlobalModelConfig } from '../../config/modelConfig.js';
-import { failPermanently } from '../../workflows/retryPolicy.js';
-import type { WorkflowSubstageDiagnostics } from '../../workflows/workflowSubstageDiagnostics.js';
+import type { WorkflowSubstageDiagnostics } from '../../workflows/diagnostics/workflowSubstageDiagnostics.js';
+import { failPermanently } from '../../workflows/runtime/retryPolicy.js';
 import { encodeSpeechAudio } from '../speech/speechAudio.js';
 import { normalizeSpeechText, synthesizeSpeech } from '../speech/speechPreparation.js';
 import { MAX_TTS_TEXT_CHARS } from '../speech/ttsClient.js';

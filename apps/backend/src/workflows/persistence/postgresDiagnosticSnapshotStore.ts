@@ -4,7 +4,7 @@ import { toPostgresJson } from '../../projects/persistence/projectPersistence.js
 import {
   type DiagnosticSnapshot,
   DiagnosticSnapshotSchema,
-} from '../priorKnowledgeDiagnosticSnapshot.js';
+} from '../course/diagnostic/priorKnowledgeDiagnosticSnapshot.js';
 
 /** Immutable course-owned records; no foreign key to disposable workflow history. */
 export class PostgresDiagnosticSnapshotStore {

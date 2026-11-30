@@ -1,6 +1,6 @@
 import { requireOpenRouterApiKey } from '../../config/chatConfig.js';
 import { isRecord } from '../../utils/validation.js';
-import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
+import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
 
 const OPENROUTER_MODEL_URL = 'https://openrouter.ai/api/v1/model';
 const imageSupportByModel = new Map<string, boolean>();

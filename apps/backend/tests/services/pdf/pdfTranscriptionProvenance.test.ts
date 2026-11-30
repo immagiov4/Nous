@@ -17,8 +17,8 @@ import {
 } from '../../../src/services/lesson-review/lessonEvidence.js';
 import { verifyLessonEvidence } from '../../../src/services/lesson-review/lessonEvidenceVerification.js';
 import { buildSha256HexDigest } from '../../../src/utils/hash.js';
-import { CourseDocumentIndexSchema } from '../../../src/workflows/courseGenerationWorkflowContract.js';
-import { canonicalJson } from '../../../src/workflows/schemaFingerprint.js';
+import { CourseDocumentIndexSchema } from '../../../src/workflows/course/generation/courseGenerationWorkflowContract.js';
+import { canonicalJson } from '../../../src/workflows/shared/schemaFingerprint.js';
 import recording from '../../fixtures/pdf-transcription-response.json';
 
 const provider = vi.hoisted(() => ({ generateStructuredOutput: vi.fn() }));

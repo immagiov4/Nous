@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { buildSha256HexDigest } from '../../utils/hash.js';
 import { firstSanitizedZodIssue, formatValidationPath } from '../../utils/zodDiagnostics.js';
-import { canonicalJson } from '../../workflows/schemaFingerprint.js';
+import { canonicalJson } from '../../workflows/shared/schemaFingerprint.js';
 import { retryLessonGenerationCorrection } from '../lesson-generation/lessonGenerationCorrection.js';
 import type {
   LessonContentDraft,

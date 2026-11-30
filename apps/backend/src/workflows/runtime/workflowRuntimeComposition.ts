@@ -33,20 +33,19 @@ import {
   type ArtifactDraftApi,
   createArtifactDraftApi,
   unavailableArtifactDraftApi,
-} from '../artifactDraftApi.js';
+} from '../artifacts/artifactDraftApi.js';
 import {
   createArtifactDraftWorkflow,
   createPreviousArtifactDraftWorkflow,
   ProfiledArtifactDraftWorkflowConfigSchema,
-} from '../artifactDraftWorkflow.js';
-import { WorkflowExecutionDefaultsSchema } from '../config.js';
+} from '../artifacts/artifactDraftWorkflow.js';
 import {
   type CourseGenerationApi,
   createCourseGenerationApi,
   unavailableCourseGenerationApi,
-} from '../courseGenerationApi.js';
-import { createProductionCourseGenerationServices } from '../courseGenerationProduction.js';
-import { createCourseGenerationStarter } from '../courseGenerationStart.js';
+} from '../course/generation/courseGenerationApi.js';
+import { createProductionCourseGenerationServices } from '../course/generation/courseGenerationProduction.js';
+import { createCourseGenerationStarter } from '../course/generation/courseGenerationStart.js';
 import {
   COURSE_GENERATION_WORKFLOW_ID,
   createCourseGenerationWorkflow,
@@ -59,50 +58,42 @@ import {
   createPreviousRoutingCourseGenerationWorkflow,
   createPreviousSourceMappingDiagnosticsCourseGenerationWorkflow,
   createPreviousVerificationCriteriaCourseGenerationWorkflow,
-} from '../courseGenerationWorkflow.js';
+} from '../course/generation/courseGenerationWorkflow.js';
 import {
   courseGenerationStateSchemas,
   preControlsCourseGenerationStateSchemas,
   preDiagnosticCourseGenerationStateSchemas,
   preModelCallCourseGenerationStateSchemas,
   previousCourseGenerationStateSchemas,
-} from '../courseGenerationWorkflowContract.js';
+} from '../course/generation/courseGenerationWorkflowContract.js';
 import {
   type CourseInterviewApi,
   courseInterviewPublishedEventSchemas,
   createCourseInterviewApi,
   projectCourseInterviewEvents,
   unavailableCourseInterviewApi,
-} from '../courseInterviewApi.js';
-import { createProductionCourseInterviewServices } from '../courseInterviewProduction.js';
-import { createCourseInterviewStarter } from '../courseInterviewStart.js';
+} from '../course/interview/courseInterviewApi.js';
+import { createProductionCourseInterviewServices } from '../course/interview/courseInterviewProduction.js';
+import { createCourseInterviewStarter } from '../course/interview/courseInterviewStart.js';
 import {
   COURSE_INTERVIEW_WORKFLOW_ID,
   CourseInterviewWorkflowConfigSchema,
   createCourseInterviewWorkflow,
-} from '../courseInterviewWorkflow.js';
+} from '../course/interview/courseInterviewWorkflow.js';
 import {
-  createWorkflowRegistry,
-  preCompatibilityIdAndExternalEffectPrevious,
-  preExternalEffectPrevious,
-  preProviderPostprocessingPrevious,
-  type WorkflowRegistry,
-} from '../definition.js';
-import {
-  createPreOpenAiRemovalModelConfig,
-  PreOpenAiRemovalGlobalModelConfigSchema,
-  PreOpenAiRemovalLessonVisualModelConfigSchema,
-} from '../historicalModelConfigSchema.js';
+  publishWorkflowTransientEvent,
+  type WorkflowTransientEventPublisher,
+} from '../diagnostics/workflowObservability.js';
 import {
   createLessonGenerationApi,
   type LessonGenerationApi,
   unavailableLessonGenerationApi,
-} from '../lessonGenerationApi.js';
-import { createProductionLessonGenerationServices } from '../lessonGenerationProduction.js';
+} from '../lesson/lessonGenerationApi.js';
+import { createProductionLessonGenerationServices } from '../lesson/lessonGenerationProduction.js';
 import {
   createLessonGenerationStarter,
   LESSON_GENERATION_WORKFLOW_ID,
-} from '../lessonGenerationStart.js';
+} from '../lesson/lessonGenerationStart.js';
 import {
   createLessonGenerationWorkflow,
   createPreviousEvidenceLessonGenerationWorkflow,
@@ -112,48 +103,69 @@ import {
   createPreviousResearchContractLessonGenerationWorkflow,
   createPreviousRoutingLessonGenerationWorkflow,
   ProfiledLessonGenerationWorkflowConfigSchema,
-} from '../lessonGenerationWorkflow.js';
-import { createSceneLessonGenerationDurableSchemaSet } from '../lessonGenerationWorkflowContract.js';
+} from '../lesson/lessonGenerationWorkflow.js';
+import { createSceneLessonGenerationDurableSchemaSet } from '../lesson/lessonGenerationWorkflowContract.js';
 import {
   createSceneLessonVisualContractSchemas,
   LegacyLessonVisualContractSchemas,
-} from '../lessonGenerationWorkflowSchemas.js';
-import {
-  createLessonPlaybackApi,
-  type LessonPlaybackApi,
-  unavailableLessonPlaybackApi,
-} from '../lessonPlaybackApi.js';
-import { LESSON_PLAYBACK_WORKFLOW_ID } from '../lessonPlaybackObservationContract.js';
-import { createProductionLessonPlaybackServices } from '../lessonPlaybackProduction.js';
-import {
-  createLessonPlaybackWorkflow,
-  ProfiledLessonPlaybackConfigSchema,
-} from '../lessonPlaybackWorkflow.js';
-import {
-  createLessonVisualRetryStarter,
-  type LessonVisualRetryStarter,
-  unavailableLessonVisualRetryStarter,
-} from '../lessonVisualRetryStart.js';
-import {
-  createLessonVisualWorkflows,
-  LESSON_VISUAL_RETRY_WORKFLOW_ID,
-  ProfiledLessonVisualWorkflowConfigSchema,
-} from '../lessonVisualWorkflow.js';
+} from '../lesson/lessonGenerationWorkflowSchemas.js';
 import {
   createPdfMappingRepairApi,
   createPdfMappingRepairStarter,
   type PdfMappingRepairApi,
   unavailablePdfMappingRepairApi,
-} from '../pdfMappingRepairApi.js';
+} from '../pdf/pdfMappingRepairApi.js';
 import {
   createPdfMappingRepairWorkflow,
   createProductionPdfMappingRepairServices,
   PDF_MAPPING_REPAIR_WORKFLOW_ID,
   PREVIOUS_PDF_MAPPING_REPAIR_COMPATIBILITY_ID,
-} from '../pdfMappingRepairWorkflow.js';
+} from '../pdf/pdfMappingRepairWorkflow.js';
+import type { PostgresWorkflowOutboxStore } from '../persistence/postgresWorkflowOutboxStore.js';
 import { PostgresWorkflowStore } from '../persistence/postgresWorkflowStore.js';
-import type { PostgresWorkflowOutboxStore } from '../postgresWorkflowOutboxStore.js';
-import { snapshotProfiledLiveModels } from '../profiledWorkflowModels.js';
+import {
+  createLessonPlaybackApi,
+  type LessonPlaybackApi,
+  unavailableLessonPlaybackApi,
+} from '../playback/lessonPlaybackApi.js';
+import { LESSON_PLAYBACK_WORKFLOW_ID } from '../playback/lessonPlaybackObservationContract.js';
+import { createProductionLessonPlaybackServices } from '../playback/lessonPlaybackProduction.js';
+import {
+  createLessonPlaybackWorkflow,
+  ProfiledLessonPlaybackConfigSchema,
+} from '../playback/lessonPlaybackWorkflow.js';
+import {
+  createProductionRecordingAlignmentServices,
+  createRecordingAlignmentStarter,
+  createRecordingAlignmentWorkflow,
+  RECORDING_ALIGNMENT_WORKFLOW_ID,
+} from '../playback/recordingAlignment.js';
+import { WorkflowExecutionDefaultsSchema } from '../shared/config.js';
+import {
+  createWorkflowRegistry,
+  preCompatibilityIdAndExternalEffectPrevious,
+  preExternalEffectPrevious,
+  preProviderPostprocessingPrevious,
+  type WorkflowRegistry,
+} from '../shared/definition.js';
+import {
+  createPreOpenAiRemovalModelConfig,
+  PreOpenAiRemovalGlobalModelConfigSchema,
+  PreOpenAiRemovalLessonVisualModelConfigSchema,
+} from '../shared/historicalModelConfigSchema.js';
+import { snapshotProfiledLiveModels } from '../shared/profiledWorkflowModels.js';
+import { schemasMatch } from '../shared/schemaFingerprint.js';
+import { reconcileUnavailableWorkflowDefinitions } from '../shared/workflowDefinitionReconciler.js';
+import {
+  createLessonVisualRetryStarter,
+  type LessonVisualRetryStarter,
+  unavailableLessonVisualRetryStarter,
+} from '../visuals/lessonVisualRetryStart.js';
+import {
+  createLessonVisualWorkflows,
+  LESSON_VISUAL_RETRY_WORKFLOW_ID,
+  ProfiledLessonVisualWorkflowConfigSchema,
+} from '../visuals/lessonVisualWorkflow.js';
 import {
   COURSE_PROJECT_REVISION_EVENT,
   courseProjectRevisionEventProjector,
@@ -161,19 +173,7 @@ import {
   LESSON_PROJECT_REVISION_EVENT,
   lessonProjectRevisionEventProjector,
   type ProjectRevisionNotificationReceiver,
-} from '../projectRevisionNotifications.js';
-import {
-  createProductionRecordingAlignmentServices,
-  createRecordingAlignmentStarter,
-  createRecordingAlignmentWorkflow,
-  RECORDING_ALIGNMENT_WORKFLOW_ID,
-} from '../recordingAlignment.js';
-import { schemasMatch } from '../schemaFingerprint.js';
-import { reconcileUnavailableWorkflowDefinitions } from '../workflowDefinitionReconciler.js';
-import {
-  publishWorkflowTransientEvent,
-  type WorkflowTransientEventPublisher,
-} from '../workflowObservability.js';
+} from './projectRevisionNotifications.js';
 import {
   createWorkflowRuntimeApi,
   type WorkflowPublishedEventProjector,
@@ -959,7 +959,7 @@ const createProductionWorker = (
     ...createProductionLessonPlaybackServices(store.projectAssets),
     ...createProductionRecordingAlignmentServices(store.projectAssets),
     queueRecordingAlignment: async (
-      result: import('../lessonPlaybackWorkflow.js').LessonPlaybackResult
+      result: import('../playback/lessonPlaybackWorkflow.js').LessonPlaybackResult
     ) => {
       await createRecordingAlignmentStarter({ registry, store })(result.target, result.block);
     },

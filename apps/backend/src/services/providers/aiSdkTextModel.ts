@@ -13,7 +13,7 @@ import {
 import {
   isWorkflowAiMeteringActive,
   meterWorkflowLanguageModel,
-} from '../../workflows/workflowAiMetering.js';
+} from '../../workflows/diagnostics/workflowAiMetering.js';
 
 interface ConfiguredTextModel {
   model: LanguageModel;

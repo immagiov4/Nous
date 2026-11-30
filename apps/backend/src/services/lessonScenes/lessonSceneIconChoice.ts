@@ -4,8 +4,8 @@ import { INTERNAL_FAST_TASK_INSTRUCTION } from '@shared/text/aiPromptInstruction
 import * as z from 'zod';
 
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
-import { currentWorkflowAiCallAttribution } from '../../workflows/modelExchanges.js';
-import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
+import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
+import { currentWorkflowAiCallAttribution } from '../../workflows/shared/modelExchanges.js';
 import { generateStructuredOutput } from '../providers/structuredGeneration.js';
 import {
   describeTablerIcon,

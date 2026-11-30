@@ -12,7 +12,7 @@ import {
   LessonPlaybackStaleError,
   LessonPlaybackTargetError,
   LessonPlaybackVoiceError,
-} from '../../workflows/lessonPlaybackApi.js';
+} from '../../workflows/playback/lessonPlaybackApi.js';
 import { createWorkflowAsyncRoute } from '../workflow/workflows.js';
 
 const targetSchema = z.object({

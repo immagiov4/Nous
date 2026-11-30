@@ -30,7 +30,7 @@ import {
   readProjectSourceMaterial,
 } from '../../services/sources/projectSourceText.js';
 import { isRecord } from '../../utils/validation.js';
-import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
+import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
 import type { ProjectSaveOptions, ProjectSnapshot } from '../persistence/types.js';
 import { restoreProjectDocumentText } from './projectDocumentText.js';
 import { ProjectImportInputError } from './projectImportChunks.js';

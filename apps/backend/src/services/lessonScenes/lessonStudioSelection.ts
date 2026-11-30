@@ -30,7 +30,7 @@ import {
 } from '@shared/playback/lessonScene';
 import { type StudioNarrationCue, studioCueOffset } from '@shared/playback/lessonSceneAnimation';
 import * as z from 'zod';
-import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
+import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
 import {
   ALGORITHM_EXTRACTION_RULE,
   AlgorithmExtractionSchema,

@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../apps/backend/src/config/modelConfig.js';
 import { LessonGenerationCorrectionError } from '../../apps/backend/src/services/lesson-generation/lessonGenerationCorrection.js';
 import { verifyLessonEvidence } from '../../apps/backend/src/services/lesson-review/lessonEvidenceVerification.js';
-import { startModelExchange } from '../../apps/backend/src/workflows/modelExchanges.js';
-import { recordWorkflowAiUsage } from '../../apps/backend/src/workflows/workflowAiMetering.js';
-import type { WorkflowPublicRunState } from '../../apps/backend/src/workflows/workflowReadModel.js';
+import { recordWorkflowAiUsage } from '../../apps/backend/src/workflows/diagnostics/workflowAiMetering.js';
+import type { WorkflowPublicRunState } from '../../apps/backend/src/workflows/persistence/workflowReadModel.js';
+import { startModelExchange } from '../../apps/backend/src/workflows/shared/modelExchanges.js';
 import {
   type RunEvidenceContext,
   RunEvidenceRecorder,

@@ -17,7 +17,7 @@ import {
   type CurriculumValidationContext,
   validateCurriculum,
 } from '../../src/curriculum/validation.js';
-import { generateCourseObject } from '../../src/workflows/courseGenerationModel.js';
+import { generateCourseObject } from '../../src/workflows/course/generation/courseGenerationModel.js';
 
 export const CurriculumGenerationProbeSchema = z.strictObject({
   curriculum: CourseCurriculumSchema,

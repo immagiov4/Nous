@@ -7,9 +7,9 @@ import {
   CourseGenerationCleanupIncompleteError,
   CourseGenerationRetryChainError,
   CourseGenerationTargetNotFoundError,
-} from '../../../src/workflows/courseGenerationApi.js';
-import type { PdfMappingRepairApi } from '../../../src/workflows/pdfMappingRepairApi.js';
-import { WorkflowRunRequestConflictError } from '../../../src/workflows/workflowErrors.js';
+} from '../../../src/workflows/course/generation/courseGenerationApi.js';
+import { WorkflowRunRequestConflictError } from '../../../src/workflows/diagnostics/workflowErrors.js';
+import type { PdfMappingRepairApi } from '../../../src/workflows/pdf/pdfMappingRepairApi.js';
 
 const job = {
   createdAt: '2026-07-30T08:00:00.000Z',

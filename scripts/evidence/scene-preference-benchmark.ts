@@ -52,7 +52,7 @@ export interface Trial {
   chosen?: string;
   latencyMs: number;
   errorClass?: string;
-  diagnostic?: import('../../apps/backend/src/workflows/workflowErrorDiagnostics.js').WorkflowErrorDiagnostic;
+  diagnostic?: import('../../apps/backend/src/workflows/diagnostics/workflowErrorDiagnostics.js').WorkflowErrorDiagnostic;
   source?: { chars: number; excerptChars: number; truncated: boolean; excerptSha256: string };
 }
 
@@ -217,7 +217,7 @@ export const measureCase = async (input: {
     kind = result.kind;
     if (result.kind === 'invalid') {
       const { WorkflowObservedTechnicalDiagnosticSchema } = await import(
-        '../../apps/backend/src/workflows/workflowErrorDiagnostics.js'
+        '../../apps/backend/src/workflows/diagnostics/workflowErrorDiagnostics.js'
       );
       diagnostic = WorkflowObservedTechnicalDiagnosticSchema.parse(
         result.diagnostic ?? { type: 'InvalidScene', errorStage: 'validation' }
@@ -231,7 +231,7 @@ export const measureCase = async (input: {
       // Keep only a bounded technical classification, never a provider message or request body.
       errorClass = error instanceof TypeError ? 'TypeError' : 'ProviderOrGenerationError';
       const { toWorkflowErrorDiagnostic } = await import(
-        '../../apps/backend/src/workflows/workflowErrorDiagnostics.js'
+        '../../apps/backend/src/workflows/diagnostics/workflowErrorDiagnostics.js'
       );
       diagnostic = toWorkflowErrorDiagnostic(error, { includeContent: false });
     }
@@ -465,7 +465,7 @@ export const runCli = async (args: string[]) => {
 if (import.meta.main)
   await runCli(process.argv.slice(2)).catch(async error => {
     const { toWorkflowErrorDiagnostic } = await import(
-      '../../apps/backend/src/workflows/workflowErrorDiagnostics.js'
+      '../../apps/backend/src/workflows/diagnostics/workflowErrorDiagnostics.js'
     );
     console.error('Benchmark failed; inspect configuration and private paths.');
     console.error(JSON.stringify(toWorkflowErrorDiagnostic(error, { includeContent: false })));

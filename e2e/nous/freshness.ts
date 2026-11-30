@@ -9,10 +9,10 @@ import type { GlobalModelConfig } from '../../apps/backend/src/config/modelConfi
 import { createProjectAssetStorage } from '../../apps/backend/src/projects/assets/projectAsset';
 import { findProjectLessonSection } from '../../apps/backend/src/projects/lessons/projectLesson';
 import type { PostgresProjectStore } from '../../apps/backend/src/projects/persistence/postgresProjectStore';
-import { LESSON_GENERATION_WORKFLOW_ID } from '../../apps/backend/src/workflows/lessonGenerationStart';
-import { LessonGenerationWorkflowResultSchema } from '../../apps/backend/src/workflows/lessonGenerationWorkflowContract';
+import { LESSON_GENERATION_WORKFLOW_ID } from '../../apps/backend/src/workflows/lesson/lessonGenerationStart';
+import { LessonGenerationWorkflowResultSchema } from '../../apps/backend/src/workflows/lesson/lessonGenerationWorkflowContract';
 import { PostgresWorkflowStore } from '../../apps/backend/src/workflows/persistence/postgresWorkflowStore';
-import { canonicalJson } from '../../apps/backend/src/workflows/schemaFingerprint';
+import { canonicalJson } from '../../apps/backend/src/workflows/shared/schemaFingerprint';
 import {
   assertWorkflowPollResponse,
   isDefinitiveWorkflowStartRejection,
