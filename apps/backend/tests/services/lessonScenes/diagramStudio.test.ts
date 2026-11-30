@@ -19,7 +19,6 @@ import { descendants } from '@shared/lessonStudios/vectorScene';
 import { midpointArea } from '@shared/lessonStudios/whiteboard';
 import { layoutWhiteboard } from '@shared/lessonStudios/whiteboardLayout';
 import { expect, test } from 'vitest';
-import { resolveTablerOutlineConcepts } from '../../../src/services/lessonScenes/lessonSceneIcons.js';
 
 const cite = (value: string, quote: string = value) => ({
   source: 'section' as const,
@@ -93,12 +92,24 @@ test('fills the available stage and pads a saved nested whiteboard', () => {
   }
 });
 
-test('composes a stated relationship and a generic icon fallback', () => {
-  expect(getBoard().nodes).toMatchObject([
-    { label: 'Ada', icon: 'user' },
-    { label: 'Bruno', icon: 'point' },
+test('keeps the labels and relation when an icon cannot be resolved', () => {
+  expect(getBoard().nodes.map(({ label, icon }) => [label, icon])).toEqual([
+    ['Ada', 'user'],
+    ['Bruno', undefined],
   ]);
   expect(getBoard().links).toMatchObject([{ from: 'ada', to: 'bruno' }]);
+});
+
+test('lays out legacy point icon cards like cards with only labels', () => {
+  const board = getBoard();
+  delete board.nodes[1].icon;
+  const legacy = structuredClone(board);
+  legacy.nodes[1].icon = 'point';
+  const plainPlacement = layoutWhiteboard(board, phone).get('bruno');
+  const legacyPlacement = layoutWhiteboard(legacy, phone).get('bruno');
+  expect(legacyPlacement?.iconSize).toBe(0);
+  expect(legacyPlacement?.at).toEqual(plainPlacement?.at);
+  expect(legacyPlacement?.width).toBe(plainPlacement?.width);
 });
 
 test('fits the actual cards of a saved radial board to the phone stage', () => {
@@ -160,36 +171,6 @@ test('centers a long saved card that fits within the stage', () => {
   spec.links = [];
   spec.beats = [{ kind: 'reveal', target: 'status' }];
   expect(renderDiagramFrame(spec, phone, 0, 1).problems).toEqual([]);
-});
-
-test('looks up unrelated outline keywords in the complete catalog', async () => {
-  const icons = await resolveTablerOutlineConcepts([
-    'umbrella',
-    'camera',
-    'chess knight',
-    'invalid keyword unknown',
-  ]);
-  expect([...icons]).toEqual([
-    ['umbrella', 'umbrella'],
-    ['camera', 'camera'],
-    ['chess knight', 'chess-knight'],
-  ]);
-});
-
-test('keeps ambiguous labels separate from the concepts they name', async () => {
-  const concepts = [
-    ['testa', 'coin heads', undefined],
-    ['croce', 'coin tails', undefined],
-    ['chiave', 'database index', undefined],
-    ['porta', 'network port', undefined],
-    ['banco', 'study desk', 'desk'],
-  ] as const;
-  const icons = await resolveTablerOutlineConcepts(
-    concepts.flatMap(([label, concept]) => [label, concept])
-  );
-  expect(concepts.map(([label, concept]) => [icons.get(label), icons.get(concept)])).toEqual(
-    concepts.map(([, , expected]) => [undefined, expected])
-  );
 });
 
 test('rejects an ungrounded label including case-sensitive paths', () => {
@@ -694,7 +675,7 @@ test.each([
       [6, 5],
     ],
   },
-  { kind: 'icon', keyword: 'invalid', at: [6, 3] },
+  { kind: 'icon', keyword: 'printer', at: [6, 3] },
   { kind: 'tag', at: [6, 3], text: '3/4', emphasize: true },
   {
     kind: 'arrow',
@@ -713,11 +694,48 @@ test.each([
     parts: [{ ...part, id: 'mark' }],
     beats: [{ show: ['mark'] }],
   });
-  const frame = renderDiagramFrame(spec, phone, 0, 0.5);
+  const frame = renderDiagramFrame(spec, phone, 0, 0.5, {
+    printer: [['path', { d: 'M 4 7 h 16' }]],
+  });
   expect(frame.problems).toEqual([]);
   expect(frame.surface.children.some(child => child.tag !== 'title')).toBe(true);
   frame.pose(1);
   expect(frame.surface.children.some(child => child.tag !== 'title')).toBe(true);
+});
+
+test('skips a saved neutral icon without skipping a geometric point', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Diagram',
+    world: [12, 6],
+    parts: [
+      { id: 'mark', kind: 'point', at: [3, 3] },
+      { id: 'neutral', kind: 'icon', keyword: 'point', at: [6, 3] },
+    ],
+    beats: [{ show: ['mark', 'neutral'] }],
+  });
+  if (spec.kind !== 'drawing') throw new Error('Expected a drawing');
+  const pointOnly = { ...spec, parts: spec.parts.slice(0, 1), beats: [{ show: ['mark'] }] };
+  const icons = { point: [['circle', { cx: '12', cy: '12', r: '2' }]] } as const;
+  const legacy = renderDiagramFrame(spec, phone, 0, 1, icons);
+  const expected = renderDiagramFrame(pointOnly, phone, 0, 1, icons);
+  expect(legacy.problems).toEqual([]);
+  expect(legacy.surface.children.some(child => child.tag === 'path')).toBe(true);
+  expect(legacy.surface.children.some(child => child.tag === 'g')).toBe(false);
+  expect(legacy.surface.children.map(child => child.attrs)).toEqual(
+    expected.surface.children.map(child => child.attrs)
+  );
+});
+
+test('uses the diagram fallback when the only drawing part is a saved neutral icon', () => {
+  const spec = DiagramSpecSchema.parse({
+    kind: 'drawing',
+    title: 'Diagram',
+    world: [12, 6],
+    parts: [{ id: 'neutral', kind: 'icon', keyword: 'point', at: [6, 3] }],
+    beats: [{ show: ['neutral'] }],
+  });
+  expect(isPlayableDiagram(spec)).toBe(false);
 });
 
 test('skips a tick with coincident endpoints and renders the rest of the drawing', () => {
