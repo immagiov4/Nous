@@ -1,5 +1,5 @@
 import type postgres from 'postgres';
-import { measureRequestPhase } from '../workflows/requestObservability.js';
+import { measureRequestPhase } from '../workflows/diagnostics/requestObservability.js';
 import { reconcileLessonPlayback } from './lessonPlayback.js';
 
 import { reconcileProjectAssets } from './projectAssetReconciliation.js';

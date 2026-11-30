@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { runWithWorkflowAttemptMetering } from '../../src/workflows/workflowAiMetering.js';
+import { runWithWorkflowAttemptMetering } from '../../src/workflows/diagnostics/workflowAiMetering.js';
 
 const modelConfigMocks = vi.hoisted(() => ({
   getResolvedGlobalModelConfig: vi.fn(),

@@ -10,7 +10,7 @@ import {
   textFrame,
 } from '@shared/lessonSceneAnimation';
 import { expect, test } from 'vitest';
-import { ProjectVisualSchema } from '../../../src/workflows/lessonGenerationWorkflowSchemas';
+import { ProjectVisualSchema } from '../../../src/workflows/lesson/lessonGenerationWorkflowSchemas';
 import { guidedPathScene, proportionalScene } from '../../helpers/animatedLessonScenes';
 
 test.each([

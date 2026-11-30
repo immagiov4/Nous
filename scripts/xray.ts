@@ -5,7 +5,7 @@ import * as z from 'zod';
 import {
   toWorkflowErrorDiagnostic,
   type WorkflowErrorDiagnostic,
-} from '../apps/backend/src/workflows/workflowErrorDiagnostics.js';
+} from '../apps/backend/src/workflows/diagnostics/workflowErrorDiagnostics.js';
 import { reviewRecordedTrace } from './xray-reviewer.js';
 
 const text = z.string().regex(/\S/);

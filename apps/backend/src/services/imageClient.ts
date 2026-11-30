@@ -1,6 +1,9 @@
 import { getResolvedGlobalModelConfig } from '../config/modelConfig.js';
 import { isRecord } from '../utils/validation.js';
-import { recordWorkflowAiUsage, type WorkflowAiUsage } from '../workflows/workflowAiMetering.js';
+import {
+  recordWorkflowAiUsage,
+  type WorkflowAiUsage,
+} from '../workflows/diagnostics/workflowAiMetering.js';
 import { generateCodexAppServerImage } from './codexAppServer.js';
 import {
   getOpenRouterJsonHeaders,

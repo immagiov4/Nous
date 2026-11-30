@@ -16,7 +16,7 @@ import {
 import {
   LessonPlaybackStaleError,
   LessonPlaybackTargetError,
-} from '../../src/workflows/lessonPlaybackApi.js';
+} from '../../src/workflows/playback/lessonPlaybackApi.js';
 import { playbackProject, playbackSection } from '../helpers/lessonPlayback.js';
 
 beforeEach(() => {

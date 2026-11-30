@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { unavailableCourseGenerationApi } from '../../../apps/backend/src/workflows/courseGenerationApi';
+import { unavailableCourseGenerationApi } from '../../../apps/backend/src/workflows/course/generation/courseGenerationApi';
 import {
   type CourseInterviewApi,
   CourseInterviewTargetNotFoundError,
-} from '../../../apps/backend/src/workflows/courseInterviewApi';
+} from '../../../apps/backend/src/workflows/course/interview/courseInterviewApi';
 import { dataRoot, withMemoryProjectBrowserStack } from '../stack';
 
 const USER_ID = 'interview-recovery-user';

@@ -1,9 +1,9 @@
 import * as z from 'zod';
 
 import type { GlobalModelConfig } from '../config/modelConfig.js';
-import { generateCourseObject } from '../workflows/courseGenerationModel.js';
-import { failPermanently, retryCorrective } from '../workflows/retryPolicy.js';
-import type { DeepReadonly } from '../workflows/types.js';
+import { generateCourseObject } from '../workflows/course/generation/courseGenerationModel.js';
+import { failPermanently, retryCorrective } from '../workflows/runtime/retryPolicy.js';
+import type { DeepReadonly } from '../workflows/shared/types.js';
 
 const RESEARCH_SOURCE_TYPES = ['web', 'youtube'] as const;
 export const ResearchSourceRoutingSchema = z.object({

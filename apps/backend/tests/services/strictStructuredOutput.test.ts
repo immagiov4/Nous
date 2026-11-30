@@ -5,8 +5,8 @@ import { getGlobalModelConfig } from '../../src/config/modelConfig.js';
 import { prepareStrictStructuredOutput } from '../../src/services/strictStructuredOutput.js';
 import { generateStructuredOutput } from '../../src/services/structuredGeneration.js';
 import { isRecord } from '../../src/utils/validation.js';
-import { generateCourseObject } from '../../src/workflows/courseGenerationModel.js';
-import { CourseWebResearchSchema } from '../../src/workflows/courseGenerationWorkflowContract.js';
+import { generateCourseObject } from '../../src/workflows/course/generation/courseGenerationModel.js';
+import { CourseWebResearchSchema } from '../../src/workflows/course/generation/courseGenerationWorkflowContract.js';
 
 const expectStrictObjects = (schema: unknown): void => {
   if (Array.isArray(schema)) {

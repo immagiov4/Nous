@@ -9,7 +9,10 @@ import {
   resolveTextModelConfig,
   type TextModelSlot,
 } from '../config/modelConfig.js';
-import { markModelCallPhase, withModelCallDiagnostics } from '../workflows/modelCallDiagnostics.js';
+import {
+  markModelCallPhase,
+  withModelCallDiagnostics,
+} from '../workflows/diagnostics/modelCallDiagnostics.js';
 import { createConfiguredTextModelFromResolution } from './aiSdkTextModel.js';
 import { runCodexAppServerTurn } from './codexAppServer.js';
 import { prepareStrictStructuredOutput } from './strictStructuredOutput.js';

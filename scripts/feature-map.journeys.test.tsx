@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp } from '../apps/backend/src/index.js';
 import { setProjectStoreForTesting } from '../apps/backend/src/projects/projectStore.js';
 import type { ProjectSnapshot } from '../apps/backend/src/projects/types.js';
-import type { LessonGenerationApi } from '../apps/backend/src/workflows/lessonGenerationApi.js';
+import type { LessonGenerationApi } from '../apps/backend/src/workflows/lesson/lessonGenerationApi.js';
 import { createSupabaseTestToken } from '../apps/backend/tests/helpers/auth.js';
 import { InMemoryProjectStore } from '../apps/backend/tests/helpers/inMemoryProjectStore.js';
 import { NewHomeView } from '../apps/web/components/newHome/NewHomeView.tsx';
@@ -329,7 +329,7 @@ describe('generated feature-map journey observations', () => {
       modules: [
         'apps/web/services/openrouter/lessonGenerationClient.ts',
         'apps/backend/src/routes/lessonWorkflows.ts',
-        'apps/backend/src/workflows/lessonGenerationApi.ts',
+        'apps/backend/src/workflows/lesson/lessonGenerationApi.ts',
       ],
       network: [{ method: 'POST', path: '/api/lesson-workflows/lessons', status: response.status }],
       persistence: [

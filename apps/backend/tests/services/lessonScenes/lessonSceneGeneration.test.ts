@@ -38,14 +38,14 @@ import {
   segmentStudioPhrases,
 } from '../../../src/services/lessonScenes/lessonStudioSelection.js';
 import { resolveLessonVisualModelConfig } from '../../../src/services/lessonVisualModelConfig.js';
-import type { LessonPlaybackServices } from '../../../src/workflows/lessonPlaybackWorkflow.js';
-import { currentWorkflowAiCallAttribution } from '../../../src/workflows/modelExchanges.js';
+import type { LessonPlaybackServices } from '../../../src/workflows/playback/lessonPlaybackWorkflow.js';
 import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
-import { indexWorkflowNodes } from '../../../src/workflows/workflowNodeIndex.js';
 import {
   runWorkflowStepClaim,
   type WorkflowStepRunnerStore,
-} from '../../../src/workflows/workflowStepRunner.js';
+} from '../../../src/workflows/runtime/workflowStepRunner.js';
+import { currentWorkflowAiCallAttribution } from '../../../src/workflows/shared/modelExchanges.js';
+import { indexWorkflowNodes } from '../../../src/workflows/shared/workflowNodeIndex.js';
 import {
   guidedPathScene,
   proportionalScene as prototypeProportionalScene,

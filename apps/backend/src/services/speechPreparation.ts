@@ -12,8 +12,8 @@ import {
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
 } from '../config/modelConfig.js';
-import { canonicalJson } from '../workflows/schemaFingerprint.js';
-import type { WorkflowProviderEffectExecutor } from '../workflows/types.js';
+import { canonicalJson } from '../workflows/shared/schemaFingerprint.js';
+import type { WorkflowProviderEffectExecutor } from '../workflows/shared/types.js';
 import {
   generatePlaybackNarration,
   generatePlaybackSpokenMath,

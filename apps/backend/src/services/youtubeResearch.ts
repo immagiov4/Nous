@@ -1,6 +1,6 @@
 import { formatYouTubeTranscript, type YouTubeTranscriptSegment } from '@shared/youtubeTranscript';
 import { APICallError } from 'ai';
-import { readRetryAfterMs } from '../workflows/retryPolicy.js';
+import { readRetryAfterMs } from '../workflows/runtime/retryPolicy.js';
 
 const VIDEO_RESULT_LIMIT = 6;
 const PLAYLIST_RESULT_LIMIT = 2;

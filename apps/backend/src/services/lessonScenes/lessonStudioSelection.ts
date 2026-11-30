@@ -30,7 +30,7 @@ import { space3dModelGuide } from '@shared/lessonStudios/space3dSpec';
 import { namesLabel } from '@shared/lessonStudios/studioBeatSync';
 import { trajectoriesModelGuide } from '@shared/lessonStudios/trajectories';
 import * as z from 'zod';
-import { toWorkflowErrorDiagnostic } from '../../workflows/workflowErrorDiagnostics.js';
+import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
 import {
   ALGORITHM_EXTRACTION_RULE,
   AlgorithmExtractionSchema,

@@ -5,7 +5,7 @@ import {
   WorkflowDefinitionDeploymentConflictError,
   WorkflowDefinitionRegistryDeploymentConflictError,
   WorkflowReplicaOutdatedError,
-} from '../src/workflows/workflowErrors.js';
+} from '../src/workflows/diagnostics/workflowErrors.js';
 
 const { checkRelease, closeHttp, closeRuntime, listen, recover, start, startFeedback } = vi.hoisted(
   () => ({

@@ -7,7 +7,7 @@ import {
   type ModelProviderOverrides,
   readModelProviderOverrides,
 } from '../config/modelConfig.js';
-import { recordRequestTiming } from '../workflows/requestObservability.js';
+import { recordRequestTiming } from '../workflows/diagnostics/requestObservability.js';
 
 const DEFAULT_LOCAL_USER_ID = 'local-user';
 export const LOCAL_AUTH_MODE = 'local-bypass' as const;

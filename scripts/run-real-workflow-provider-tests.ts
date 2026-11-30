@@ -25,13 +25,13 @@ import {
 import { LESSON_EVIDENCE_REASONING_EFFORT } from '../apps/backend/src/services/lessonEvidenceVerification.js';
 import { LESSON_REVIEW_REASONING_EFFORT } from '../apps/backend/src/services/lessonGenerationVerification.js';
 import { resolveLessonVisualModelConfig } from '../apps/backend/src/services/lessonVisualModelConfig.js';
+import type { WorkflowAiUsageRecord } from '../apps/backend/src/workflows/diagnostics/workflowAiMetering.js';
 import { PostgresWorkflowStore } from '../apps/backend/src/workflows/persistence/postgresWorkflowStore.js';
+import type { WorkflowPublicRunState } from '../apps/backend/src/workflows/persistence/workflowReadModel.js';
 import {
   createWorkflowRuntimeComposition,
   type WorkflowRuntimeComposition,
 } from '../apps/backend/src/workflows/runtime/workflowRuntimeComposition.js';
-import type { WorkflowAiUsageRecord } from '../apps/backend/src/workflows/workflowAiMetering.js';
-import type { WorkflowPublicRunState } from '../apps/backend/src/workflows/workflowReadModel.js';
 import { LessonSceneSchema } from '../packages/shared-types/lessonScene.js';
 import {
   configureWorkflowProviderModels,

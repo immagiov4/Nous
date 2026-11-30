@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
-import { unavailableCourseGenerationApi } from '../../../apps/backend/src/workflows/courseGenerationApi';
+import { unavailableCourseGenerationApi } from '../../../apps/backend/src/workflows/course/generation/courseGenerationApi';
 import { dataRoot, withMemoryProjectBrowserStack } from '../stack';
 
 // Synthetic files exercise real home attachment actions; artifacts stay outside Git.

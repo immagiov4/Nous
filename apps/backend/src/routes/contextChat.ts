@@ -45,7 +45,7 @@ import {
 import { createCodexChatStream, SAFE_AI_STREAM_ERROR } from '../services/codexChatStream.js';
 import { sendErrorResponse } from '../utils/httpResponses.js';
 import { isRecord, readOptionalString } from '../utils/validation.js';
-import { getCorrelationId } from '../workflows/requestObservability.js';
+import { getCorrelationId } from '../workflows/diagnostics/requestObservability.js';
 
 import {
   buildContextSystemPrompt,

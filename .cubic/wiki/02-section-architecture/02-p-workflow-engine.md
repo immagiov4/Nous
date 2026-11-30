@@ -4,12 +4,12 @@
 The following files were used as context for generating this wiki page:
 
 - [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/persistence/postgresWorkflowStore.ts)
-- [apps/backend/src/workflows/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts)
-- [apps/backend/src/workflows/workflowStepRunner.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowStepRunner.ts)
-- [apps/backend/src/workflows/validation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/validation.ts)
-- [apps/backend/tests/workflows/postgresWorkflowExecutionStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowExecutionStore.integration.test.ts)
-- [apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts)
-- [apps/backend/tests/workflows/postgresWorkflowUndoStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowUndoStore.integration.test.ts)
+- [apps/backend/src/workflows/persistence/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts)
+- [apps/backend/src/workflows/runtime/workflowStepRunner.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowStepRunner.ts)
+- [apps/backend/src/workflows/shared/validation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/validation.ts)
+- [apps/backend/tests/workflows/persistence/postgresWorkflowExecutionStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowExecutionStore.integration.test.ts)
+- [apps/backend/tests/workflows/persistence/postgresWorkflowRunStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts)
+- [apps/backend/tests/workflows/persistence/postgresWorkflowUndoStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowUndoStore.integration.test.ts)
 </details>
 
 # Postgres-Backed Workflow Engine
@@ -31,7 +31,7 @@ The architecture relies on several specialized stores coordinated by the `Postgr
 | `PostgresWorkflowUndoStore` | Handles the reversal of completed steps when a workflow fails or is cancelled. |
 | `WorkflowStepRunner` | Executes the logic of individual steps, manages timeouts, and reports results to the stores. |
 
-Sources: [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/persistence/postgresWorkflowStore.ts), [apps/backend/src/workflows/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts), [apps/backend/src/workflows/workflowStepRunner.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowStepRunner.ts)
+Sources: [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/persistence/postgresWorkflowStore.ts), [apps/backend/src/workflows/persistence/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts), [apps/backend/src/workflows/runtime/workflowStepRunner.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowStepRunner.ts)
 
 ### System Interaction Flow
 
@@ -65,7 +65,7 @@ sequenceDiagram
         StepStore->>DB: UPDATE status='retrying' OR 'failed'
     end
 ```
-Sources: [apps/backend/src/workflows/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts), [apps/backend/src/workflows/workflowStepRunner.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowStepRunner.ts)
+Sources: [apps/backend/src/workflows/persistence/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts), [apps/backend/src/workflows/runtime/workflowStepRunner.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowStepRunner.ts)
 
 ## Workflow Runs and Idempotency
 
@@ -76,7 +76,7 @@ Workflows are identified by a unique `id` and are started through `createRun`. T
 - **Dedupe Key**: Prevents multiple active workflows for the same logical operation (e.g., generating content for a specific project). If an active run exists with the same `dedupeKey`, the new request is bound to that existing run.
 - **Fingerprinting**: The engine generates a SHA-256 fingerprint of the workflow input. It rejects requests where the `requestKey` matches but the input has changed.
 
-Sources: [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/persistence/postgresWorkflowStore.ts), [apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts)
+Sources: [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/persistence/postgresWorkflowStore.ts), [apps/backend/tests/workflows/persistence/postgresWorkflowRunStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts)
 
 ## Task Claiming and Fencing
 
@@ -89,7 +89,7 @@ To prevent "zombie" workers (those that have lost their lease but continue execu
 3. When the worker attempts to `checkpointStep` or `recordFailure`, the database update includes a `WHERE fencing_token = :claimToken` clause.
 4. If another worker has already claimed the task (incrementing the token), the stale worker's update will fail, raising a `WorkflowLeaseLostError`.
 
-Sources: [apps/backend/src/workflows/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts), [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/persistence/postgresWorkflowStore.ts)
+Sources: [apps/backend/src/workflows/persistence/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts), [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/persistence/postgresWorkflowStore.ts)
 
 ## Fault Tolerance and Recovery
 
@@ -97,14 +97,14 @@ The engine provides several mechanisms to recover from worker crashes, network p
 
 ### Lease and Heartbeats
 When a worker claims a step, it receives a lease (defaulting to 60 seconds). It must periodically send heartbeats to extend this lease. If a worker crashes and stops heartbeating, the lease expires.
-Sources: [apps/backend/src/workflows/workflowStepRunner.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowStepRunner.ts), [apps/backend/src/workflows/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts)
+Sources: [apps/backend/src/workflows/runtime/workflowStepRunner.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowStepRunner.ts), [apps/backend/src/workflows/persistence/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts)
 
 ### Expired Step Recovery
 The `recoverNextExpired` function identifies running nodes with expired leases. It determines the outcome based on the retry policy:
 - **Retrying**: If the node has not exceeded `max_attempts`, it is scheduled for retry by incrementing the fencing token and setting the status back to `retrying`.
 - **Failed**: If attempts are exhausted, the node and the entire workflow run are marked as failed.
 
-Sources: [apps/backend/src/workflows/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts)
+Sources: [apps/backend/src/workflows/persistence/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts)
 
 ### Retry Policies
 The engine distinguishes between different failure kinds to determine if a retry is appropriate:
@@ -112,7 +112,7 @@ The engine distinguishes between different failure kinds to determine if a retry
 - **Corrective**: Logic errors or schema mismatches that include feedback for the next attempt.
 - **Permanent**: Critical failures (e.g., unavailable definitions) that immediately terminate the workflow.
 
-Sources: [apps/backend/src/workflows/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts), [apps/backend/src/workflows/workflowStepRunner.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowStepRunner.ts)
+Sources: [apps/backend/src/workflows/persistence/postgresWorkflowStepStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/postgresWorkflowStepStore.ts), [apps/backend/src/workflows/runtime/workflowStepRunner.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/workflowStepRunner.ts)
 
 ## Schema and Definition Validation
 
@@ -124,11 +124,11 @@ Workflows must be registered before execution. The engine validates definitions 
 - **Schema Mapping**: The output schema of a node must match the input schema of the subsequent node in a sequence.
 - **Hash Verification**: The engine generates a SHA-256 hash of the workflow manifest. This hash is stored with the run to ensure that the logic remains consistent throughout the workflow's life, even if the application code is updated.
 
-Sources: [apps/backend/src/workflows/validation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/validation.ts), [apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts)
+Sources: [apps/backend/src/workflows/shared/validation.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/validation.ts), [apps/backend/tests/workflows/persistence/postgresWorkflowRunStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts)
 
 ### Workflow Definition Registry
 The registry tracks active and previous deployments. When a workflow is updated, the engine allows existing runs to continue using their original definition while new runs use the current deployment. If a definition is explicitly removed, the engine "fences" any in-flight steps using that definition to prevent further execution.
-Sources: [apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts), [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/persistence/postgresWorkflowStore.ts)
+Sources: [apps/backend/tests/workflows/persistence/postgresWorkflowRunStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowRunStore.integration.test.ts), [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/persistence/postgresWorkflowStore.ts)
 
 ## Compensation and Undo
 
@@ -147,7 +147,7 @@ graph TD
 ```
 
 Undo operations are executed in the **reverse order** of their original successful completion. The engine tracks undo attempts separately to allow retries of the compensation logic itself.
-Sources: [apps/backend/tests/workflows/postgresWorkflowUndoStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowUndoStore.integration.test.ts), [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/persistence/postgresWorkflowStore.ts)
+Sources: [apps/backend/tests/workflows/persistence/postgresWorkflowUndoStore.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/postgresWorkflowUndoStore.integration.test.ts), [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/workflows/persistence/postgresWorkflowStore.ts)
 
 ## Conclusion
 

@@ -1,5 +1,5 @@
 import type { Sql, TransactionSql } from 'postgres';
-import { measureRequestPhase } from '../workflows/requestObservability.js';
+import { measureRequestPhase } from '../workflows/diagnostics/requestObservability.js';
 import { releaseAdvisoryLockSession } from './projectAdvisoryLockSession.js';
 import {
   createProjectAssetStorage,

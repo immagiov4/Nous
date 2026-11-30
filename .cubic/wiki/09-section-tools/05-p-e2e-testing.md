@@ -8,7 +8,7 @@ The following files were used as context for generating this wiki page:
 - [e2e/nous/tests/playbackAtlas.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/e2e/nous/tests/playbackAtlas.test.ts)
 - [packages/playtest/tests/coverage.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/packages/playtest/tests/coverage.test.ts)
 - [e2e/syntheticCourse.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/e2e/syntheticCourse.ts)
-- [apps/backend/tests/workflows/courseGenerationPlanning.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseGenerationPlanning.test.ts)
+- [apps/backend/tests/workflows/course/planning/courseGenerationPlanning.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/workflows/courseGenerationPlanning.test.ts)
 </details>
 
 # E2E & Synthetic Testing

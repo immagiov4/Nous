@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as z from 'zod';
 
 import { buildSha256HexDigest } from '../utils/hash.js';
-import { canonicalJson } from '../workflows/schemaFingerprint.js';
+import { canonicalJson } from '../workflows/shared/schemaFingerprint.js';
 import { retryLessonGenerationCorrection } from './lessonGenerationCorrection.js';
 import type { ResearchSource } from './lessonGenerationSources.js';
 import type { LessonGenerationInput } from './lessonGenerationTypes.js';

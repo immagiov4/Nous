@@ -6,7 +6,7 @@ import type { ProjectSnapshot } from '../projects/types.js';
 import {
   LessonPlaybackStaleError,
   LessonPlaybackTargetError,
-} from '../workflows/lessonPlaybackApi.js';
+} from '../workflows/playback/lessonPlaybackApi.js';
 import { readStoredTranscribedSources } from './lessonEvidence.js';
 import { readExistingDossier } from './lessonGenerationSources.js';
 import type { LessonSourceProvenance } from './lessonPrimarySourceContext.js';

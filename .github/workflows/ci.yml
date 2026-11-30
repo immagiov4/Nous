@@ -413,7 +413,7 @@ jobs:
         run: bash scripts/prepare-production-baseline.sh
 
       - name: Compare candidate with previous production
-        run: bun --bun vitest run --config apps/web/vitest.config.ts apps/backend/tests/workflows/productionRegistryCompatibility.test.ts
+        run: bun --bun vitest run --config apps/web/vitest.config.ts apps/backend/tests/workflows/shared/productionRegistryCompatibility.test.ts
 
       - name: Verify production Compose release configuration
         env:

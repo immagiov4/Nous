@@ -7,7 +7,7 @@ import { APICallError, generateText, jsonSchema, NoObjectGeneratedError, Output 
 import * as z from 'zod';
 import { type GlobalModelConfig, getResolvedGlobalModelConfig } from '../config/modelConfig.js';
 import type { SourcePreparationContext } from '../projects/sourcePreparationContext.js';
-import { toWorkflowErrorDiagnostic } from '../workflows/workflowErrorDiagnostics.js';
+import { toWorkflowErrorDiagnostic } from '../workflows/diagnostics/workflowErrorDiagnostics.js';
 import { createConfiguredTextModel } from './aiSdkTextModel.js';
 import { runPdfPageTask } from './pdfPageTask.js';
 import { type ExtractedPdfText, PdfTextExtractionTimeoutError } from './pdfTextExtractor.js';

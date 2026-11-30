@@ -18,8 +18,8 @@ import type {
 } from '../types/index.js';
 import { buildSha256HexDigest } from '../utils/hash.js';
 import { isRecord } from '../utils/validation.js';
-import { readRetryAfterMs, WorkflowStepError } from '../workflows/retryPolicy.js';
-import { toWorkflowErrorDiagnostic } from '../workflows/workflowErrorDiagnostics.js';
+import { toWorkflowErrorDiagnostic } from '../workflows/diagnostics/workflowErrorDiagnostics.js';
+import { readRetryAfterMs, WorkflowStepError } from '../workflows/runtime/retryPolicy.js';
 import {
   getOpenRouterJsonHeaders,
   OPENROUTER_API_BASE_URL,

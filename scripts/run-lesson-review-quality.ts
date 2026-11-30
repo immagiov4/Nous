@@ -20,7 +20,7 @@ import type {
   LessonGenerationInput,
 } from '../apps/backend/src/services/lessonGenerationTypes.js';
 import { LESSON_REVIEW_REASONING_EFFORT } from '../apps/backend/src/services/lessonGenerationVerification.js';
-import { getRetryDecision } from '../apps/backend/src/workflows/retryPolicy.js';
+import { getRetryDecision } from '../apps/backend/src/workflows/runtime/retryPolicy.js';
 import { createProductionRegistry } from '../apps/backend/src/workflows/runtime/workflowRuntimeComposition.js';
 import {
   automationCourse,

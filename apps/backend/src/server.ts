@@ -21,13 +21,13 @@ import { loadIconIndex } from './services/lessonScenes/lessonSceneIcons.js';
 import { closeSpeechPreparationCache } from './services/speechPreparationCache.js';
 import { DEFAULT_TTS_MODEL } from './services/ttsClient.js';
 import {
+  WorkflowDefinitionDeploymentConflictError,
+  WorkflowDefinitionRegistryDeploymentConflictError,
+} from './workflows/diagnostics/workflowErrors.js';
+import {
   type CreateWorkflowRuntimeCompositionOptions,
   createWorkflowRuntimeComposition,
 } from './workflows/runtime/workflowRuntimeComposition.js';
-import {
-  WorkflowDefinitionDeploymentConflictError,
-  WorkflowDefinitionRegistryDeploymentConflictError,
-} from './workflows/workflowErrors.js';
 
 const RELEASE_REJECTED_STATUS = 65;
 

@@ -27,18 +27,18 @@ import type { LessonGenerationInput } from '../../src/services/lessonGenerationT
 import { encodeLessonPrimarySources } from '../../src/services/lessonPrimarySourceContext.js';
 import { resolveLessonVisualModelConfig } from '../../src/services/lessonVisualModelConfig.js';
 import { buildSha256HexDigest } from '../../src/utils/hash.js';
-import { createLessonNormalizationStage } from '../../src/workflows/lessonGenerationNormalizationStage.js';
-import { createLessonPersistenceStage } from '../../src/workflows/lessonGenerationPersistence.js';
-import { createLessonGenerationStageServices } from '../../src/workflows/lessonGenerationStageServices.js';
+import { toWorkflowErrorDiagnostic } from '../../src/workflows/diagnostics/workflowErrorDiagnostics.js';
+import { createLessonNormalizationStage } from '../../src/workflows/lesson/lessonGenerationNormalizationStage.js';
+import { createLessonPersistenceStage } from '../../src/workflows/lesson/lessonGenerationPersistence.js';
+import { createLessonGenerationStageServices } from '../../src/workflows/lesson/lessonGenerationStageServices.js';
 import {
   LessonDraftStateSchema,
   LessonGenerationWorkflowResultSchema,
   LessonResearchStateSchema,
   LessonReviewedStateSchema,
   LessonSourcesStateSchema,
-} from '../../src/workflows/lessonGenerationWorkflowContract.js';
-import { canonicalJson } from '../../src/workflows/schemaFingerprint.js';
-import { toWorkflowErrorDiagnostic } from '../../src/workflows/workflowErrorDiagnostics.js';
+} from '../../src/workflows/lesson/lessonGenerationWorkflowContract.js';
+import { canonicalJson } from '../../src/workflows/shared/schemaFingerprint.js';
 import { InMemoryProjectStore } from '../helpers/inMemoryProjectStore.js';
 import {
   evidenceLesson,

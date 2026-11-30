@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 import type { SourcePreparationProgress } from '@shared/sourcePreparation';
 import JSZip from 'jszip';
 import { getProjectImportUploadStatus } from '../../../apps/backend/src/projects/projectImportChunks';
-import { unavailableCourseGenerationApi } from '../../../apps/backend/src/workflows/courseGenerationApi';
-import { CourseInterviewTargetNotFoundError } from '../../../apps/backend/src/workflows/courseInterviewApi';
+import { unavailableCourseGenerationApi } from '../../../apps/backend/src/workflows/course/generation/courseGenerationApi';
+import { CourseInterviewTargetNotFoundError } from '../../../apps/backend/src/workflows/course/interview/courseInterviewApi';
 import { dataRoot, withMemoryProjectBrowserStack } from '../stack';
 
 // Real upload/expansion/save and controller. Hold completed status responses to inspect

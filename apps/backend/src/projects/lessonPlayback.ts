@@ -8,7 +8,7 @@ import {
 } from '@shared/lessonPlayback';
 import { buildProjectAssetPlaceholder, type ProjectLessonVisual } from '@shared/projectAsset';
 
-import { canonicalJson } from '../workflows/schemaFingerprint.js';
+import { canonicalJson } from '../workflows/shared/schemaFingerprint.js';
 import { findProjectLessonSection } from './projectLesson.js';
 import type { LearningPlanNodeSnapshot, ProjectSnapshot } from './types.js';
 

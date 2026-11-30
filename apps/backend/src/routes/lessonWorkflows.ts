@@ -5,7 +5,7 @@ import { getCurrentUser } from '../auth/currentUser.js';
 import {
   type LessonGenerationApi,
   LessonGenerationTargetNotFoundError,
-} from '../workflows/lessonGenerationApi.js';
+} from '../workflows/lesson/lessonGenerationApi.js';
 import { createWorkflowAsyncRoute, type WorkflowRouteErrorHandler } from './workflows.js';
 
 const LESSON_WORKFLOW_CACHE_CONTROL = 'private, no-store';

@@ -2,7 +2,7 @@ import type { PersistedValue } from '@shared/persistedValueSets';
 import { isProjectAssetId, type ProjectAssetRef } from '@shared/projectAsset';
 import type { Sql, TransactionSql } from 'postgres';
 
-import { measureRequestPhase } from '../workflows/requestObservability.js';
+import { measureRequestPhase } from '../workflows/diagnostics/requestObservability.js';
 import {
   type AdoptProjectNodeAssetsInput,
   buildProjectAssetDescriptor,

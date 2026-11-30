@@ -1,12 +1,12 @@
 import type { Sql, TransactionSql } from 'postgres';
+import type { PlaybackAttemptObservation } from '../diagnostics/workflowSubstageDiagnostics.js';
 import {
   LESSON_PLAYBACK_WORKFLOW_ID,
   type PlaybackObservationStore,
-} from '../lessonPlaybackObservationContract.js';
-import { asPostgresJson } from '../postgresWorkflowPersistence.js';
-import type { WorkflowStepClaim } from '../types.js';
-import { DEFAULT_WORKFLOW_LEASE_MS } from '../workflowStepAttempt.js';
-import type { PlaybackAttemptObservation } from '../workflowSubstageDiagnostics.js';
+} from '../playback/lessonPlaybackObservationContract.js';
+import { DEFAULT_WORKFLOW_LEASE_MS } from '../runtime/workflowStepAttempt.js';
+import type { WorkflowStepClaim } from '../shared/types.js';
+import { asPostgresJson } from './postgresWorkflowPersistence.js';
 
 // Observation IDs are validated at ingestion. Keeping them as values avoids
 // taking project and run row locks on behalf of a browser observation.

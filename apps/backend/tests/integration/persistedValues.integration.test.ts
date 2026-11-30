@@ -22,11 +22,11 @@ import {
   type GithubIssueState,
   PostgresFeedbackStore,
 } from '../../src/services/feedbackStore.js';
-import { WORKFLOW_AI_CALL_ATTRIBUTION_ROLES } from '../../src/workflows/modelExchanges.js';
 import {
   insertMaterializedNode,
   insertOutboxEvents,
-} from '../../src/workflows/postgresWorkflowPersistence.js';
+} from '../../src/workflows/persistence/postgresWorkflowPersistence.js';
+import { WORKFLOW_AI_CALL_ATTRIBUTION_ROLES } from '../../src/workflows/shared/modelExchanges.js';
 import {
   claimNextStep,
   createPostgresWorkflowIntegrationContext,
@@ -35,7 +35,7 @@ import {
   setupPostgresWorkflowIntegrationContext,
   stepMaterialization,
   teardownPostgresWorkflowIntegrationContext,
-} from '../workflows/postgresWorkflowStore.integration.fixture.js';
+} from '../workflows/persistence/postgresWorkflowStore.integration.fixture.js';
 
 if (process.env.RUN_WORKFLOW_INTEGRATION_TESTS === '1' && process.env.GITHUB_ACTIONS !== 'true') {
   throw new Error('The persisted-values contract runs only in GitHub Actions.');

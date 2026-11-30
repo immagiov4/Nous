@@ -2,7 +2,7 @@ import { type NextFunction, type Request, type Response, Router } from 'express'
 import * as z from 'zod';
 
 import { getCurrentUser } from '../auth/currentUser.js';
-import type { PostgresWorkflowOutboxStore } from '../workflows/postgresWorkflowOutboxStore.js';
+import type { PostgresWorkflowOutboxStore } from '../workflows/persistence/postgresWorkflowOutboxStore.js';
 
 const ADMIN_REQUIRED_RESPONSE = {
   error: 'Solo un amministratore puo eseguire questa operazione.',

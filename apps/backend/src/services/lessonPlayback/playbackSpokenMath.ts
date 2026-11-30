@@ -7,7 +7,7 @@ import {
 import { PlaybackFencedCodeSchema, PlaybackSpokenMathSchema } from '@shared/lessonPlaybackSchema';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
-import { failPermanently } from '../../workflows/retryPolicy.js';
+import { failPermanently } from '../../workflows/runtime/retryPolicy.js';
 import { isInvalidLessonVisualStructuredOutput } from '../lessonGenerationVisuals.js';
 import type { LessonSourceProvenance } from '../lessonPrimarySourceContext.js';
 import { generateStructuredOutput } from '../structuredGeneration.js';

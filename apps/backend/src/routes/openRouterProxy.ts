@@ -29,8 +29,11 @@ import { isRecord } from '../utils/validation.js';
 import {
   toWorkflowErrorDiagnostic,
   type WorkflowErrorDiagnostic,
-} from '../workflows/workflowErrorDiagnostics.js';
-import { consoleWorkflowLogger, emitWorkflowLog } from '../workflows/workflowObservability.js';
+} from '../workflows/diagnostics/workflowErrorDiagnostics.js';
+import {
+  consoleWorkflowLogger,
+  emitWorkflowLog,
+} from '../workflows/diagnostics/workflowObservability.js';
 
 const OPENROUTER_CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const OPENROUTER_ECONOMY_SERVICE_TIER = 'flex';

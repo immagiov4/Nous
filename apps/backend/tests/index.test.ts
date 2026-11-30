@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createApp, isPrivateNetworkFrontendOrigin } from '../src/index.js';
 import { PostgresProjectStore } from '../src/projects/postgresProjectStore.js';
 import { setProjectStoreForTesting } from '../src/projects/projectStore.js';
-import type { LessonGenerationApi } from '../src/workflows/lessonGenerationApi.js';
+import type { LessonGenerationApi } from '../src/workflows/lesson/lessonGenerationApi.js';
 import { createSupabaseTestToken } from './helpers/auth.js';
 
 describe('private-network frontend origins', () => {

@@ -6,7 +6,10 @@ import {
   resolveCodexServiceTierForSlot,
   resolveTextModelConfig,
 } from '../config/modelConfig.js';
-import { markModelCallPhase, withModelCallDiagnostics } from '../workflows/modelCallDiagnostics.js';
+import {
+  markModelCallPhase,
+  withModelCallDiagnostics,
+} from '../workflows/diagnostics/modelCallDiagnostics.js';
 import { createConfiguredTextModel } from './aiSdkTextModel.js';
 import { runCodexAppServerTurn } from './codexAppServer.js';
 

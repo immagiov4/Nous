@@ -6,7 +6,7 @@ import {
   type ArtifactDraftApi,
   ArtifactDraftSourceNotFoundError,
   ArtifactDraftTargetNotFoundError,
-} from '../workflows/artifactDraftApi.js';
+} from '../workflows/artifacts/artifactDraftApi.js';
 import { createWorkflowAsyncRoute, type WorkflowRouteErrorHandler } from './workflows.js';
 
 const ARTIFACT_DRAFT_CACHE_CONTROL = 'private, no-store';

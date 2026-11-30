@@ -3,7 +3,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { readLessonPlayback } from '../../src/projects/lessonPlayback.js';
 import { setProjectStoreForTesting } from '../../src/projects/projectStore.js';
-import type { WorkflowProviderEffectExecutor } from '../../src/workflows/types.js';
+import type { WorkflowProviderEffectExecutor } from '../../src/workflows/shared/types.js';
 import { InMemoryProjectStore } from '../helpers/inMemoryProjectStore.js';
 import { playbackProject, playbackSection } from '../helpers/lessonPlayback.js';
 

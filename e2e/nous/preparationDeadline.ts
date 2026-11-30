@@ -1,4 +1,4 @@
-import { raceOperationWithAbort } from '../../apps/backend/src/workflows/workflowStepAttempt';
+import { raceOperationWithAbort } from '../../apps/backend/src/workflows/runtime/workflowStepAttempt';
 import type { FreshnessEvidence } from './freshness';
 import type { StackStatus } from './stack';
 

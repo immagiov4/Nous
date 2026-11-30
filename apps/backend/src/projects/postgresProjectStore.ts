@@ -27,8 +27,8 @@ import postgres from 'postgres';
 import { createEntityId } from '../utils/ids.js';
 import { timestampIso } from '../utils/time.js';
 import { isRecord } from '../utils/validation.js';
+import { measureRequestPhase } from '../workflows/diagnostics/requestObservability.js';
 import { hasAcceptedDiagnosticSubmission } from '../workflows/persistence/postgresDiagnosticSnapshotStore.js';
-import { measureRequestPhase } from '../workflows/requestObservability.js';
 import { resolveAvailableFolderName } from './folderNames.js';
 import { LibrarySiblingSetChangedError } from './librarySiblingOrder.js';
 import {

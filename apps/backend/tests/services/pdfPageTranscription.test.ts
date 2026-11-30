@@ -11,7 +11,7 @@ import {
   normalizePdfTranscriptionMarkdown,
 } from '../../src/services/pdfTranscriptionMath.js';
 import { PdfTranscriptionPool } from '../../src/services/pdfTranscriptionPool.js';
-import * as retryPolicy from '../../src/workflows/retryPolicy.js';
+import * as retryPolicy from '../../src/workflows/runtime/retryPolicy.js';
 import recording from '../fixtures/pdf-transcription-response.json';
 import { buildPdfPageFixture, buildPdfTextDataUrl } from '../fixtures/pdfText.js';
 
