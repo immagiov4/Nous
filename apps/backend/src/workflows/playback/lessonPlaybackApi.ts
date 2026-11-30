@@ -30,17 +30,16 @@ export class LessonPlaybackStaleError extends Error {}
 export class LessonPlaybackVoiceError extends Error {}
 
 type RecordedPlaybackResult = { block: LessonPlaybackBlock; voice: string; model: string };
-export type PlaybackPreparationResult =
-  | RecordedPlaybackResult
-  | {
-      runId: string;
-      blockId: string;
-      voice: string;
-      created: boolean;
-      audioCheckpoint?: true;
-      recorded?: RecordedPlaybackResult;
-      visualOnly?: boolean;
-    };
+type PendingPlaybackResult = {
+  runId: string;
+  blockId: string;
+  voice: string;
+  created: boolean;
+  recorded?: RecordedPlaybackResult;
+  visualOnly?: boolean;
+  audioCheckpoint?: true;
+};
+export type PlaybackPreparationResult = RecordedPlaybackResult | PendingPlaybackResult;
 export interface LessonPlaybackApi {
   reportStall(stall: PlaybackStall & PlaybackTarget): Promise<void>;
   get(
@@ -75,6 +74,35 @@ export const isPlaybackVisualReady = (
       (block.prepared?.scene && !isRetiredLessonScene(block.prepared.scene))) &&
       hasPreparedVisualSections(block, sources)
   );
+
+function preparationKeySuffix(
+  recording: RecordedPlaybackResult,
+  visualOnly: boolean | undefined
+): string[] {
+  const { block, model, voice } = recording;
+  // A visual request can join existing cold narration once its audio is safe to use.
+  if (visualOnly) return block.audio.length ? [] : ['visuals'];
+  return block.prepared ? [model, voice] : [];
+}
+
+function pendingPlayback(
+  run: { id: string; input: unknown },
+  created: boolean,
+  recording: RecordedPlaybackResult
+): PendingPlaybackResult {
+  const active = LessonPlaybackPreparationInputSchema.parse(run.input);
+  const { block, model, voice } = recording;
+  return {
+    runId: run.id,
+    blockId: active.blockId,
+    voice: active.voice,
+    created,
+    ...(active.visualOnly ? { visualOnly: true } : { audioCheckpoint: true }),
+    ...(block.audio.some(audio => audio.voice === voice && audio.model === model)
+      ? { recorded: recording }
+      : {}),
+  };
+}
 
 export const createLessonPlaybackApi = (dependencies: {
   projectReader: Pick<ProjectStore, 'loadProjectWithRevision'>;
@@ -143,6 +171,7 @@ export const createLessonPlaybackApi = (dependencies: {
       const models = await dependencies.resolveModels?.(input);
       const model = models?.ttsModel ?? (await dependencies.resolveTtsModel());
       const voice = ttsClient.resolveVoice(model, input.voice);
+      const recording = { block, voice, model };
       if (
         input.visualOnly
           ? isPlaybackVisualReady(block, sources)
@@ -164,7 +193,7 @@ export const createLessonPlaybackApi = (dependencies: {
             .catch(error =>
               console.warn('[recording-alignment] Could not queue recording.', error)
             );
-        return { block, voice, model };
+        return recording;
       }
       const { run, created } = await startWorkflowRun({
         ...(models?.modelProfile
@@ -179,7 +208,7 @@ export const createLessonPlaybackApi = (dependencies: {
           input.sectionId,
           input.lessonKey,
           input.blockId,
-          ...(input.visualOnly ? ['visuals'] : block.prepared ? [model, voice] : []),
+          ...preparationKeySuffix(recording, input.visualOnly),
         ]),
         projectId: input.projectId,
         playbackDecision: observation,
@@ -190,18 +219,7 @@ export const createLessonPlaybackApi = (dependencies: {
         store: dependencies.store,
         publishTransientEvent: dependencies.publishTransientEvent,
       });
-      const active = LessonPlaybackPreparationInputSchema.parse(run.input);
-      return {
-        runId: run.id,
-        blockId: active.blockId,
-        voice: active.voice,
-        created,
-        ...(!active.visualOnly && { audioCheckpoint: true as const }),
-        ...(block.audio.some(audio => audio.voice === voice && audio.model === model)
-          ? { recorded: { block, voice, model } }
-          : {}),
-        ...(active.visualOnly ? { visualOnly: true } : {}),
-      };
+      return pendingPlayback(run, created, recording);
     },
   };
 };

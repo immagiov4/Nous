@@ -34,9 +34,19 @@ import { resolveLiveWorkflowModels } from '../shared/profiledWorkflowModels.js';
 import { isPlaybackBlockReady, isPlaybackVisualReady } from './lessonPlaybackApi.js';
 import { createLessonPlaybackPersistence } from './lessonPlaybackPersistence.js';
 import { lessonPlaybackTargetKeys } from './lessonPlaybackTargets.js';
-import type { LessonPlaybackServices } from './lessonPlaybackWorkflow.js';
+import type { LessonPlaybackInput, LessonPlaybackServices } from './lessonPlaybackWorkflow.js';
 
 type PlaybackStepContext = Parameters<LessonPlaybackServices['preparePlayback']>[0];
+
+function canReusePreparation(
+  input: LessonPlaybackInput,
+  block: LessonPlaybackBlock,
+  visualReady: (block: LessonPlaybackBlock) => boolean,
+  audioPhase: boolean
+) {
+  if (input.visualOnly) return audioPhase || visualReady(block);
+  return isPlaybackBlockReady(block, ttsClient.resolveVoice(input.model, input.voice), input.model);
+}
 
 function newPlaybackImageAssetIds(
   block: LessonPlaybackBlock,
@@ -145,8 +155,6 @@ export const createProductionLessonPlaybackServices = (
       });
     }
     signal.throwIfAborted();
-    if (phase === 'audio' && input.visualOnly)
-      return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     const lesson = {
       title: typeof section.title === 'string' ? section.title : '',
       description: typeof section.description === 'string' ? section.description : '',
@@ -170,11 +178,7 @@ export const createProductionLessonPlaybackServices = (
       (!supportsTextOnlyVisuals &&
         Boolean(candidate.prepared && getPlaybackFormulaMarkdown(candidate, lesson.sources)) &&
         hasPreparedVisualSections(candidate, visualSources));
-    if (
-      input.visualOnly
-        ? visualReady(block)
-        : isPlaybackBlockReady(block, ttsClient.resolveVoice(input.model, input.voice), input.model)
-    ) {
+    if (canReusePreparation(input, block, visualReady, phase === 'audio')) {
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     }
     if (!providerEffect) throw new Error('Playback preparation requires durable provider results.');

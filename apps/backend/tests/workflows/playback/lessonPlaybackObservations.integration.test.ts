@@ -248,6 +248,10 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       expect(during.status).toBe(200);
       expect(during.body.block.audio).toHaveLength(1);
       expect(during.body.block.prepared.scene).toBeUndefined();
+      const waitingVisual = await request(app)
+        .post(`${url}/blocks/0/prepare`)
+        .send({ lessonKey, voice: 'Kore', visualOnly: true });
+      expect(waitingVisual.body).toMatchObject({ runId, created: false });
       const anotherVoice = await request(app)
         .post(`${url}/blocks/0/prepare`)
         .send({ lessonKey, voice: 'Zephyr' });
