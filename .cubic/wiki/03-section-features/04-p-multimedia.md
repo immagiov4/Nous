@@ -193,6 +193,8 @@ Use `runId` to join browser measures to `workflow.run` and `workflow.attempt` fo
 
 Stage/viewport tests and the caption-row browser proof expose word opacity, theme continuity, seek boundaries and caption scroll position. Recorded renderer-versus-alignment measurements expose the presentation offset; they do not establish acoustic alignment accuracy or speaker-output latency.
 
+Each preparation stage log includes `rssBytesBefore` and `rssBytesAfter` for resident process memory and `heapUsedBytesBefore` and `heapUsedBytesAfter` for the JavaScript heap. These samples contain no lesson content. Compare runs in the same backend process to see whether memory stays high after work settles. Overlapping stages share the same process, so a change between samples cannot attribute an allocation to one stage. A stage that never settles before the process exits cannot emit its final sample.
+
 [Workflow state](../../../apps/backend/src/routes/workflows.ts) exposes preparation and alignment progress and failures. The [alignment workflow](../../../apps/backend/src/workflows/recordingAlignment.ts) also warns when alignment fails and stores a failed alignment result while retaining estimated timing. [Hook-and-stage integration tests](../../../apps/web/tests/hooks/reader/useLessonPlaybackAudio.integration.test.tsx) cover playback startup and audio-session failures. A playable recording can therefore still use estimated cues; successful preparation alone does not establish audible pronunciation quality or accurate synchronization.
 
 Stage and audio-hook integration tests cover narration-synchronized captions and visuals. These deterministic checks do not establish audible synchronization on a particular recording.

@@ -1,7 +1,9 @@
-const freezeJsonValue = (value: unknown): unknown => {
-  if (typeof value !== 'object' || value === null) return value;
-  Object.values(value).forEach(freezeJsonValue);
-  return Object.freeze(value);
+/** Freeze freshly built JSON in place so repeated references share the same immutable value. */
+export const freezeOwnedJson = <Value>(value: Value): Value => {
+  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  Object.values(value).forEach(freezeOwnedJson);
+  return value;
 };
 
 const assertNoEmbeddedBytes = (value: unknown, seen = new WeakSet<object>()): void => {
@@ -43,4 +45,4 @@ export const snapshotDurableJson = <Value>(value: Value): Value => {
 };
 
 export const snapshotImmutableJson = <Value>(value: Value): Value =>
-  freezeJsonValue(snapshotDurableJson(value)) as Value;
+  freezeOwnedJson(snapshotDurableJson(value));
