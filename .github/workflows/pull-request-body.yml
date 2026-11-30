@@ -47,5 +47,5 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPOSITORY: ${{ github.repository }}
         run: >-
-          bun scripts/github-body.mjs verify --kind pr --repo "$REPOSITORY"
+          bun scripts/automation/github-body.mjs verify --kind pr --repo "$REPOSITORY"
           --number "$PR_NUMBER" --body-file "$BODY_FILE"

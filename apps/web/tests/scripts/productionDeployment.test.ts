@@ -7,13 +7,13 @@ import { parse } from 'yaml';
 
 import { buildSelfHostedUpdates, validateDeploymentConfig } from '../../../../deploy/config.mjs';
 import { checkHealthEndpoints } from '../../../../deploy/health-smoke.mjs';
-import { bootstrapAdmin } from '../../../../scripts/bootstrap-admin.ts';
 import {
   buildRuntimeConfigScript,
   cacheFrontendAssets,
   getFrontendApiMisrouteResponse,
   resolveStaticFilePath,
-} from '../../../../scripts/serve-production-frontend.ts';
+} from '../../../../scripts/deployment/serve-production-frontend.ts';
+import { bootstrapAdmin } from '../../../../scripts/development/bootstrap-admin.ts';
 
 const DEPLOYMENT_ENV = {
   ADMIN_EMAIL: 'admin@example.com',

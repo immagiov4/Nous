@@ -1,6 +1,6 @@
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, expect, inject, test } from 'vitest';
-import { withMutedAudio } from '../../../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../../../scripts/development/browser-audio';
 import type {} from '../../fixtures/audio-path';
 
 let browser: Browser;

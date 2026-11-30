@@ -3,11 +3,11 @@
 
 The following files were used as context for generating this wiki page:
 
-- [scripts/ensure-local-dev-services.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/ensure-local-dev-services.ts)
+- [scripts/development/ensure-local-dev-services.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/development/ensure-local-dev-services.ts)
 - [package.json](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/package.json)
-- [scripts/doctor.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/doctor.ts)
+- [scripts/development/doctor.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/development/doctor.ts)
 - [PROJECT_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/PROJECT_RULES.md)
-- [scripts/setup-codex-cloud.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/setup-codex-cloud.test.ts)
+- [scripts/development/setup-codex-cloud.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/development/setup-codex-cloud.test.ts)
 </details>
 
 # Local Development Setup
@@ -16,7 +16,7 @@ The Local Development Setup provides a containerized and automated environment f
 
 The environment relies on [Docker](https://www.docker.com/) for infrastructure and [Bun](https://bun.sh/) for task execution and dependency management. The setup process automates the availability of local Supabase services, applies database migrations, and verifies the health of required API endpoints before starting the development servers.
 
-Sources: [scripts/ensure-local-dev-services.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/ensure-local-dev-services.ts), [package.json](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/package.json), [PROJECT_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/PROJECT_RULES.md)
+Sources: [scripts/development/ensure-local-dev-services.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/development/ensure-local-dev-services.ts), [package.json](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/package.json), [PROJECT_RULES.md](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/PROJECT_RULES.md)
 
 ## Core Service Initialization
 
@@ -43,7 +43,7 @@ flowchart TD
 ```
 The orchestration script ensures that Docker is active and the Supabase container stack is healthy before allowing application code to run.
 
-Sources: [scripts/ensure-local-dev-services.ts:107-133](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/ensure-local-dev-services.ts#L107-L133)
+Sources: [scripts/development/ensure-local-dev-services.ts:107-133](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/development/ensure-local-dev-services.ts#L107-L133)
 
 ### Infrastructure Requirements
 The setup script specifically monitors the following environment variables to trigger local service initialization:
@@ -54,7 +54,7 @@ The setup script specifically monitors the following environment variables to tr
 | `VITE_SUPABASE_URL` | Frontend Supabase API connection | `localhost` or `127.0.0.1` |
 | `DATABASE_URL` | Direct PostgreSQL connection string | `localhost` or `127.0.0.1` |
 
-Sources: [scripts/ensure-local-dev-services.ts:7-9](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/ensure-local-dev-services.ts#L7-L9)
+Sources: [scripts/development/ensure-local-dev-services.ts:7-9](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/development/ensure-local-dev-services.ts#L7-L9)
 
 ## Environment Diagnostics
 
@@ -70,7 +70,7 @@ You can run the doctor script with specific profiles using `bun run doctor -- --
 | `local` | Probes local Supabase services (Auth, Rest, Storage, Realtime) and migration parity. |
 | `all` | Runs all environment and service probes sequentially. |
 
-Sources: [scripts/doctor.ts:60-78](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/doctor.ts#L60-L78)
+Sources: [scripts/development/doctor.ts:60-78](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/development/doctor.ts#L60-L78)
 
 ### Supabase Health Endpoints
 When using the `local` profile, the system probes specific paths on the local Supabase origin to ensure the stack is operational.
@@ -88,7 +88,7 @@ sequenceDiagram
     Doc->>Stor: GET /storage/v1/status
     Stor-->>Doc: 200 OK
 ```
-Sources: [scripts/doctor.ts:25-33](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/doctor.ts#L25-L33), [scripts/doctor.ts:279-299](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/doctor.ts#L279-L299)
+Sources: [scripts/development/doctor.ts:25-33](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/development/doctor.ts#L25-L33), [scripts/development/doctor.ts:279-299](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/development/doctor.ts#L279-L299)
 
 ## Development Workflow Commands
 
@@ -107,19 +107,19 @@ Sources: [package.json:10-38](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e
 ### Runtime Version Enforcement
 The project strictly pins the Bun version. The `doctor` script validates that the locally installed Bun runtime matches the version specified in the `packageManager` field of `package.json`.
 
-Sources: [scripts/doctor.ts:98-115](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/doctor.ts#L98-L115), [package.json:5](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/package.json#L5)
+Sources: [scripts/development/doctor.ts:98-115](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/development/doctor.ts#L98-L115), [package.json:5](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/package.json#L5)
 
 ## AI and Codex Configuration
 
 For features involving AI-driven learning and playback, the repository integrates with [Codex](https://github.com/immagiov4/Geppetto). 
 
 ### Codex Cloud Setup
-The `setup:codex` command (`scripts/setup-codex-cloud.mjs`) prepares the environment for agentic work. It performs the following actions:
+The `setup:codex` command (`scripts/development/setup-codex-cloud.mjs`) prepares the environment for agentic work. It performs the following actions:
 1.  Installs required Geppetto plugins and skill packs.
 2.  Configures memory buckets for the project (e.g., the `nous` bucket).
 3.  Approves necessary plugin hooks for automated workflows.
 
-Sources: [scripts/setup-codex-cloud.test.ts:34-80](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/setup-codex-cloud.test.ts#L34-L80), [package.json:96](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/package.json#L96)
+Sources: [scripts/development/setup-codex-cloud.test.ts:34-80](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/scripts/development/setup-codex-cloud.test.ts#L34-L80), [package.json:96](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/package.json#L96)
 
 ## Summary
 

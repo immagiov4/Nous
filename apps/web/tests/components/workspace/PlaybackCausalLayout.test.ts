@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { type Browser, chromium, type Page } from 'playwright';
 import { afterAll, beforeAll, expect, inject, test } from 'vitest';
-import { withMutedAudio } from '../../../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../../../scripts/development/browser-audio';
 
 let browser: Browser;
 let baseUrl: string;

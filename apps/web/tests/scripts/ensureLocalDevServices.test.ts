@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import {
   ensureLocalDevServices,
   type LocalDevServicesRuntime,
-} from '../../../../scripts/ensure-local-dev-services';
+} from '../../../../scripts/development/ensure-local-dev-services';
 
 const createRuntime = (commandResults: boolean[], platform: NodeJS.Platform = 'win32') => {
   const commands: string[][] = [];

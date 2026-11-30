@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { chromium, firefox, type Page } from 'playwright';
 import { expect, inject, test } from 'vitest';
-import { withMutedAudio } from '../../../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../../../scripts/development/browser-audio';
 
 const engine = process.env.NOUS_IMAGE_LIFECYCLE_BROWSER === 'firefox' ? firefox : chromium;
 const chart = '.image-annotation-chart';

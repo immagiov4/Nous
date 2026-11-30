@@ -14,7 +14,7 @@ import { openOperatorSession } from '../../../packages/playtest/src/operator/ses
 import { runPlaytest } from '../../../packages/playtest/src/runner';
 import { loadPersonas, loadStories } from '../../../packages/playtest/src/stories';
 import type { Story } from '../../../packages/playtest/src/types';
-import { withMutedAudio } from '../../../scripts/browser-audio';
+import { withMutedAudio } from '../../../scripts/development/browser-audio';
 import adapter from '../adapter';
 import { prepare, syntheticCourse } from '../prepare';
 import {

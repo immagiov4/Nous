@@ -8,7 +8,7 @@ import { PostgresProjectAssetImporter } from '../../apps/backend/src/projects/pr
 import { SupabaseProjectSourceStorage } from '../../apps/backend/src/projects/projectSourceStorage';
 import { recordDiagnostic } from '../../packages/playtest/src/diagnostics';
 import type { Story, Viewport } from '../../packages/playtest/src/types';
-import { withRunCleanup } from '../../scripts/run-evidence';
+import { withRunCleanup } from '../../scripts/evidence/run-evidence';
 import { withGenerationSettings } from './backend';
 import { type FixtureImport, importFixture } from './fixtures';
 import { createPreparationDeadline, type FreshnessEvidence, regenerateLesson } from './freshness';
