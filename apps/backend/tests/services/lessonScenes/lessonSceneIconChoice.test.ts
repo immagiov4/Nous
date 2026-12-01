@@ -91,9 +91,11 @@ test('keeps a semantic whiteboard match when a retry for another card fails', as
             entities: [
               { id: 'workstations', label: 'Postazioni B', iconConcept: workstationConcept },
               { id: 'printers', label: 'Stampanti B', iconConcept: 'point' },
+              { id: 'network', label: 'Rete' },
             ],
             relations: [
               { kind: 'arrow', from: 'workstations', to: 'printers', label: 'stampano su' },
+              { kind: 'arrow', from: 'network', to: 'printers', label: 'collega' },
             ],
           },
         };
@@ -119,7 +121,7 @@ test('keeps a semantic whiteboard match when a retry for another card fails', as
       )
     )
   );
-  const section = 'Le postazioni B stampano su stampanti B. Le due classi dipendono dalla rete.';
+  const section = 'Le postazioni B stampano su stampanti B. La rete collega le stampanti.';
   const result = await selectLessonDiagram({
     section,
     narration: section,
@@ -139,6 +141,7 @@ test('keeps a semantic whiteboard match when a retry for another card fails', as
   expect(result.scene.geometryStudio.spec.nodes.map(({ label, icon }) => [label, icon])).toEqual([
     ['Postazioni B', 'device-desktop'],
     ['Stampanti B', undefined],
+    ['Rete', undefined],
   ]);
 });
 

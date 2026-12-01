@@ -102,7 +102,7 @@ const rootedPathGuide =
 const extractionDetails = [
   'For whiteboard give two to four short entity labels and one to three relations among them; code chooses the layout, order and timing. For example, replace a long noun phrase with a two-word label. Copy quantities, addresses, specific names and formulas accurately. List each displayed code or device identifier in identifiers. Keep every identifier complete and exact. Choose a short title without clipping a word. Labels may paraphrase or translate ordinary terms.',
   'Select arrow for stated direction, association for a nondirectional relationship, and contains from container to member. Captions are optional. On contains, use a caption only for a quantity attached to that membership, such as a duration. Choose a compact English iconConcept by meaning or omit it. If plane drawing is more helpful, use drawing for its geometry with illustrative grid coordinates. Show an example only if the passage states one.',
-  'Leave photos, physical appearance, anatomy, geographic maps and artwork to images. If imageUnavailable is true, the image attempt already failed and you may draw a supported relationship without inventing appearance. Leave a plain list or attribute comparison to the catalog. Avoid inventing facts or values. If feedback is present, correct that issue in the new proposal; the earlier draft is discarded.',
+  'Leave photos, physical appearance, anatomy, geographic maps and artwork to images. If imageUnavailable is true, the image attempt already failed and you may draw a supported relationship without inventing appearance. Leave a plain list, a single chain of steps, or an attribute comparison to the catalog. Avoid inventing facts or values. If feedback is present, correct that issue in the new proposal; the earlier draft is discarded.',
 ].join(' ');
 
 const reviewGuide = [
@@ -113,7 +113,8 @@ const reviewGuide = [
 
 const visualValueGuide = [
   'Choose a whiteboard when a teacher would draw a structure to show what happens, how parts fit or how something changes. Pick the central structure to explain; draw enough of it to make it easier to follow or reason about.',
-  'Use position, paths, nesting or changes across beats to show what the learner can follow by sight: where paths diverge or converge, the dependency between successive steps, what sits inside what, what changes across states, or how geometry fits on a plane. Use the structure the passage teaches, regardless of subject.',
+  'Use position, paths, nesting or changes across beats to show what the learner can follow by sight: where paths diverge, converge or loop, what sits inside what, what changes across states, or how geometry fits on a plane. Use the structure the passage teaches, regardless of subject.',
+  'A single chain of steps belongs to the catalog, even when each step depends on the previous one. Return route other with reason list-or-comparison.',
   'If converting the drawing back into a simple definition, flat list of parallel effects, or plain side-by-side comparison would lose nothing that is easier to follow visually, return route other. Adding arrows to each item or splitting a definition into more boxes does not make it a structure. Use list-or-comparison for lists or comparisons, no-visual-value when the passage gives the learner no useful structure to see, and unsupported when there is a useful structure the whiteboard cannot faithfully draw. A repair may also decline.',
 ].join(' ');
 
@@ -454,11 +455,35 @@ function hasBoardRelation(spec: WhiteboardSpec): boolean {
   return spec.nodes.filter(node => node.parent).length >= MIN_CONTAINMENT_RELATIONS;
 }
 
+function isSinglePathBoard({ nodes, links, beats }: WhiteboardSpec): boolean {
+  if (!links.length || links.length !== nodes.length - 1) return false;
+  if (nodes.some(node => node.parent) || beats.some(beat => beat.kind === 'replace')) return false;
+
+  const successors = new Map<string, string>();
+  const destinations = new Set<string>();
+  for (const { from, to } of links) {
+    if (successors.has(from) || destinations.has(to)) return false;
+    successors.set(from, to);
+    destinations.add(to);
+  }
+
+  // Follow the path from its start to rule out a disconnected cycle.
+  let node = nodes.find(({ id }) => !destinations.has(id))?.id;
+  let visited = 0;
+  while (node !== undefined) {
+    visited++;
+    node = successors.get(node);
+  }
+  return visited === nodes.length;
+}
+
 async function compile(
   input: DiagramRequest,
   planned: ProposedScene,
   section: string
-): Promise<{ scene: GeometryLessonScene } | { feedback: Feedback }> {
+): Promise<
+  { scene: GeometryLessonScene } | { feedback: Feedback } | { decline: 'list-or-comparison' }
+> {
   const { spec: proposed } = planned;
   const referenced =
     proposed.kind === 'whiteboard'
@@ -478,8 +503,18 @@ async function compile(
   const { spec } = compiled;
   if (!spec || !isPlayableDiagram(spec))
     return { feedback: { stage: 'geometry', reason: 'Invalid IDs or containment' } };
+  if (spec.kind === 'whiteboard' && isSinglePathBoard(spec))
+    return { decline: 'list-or-comparison' };
   if (spec.kind === 'whiteboard' && !hasBoardRelation(spec))
     return { feedback: { stage: 'structure', reason: 'The board does not show a relation' } };
+  return compileLayout(input, spec, section);
+}
+
+function compileLayout(
+  input: DiagramRequest,
+  spec: DiagramSpec,
+  section: string
+): { scene: GeometryLessonScene } | { feedback: Feedback } {
   const studioCues = narrationCues(input.narration, spec.beats.length);
   if (!studioCues)
     return { feedback: { stage: 'timing', reason: 'Too many visual changes for the narration' } };
@@ -535,13 +570,13 @@ type ProposedScene = Extract<z.infer<typeof proposal>, { route: 'diagram' }>;
 async function testProposal(input: DiagramRequest, facts: DiagramFacts, proposed: ProposedScene) {
   diagramDiagnostic(input, 'proposed', { form: proposed.spec.kind });
   const built = await compile(input, proposed, facts.section);
-  if ('feedback' in built) return built;
+  if (!('scene' in built)) return built;
   const verdict = await requestOutput(
     input,
     'lesson_whiteboard_source_review',
     input.requireWhiteboardValue ? valueReview : review,
     input.requireWhiteboardValue
-      ? `${reviewGuide} Judge addsMeaning separately from factual support. Answer true if the actual arrangement, connections, geometry or changes let a learner follow an important structure by sight, such as a dependency, a decision, a convergence, spatial containment or a change. A simple sketch can qualify if it makes one of these visible. Answer false for a definition split into boxes, a list of parallel properties or effects with arrows attached, or a plain side-by-side comparison. Arrows into a shared label can still be a list of separate roles if the drawing does not show how those roles work together. Judge the actual drawing, including any missing steps or connections.`
+      ? `${reviewGuide} Judge addsMeaning separately from factual support. Answer true if the actual arrangement, connections, geometry or changes let a learner follow an important structure by sight, such as a branch, a convergence, a loop, spatial containment or a change across states. A simple sketch can qualify if it makes one of these visible. Answer false for a single chain of steps, a definition split into boxes, a list of parallel properties or effects with arrows attached, or a plain side-by-side comparison. Arrows into a shared label can still be a list of separate roles if the drawing does not show how those roles work together. Judge the actual drawing, including any missing steps or connections.`
       : reviewGuide,
     {
       ...facts,
@@ -598,15 +633,19 @@ export async function selectLessonDiagram(input: DiagramRequest) {
   return extractLessonDiagram(input, facts, tryImagesFirst);
 }
 
+type DiagramDeclineReason =
+  | z.infer<(typeof valueProposal.options)[1]>['reason']
+  | 'attempts-exhausted';
+
 function declineDiagram(
   input: DiagramRequest,
-  reason: z.infer<(typeof valueProposal.options)[1]>['reason'] | 'attempts-exhausted',
+  reason: DiagramDeclineReason,
   initialDecision = false
-): { route: 'text' | 'catalog'; decisionId: string } {
+): { route: 'text' | 'catalog'; decisionId: string; reason: DiagramDeclineReason } {
   const route =
     initialDecision && input.allowTextFallback && reason === 'no-visual-value' ? 'text' : 'catalog';
   diagramDiagnostic(input, 'other', { reason, route });
-  return { route, decisionId: input.decisionId };
+  return { route, decisionId: input.decisionId, reason };
 }
 
 async function extractLessonDiagram(
