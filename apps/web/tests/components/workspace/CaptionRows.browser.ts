@@ -94,6 +94,63 @@ async function mobilePlaybackShowsOnlyVisuals(page: Page, baseUrl: string) {
   }
 }
 
+async function wideStudioKeepsPassageHeadingAccessible(page: Page, baseUrl: string) {
+  const heading = page.getByRole('heading', { name: 'Measuring distance', exact: true });
+  const studio = page.getByRole('heading', { name: 'The unit circle', exact: true });
+  const seek = page.getByRole('spinbutton', { name: 'Playback time' });
+  await page.setViewportSize({ width: 2000, height: 1025 });
+  await page.goto(`${baseUrl}tests/fixtures/captionRows.html?layout=studio`);
+  await seek.waitFor();
+  const active = page.locator('.caption-word[aria-current="true"]');
+  await seek.fill('4');
+  const output =
+    page.context().browser()?.browserType().name() === 'chromium'
+      ? process.env.CAPTION_STUDIO_EVIDENCE
+      : undefined;
+  if (output) {
+    console.log(await page.locator('.lesson-player-stage').ariaSnapshot());
+    await page.screenshot({ path: path.join(output, 'desktop.png') });
+    await page.getByRole('button', { name: 'Switch theme' }).click();
+    await page.screenshot({ path: path.join(output, 'desktop-dark.png') });
+    await page.getByRole('button', { name: 'Switch theme' }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: path.join(output, 'phone.png') });
+    await page.setViewportSize({ width: 2000, height: 1025 });
+  }
+  assert(await studio.isVisible(), 'The studio visual must be visible');
+  const headingBox = await heading.locator('..').boundingBox();
+  assert(headingBox && headingBox.height <= 1, 'Wide studio heading must be visually hidden');
+  const clearance = await page.locator('.caption-page').evaluate(captions => {
+    const stage = captions.closest('.lesson-player-stage');
+    if (!stage) throw new Error('The caption page must be inside the listening stage');
+    return {
+      below: stage.getBoundingClientRect().bottom - captions.getBoundingClientRect().bottom,
+      spacing: Number.parseFloat(getComputedStyle(stage).getPropertyValue('--space')),
+    };
+  });
+  assert(clearance.below >= clearance.spacing, 'Leave a full stage spacing unit below captions');
+  assert.equal(await active.textContent(), 'radius');
+
+  for (const viewport of [
+    { width: 1600, height: 1025 },
+    { width: 1700, height: 1800 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const box = await heading.boundingBox();
+    assert(box && box.height > 1, 'Studio heading stays visible outside wide landscape');
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await studio.isVisible());
+  assert.equal(await heading.count(), 0, 'Phone keeps the visual-only layout');
+
+  await page.setViewportSize({ width: 2000, height: 1025 });
+  await page.goto(`${baseUrl}tests/fixtures/captionRows.html?layout=text`);
+  await heading.waitFor();
+  const box = await heading.boundingBox();
+  assert(box && box.height > 1, 'A text-only passage keeps its visible heading');
+}
+
 async function spokenRowSurvivesThemeRemeasurement(page: Page, baseUrl: string) {
   await page.setViewportSize({ width: 651, height: 500 });
   await page.goto(`${baseUrl}tests/fixtures/captionRows.html?follow`);
@@ -375,6 +432,15 @@ try {
       const smoke = process.argv.includes('--smoke');
       let cases = 0;
       try {
+        const studioPage = await browser.newPage();
+        studioPage.on('pageerror', error => console.error(error));
+        try {
+          await wideStudioKeepsPassageHeadingAccessible(studioPage, baseUrl);
+          console.log(`PASS ${browserName}: wide studio heading, accessibility and timing`);
+        } finally {
+          await studioPage.close();
+        }
+        if (process.argv.includes('--studio-heading')) continue;
         if (process.argv.includes('--card-resize')) {
           const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
           try {
