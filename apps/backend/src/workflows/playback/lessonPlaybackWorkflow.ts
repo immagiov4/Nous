@@ -52,6 +52,7 @@ export const ProfiledLessonPlaybackConfigSchema = WorkflowExecutionDefaultsSchem
   liveModels: ProfiledLiveModelsSchema.optional(),
 });
 type PlaybackExecutionConfig = WorkflowExecutionDefaults & { liveModels?: ProfiledLiveModels };
+export type PlaybackPreparationPhase = 'audio' | 'visual' | 'visual-followup';
 
 export interface LessonPlaybackServices {
   queueRecordingAlignment?: (result: LessonPlaybackResult) => Promise<void>;
@@ -82,7 +83,7 @@ export interface LessonPlaybackServices {
     prepareStudios?: boolean,
     stackStageLimit?: number,
     requireWhiteboardValue?: boolean,
-    phase?: 'audio' | 'visual' | 'visual-followup'
+    phase?: PlaybackPreparationPhase
   ) => Promise<LessonPlaybackResult>;
   persistPlayback: (
     context: StepCommitContext<
@@ -129,7 +130,7 @@ export const createLessonPlaybackWorkflow = (
       PlaybackExecutionConfig,
       LessonPlaybackServices
     >,
-    phase?: 'audio' | 'visual' | 'visual-followup'
+    phase?: PlaybackPreparationPhase
   ) =>
     context.services.preparePlayback(
       context,

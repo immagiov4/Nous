@@ -34,7 +34,11 @@ import { resolveLiveWorkflowModels } from '../shared/profiledWorkflowModels.js';
 import { isPlaybackBlockReady, isPlaybackVisualReady } from './lessonPlaybackApi.js';
 import { createLessonPlaybackPersistence } from './lessonPlaybackPersistence.js';
 import { lessonPlaybackTargetKeys } from './lessonPlaybackTargets.js';
-import type { LessonPlaybackInput, LessonPlaybackServices } from './lessonPlaybackWorkflow.js';
+import type {
+  LessonPlaybackInput,
+  LessonPlaybackServices,
+  PlaybackPreparationPhase,
+} from './lessonPlaybackWorkflow.js';
 
 type PlaybackStepContext = Parameters<LessonPlaybackServices['preparePlayback']>[0];
 
@@ -42,9 +46,14 @@ function canReusePreparation(
   input: LessonPlaybackInput,
   block: LessonPlaybackBlock,
   visualReady: (block: LessonPlaybackBlock) => boolean,
-  audioPhase: boolean
+  phase?: PlaybackPreparationPhase
 ) {
-  if (input.visualOnly) return audioPhase || visualReady(block);
+  if (input.visualOnly)
+    return (
+      phase === 'audio' ||
+      visualReady(block) ||
+      (phase === 'visual-followup' && !ownsVisualFollowup(input, block))
+    );
   return isPlaybackBlockReady(block, ttsClient.resolveVoice(input.model, input.voice), input.model);
 }
 
@@ -211,10 +220,7 @@ export const createProductionLessonPlaybackServices = (
       (!supportsTextOnlyVisuals &&
         Boolean(candidate.prepared && getPlaybackFormulaMarkdown(candidate, lesson.sources)) &&
         hasPreparedVisualSections(candidate, visualSources));
-    if (
-      canReusePreparation(input, block, visualReady, phase === 'audio') ||
-      (phase === 'visual-followup' && !ownsVisualFollowup(input, block))
-    ) {
+    if (canReusePreparation(input, block, visualReady, phase)) {
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     }
     if (phase === 'visual-followup') return queueVisualFollowup(context, block);
