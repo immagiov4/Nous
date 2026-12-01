@@ -202,6 +202,14 @@ async function readSavedRecording(
   }
 }
 
+type PendingPreparation = Extract<PreparationResponse, { runId: string }>;
+
+function consumeAudioCheckpoint(response: PendingPreparation, observedRunIds: Set<string>) {
+  const repeated = observedRunIds.has(response.runId);
+  observedRunIds.add(response.runId);
+  return repeated ? { ...response, audioCheckpoint: false } : response;
+}
+
 async function observePreparation({
   response,
   target,
@@ -209,7 +217,7 @@ async function observePreparation({
   blockIndex,
   signal,
 }: {
-  response: Omit<Extract<PreparationResponse, { runId: string }>, 'audioCheckpoint'> & {
+  response: Omit<PendingPreparation, 'audioCheckpoint'> & {
     audioCheckpoint?: boolean;
   };
   target: Parameters<typeof prepareLessonPlayback>[0];
@@ -271,15 +279,12 @@ async function submitPreparation(
   while ('runId' in response || requestSignal !== listener.signal) {
     if ('runId' in response) {
       const recorded = await observePreparation({
-        response: observedRunIds.has(response.runId)
-          ? { ...response, audioCheckpoint: false }
-          : response,
+        response: consumeAudioCheckpoint(response, observedRunIds),
         target,
         runs,
         blockIndex,
         signal: serverSignal,
       });
-      observedRunIds.add(response.runId);
       runs.active = undefined;
       if (recorded) {
         const saved =
