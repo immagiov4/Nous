@@ -107,7 +107,11 @@ function prepareVisualCueTimings(
     const anchors = isStudioLessonScene(scene)
       ? []
       : (sceneCaptionAnchors(scene, block.speech) ?? []);
-    return [...ranges.map(range => ({ range })), ...anchors.map(anchor => ({ anchors: [anchor] }))];
+    const preferAlignedCues = isStructuredWhiteboard(scene);
+    return [
+      ...ranges.map(range => ({ range, preferAlignedCues })),
+      ...anchors.map(anchor => ({ anchors: [anchor] })),
+    ];
   });
   return createCaptionTiming(block.speech, { visuals, events: prepared.motion });
 }

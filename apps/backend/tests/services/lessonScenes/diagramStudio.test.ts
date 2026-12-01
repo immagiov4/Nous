@@ -25,6 +25,7 @@ import { descendants, type VectorNode } from '@shared/lessonStudios/vectorScene'
 import { midpointArea } from '@shared/lessonStudios/whiteboard';
 import { type DiagramPlacement, layoutWhiteboard } from '@shared/lessonStudios/whiteboardLayout';
 import type { WhiteboardSpec } from '@shared/lessonStudios/whiteboardSpec';
+import { automaticDuration, studioReaderCues } from '@shared/playback/lessonSceneAnimation';
 import { expect, test } from 'vitest';
 
 const cite = (value: string, quote: string = value) => ({
@@ -473,6 +474,17 @@ function timingScene(paused: string, anchors: string[], durationMs?: number) {
     durationMs,
   } as const;
 }
+
+test('keeps the estimated opening and later reveals close to their recorded onsets', () => {
+  // Sample 12: 77 words, with the three references at word offsets 4, 52 and 61.
+  const narration = `${'pausa '.repeat(4)}Prima. ${'pausa '.repeat(47)}Seconda. ${'pausa '.repeat(8)}Terza. ${'pausa '.repeat(15)}`;
+  const scene = timingScene(narration, ['Prima.', 'Seconda.', 'Terza.']);
+  const [first, second, third] = studioReaderCues(scene);
+  expect(first).toBe(2240);
+  expect(Math.abs(second - 21645)).toBeLessThan(1500);
+  expect(Math.abs(third - 25340)).toBeLessThan(1500);
+  expect(Math.abs(automaticDuration(scene) - 31625)).toBeLessThan(1500);
+});
 
 test.each([
   { wordsBefore: 10, problems: [] },

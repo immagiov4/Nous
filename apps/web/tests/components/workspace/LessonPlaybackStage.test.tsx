@@ -993,6 +993,7 @@ test.each([
   'seek buffering',
   'seek to cue',
   'audio start fails',
+  'late whiteboard alignment',
 ] as const)('shows a late visual at its next spoken cue (%s)', async mode => {
   vi.mocked(useShouldAnimate).mockReturnValue(false);
   const frames = new Map<number, FrameRequestCallback>();
@@ -1007,18 +1008,44 @@ test.each([
   } as DOMRect);
   const sources = [{ type: 'markdown' as const, markdown: 'Ora arriva il segnale.' }];
   const [block] = segmentLessonPlayback(sources);
-  const scene: LessonScene = {
-    type: 'steps',
-    title: 'Rilevamento',
-    body: '',
-    quote: '',
-    note: '',
-    groups: [],
-    items: [
-      { label: 'Attesa', detail: '', icon: '' },
-      { label: 'Segnale', detail: '', icon: '' },
-    ],
-  };
+  const lateWhiteboard = mode === 'late whiteboard alignment';
+  const scene: LessonScene = lateWhiteboard
+    ? {
+        type: 'geometry',
+        title: 'Rilevamento',
+        body: '',
+        quote: '',
+        note: '',
+        groups: [],
+        items: [],
+        autoplay: true,
+        narration: block.speech,
+        studioCues: [{ anchor: 'segnale' }],
+        geometryStudio: {
+          id: 'diagram',
+          spec: {
+            kind: 'whiteboard',
+            title: 'Rilevamento',
+            layout: 'row',
+            nodes: [{ id: 'signal', label: 'Segnale', shape: 'box' }],
+            beats: [{ kind: 'reveal', target: 'signal' }],
+            links: [],
+            callouts: [],
+          },
+        },
+      }
+    : {
+        type: 'steps',
+        title: 'Rilevamento',
+        body: '',
+        quote: '',
+        note: '',
+        groups: [],
+        items: [
+          { label: 'Attesa', detail: '', icon: '' },
+          { label: 'Segnale', detail: '', icon: '' },
+        ],
+      };
   let complete!: (prepared: NonNullable<LessonPlaybackBlock['prepared']>) => void;
   vi.mocked(prepareLessonPlaybackVisual)
     .mockReset()
@@ -1035,7 +1062,13 @@ test.each([
       frames.clear();
       for (const callback of callbacks) callback(0);
     });
-  const view = (seekRevision = 0, deferNewVisual = true, loading = false, duration = 8) => (
+  let useAlignment = !lateWhiteboard;
+  const view = (
+    seekRevision = 0,
+    deferNewVisual = true,
+    loading = false,
+    duration = lateWhiteboard ? 6 : 8
+  ) => (
     <LessonPlaybackStage
       lessonKey="lesson-key"
       block={block}
@@ -1047,9 +1080,13 @@ test.each([
         } as WorkspaceReaderContentModel
       }
       duration={duration}
-      time={heard}
+      time={lateWhiteboard ? 3 : heard}
       readTime={() => heard}
-      alignment={{ status: 'aligned', onsets: [0, 2, 4, 6] }}
+      alignment={
+        useAlignment
+          ? { status: 'aligned', onsets: lateWhiteboard ? [0, 2, 4, 5.5] : [0, 2, 4, 6] }
+          : undefined
+      }
       seekRevision={seekRevision}
       deferNewVisual={deferNewVisual}
       loading={loading}
@@ -1065,17 +1102,31 @@ test.each([
   await act(async () =>
     complete({
       scene,
-      motion: [
-        { effect: 'focus', quote: 'Ora', targets: ['item:0'] },
-        ...(mode === 'backward seek'
-          ? [{ effect: 'focus' as const, quote: 'il', targets: ['item:0'] }]
-          : []),
-        { effect: 'focus', quote: 'segnale', targets: ['item:1'] },
-      ],
+      motion: lateWhiteboard
+        ? []
+        : [
+            { effect: 'focus', quote: 'Ora', targets: ['item:0'] },
+            ...(mode === 'backward seek'
+              ? [{ effect: 'focus' as const, quote: 'il', targets: ['item:0'] }]
+              : []),
+            { effect: 'focus', quote: 'segnale', targets: ['item:1'] },
+          ],
     })
   );
   const title = () => container.querySelector('.scene-host h2')?.textContent;
   expect(title()).toBeUndefined();
+  if (lateWhiteboard) {
+    tick(4.49);
+    // The aligned recording arrives after crossing the estimated cue, before the next paint.
+    heard = 4.6;
+    useAlignment = true;
+    rerender(view());
+    tick(4.6);
+    expect(title()).toBeUndefined();
+    tick(5.5);
+    expect(title()).toBe(scene.title);
+    return;
+  }
   if (mode === 'pause') {
     rerender(view(0, false));
     expect(title()).toBeUndefined();

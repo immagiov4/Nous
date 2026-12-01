@@ -328,6 +328,14 @@ test('keeps a generated whiteboard on both the estimated and recorded opening cl
     whiteboardHasDeadStage({
       spec: scene.geometryStudio.spec,
       cues: scene.studioCues,
+      starts: estimated,
+      durationMs: automaticDuration(scene),
+    })
+  ).toBe(false);
+  expect(
+    whiteboardHasDeadStage({
+      spec: scene.geometryStudio.spec,
+      cues: scene.studioCues,
       starts: recorded,
       durationMs: 39650,
     })

@@ -187,16 +187,19 @@ test('shows one whiteboard heading in the lesson player before the aligned first
     alignment: { status: 'aligned', onsets: [0, 0.3, 0.7, 4, 5, 8] },
   });
   const drawing = () => container.querySelector('[data-studio=diagram] svg');
-  await waitFor(() => {
-    tick(0);
-    expect(drawing()).not.toBeNull();
-  });
+  tick(0);
+  // The composed player loads its studio renderer through React.lazy.
+  await waitFor(() => expect(drawing()).not.toBeNull());
   expect(container.querySelector('.scene h2')?.textContent).toBe('The transmission');
   expect(drawing()?.querySelector('path')).toBeNull();
   tick(3.999);
   expect(drawing()?.querySelector('path')).toBeNull();
   tick(4.001);
   expect(drawing()?.getAttribute('aria-label')).toBe('The transmission. Ada');
+  tick(7.999);
+  expect(drawing()?.getAttribute('aria-label')).toBe('The transmission. Ada');
+  tick(8.001);
+  expect(drawing()?.getAttribute('aria-label')).toContain('Bruno');
 });
 
 test.each([
