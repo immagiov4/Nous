@@ -992,6 +992,7 @@ test.each([
   'backward seek',
   'seek buffering',
   'seek to cue',
+  'audio start fails',
 ] as const)('shows a late visual at its next spoken cue (%s)', async mode => {
   vi.mocked(useShouldAnimate).mockReturnValue(false);
   const frames = new Map<number, FrameRequestCallback>();
@@ -1034,7 +1035,7 @@ test.each([
       frames.clear();
       for (const callback of callbacks) callback(0);
     });
-  const view = (seekRevision = 0, deferNewVisual = true, loading = false) => (
+  const view = (seekRevision = 0, deferNewVisual = true, loading = false, duration = 8) => (
     <LessonPlaybackStage
       lessonKey="lesson-key"
       block={block}
@@ -1045,7 +1046,7 @@ test.each([
           sectionContentBlocks: sources,
         } as WorkspaceReaderContentModel
       }
-      duration={8}
+      duration={duration}
       time={heard}
       readTime={() => heard}
       alignment={{ status: 'aligned', onsets: [0, 2, 4, 6] }}
@@ -1060,6 +1061,7 @@ test.each([
     heard = 7;
     rerender(view(1, true, true));
   }
+  if (mode === 'audio start fails') rerender(view(0, true, true, 0));
   await act(async () =>
     complete({
       scene,
@@ -1083,7 +1085,9 @@ test.each([
     heard = 7;
     rerender(view(1));
   }
-  if (mode === 'seek to cue') {
+  if (mode === 'audio start fails') {
+    rerender(view(0, false, false, 0));
+  } else if (mode === 'seek to cue') {
     heard = 6;
     rerender(view(1, true, true));
     expect(title()).toBeUndefined();
