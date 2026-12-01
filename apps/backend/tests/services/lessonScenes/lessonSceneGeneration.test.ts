@@ -771,7 +771,38 @@ test.each([
   ]);
 });
 
-test('requires a visual for a catalog handoff with an existing form', async () => {
+test.each([
+  false,
+  true,
+])('requires a visual for a catalog handoff (after value review: %s)', async afterReview => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock.mockResolvedValueOnce({ studio: 'none', imageFit: false });
+  if (afterReview) {
+    generateStructuredOutputMock
+      .mockResolvedValueOnce(compositeWhiteboard())
+      .mockResolvedValueOnce({ supported: true, addsMeaning: false });
+  } else {
+    generateStructuredOutputMock.mockResolvedValueOnce({ route: 'other', reason: 'existing-form' });
+  }
+  generateStructuredOutputMock.mockResolvedValueOnce({
+    ...sceneDraft(compositeWhiteboardSource),
+    type: 'text',
+    items: [],
+  });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: compositeWhiteboardSource,
+      studioNarration: compositeWhiteboardSource,
+      allowTextFallback: true,
+      requireWhiteboardValue: true,
+      allowedSceneTypes: ['concepts', 'flowchart', 'geometry'],
+    })
+  ).resolves.toMatchObject({ kind: 'invalid' });
+});
+
+test('keeps narration when a whiteboard handoff has no available visual form', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
@@ -783,9 +814,9 @@ test('requires a visual for a catalog handoff with an existing form', async () =
       ...whiteboardInput,
       allowTextFallback: true,
       requireWhiteboardValue: true,
-      allowedSceneTypes: ['concepts', 'flowchart', 'geometry'],
+      allowedSceneTypes: ['geometry'],
     })
-  ).resolves.toMatchObject({ kind: 'invalid' });
+  ).resolves.toEqual({ kind: 'text' });
 });
 
 test('keeps a meaningful spatial plan on the whiteboard even without group links', async () => {
@@ -7485,6 +7516,44 @@ test('keeps a valid text-only recovery after an invalid playback studio response
   });
   expect(result?.scene).toBeUndefined();
   expect(result?.textOnlyRanges).toEqual([{ start: 0, end: speech.length }]);
+});
+
+test('preserves a catalog handoff across correction of a playback scene', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const speech = 'Ada consegna il modulo a Bruno. Carla consegna una copia a Bruno.';
+  const draft = {
+    ...sceneDraft(speech),
+    type: 'flowchart',
+    items: [],
+    diagram: {
+      nodes: ['Ada', 'Carla', 'Bruno'].map(label => ({
+        id: label.toLowerCase(),
+        label,
+        kind: 'step',
+      })),
+      edges: [
+        { from: 'ada', to: 'bruno', label: '', kind: 'call', evidence: 'il modulo a Bruno' },
+        { from: 'carla', to: 'bruno', label: '', kind: 'call', evidence: 'una copia a Bruno' },
+      ],
+    },
+  };
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'existing-form' })
+    .mockResolvedValueOnce({ ...draft, diagram: null })
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'no-visual-value' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValue({ plans: [{ chunk: 0, events: [], reason: 'Static' }] });
+
+  const result = await prepareQuantitativePlayback(speech, {
+    studioLanguage: 'Italiano',
+    requireWhiteboardValue: true,
+    allowedSceneTypes: ['concepts', 'flowchart', 'geometry'],
+    allowedGeometryStudios: ['diagram'],
+  });
+  expect(result?.scene).toMatchObject({ type: 'flowchart' });
+  expect(result?.textOnlyRanges).toBeUndefined();
 });
 
 test.each([
