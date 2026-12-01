@@ -101,8 +101,11 @@ async function wideStudioKeepsPassageHeadingAccessible(page: Page, baseUrl: stri
   await page.setViewportSize({ width: 2000, height: 1025 });
   await page.goto(`${baseUrl}tests/fixtures/captionRows.html?layout=studio`);
   await seek.waitFor();
-  const active = page.locator('.caption-word[aria-current="true"]');
   await seek.fill('4');
+  await page
+    .locator('.caption-word[aria-current="true"]')
+    .filter({ hasText: /^radius$/ })
+    .waitFor({ state: 'attached' });
   const output =
     page.context().browser()?.browserType().name() === 'chromium'
       ? process.env.CAPTION_STUDIO_EVIDENCE
@@ -129,7 +132,6 @@ async function wideStudioKeepsPassageHeadingAccessible(page: Page, baseUrl: stri
     };
   });
   assert(clearance.below >= clearance.spacing, 'Leave a full stage spacing unit below captions');
-  assert.equal(await active.textContent(), 'radius');
 
   for (const viewport of [
     { width: 1600, height: 1025 },
