@@ -26,7 +26,9 @@ import {
   claimNextStep,
   createPostgresWorkflowIntegrationContext,
   definitionBoundary,
+  registeredStepWorkflow,
   setupPostgresWorkflowIntegrationContext,
+  stepMaterialization,
   teardownPostgresWorkflowIntegrationContext,
 } from '../persistence/postgresWorkflowStore.integration.fixture.js';
 
@@ -198,11 +200,26 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         .post(`${url}/blocks/0/prepare`)
         .send({ lessonKey, voice: 'Puck' });
       expect(newNarration.status).toBe(202);
+      const unrelated = registeredStepWorkflow('playback-test-unrelated', 'prepare');
+      const unrelatedInput = { content: 'Other queued work' };
+      const unrelatedRunId = randomUUID();
+      await store.createRun({
+        id: unrelatedRunId,
+        input: unrelatedInput,
+        config: unrelated.executionDefaults,
+        definitionHash: unrelated.definitionHash,
+        definitionHashVersion: unrelated.definitionHashVersion,
+        materialization: stepMaterialization(unrelatedInput, 'prepare'),
+        projectId,
+        requestKey: randomUUID(),
+        userId,
+        workflowId: unrelated.id,
+      });
       const claimWhenAlone = () =>
         store.steps.claimNext({
           leaseMs: 60_000,
           playbackPreparation: 'narration-first',
-          supportedDefinitions: [definitionBoundary(definition)],
+          supportedDefinitions: [definitionBoundary(definition), definitionBoundary(unrelated)],
           workerId: 'playback-observations-worker',
         });
       const narrationClaim = await claimWhenAlone();
@@ -215,6 +232,8 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         (await runWorkflowStepClaim({ registry, claim: visualClaim, services, store })).status
       ).toBe('checkpointed');
       expect((await runStep(visualRunId)).status).toBe('checkpointed');
+      expect((await claimWhenAlone())?.runId).toBe(unrelatedRunId);
+      await store.cancellation.request({ runId: unrelatedRunId, userId });
       const complete = await request(app).get(url);
       expect(complete.status).toBe(200);
       expect(complete.body.blocks[0].audio).toEqual(during.body.block.audio);
