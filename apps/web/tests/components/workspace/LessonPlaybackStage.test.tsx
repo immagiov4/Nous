@@ -991,6 +991,7 @@ test.each([
   'forward seek',
   'backward seek',
   'seek buffering',
+  'seek to cue',
 ] as const)('shows a late visual at its next spoken cue (%s)', async mode => {
   vi.mocked(useShouldAnimate).mockReturnValue(false);
   const frames = new Map<number, FrameRequestCallback>();
@@ -1082,7 +1083,13 @@ test.each([
     heard = 7;
     rerender(view(1));
   }
-  if (mode === 'forward seek' || mode === 'seek buffering') {
+  if (mode === 'seek to cue') {
+    heard = 6;
+    rerender(view(1, true, true));
+    expect(title()).toBeUndefined();
+    heard = 6.1;
+    rerender(view(1));
+  } else if (mode === 'forward seek' || mode === 'seek buffering') {
     tick(7.5);
     expect(title()).toBeUndefined();
     rerender(view(1, false));
