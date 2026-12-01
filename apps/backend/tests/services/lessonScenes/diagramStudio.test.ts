@@ -474,11 +474,18 @@ function timingScene(paused: string, anchors: string[], durationMs: number) {
   } as const;
 }
 
-test('rejects a blank stage before a late first cue', () => {
-  const text = `${'pausa '.repeat(30)}Prima. Seconda. Terza.`;
+test.each([
+  { wordsBefore: 8, problems: [] },
+  { wordsBefore: 9, problems: ['dead-stage'] },
+  { wordsBefore: 30, problems: ['dead-stage'] },
+])('checks the blank lead-in before a whiteboard cue after $wordsBefore words', ({
+  wordsBefore,
+  problems,
+}) => {
+  const text = `${'pausa '.repeat(wordsBefore)}Prima. Seconda. Terza.`;
   expect(
     checkAlgorithmGeometry(timingScene(text, ['Prima.', 'Seconda.', 'Terza.'], 20_000), phone)
-  ).toContain('dead-stage');
+  ).toEqual(problems);
 });
 
 test('keeps a complete diagram during long explanations between and after cues', () => {

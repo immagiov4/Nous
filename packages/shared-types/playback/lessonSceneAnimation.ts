@@ -117,7 +117,10 @@ export function cueTimes(text: string, cues: readonly Partial<StudioNarrationCue
     }
     previous = offset;
     previousAnchor = cue.anchor;
-    return (text.slice(0, offset).match(/\S+/g)?.length ?? 0) * interactionTiming.wordMs;
+    const wordsBefore = text.slice(0, offset).match(/\S+/gu)?.length ?? 0;
+    // A quotation can start after punctuation within the same spoken token.
+    const insideWord = /\S/u.test(text[offset - 1] ?? '') && /\S/u.test(text[offset] ?? '');
+    return (wordsBefore - Number(insideWord)) * interactionTiming.wordMs;
   });
 }
 

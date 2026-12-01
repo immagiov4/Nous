@@ -73,7 +73,8 @@ export function isPlayableWhiteboard(spec: WhiteboardSpec) {
   if (spec.callouts.some(callout => !nodes.has(callout.target) && !links.has(callout.target)))
     return false;
   const dependencies = new Map<string, string[]>();
-  for (const node of spec.nodes) dependencies.set(node.id, node.parent ? [node.parent] : []);
+  // Containment reserves space from the start. The member and its region can be named separately.
+  for (const node of spec.nodes) dependencies.set(node.id, []);
   for (const link of spec.links) dependencies.set(link.id, [link.from, link.to]);
   for (const callout of spec.callouts) dependencies.set(callout.id, [callout.target]);
   if (dependencies.size !== spec.nodes.length + spec.links.length + spec.callouts.length)

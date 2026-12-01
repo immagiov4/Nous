@@ -177,6 +177,8 @@ Sources: [packages/shared-types/lessonPlaybackSchema.ts:127-160](https://github.
 
 The general diagram reader checks each narrated pose at the supported viewport sizes. Circle, curve, ray and arrow geometry comes from its stored specification. Drawings count crossings in stage coordinates and reject off-stage geometry before sampling strokes. Structured boards validate connector, caption, padding and stage-coverage geometry. Playback uses the saved cues and the existing catalog fallback when the board cannot fit. A clipped playback window shows earlier cues in their settled state and starts each remaining stroke at its cue. The plane and whiteboard forms are opt-in and use the same versioned diagram contract.
 
+Structured whiteboards reveal each entity at its first spoken reference. An unnamed entity shares the cue of the closest named entity it belongs with. A connector can appear once both endpoints are visible. A short introduction can leave the stage blank. If the first cue exceeds the existing two-second lead-in limit, generation requests a repair and uses the catalog if the proposal still fails.
+
 New structured boards need a relation expressed by their boxes and regions. Selection logs `stage: structure` with the decision ID for a board that fails this check, such as a container with a single item and no other relation. Free drawings proceed through the geometry and timing checks to source review. Layout rejections record the first failing viewport.
 
 Saved text-only boards and single-card boards with a callout keep their previous scale so the reader has room for their emphasis marks and callouts.

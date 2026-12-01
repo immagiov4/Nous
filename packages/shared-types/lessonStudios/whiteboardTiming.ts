@@ -92,7 +92,8 @@ export function whiteboardHasDeadStage({
   for (const [index, startMs] of starts.entries()) {
     const next = starts[index + 1] ?? durationMs;
     // Distinct words can share one recorded onset.
-    const simultaneousCues = allowPartial && index + 1 < starts.length && next === startMs;
+    const simultaneousCues =
+      (allowPartial || spec.kind === 'whiteboard') && index + 1 < starts.length && next === startMs;
     if (!Number.isFinite(startMs) || startMs < 0 || (next <= startMs && !simultaneousCues))
       return true;
     const cue = cues[index];
