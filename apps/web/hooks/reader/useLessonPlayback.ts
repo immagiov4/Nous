@@ -204,26 +204,20 @@ async function readSavedRecording(
 
 type PendingPreparation = Extract<PreparationResponse, { runId: string }>;
 
-function consumeAudioCheckpoint(response: PendingPreparation, observedRunIds: Set<string>) {
-  const repeated = observedRunIds.has(response.runId);
-  observedRunIds.add(response.runId);
-  return repeated ? { ...response, audioCheckpoint: false } : response;
-}
-
 async function observePreparation({
   response,
   target,
   runs,
   blockIndex,
   signal,
+  repeatedRun,
 }: {
-  response: Omit<PendingPreparation, 'audioCheckpoint'> & {
-    audioCheckpoint?: boolean;
-  };
+  response: PendingPreparation;
   target: Parameters<typeof prepareLessonPlayback>[0];
   runs: PreparationRuns;
   blockIndex: number;
   signal: AbortSignal;
+  repeatedRun: boolean;
 }) {
   const run: PreparationRun = {
     runId: response.runId,
@@ -235,7 +229,9 @@ async function observePreparation({
   try {
     await waitForLessonPlayback(response.runId, target.projectId, signal, {
       optionalPreparation: response.voice !== target.voice || response.visualOnly,
-      allowEarlyPersistence: response.audioCheckpoint ?? response.created === true,
+      allowEarlyPersistence:
+        !repeatedRun && (response.audioCheckpoint ?? response.created === true),
+      ...(repeatedRun && { waitBeforeFirstRead: true }),
     });
     tracePlayback('preparation', blockIndex, attachedAt, {
       stage: 'server',
@@ -278,12 +274,15 @@ async function submitPreparation(
   let response = await request();
   while ('runId' in response || requestSignal !== listener.signal) {
     if ('runId' in response) {
+      const repeatedRun = observedRunIds.has(response.runId);
+      observedRunIds.add(response.runId);
       const recorded = await observePreparation({
-        response: consumeAudioCheckpoint(response, observedRunIds),
+        response,
         target,
         runs,
         blockIndex,
         signal: serverSignal,
+        repeatedRun,
       });
       runs.active = undefined;
       if (recorded) {

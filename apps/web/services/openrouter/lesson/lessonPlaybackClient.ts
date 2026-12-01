@@ -16,6 +16,7 @@ import {
   isTransientWorkflowPollError,
   pollWorkflow,
   readWorkflowPollJson,
+  waitForNextWorkflowPoll,
 } from '../transport/workflowClientTransport.ts';
 
 const PLAYBACK_ERROR = 'Impossibile preparare l’ascolto della lezione. Riprova.';
@@ -138,10 +139,20 @@ export const waitForLessonPlayback = async (
   runId: string,
   projectId: string,
   signal: AbortSignal,
-  options: boolean | { optionalPreparation?: boolean; allowEarlyPersistence?: boolean } = {}
+  options:
+    | boolean
+    | {
+        optionalPreparation?: boolean;
+        allowEarlyPersistence?: boolean;
+        waitBeforeFirstRead?: boolean;
+      } = {}
 ) => {
-  const { optionalPreparation = false, allowEarlyPersistence = !optionalPreparation } =
-    typeof options === 'boolean' ? { optionalPreparation: options } : options;
+  const {
+    optionalPreparation = false,
+    allowEarlyPersistence = !optionalPreparation,
+    waitBeforeFirstRead = false,
+  } = typeof options === 'boolean' ? { optionalPreparation: options } : options;
+  if (waitBeforeFirstRead) await waitForNextWorkflowPoll(signal);
   let changed = false;
   let wake: (() => void) | undefined;
   const notify = () => {

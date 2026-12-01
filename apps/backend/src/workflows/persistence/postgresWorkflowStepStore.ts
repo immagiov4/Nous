@@ -232,7 +232,7 @@ export class PostgresWorkflowStepStore {
 
   async claimNext(input: {
     leaseMs: number;
-    skipPlaybackVisualPreparation?: boolean;
+    playbackVisualPreparation?: 'skip' | 'last';
     supportedDefinitions: readonly WorkflowDefinitionBoundary[];
     workerId: string;
   }): Promise<WorkflowStepClaim | null> {
@@ -270,6 +270,13 @@ export class PostgresWorkflowStepStore {
           run.user_id
         from public.workflow_node_runs node
         join public.workflow_runs run on run.id = node.run_id
+        cross join lateral (
+          select run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID} and (
+            node.node_definition_id = 'prepare-visuals'
+            or (node.node_definition_id = 'prepare-synchronized-block'
+              and node.input->>'visualOnly' is not distinct from 'true')
+          ) as optional_visual
+        ) playback
         left join lateral (
           select attempt.attempt_number, attempt.error
           from public.workflow_node_attempts attempt
@@ -284,15 +291,7 @@ export class PostgresWorkflowStepStore {
           and node.attempt_count < node.max_attempts
           and run.status in ('queued', 'running')
           and not run.cancellation_requested
-          and (
-            not ${input.skipPlaybackVisualPreparation ?? false}
-            or run.workflow_id <> ${LESSON_PLAYBACK_WORKFLOW_ID}
-            or (
-              node.node_definition_id <> 'prepare-visuals'
-              and (node.node_definition_id <> 'prepare-synchronized-block'
-                or node.input->>'visualOnly' is distinct from 'true')
-            )
-          )
+          and not (${input.playbackVisualPreparation === 'skip'} and playback.optional_visual)
           and exists (
             select 1
             from unnest(
@@ -304,7 +303,8 @@ export class PostgresWorkflowStepStore {
               and supported.definition_hash = run.definition_hash
               and supported.definition_hash_version = run.definition_hash_version
           )
-        order by node.available_at, node.created_at, node.run_id, node.node_instance_id
+        order by (${input.playbackVisualPreparation === 'last'} and playback.optional_visual),
+          node.available_at, node.created_at, node.run_id, node.node_instance_id
         for update of node skip locked
         limit 1
       `;

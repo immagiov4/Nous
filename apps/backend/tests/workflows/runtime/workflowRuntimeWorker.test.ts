@@ -349,6 +349,7 @@ describe('workflow runtime worker', () => {
     expect(store.steps.claimNext).toHaveBeenCalledOnce();
     expect(store.steps.claimNext).toHaveBeenCalledWith({
       leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+      playbackVisualPreparation: 'last',
       supportedDefinitions,
       workerId: 'worker-1',
     });
@@ -867,9 +868,7 @@ describe('workflow runtime worker', () => {
     const wakeSource = new FakeWakeSource();
     const queued = ['visual 1', 'visual 2'];
     vi.mocked(store.steps.claimNext).mockImplementation(async options => {
-      const skipVisual =
-        'skipPlaybackVisualPreparation' in options &&
-        options.skipPlaybackVisualPreparation === true;
+      const skipVisual = options.playbackVisualPreparation === 'skip';
       const index = queued.findIndex(text => !skipVisual || !text.startsWith('visual'));
       if (index < 0) return null;
       const [text] = queued.splice(index, 1);
@@ -895,6 +894,41 @@ describe('workflow runtime worker', () => {
       expect(started).toEqual(['visual 1', 'narration']);
     } finally {
       finishVisual();
+      await worker.stop();
+    }
+  });
+
+  test('a single worker slot starts queued narration first and then runs the visual', async () => {
+    const started: string[] = [];
+    const { definition, registry } = registerStepWorkflow(async text => {
+      started.push(text);
+      return text;
+    });
+    const store = makeStore();
+    const queued = ['visual', 'narration'];
+    vi.mocked(store.steps.claimNext).mockImplementation(async options => {
+      if (!queued.length) return null;
+      const narration = queued.indexOf('narration');
+      const index = options.playbackVisualPreparation === 'last' && narration >= 0 ? narration : 0;
+      const [text] = queued.splice(index, 1);
+      return makeClaim(definition, 'worker-1', { input: { text }, runId: crypto.randomUUID() });
+    });
+    const worker = createWorkflowRuntimeWorker({
+      onLoopError: vi.fn(),
+      pollIntervalMs: POLL_INTERVAL_MS,
+      reconcileUnavailableDefinitions: reconcileAvailableDefinitions,
+      registry,
+      services: {},
+      stepConcurrency: 1,
+      store,
+      wakeSource: new FakeWakeSource(),
+      workerId: 'worker-1',
+    });
+    await worker.start();
+    try {
+      await vi.waitFor(() => expect(started).toHaveLength(2));
+      expect(started).toEqual(['narration', 'visual']);
+    } finally {
       await worker.stop();
     }
   });

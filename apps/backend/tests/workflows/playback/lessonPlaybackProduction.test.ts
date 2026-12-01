@@ -316,8 +316,9 @@ test.each([
 
 test.each([
   { voice: 'Kore', queuesVisual: true },
-  { voice: 'Puck', queuesVisual: false },
-] as const)('starts automatic visuals only for the first saved voice ($voice)', async ({
+  { voice: 'Puck', queuesVisual: true },
+  { voice: 'Zephyr', queuesVisual: false },
+] as const)('starts automatic visuals for the requested saved voice ($voice)', async ({
   voice,
   queuesVisual,
 }) => {

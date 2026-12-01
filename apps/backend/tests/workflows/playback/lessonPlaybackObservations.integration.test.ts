@@ -189,14 +189,32 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       }
       const visualOnReservedSlot = await store.steps.claimNext({
         leaseMs: 60_000,
-        skipPlaybackVisualPreparation: true,
+        playbackVisualPreparation: 'skip',
         supportedDefinitions: [definitionBoundary(definition)],
         workerId: 'playback-observations-worker',
       });
       expect(visualOnReservedSlot).toBeNull();
-      for (const _step of ['prepare-visuals', 'persist-visuals']) {
-        expect((await runStep(visualRunId)).status).toBe('checkpointed');
-      }
+      const newNarration = await request(app)
+        .post(`${url}/blocks/0/prepare`)
+        .send({ lessonKey, voice: 'Puck' });
+      expect(newNarration.status).toBe(202);
+      const claimWhenAlone = () =>
+        store.steps.claimNext({
+          leaseMs: 60_000,
+          playbackVisualPreparation: 'last',
+          supportedDefinitions: [definitionBoundary(definition)],
+          workerId: 'playback-observations-worker',
+        });
+      const narrationClaim = await claimWhenAlone();
+      expect(narrationClaim?.runId).toBe(newNarration.body.runId);
+      await store.cancellation.request({ runId: newNarration.body.runId, userId });
+      const visualClaim = await claimWhenAlone();
+      expect(visualClaim?.runId).toBe(visualRunId);
+      if (!visualClaim) throw new Error('Expected the playback visual workflow step.');
+      expect(
+        (await runWorkflowStepClaim({ registry, claim: visualClaim, services, store })).status
+      ).toBe('checkpointed');
+      expect((await runStep(visualRunId)).status).toBe('checkpointed');
       const complete = await request(app).get(url);
       expect(complete.status).toBe(200);
       expect(complete.body.blocks[0].audio).toEqual(during.body.block.audio);

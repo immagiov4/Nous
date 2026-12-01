@@ -177,7 +177,7 @@ test('only releases the saved-audio checkpoint once while the same run is return
     .map(([, , , options]) => options);
   expect(waits).toEqual([
     { allowEarlyPersistence: true, optionalPreparation: undefined },
-    { allowEarlyPersistence: false, optionalPreparation: undefined },
+    { allowEarlyPersistence: false, optionalPreparation: undefined, waitBeforeFirstRead: true },
   ]);
   expect(audio.start).toHaveBeenCalledOnce();
 });

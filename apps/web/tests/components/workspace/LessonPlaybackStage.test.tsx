@@ -985,6 +985,122 @@ test('keeps waiting for a visual when the same passage receives word alignment',
   expect(prepareLessonPlaybackVisual).toHaveBeenCalledOnce();
 });
 
+test('shows a visual received during narration at its next spoken cue', async () => {
+  vi.mocked(useShouldAnimate).mockReturnValue(false);
+  const frames = new Map<number, FrameRequestCallback>();
+  let frameId = 0;
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
+    frames.set(++frameId, callback);
+    return frameId;
+  });
+  vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(id => frames.delete(id));
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    width: 100,
+  } as DOMRect);
+  const sources = [{ type: 'markdown' as const, markdown: 'Ora arriva il segnale.' }];
+  const [block] = segmentLessonPlayback(sources);
+  const scene: LessonScene = {
+    type: 'steps',
+    title: 'Rilevamento',
+    body: '',
+    quote: '',
+    note: '',
+    groups: [],
+    items: [
+      { label: 'Attesa', detail: '', icon: '' },
+      { label: 'Segnale', detail: '', icon: '' },
+    ],
+  };
+  let complete!: (prepared: LessonPlaybackBlock['prepared']) => void;
+  vi.mocked(prepareLessonPlaybackVisual)
+    .mockReset()
+    .mockReturnValue(
+      new Promise(resolve => {
+        complete = resolve;
+      })
+    );
+  let heard = 3;
+  const tick = (time: number) =>
+    act(() => {
+      heard = time;
+      const callbacks = [...frames.values()];
+      frames.clear();
+      for (const callback of callbacks) callback(0);
+    });
+  const { container } = render(
+    <LessonPlaybackStage
+      lessonKey="lesson-key"
+      block={block}
+      content={
+        {
+          projectId: 'project',
+          activeSectionId: 'section',
+          sectionContentBlocks: sources,
+        } as WorkspaceReaderContentModel
+      }
+      duration={8}
+      time={heard}
+      readTime={() => heard}
+      alignment={{ status: 'aligned', onsets: [0, 2, 4, 6] }}
+      deferNewVisual
+    />
+  );
+  await waitFor(() => expect(prepareLessonPlaybackVisual).toHaveBeenCalledOnce());
+  await act(async () =>
+    complete({
+      scene,
+      motion: [
+        { effect: 'focus', quote: 'Ora', targets: ['item:0'] },
+        { effect: 'focus', quote: 'segnale', targets: ['item:1'] },
+      ],
+    })
+  );
+  tick(5.9);
+  expect(container.querySelector('.scene-host h2')).toBeNull();
+  tick(6);
+  expect(container.querySelector('.scene-host h2')?.textContent).toBe(scene.title);
+  expect(prepareLessonPlaybackVisual).toHaveBeenCalledOnce();
+});
+
+test('retries a missing visual with the saved spoken-math narration', async () => {
+  const sources = [{ type: 'markdown' as const, markdown: 'Ora leggiamo $x=2$.' }];
+  const [raw] = segmentLessonPlayback(sources);
+  const saved = {
+    ...raw,
+    prepared: { motion: [], spokenMath: [{ formula: '$x=2$', spoken: 'ics uguale due' }] },
+  };
+  const narration = resolvePlaybackNarration(saved).speech;
+  expect(narration).toContain('ics uguale due');
+  vi.mocked(prepareLessonPlaybackVisual)
+    .mockReset()
+    .mockImplementationOnce(async ({ block }) => {
+      if (block.speech !== narration) throw new Error('Playback visual source changed.');
+      return { motion: [], textOnlyRanges: [{ start: 0, end: narration.length }] };
+    });
+  render(
+    <LessonPlaybackStage
+      lessonKey="lesson-key"
+      block={saved}
+      content={
+        {
+          projectId: 'project',
+          activeSectionId: 'section',
+          sectionContentBlocks: sources,
+        } as WorkspaceReaderContentModel
+      }
+      duration={8}
+      time={2}
+      deferNewVisual
+    />
+  );
+  await waitFor(() =>
+    expect(prepareLessonPlaybackVisual).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ block: { id: saved.id, speech: narration } }),
+      expect.any(AbortSignal)
+    )
+  );
+});
+
 test.each([
   'missing',
   'quote',

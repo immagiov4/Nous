@@ -116,7 +116,7 @@ test('retains the active visual-only mode when an audio request joins it', async
   expect(JSON.parse(init.body)).toEqual({ lessonKey: 'a'.repeat(64), voice: 'Kore' });
 });
 
-test('samples the remaining listening time before each authenticated dispatch', async () => {
+test('resamples the remaining listening time every time the transport invokes beforeSend', async () => {
   const leadTimes: number[] = [];
   let leadTimeMs = 5000;
   fetchMock.mockImplementationOnce(async (_url, init, options) => {
@@ -231,7 +231,7 @@ test('a joined preparation can wait for the block key to be released', async () 
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
-test('a different voice can check for narration when the joined run still has visuals pending', async () => {
+test('releases the saved narration checkpoint while the joined run has visuals pending', async () => {
   const saved = await completed().json();
   saved.state.run.status = 'running';
   saved.state.nodes = [
@@ -245,6 +245,19 @@ test('a different voice can check for narration when the joined run still has vi
   });
   const elapsed = vi.advanceTimersByTimeAsync(0).then(() => 'waiting for visuals');
   await expect(Promise.race([waiting.then(() => 'saved'), elapsed])).resolves.toBe('saved');
+});
+
+test('waits a poll interval before reading a repeated saved-audio run', async () => {
+  fetchMock.mockResolvedValueOnce(completed());
+  const pending = waitForLessonPlayback('run', 'project', new AbortController().signal, {
+    allowEarlyPersistence: false,
+    waitBeforeFirstRead: true,
+  });
+  await vi.advanceTimersByTimeAsync(999);
+  expect(fetchMock).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  await expect(pending).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledOnce();
 });
 
 test('an optional visual releases audio only after terminal cleanup', async () => {
