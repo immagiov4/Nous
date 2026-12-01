@@ -48,7 +48,6 @@ export const prepareLessonPlaybackVisual = async (
   const listener = { signal };
   const queuedAt = performance.now();
   const prepare = async () => {
-    const queueWaitMs = performance.now() - queuedAt;
     const sessionId = globalThis.crypto?.randomUUID?.();
     const request = {
       projectId: target.projectId,
@@ -58,15 +57,15 @@ export const prepareLessonPlaybackVisual = async (
       voice: DEFAULT_TTS_VOICE,
       visualOnly: true,
       decision: sessionId
-        ? () => ({
+        ? {
             sessionId,
             epoch: 0,
             blockIndex: playback.blocks.indexOf(block),
             leadTimeMs: null,
             horizonSeconds: 0,
             concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
-            queueWaitMs,
-          })
+            queueWaitMs: performance.now() - queuedAt,
+          }
         : undefined,
     };
     const submit = () => {
@@ -75,10 +74,12 @@ export const prepareLessonPlaybackVisual = async (
     };
     let result = await submit();
     while ('runId' in result) {
-      await waitForLessonPlayback(result.runId, target.projectId, new AbortController().signal, {
-        optionalPreparation: result.created === false && !result.visualOnly,
-        allowEarlyPersistence: result.created === true,
-      });
+      await waitForLessonPlayback(
+        result.runId,
+        target.projectId,
+        new AbortController().signal,
+        result.created === false && !result.visualOnly
+      );
       result = await submit();
     }
     const prepared = result.block.prepared;

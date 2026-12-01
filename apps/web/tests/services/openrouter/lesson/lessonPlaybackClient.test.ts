@@ -204,6 +204,22 @@ test('a joined preparation can wait for the block key to be released', async () 
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
+test('a different voice can check for narration when the joined run still has visuals pending', async () => {
+  const saved = await completed().json();
+  saved.state.run.status = 'running';
+  saved.state.nodes = [
+    { definitionId: 'persist-block', status: 'completed' },
+    { definitionId: 'prepare-visuals', status: 'running' },
+  ];
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(saved)));
+  const waiting = waitForLessonPlayback('run', 'project', new AbortController().signal, {
+    optionalPreparation: true,
+    allowEarlyPersistence: true,
+  });
+  const elapsed = vi.advanceTimersByTimeAsync(0).then(() => 'waiting for visuals');
+  await expect(Promise.race([waiting.then(() => 'saved'), elapsed])).resolves.toBe('saved');
+});
+
 test('an optional visual releases audio only after terminal cleanup', async () => {
   const cleaning = await completed().json();
   cleaning.state.run.status = 'failed';

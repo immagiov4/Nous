@@ -1418,10 +1418,11 @@ test('an underrun waits for the existing preparation and resumes at the next cli
     stage: 'server',
     runId: 'later-run',
   });
-  const decision = vi
+  const pendingDecision = vi
     .mocked(prepareLessonPlayback)
     .mock.calls.find(([request]) => request.blockId === '2')?.[0]
-    .decision?.();
+    .decision;
+  const decision = typeof pendingDecision === 'function' ? pendingDecision() : pendingDecision;
   expect(decision).toMatchObject({
     sessionId: expect.any(String),
     epoch: expect.any(Number),
