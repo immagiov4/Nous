@@ -8,45 +8,86 @@ import type { WorkspaceReaderContentModel } from '../../components/workspace/she
 import '../../styles/app.css';
 
 const acousticFollow = new URLSearchParams(location.search).has('follow');
+const layout = new URLSearchParams(location.search).get('layout');
 const sources = [
   {
     type: 'markdown' as const,
-    markdown: new URLSearchParams(location.search).has('short')
-      ? 'Una frase breve.'
-      : Array.from({ length: 12 }, () =>
-          acousticFollow
-            ? 'Sincronizzazione rappresentazione elaborazione memorizzazione organizzazione comprensione.'
-            : 'La **memoria** conserva i dati del programma mentre il processore legge le istruzioni e aggiorna il risultato con `open`.'
-        ).join(' '),
+    markdown: layout
+      ? '## Measuring distance\n\nThe radius joins the center of the circle to its edge. Every point on the edge is the same distance from the center.'
+      : new URLSearchParams(location.search).has('short')
+        ? 'Una frase breve.'
+        : Array.from({ length: 12 }, () =>
+            acousticFollow
+              ? 'Sincronizzazione rappresentazione elaborazione memorizzazione organizzazione comprensione.'
+              : 'La **memoria** conserva i dati del programma mentre il processore legge le istruzioni e aggiorna il risultato con `open`.'
+          ).join(' '),
   },
 ];
 const block = {
   ...segmentLessonPlayback(sources)[0],
-  ...(new URLSearchParams(location.search).has('mobile')
+  ...(layout === 'studio'
     ? {
         prepared: {
           motion: [],
           scene: {
-            type: 'parts' as const,
-            title: 'Memoria e processore',
+            type: 'geometry' as const,
+            title: 'The unit circle',
             body: '',
             groups: [],
             quote: '',
             note: '',
-            items: [{ icon: 'point', label: 'Memoria', detail: 'Conserva i dati.' }],
+            items: [],
+            autoplay: true,
+            narration: 'The radius joins the center of the circle to its edge.',
+            studioCues: [{ anchor: 'The radius joins the center of the circle to its edge.' }],
+            geometryStudio: {
+              id: 'plane' as const,
+              spec: {
+                title: 'The unit circle',
+                x: [-2, 2] as [number, number],
+                y: [-2, 2] as [number, number],
+                grid: true,
+                layers: [
+                  {
+                    id: 'circle',
+                    type: 'circle' as const,
+                    center: [0, 0] as [number, number],
+                    radius: 1,
+                  },
+                ],
+                beats: [{ focus: ['circle'] }],
+              },
+            },
           },
         },
       }
-    : {}),
-  visuals: [
-    {
-      kind: 'markdown' as const,
-      markdown: '## Memoria e processore\n\nI dati accompagnano le istruzioni.',
-    },
-  ],
+    : new URLSearchParams(location.search).has('mobile')
+      ? {
+          prepared: {
+            motion: [],
+            scene: {
+              type: 'parts' as const,
+              title: 'Memoria e processore',
+              body: '',
+              groups: [],
+              quote: '',
+              note: '',
+              items: [{ icon: 'point', label: 'Memoria', detail: 'Conserva i dati.' }],
+            },
+          },
+        }
+      : {}),
+  visuals: layout
+    ? []
+    : [
+        {
+          kind: 'markdown' as const,
+          markdown: '## Memoria e processore\n\nI dati accompagnano le istruzioni.',
+        },
+      ],
 };
 const content = { isDarkMode: false, sectionContentBlocks: sources } as WorkspaceReaderContentModel;
-const durationSeconds = acousticFollow ? 18 : 60;
+const durationSeconds = layout ? 28 : acousticFollow ? 18 : 60;
 function Fixture() {
   const [dark, setDark] = useState(false);
   const [alignment, setAlignment] = useState<PlaybackWordAlignment | undefined>(

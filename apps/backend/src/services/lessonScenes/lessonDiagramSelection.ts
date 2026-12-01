@@ -106,7 +106,7 @@ const rootedPathGuide =
 const extractionDetails = [
   'For whiteboard give two to four short entity labels and one to three relations among them; code chooses the layout, order and timing. For example, replace a long noun phrase with a two-word label. Copy quantities, addresses, specific names and formulas accurately. List each displayed code or device identifier in identifiers. Keep every identifier complete and exact. Choose a short title without clipping a word. Labels may paraphrase or translate ordinary terms.',
   'Select arrow for stated direction, association for a nondirectional relationship, and contains from container to member. Captions are optional. On contains, use a caption only for a quantity attached to that membership, such as a duration. Choose a compact English iconConcept by meaning or omit it. If plane drawing is more helpful, use drawing for its geometry with illustrative grid coordinates. Show an example only if the passage states one.',
-  'Leave photos, physical appearance, anatomy, geographic maps and artwork to images. If imageUnavailable is true, the image attempt already failed and you may draw a supported relationship without inventing appearance. Leave a plain list or attribute comparison to the catalog. Avoid inventing facts or values. If feedback is present, correct that issue in the new proposal; the earlier draft is discarded.',
+  'Leave photos, physical appearance, anatomy, geographic maps and artwork to images. If imageUnavailable is true, the image attempt already failed and you may draw a supported relationship without inventing appearance. Leave a plain list, a single chain of steps, or an attribute comparison to the catalog. Avoid inventing facts or values. If feedback is present, correct that issue in the new proposal; the earlier draft is discarded.',
 ].join(' ');
 
 const reviewGuide = [
@@ -117,7 +117,8 @@ const reviewGuide = [
 
 const visualValueGuide = [
   'Choose a whiteboard when a teacher would draw a structure to show what happens, how parts fit or how something changes. Pick the central structure to explain; draw enough of it to make it easier to follow or reason about.',
-  'Use position, paths, nesting or changes across beats to show what the learner can follow by sight: where paths diverge or converge, the dependency between successive steps, what sits inside what, what changes across states, or how geometry fits on a plane. Use the structure the passage teaches, regardless of subject.',
+  'Use position, paths, nesting or changes across beats to show what the learner can follow by sight: where paths diverge, converge or loop, what sits inside what, what changes across states, or how geometry fits on a plane. Use the structure the passage teaches, regardless of subject.',
+  'For a box-and-link board, return route other with reason list-or-comparison for a two-entity exchange or a chain without branching or convergence, even with back-arrows or undirected associations. A box around unrelated entries, or a chain of boxes that each contain one item, also belongs to the catalog. Use containment when the members have other relationships or distinct membership across levels carries part of the explanation.',
   'If converting the drawing back into a simple definition, flat list of parallel effects, or plain side-by-side comparison would lose nothing that is easier to follow visually, return route other. Adding arrows to each item or splitting a definition into more boxes does not make it a structure. Use list-or-comparison for lists or comparisons, no-visual-value when the passage gives the learner no useful structure to see, and unsupported when there is a useful structure the whiteboard cannot faithfully draw. A repair may also decline.',
 ].join(' ');
 
@@ -466,18 +467,72 @@ function checkCandidateLayout(input: DiagramRequest, candidate: DiagramSpec): Fe
   if (first) return { stage: 'geometry', field: first[0], reason: first[1].problems.join(', ') };
 }
 
-const MIN_CONTAINMENT_RELATIONS = 2;
+function hasNestedGroups(parents: ReadonlyMap<string, string | undefined>): boolean {
+  const memberCount = new Map<string, number>();
+  for (const parent of parents.values()) {
+    if (parent) memberCount.set(parent, (memberCount.get(parent) ?? 0) + 1);
+  }
+  // Two levels distinguish groups when one of them also holds a separate member.
+  return [...memberCount].some(([container, count]) => {
+    const outerParent = parents.get(container);
+    return outerParent !== undefined && (count > 1 || (memberCount.get(outerParent) ?? 0) > 1);
+  });
+}
 
-function hasBoardRelation(spec: WhiteboardSpec): boolean {
-  if (spec.links.length || spec.beats.some(beat => beat.kind === 'replace')) return true;
-  return spec.nodes.filter(node => node.parent).length >= MIN_CONTAINMENT_RELATIONS;
+function linkDirection(links: WhiteboardSpec['links'], from: string, to: string): number {
+  const forward = links.some(link => link.arrow && link.from === from && link.to === to);
+  const backward = links.some(link => link.arrow && link.from === to && link.to === from);
+  return Number(forward) - Number(backward);
+}
+
+function hasLinkedStructure(links: WhiteboardSpec['links']): boolean {
+  const neighbors = new Map<string, Set<string>>();
+  for (const { from, to } of links) {
+    neighbors.set(from, (neighbors.get(from) ?? new Set()).add(to));
+    neighbors.set(to, (neighbors.get(to) ?? new Set()).add(from));
+  }
+  for (const [node, adjacent] of neighbors) {
+    if (adjacent.size > 2) return true;
+    const [first, second] = adjacent;
+    if (first === undefined || second === undefined) continue;
+
+    // Two one-way arrows can fork or converge even when the undirected graph is a path.
+    const direction = linkDirection(links, node, first);
+    if (direction !== 0 && direction === linkDirection(links, node, second)) return true;
+  }
+
+  // Starting from every endpoint visits all path components. Any remaining component is a cycle.
+  const reachable = new Set(
+    [...neighbors].filter(([, adjacent]) => adjacent.size === 1).map(([node]) => node)
+  );
+  for (const node of reachable) {
+    for (const neighbor of neighbors.get(node) ?? []) reachable.add(neighbor);
+  }
+  return reachable.size < neighbors.size;
+}
+
+function hasWhiteboardStructure(spec: WhiteboardSpec): boolean {
+  if (spec.beats.some(beat => beat.kind === 'replace')) return true;
+  if (spec.nodes.length <= 2) return false;
+  const parents = new Map(spec.nodes.map(({ id, parent }) => [id, parent]));
+  // A link to the immediate container alone cannot qualify that membership as structure.
+  const links = spec.links.filter(
+    ({ from, to }) => parents.get(from) !== to && parents.get(to) !== from
+  );
+  return (
+    hasNestedGroups(parents) ||
+    links.some(({ from, to }) => parents.get(from) || parents.get(to)) ||
+    hasLinkedStructure(links)
+  );
 }
 
 async function compile(
   input: DiagramRequest,
   planned: ProposedScene,
   section: string
-): Promise<{ scene: GeometryLessonScene } | { feedback: Feedback }> {
+): Promise<
+  { scene: GeometryLessonScene } | { feedback: Feedback } | { decline: 'list-or-comparison' }
+> {
   const { spec: proposed } = planned;
   const referenced =
     proposed.kind === 'whiteboard'
@@ -497,8 +552,16 @@ async function compile(
   const { spec } = compiled;
   if (!spec || !isPlayableDiagram(spec))
     return { feedback: { stage: 'geometry', reason: 'Invalid IDs or containment' } };
-  if (spec.kind === 'whiteboard' && !hasBoardRelation(spec))
-    return { feedback: { stage: 'structure', reason: 'The board does not show a relation' } };
+  if (spec.kind === 'whiteboard' && !hasWhiteboardStructure(spec))
+    return { decline: 'list-or-comparison' };
+  return compileLayout(input, spec, section);
+}
+
+function compileLayout(
+  input: DiagramRequest,
+  spec: DiagramSpec,
+  section: string
+): { scene: GeometryLessonScene } | { feedback: Feedback } {
   const studioCues = narrationCues(input.narration, spec.beats.length);
   if (!studioCues)
     return { feedback: { stage: 'timing', reason: 'Too many visual changes for the narration' } };
@@ -545,13 +608,13 @@ type ProposedScene = Extract<z.infer<typeof proposal>, { route: 'diagram' }>;
 async function testProposal(input: DiagramRequest, facts: DiagramFacts, proposed: ProposedScene) {
   diagramDiagnostic(input, 'proposed', { form: proposed.spec.kind });
   const built = await compile(input, proposed, facts.section);
-  if ('feedback' in built) return built;
+  if (!('scene' in built)) return built;
   const verdict = await requestOutput(
     input,
     'lesson_whiteboard_source_review',
     input.requireWhiteboardValue ? valueReview : review,
     input.requireWhiteboardValue
-      ? `${reviewGuide} Judge addsMeaning separately from factual support. Answer true if the actual arrangement, connections, geometry or changes let a learner follow an important structure by sight, such as a dependency, a decision, a convergence, spatial containment or a change. A simple sketch can qualify if it makes one of these visible. Answer false for a definition split into boxes, a list of parallel properties or effects with arrows attached, or a plain side-by-side comparison. Arrows into a shared label can still be a list of separate roles if the drawing does not show how those roles work together. Judge the actual drawing, including any missing steps or connections.`
+      ? `${reviewGuide} Judge addsMeaning separately from factual support. Answer true if the actual arrangement, connections, geometry or changes let a learner follow an important structure by sight, such as a branch, a convergence, a loop through distinct entities, meaningful containment or a change across states. For a box-and-link board, answer false for a two-entity exchange, a chain without branching or convergence (even with back-arrows), or a box around unrelated entries. Answer false for a definition split into boxes or a plain side-by-side comparison. Arrows into a shared label can still be a list of separate roles if the drawing does not show how those roles work together. Judge the actual drawing, including any missing steps or connections.`
       : reviewGuide,
     {
       ...facts,
@@ -608,15 +671,19 @@ export async function selectLessonDiagram(input: DiagramRequest) {
   return extractLessonDiagram(input, facts, tryImagesFirst);
 }
 
+type DiagramDeclineReason =
+  | z.infer<(typeof valueProposal.options)[1]>['reason']
+  | 'attempts-exhausted';
+
 function declineDiagram(
   input: DiagramRequest,
-  reason: z.infer<(typeof valueProposal.options)[1]>['reason'] | 'attempts-exhausted',
+  reason: DiagramDeclineReason,
   initialDecision = false
-): { route: 'text' | 'catalog'; decisionId: string } {
+): { route: 'text' | 'catalog'; decisionId: string; reason: DiagramDeclineReason } {
   const route =
     initialDecision && input.allowTextFallback && reason === 'no-visual-value' ? 'text' : 'catalog';
   diagramDiagnostic(input, 'other', { reason, route });
-  return { route, decisionId: input.decisionId };
+  return { route, decisionId: input.decisionId, reason };
 }
 
 async function extractLessonDiagram(
