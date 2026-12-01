@@ -155,6 +155,28 @@ function activeAudio() {
   return audio;
 }
 
+test('only releases the saved-audio checkpoint once while the same run is returned', async () => {
+  const pending = {
+    runId: 'ongoing',
+    blockId: '0',
+    voice: 'Kore',
+    created: false,
+    audioCheckpoint: true as const,
+  };
+  vi.mocked(prepareLessonPlayback).mockResolvedValueOnce(pending).mockResolvedValueOnce(pending);
+  const { result } = renderHook(() => useLessonPlayback(target));
+  await act(async () => result.current.play());
+  const waits = vi
+    .mocked(waitForLessonPlayback)
+    .mock.calls.filter(([runId]) => runId === pending.runId)
+    .map(([, , , options]) => options);
+  expect(waits).toEqual([
+    { allowEarlyPersistence: true, optionalPreparation: undefined },
+    { allowEarlyPersistence: false, optionalPreparation: undefined },
+  ]);
+  expect(audio.start).toHaveBeenCalledOnce();
+});
+
 test('continues audio preparation after a joined optional visual releases its run', async () => {
   vi.mocked(prepareLessonPlayback).mockResolvedValueOnce({
     runId: 'visual-run',
@@ -281,6 +303,8 @@ test('starts narration while scene paths and visual drawing are pending', async 
     void result.current.play();
   });
   try {
+    await waitFor(() => expect(loadSceneIconNodes).toHaveBeenCalled());
+    await waitFor(() => expect(prepareVisuals).toHaveBeenCalled());
     await waitFor(() => expect(audio.start).toHaveBeenCalledOnce());
     expect(result.current.loading).toBe(false);
   } finally {

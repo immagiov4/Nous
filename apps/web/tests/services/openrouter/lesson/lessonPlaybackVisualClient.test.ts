@@ -108,7 +108,8 @@ test('continues its visual request after a joined audio failure releases the run
     model: 'stored-model',
   });
   wait.mockImplementationOnce(async (_runId, _projectId, _signal, options) => {
-    if (!options?.optionalPreparation) throw new Error('Audio preparation failed');
+    if (typeof options !== 'object' || !options.optionalPreparation)
+      throw new Error('Audio preparation failed');
   });
   await expect(prepareLessonPlaybackVisual(target)).resolves.toEqual(prepared);
   expect(wait).toHaveBeenCalledWith('audio-run', 'project', expect.any(AbortSignal), {
@@ -150,7 +151,8 @@ test.each([
 ])('surfaces its own visual failure without starting another paid attempt (%s)', async visualOnly => {
   prepare.mockResolvedValueOnce({ runId: 'visual-run', created: true, visualOnly });
   wait.mockImplementationOnce(async (_runId, _projectId, _signal, options) => {
-    if (!options?.optionalPreparation) throw new Error('Visual preparation failed');
+    if (typeof options !== 'object' || !options.optionalPreparation)
+      throw new Error('Visual preparation failed');
   });
   await expect(prepareLessonPlaybackVisual(target)).rejects.toThrow('Visual preparation failed');
   expect(wait).toHaveBeenCalledWith('visual-run', 'project', expect.any(AbortSignal), {

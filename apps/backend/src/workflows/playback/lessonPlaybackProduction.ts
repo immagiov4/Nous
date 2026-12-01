@@ -21,6 +21,7 @@ import { readProjectLanguage } from '../../services/lesson-generation/lessonGene
 import {
   prepareLessonPlaybackBlock,
   prepareLessonPlaybackVisuals,
+  usesAttachedNonScenePlaybackVisual,
   validatePlaybackSceneTypes,
 } from '../../services/lessonPlayback/prepareLessonPlaybackBlock.js';
 import { readLessonSpeechProvenance } from '../../services/speech/lessonSpeechSource.js';
@@ -41,6 +42,7 @@ import type {
 } from './lessonPlaybackWorkflow.js';
 
 type PlaybackStepContext = Parameters<LessonPlaybackServices['preparePlayback']>[0];
+type PlaybackVisualSource = Parameters<typeof usesAttachedNonScenePlaybackVisual>[0];
 
 function canReusePreparation(
   input: LessonPlaybackInput,
@@ -48,35 +50,27 @@ function canReusePreparation(
   visualReady: (block: LessonPlaybackBlock) => boolean,
   phase?: PlaybackPreparationPhase
 ) {
-  if (input.visualOnly)
-    return (
-      phase === 'audio' ||
-      visualReady(block) ||
-      (phase === 'visual-followup' && !ownsVisualFollowup(input, block))
-    );
+  if (input.visualOnly) return phase === 'audio' || visualReady(block);
   return isPlaybackBlockReady(block, ttsClient.resolveVoice(input.model, input.voice), input.model);
-}
-
-function ownsVisualFollowup(input: LessonPlaybackInput, block: LessonPlaybackBlock): boolean {
-  const first = block.audio[0];
-  return (
-    first?.model === input.model && first.voice === ttsClient.resolveVoice(input.model, input.voice)
-  );
 }
 
 async function queueVisualFollowup(
   { config, execution, input, services }: PlaybackStepContext,
-  block: LessonPlaybackBlock
+  source: PlaybackVisualSource
 ) {
-  if (!services.queueVisualPreparation)
-    throw new Error('Playback visual preparation requires a workflow starter.');
-  await services.queueVisualPreparation(input, config, execution.runId);
-  return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
+  if (!usesAttachedNonScenePlaybackVisual(source)) {
+    if (!services.queueVisualPreparation)
+      throw new Error('Playback visual preparation requires a workflow starter.');
+    await services.queueVisualPreparation(input, config, execution.runId);
+  }
+  return { target: input, block: LessonPlaybackBlockSchema.parse(source.block) };
 }
 
-function visualPreparationSource(block: LessonPlaybackBlock, preserveSavedAudio: boolean) {
+function visualPreparationSource(source: PlaybackVisualSource, preserveSavedAudio: boolean) {
+  const { block } = source;
   const resolved = resolvePlaybackNarration(block);
-  if (preserveSavedAudio && block.audio.length) return resolved;
+  if (preserveSavedAudio && block.audio.length && !usesAttachedNonScenePlaybackVisual(source))
+    return resolved;
   return {
     ...resolved,
     visuals: [],
@@ -223,7 +217,7 @@ export const createProductionLessonPlaybackServices = (
     if (canReusePreparation(input, block, visualReady, phase)) {
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     }
-    if (phase === 'visual-followup') return queueVisualFollowup(context, block);
+    if (phase === 'visual-followup') return queueVisualFollowup(context, { block, lesson });
     if (!providerEffect) throw new Error('Playback preparation requires durable provider results.');
     const models = await resolveLiveWorkflowModels(config.liveModels);
     diagnostics.observePlayback?.({
@@ -285,7 +279,7 @@ export const createProductionLessonPlaybackServices = (
         const prepared = await prepareLessonPlaybackVisuals(
           {
             ...preparationInput,
-            block: visualPreparationSource(block, phase === 'visual'),
+            block: visualPreparationSource(preparationInput, phase === 'visual'),
           },
           true
         );

@@ -209,7 +209,9 @@ async function observePreparation({
   blockIndex,
   signal,
 }: {
-  response: Extract<PreparationResponse, { runId: string }>;
+  response: Omit<Extract<PreparationResponse, { runId: string }>, 'audioCheckpoint'> & {
+    audioCheckpoint?: boolean;
+  };
   target: Parameters<typeof prepareLessonPlayback>[0];
   runs: PreparationRuns;
   blockIndex: number;
@@ -251,6 +253,7 @@ async function submitPreparation(
   listener: PreparationListener
 ) {
   const serverSignal = new AbortController().signal;
+  const observedRunIds = new Set<string>();
   let requestSignal = listener.signal;
   const request = () => {
     requestSignal = listener.signal;
@@ -268,12 +271,15 @@ async function submitPreparation(
   while ('runId' in response || requestSignal !== listener.signal) {
     if ('runId' in response) {
       const recorded = await observePreparation({
-        response,
+        response: observedRunIds.has(response.runId)
+          ? { ...response, audioCheckpoint: false }
+          : response,
         target,
         runs,
         blockIndex,
         signal: serverSignal,
       });
+      observedRunIds.add(response.runId);
       runs.active = undefined;
       if (recorded) {
         const saved =

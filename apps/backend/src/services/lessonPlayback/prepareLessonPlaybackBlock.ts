@@ -194,13 +194,20 @@ const playbackSceneMarkdown = (
     : block.speech;
 };
 
-const hasNonSceneSourceVisual = ({ block, lesson }: PrepareLessonPlaybackBlockInput) =>
+type PlaybackVisualSource = Pick<PrepareLessonPlaybackBlockInput, 'block' | 'lesson'>;
+
+const hasNonSceneSourceVisual = ({ block, lesson }: PlaybackVisualSource) =>
   block.visuals.some(visual => {
     if (visual.kind === 'scene') return false;
     if (visual.kind !== 'generated-visual') return true;
     const render = lesson.generatedVisuals?.find(stored => stored.id === visual.visualId)?.render;
     return render && render.kind !== 'scene';
   });
+
+export const usesAttachedNonScenePlaybackVisual = (input: PlaybackVisualSource) =>
+  hasNonSceneSourceVisual(input) &&
+  !getPlaybackFormulaMarkdown(input.block, input.lesson.sources) &&
+  playbackVisualSections(input.block, input.lesson.sources ?? []).length === 0;
 
 const playbackStudioContext = (input: PrepareLessonPlaybackBlockInput, speech: string) =>
   input.studioLanguage
@@ -310,12 +317,18 @@ export const prepareLessonPlaybackBlock = async (
   signal.throwIfAborted();
   validatePlaybackText(input.block.speech);
   if (!audioOnly) validatePlaybackSceneTypes(input);
+  const { block } = input;
+  const needsNarration =
+    audioOnly &&
+    !block.audio.length &&
+    block.spans.some(
+      span =>
+        (span.math && !block.prepared?.spokenMath?.length) ||
+        (span.fencedCode && !block.prepared?.fencedCode?.length)
+    );
   const speechRequest = {
     ...input,
-    block:
-      audioOnly && !input.block.audio.length
-        ? { ...input.block, prepared: undefined }
-        : input.block,
+    block: needsNarration ? { ...block, prepared: undefined } : block,
     sourceProvenance: input.lesson.sourceProvenance,
   };
   const speech = await (input.diagnostics?.run('playback-speech', () =>

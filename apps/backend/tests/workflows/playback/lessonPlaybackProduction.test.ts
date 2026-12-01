@@ -253,6 +253,40 @@ test('prepares a real scene for cached audio without staging or synthesizing ano
   expect(assets.stage).not.toHaveBeenCalled();
 });
 
+test('an explicit visual request can prepare a saved recording with an attached Mermaid diagram', async () => {
+  const section = playbackSection();
+  section.content = 'Prima frase.\n\n```mermaid\ngraph TD; A --> B\n```';
+  section.contentBlocks = [{ type: 'markdown', markdown: section.content }];
+  const { context, services } = setup(section);
+  const scene = guidedPathScene;
+  prepareVisuals.mockImplementationOnce(async ({ block }) =>
+    block.visuals.length ? { motion: [] } : { scene, motion: [] }
+  );
+  const args: Parameters<typeof services.preparePlayback> = [
+    { ...context, input: { ...context.input, visualOnly: true } },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    'visual',
+  ];
+  await expect(services.preparePlayback(...args)).resolves.toMatchObject({
+    block: { prepared: { scene } },
+  });
+});
+
 test('returns an intentional all-text visual preparation and reuses the stored result', async () => {
   const { section, assets, services, context } = setup();
   const baseline = preparedPlayback(section);

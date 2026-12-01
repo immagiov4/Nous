@@ -872,6 +872,21 @@ import {
 } from '@shared/playback/lessonPlayback';
 import { FORMULA_SPOTLIGHT_MARKDOWN, formulaSpotlight } from '../../helpers/formulaSpotlight';
 
+test('audio-first preparation uses existing pronunciation even before the first recording', async () => {
+  const [block] = segmentLessonPlayback([{ type: 'markdown', markdown: 'Il valore è $x$.' }]);
+  const spokenMath = [{ formula: '$x$', spoken: 'ics' }];
+  structured.mockResolvedValue({ spokenMath: [{ formula: '$x$', spoken: 'x' }] });
+  const result = await prepareLessonPlaybackBlock(
+    {
+      ...input(),
+      block: { ...block, prepared: { motion: [], spokenMath } },
+    },
+    true
+  );
+  expect(result.prepared.spokenMath).toEqual(spokenMath);
+  expect(structured).not.toHaveBeenCalled();
+});
+
 test('preparation asks the model to choose a form for the complete math passage', async () => {
   const mathBlock = segmentLessonPlayback([
     { type: 'markdown', markdown: FORMULA_SPOTLIGHT_MARKDOWN },
