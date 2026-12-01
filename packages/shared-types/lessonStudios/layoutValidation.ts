@@ -8,6 +8,7 @@ export type StudioCheck =
   | 'min-gap'
   | 'inner-padding'
   | 'stage-coverage'
+  | 'connector-placement'
   | 'label-placement'
   | 'plot-resolution'
   | 'label-association'

@@ -19,6 +19,7 @@ import { vectorPath } from '@shared/lessonStudios/vectorPath';
 import { descendants, type VectorNode } from '@shared/lessonStudios/vectorScene';
 import { midpointArea } from '@shared/lessonStudios/whiteboard';
 import { type DiagramPlacement, layoutWhiteboard } from '@shared/lessonStudios/whiteboardLayout';
+import type { WhiteboardSpec } from '@shared/lessonStudios/whiteboardSpec';
 import { expect, test } from 'vitest';
 
 const cite = (value: string, quote: string = value) => ({
@@ -510,6 +511,162 @@ test('anchors a connector caption at the midpoint of the longest segment', () =>
   });
 });
 
+test.each([
+  'out',
+  'in',
+])('draws the saved fan-%s clear of the other box, with captions by their arrows', direction => {
+  const nodes = [
+    { id: 'rewards', label: 'Togli i premi', shape: 'box', icon: 'award-off' },
+    { id: 'task', label: 'Compito invariato', shape: 'box', icon: 'subtask' },
+    { id: 'rules', label: 'Regole cambiate', shape: 'box', icon: 'transform' },
+  ] satisfies WhiteboardSpec['nodes'];
+  const links = [
+    { id: 'layer', from: 'rewards', to: 'task', label: 'Strato aggiunto', arrow: true },
+    { id: 'system', from: 'rewards', to: 'rules', label: 'Esamina il sistema', arrow: true },
+  ].map(link => (direction === 'out' ? link : { ...link, from: link.to, to: link.from }));
+  const spec: WhiteboardSpec = {
+    kind: 'whiteboard',
+    title: 'La prova di sottrazione',
+    layout: 'row',
+    nodes,
+    links,
+    callouts: [],
+    beats: [...nodes, ...links].map(({ id }) => ({ kind: 'reveal', target: id })),
+  };
+  for (const viewport of Object.values(diagramViewports)) {
+    const placements = layoutWhiteboard(spec, viewport);
+    const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1);
+    const arrows = frame.surface.children.filter(node => node.data.diagramPart === 'arrow');
+    const arrowheads = frame.surface.children.filter(node => node.data.diagramPart === 'arrowhead');
+    expect(arrows).toHaveLength(2);
+    expect(arrowheads).toHaveLength(2);
+    const samples = arrows.map((arrow, index) =>
+      [arrow, arrowheads[index]]
+        .flatMap(node => vectorPath(node).getParts())
+        .flatMap(part =>
+          Array.from({ length: Math.ceil(part.length) + 1 }, (_, step) =>
+            part.getPointAtLength(Math.min(step, part.length))
+          )
+        )
+    );
+    for (const [index, link] of links.entries()) {
+      const bystander = nodes.find(node => node.id !== link.from && node.id !== link.to);
+      const box = bystander && placements.get(bystander.id);
+      const target = placements.get(link.to);
+      const caption = frame.surface.children.find(
+        node => node.textContent.replaceAll('\n', ' ') === link.label
+      );
+      if (!box || !target || !caption) throw new Error('Expected both boxes and the arrow caption');
+      const [left, top] = box.at;
+      expect(
+        samples[index].some(
+          ({ x, y }) => x > left && x < left + box.width && y > top && y < top + box.height
+        )
+      ).toBe(false);
+      const [targetX, targetY] = target.at;
+      const tip = vectorPath(arrowheads[index]).getParts()[0]?.end;
+      expect(tip?.x).toBeCloseTo(targetX, 0);
+      expect(tip?.y).toBeCloseTo(targetY + target.height / 2, 0);
+      const { left: captionLeft, top: captionTop, right, bottom } = caption.glyphs().bounds;
+      const distance = (points: (typeof samples)[number]) =>
+        Math.min(
+          ...points.map(({ x, y }) =>
+            Math.hypot(
+              Math.max(0, caption.number('x') + captionLeft - x, x - caption.number('x') - right),
+              Math.max(0, caption.number('y') + captionTop - y, y - caption.number('y') - bottom)
+            )
+          )
+        );
+      expect(distance(samples[index])).toBeLessThan(distance(samples[1 - index]));
+    }
+    const task = placements.get('task');
+    const rules = placements.get('rules');
+    if (!task || !rules) throw new Error('Expected both branches');
+    expect(task.at[1] + task.height).toBeLessThan(rules.at[1]);
+    expect(frame.problems).toEqual([]);
+  }
+});
+
+test('stacks two paths into the same box even when one path has an extra step', () => {
+  const spec = getBoard();
+  spec.nodes.push(
+    { id: 'carla', label: 'Carla', shape: 'box' },
+    { id: 'dario', label: 'Dario', shape: 'box' }
+  );
+  spec.links.push(
+    { id: 'review', from: 'carla', to: 'dario', arrow: true },
+    { id: 'approval', from: 'dario', to: 'bruno', arrow: true }
+  );
+  spec.beats = [...spec.nodes, ...spec.links].map(({ id }) => ({ kind: 'reveal', target: id }));
+  for (const viewport of Object.values(diagramViewports)) {
+    const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1);
+    expect(frame.problems).toEqual([]);
+    expect(frame.surface.children.filter(node => node.data.diagramPart === 'arrow')).toHaveLength(
+      3
+    );
+    const placements = layoutWhiteboard(spec, viewport);
+    const ada = placements.get('ada');
+    const dario = placements.get('dario');
+    const bruno = placements.get('bruno');
+    if (!ada || !dario || !bruno) throw new Error('Expected the two branches and their target');
+    expect(ada.at[1] + ada.height).toBeLessThan(dario.at[1]);
+    expect(Math.max(ada.at[0] + ada.width, dario.at[0] + dario.width)).toBeLessThan(bruno.at[0]);
+  }
+});
+
+test('draws a saved fork inside its common region', () => {
+  const spec = getBoard();
+  spec.nodes.forEach(node => {
+    node.parent = 'room';
+  });
+  spec.nodes.unshift({ id: 'room', label: 'Room', shape: 'region' });
+  spec.nodes.push({ id: 'carla', label: 'Carla', shape: 'box', parent: 'room' });
+  spec.links.push({ id: 'review', from: 'ada', to: 'carla', arrow: true });
+  spec.beats = [...spec.nodes, ...spec.links].map(({ id }) => ({ kind: 'reveal', target: id }));
+  for (const viewport of Object.values(diagramViewports)) {
+    const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1);
+    expect(frame.problems).toEqual([]);
+    expect(frame.surface.children.filter(node => node.data.diagramPart === 'arrow')).toHaveLength(
+      2
+    );
+    const placements = layoutWhiteboard(spec, viewport);
+    const ada = placements.get('ada');
+    const bruno = placements.get('bruno');
+    const carla = placements.get('carla');
+    if (!ada || !bruno || !carla) throw new Error('Expected the contained fork');
+    expect(bruno.at[1] + bruno.height).toBeLessThan(carla.at[1]);
+    expect(ada.at[0] + ada.width).toBeLessThan(Math.min(bruno.at[0], carla.at[0]));
+  }
+});
+
+test('keeps a contained duration visibly attached without crossing its region border', () => {
+  const spec = getBoard();
+  spec.nodes.forEach(node => {
+    node.parent = 'queue';
+  });
+  spec.nodes.unshift({ id: 'queue', label: 'Queue', shape: 'region' });
+  spec.links = [];
+  spec.callouts = [{ id: 'duration', target: 'ada', label: 'Stored for 3 days', style: 'callout' }];
+  spec.beats = [...spec.nodes, ...spec.callouts].map(({ id }) => ({ kind: 'reveal', target: id }));
+  for (const viewport of Object.values(diagramViewports)) {
+    const placements = layoutWhiteboard(spec, viewport);
+    const region = placements.get('queue');
+    const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1, {}, placements);
+    const stem = frame.surface.children.find(node => node.data.diagramPart === 'arrow');
+    if (!region || !stem) throw new Error('Expected the notes to stay attached inside the region');
+    const [left, top] = region.at;
+    for (const part of vectorPath(stem).getParts()) {
+      for (const { x, y } of [part.start, part.end]) {
+        expect(x).toBeGreaterThan(left);
+        expect(x).toBeLessThan(left + region.width);
+        expect(y).toBeGreaterThan(top);
+        expect(y).toBeLessThan(top + region.height);
+      }
+    }
+    expect(frame.problems).toEqual([]);
+  }
+});
+
 test('counts crossing connectors at a bend and allows shared terminal points', () => {
   const crossed = [
     [0, 0],
@@ -525,6 +682,40 @@ test('counts crossing connectors at a bend and allows shared terminal points', (
     [10, 3],
   ] as const;
   expect(countRouteCrossings([crossed, throughBend, sharedTip])).toBe(1);
+});
+
+test('rejects a rendered connector blocked by a box even outside its text', () => {
+  const spec = getBoard();
+  spec.nodes.push({ id: 'blocker', label: 'Stop', shape: 'box' });
+  spec.beats.splice(2, 0, { kind: 'reveal', target: 'blocker' });
+  const viewport = diagramViewports.briefDesktop;
+  const placements = layoutWhiteboard(spec, viewport);
+  for (const [id, at] of [
+    ['ada', [12, 72]],
+    ['blocker', [126, 0]],
+    ['bruno', [242, 72]],
+  ] as const) {
+    const node = placements.get(id);
+    if (!node) throw new Error('Expected all three boxes');
+    Object.assign(node, { at, width: 96, height: id === 'blocker' ? viewport.height : 84 });
+  }
+  const frame = renderDiagramFrame(spec, viewport, 3, 1, {}, placements);
+  expect(frame.problems).toContain('connector-placement');
+  expect(frame.surface.children.some(node => node.data.diagramPart === 'arrow')).toBe(false);
+});
+
+test('keeps a saved column readable when an arrow skips the middle box', () => {
+  const spec = getBoard();
+  spec.layout = 'column';
+  spec.nodes.splice(1, 0, { id: 'carla', label: 'Carla', shape: 'box' });
+  spec.beats.splice(1, 0, { kind: 'reveal', target: 'carla' });
+  for (const viewport of Object.values(diagramViewports)) {
+    const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1);
+    expect(frame.problems).toEqual([]);
+    expect(frame.surface.children.filter(node => node.data.diagramPart === 'arrow')).toHaveLength(
+      1
+    );
+  }
 });
 
 test('counts arrows that cross after projecting a small drawing to the stage', () => {

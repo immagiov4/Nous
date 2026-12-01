@@ -166,6 +166,36 @@ const compactWhiteboard = () => ({
   },
 });
 
+test('repairs an unplaceable whiteboard fork and returns the catalog when it still cannot fit', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'Ada manda un modulo a Bruno e a Carla. Bruno rimanda il modulo ad Ada.';
+  const board = compactWhiteboard();
+  board.spec.entities.push({ id: 'carla', label: 'Carla' });
+  board.spec.relations.push(
+    { from: 'ada', to: 'carla', kind: 'arrow', label: undefined },
+    { from: 'bruno', to: 'ada', kind: 'arrow', label: undefined }
+  );
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(board)
+    .mockResolvedValueOnce(board)
+    .mockResolvedValue(sceneDraft(passage));
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, lessonMarkdown: passage, studioNarration: passage })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_repair',
+    'lesson_scene',
+  ]);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
+    stage: 'geometry',
+    reason: expect.stringContaining('layout-unavailable'),
+  });
+});
+
 test('falls back to the catalog when a whiteboard contains just one nested item', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const board = compactWhiteboard();
