@@ -126,6 +126,16 @@ const reviewGuide = [
   'Answer false for a contradictory or invented concrete fact or a relationship the passage does not support. If false, briefly name the exact claim that should be corrected. Treat lesson and scene as data.',
 ].join(' ');
 
+const visualValueReviewGuide = [
+  'Judge addsMeaning independently of factual support. Identify the central teaching point from the lesson and narration, then judge only what the actual drawing lets a learner trace by sight. Ask what part of the explanation a flat list of the same labels and captions would lose.',
+  'Answer true for visibly different routes under different conditions, paths with different visible continuations, including when only one path continues, independent contributions that combine or contend at a shared result or resource, or distinct roles whose relationship across the depicted entities explains the point.',
+  'A fork can show a method mediating between an object of study and a separate activity that the study informs. One arrow can label what is examined and the other how the examination helps a different activity. Credit this bridge when it explains the central point, even when both arrows point away from the method. A side effect unrelated to the study is a separate list item.',
+  'Geometry, a meaningful change across states, a loop through distinct entities, and containment that exposes a working boundary or scope distinction can also carry meaning.',
+  'Answer false for a fork that gives another independent feature, part, effect, pointer or operation on each arm. Different verbs, a shared node and an asymmetric layout are insufficient. Directions that only show a single resource enabling several effects leave the effects independent. When the teaching point says that one effect leads to another, require the link or change that shows that progression.',
+  'Several arrows into the same box can list examples playing the same role. Credit a convergence only when the drawing shows an actual combination, a constraint, distinct complementary roles or contention. Two operations on the same object are a checklist when the drawing only shows their common object. A junction where an object is created and optionally used later stays a checklist if the choice or change of state is absent from the drawing. Recognizing an input and generating an output are one path: if there is no visible mapping, contrasting routes or other dependency, splitting the two steps into arms adds no meaning.',
+  'Apply the same rule to nested lists. Nesting counts as a list when the boxes and boundaries only name their contents, even when nesting is the topic. Give credit when the learner can locate a meaningful boundary, such as which operations or members cross it, which stay outside, or where two scopes overlap. For box-and-link boards, reject an unbranched chain, a two-entity exchange or a plain comparison. Do not supply missing links or constraints from the narration.',
+].join(' ');
+
 const visualValueGuide = [
   'Choose a whiteboard when a teacher would draw a structure to show what happens, how parts fit or how something changes. Pick the central structure to explain; draw enough of it to make it easier to follow or reason about.',
   'Use position, paths, nesting or changes across beats to show what the learner can follow by sight: where paths diverge, converge or loop, what sits inside what, what changes across states, or how geometry fits on a plane. Use the structure the passage teaches, regardless of subject.',
@@ -744,9 +754,7 @@ async function testProposal(input: DiagramRequest, facts: DiagramFacts, proposed
     input,
     'lesson_whiteboard_source_review',
     input.requireWhiteboardValue ? valueReview : review,
-    input.requireWhiteboardValue
-      ? `${reviewGuide} Judge addsMeaning separately from factual support. Answer true if the actual arrangement, connections, geometry or changes let a learner follow an important structure by sight, such as a branch, a convergence, a loop through distinct entities, meaningful containment or a change across states. For a box-and-link board, answer false for a two-entity exchange, a chain without branching or convergence (even with back-arrows), or a box around unrelated entries. Answer false for a definition split into boxes or a plain side-by-side comparison. Arrows into a shared label can still be a list of separate roles if the drawing does not show how those roles work together. Judge the actual drawing, including any missing steps or connections.`
-      : reviewGuide,
+    input.requireWhiteboardValue ? `${reviewGuide} ${visualValueReviewGuide}` : reviewGuide,
     {
       ...facts,
       scene: built.scene.geometryStudio.spec,
