@@ -149,7 +149,8 @@ const studioFallbackDraft = {
   ],
 };
 
-const whiteboardSource = 'Consegna. Ada prepara il modulo. Poi lo manda a Bruno. Il modulo arriva.';
+const whiteboardSource =
+  'Consegna. Ada prepara il modulo. Poi lo manda a Bruno. Il modulo arriva. Carla manda una copia a Bruno.';
 const whiteboardInput = {
   ...italianStudioInput(whiteboardSource),
   studioBeatPolicy: 'engine' as const,
@@ -165,16 +166,20 @@ const compactWhiteboard = () => ({
     title: 'Trasmissione',
     entities: [
       { id: 'ada', label: 'Ada', anchor: 'Ada' },
-      { id: 'bruno', label: 'Bruno', anchor: 'Bruno' },
+      { id: 'bruno', label: 'Bruno', anchor: 'Bruno. Il modulo' },
+      { id: 'carla', label: 'Carla', anchor: 'Carla' },
     ],
-    relations: [{ from: 'ada', to: 'bruno', kind: 'arrow', label: 'Modulo' }],
+    relations: [
+      { from: 'ada', to: 'bruno', kind: 'arrow', label: 'Modulo' },
+      { from: 'carla', to: 'bruno', kind: 'arrow', label: 'Copia' },
+    ],
   },
 });
 
 test('reveals whiteboard boxes at their first mention and shares the topic cue with the connector', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage =
-    'Per capire questo caso, guardiamo una (partita a tessere) che porta al (confronto delle mosse).';
+    'Per capire questo caso, guardiamo una (partita a tessere) che porta al (confronto delle mosse) e alla scelta.';
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
     .mockResolvedValueOnce({
@@ -185,8 +190,12 @@ test('reveals whiteboard boxes at their first mention and shares the topic cue w
         entities: [
           { id: 'moves', label: 'Confronto delle mosse', anchor: 'confronto delle mosse' },
           { id: 'game', label: 'Partita a tessere', anchor: 'partita a tessere' },
+          { id: 'choice', label: 'Scelta', anchor: 'scelta' },
         ],
-        relations: [{ from: 'game', to: 'moves', kind: 'arrow' }],
+        relations: [
+          { from: 'game', to: 'moves', kind: 'arrow' },
+          { from: 'game', to: 'choice', kind: 'arrow' },
+        ],
       },
     })
     .mockResolvedValueOnce({ supported: true })
@@ -209,11 +218,15 @@ test('reveals whiteboard boxes at their first mention and shares the topic cue w
     'game',
     'moves',
     'edge_0',
+    'choice',
+    'edge_1',
   ]);
   expect(result.scene.studioCues.map(cue => studioCueOffset(passage, cue))).toEqual([
     passage.indexOf('partita a tessere'),
     passage.indexOf('confronto delle mosse'),
     passage.indexOf('confronto delle mosse'),
+    passage.indexOf('scelta'),
+    passage.indexOf('scelta'),
   ]);
   const starts = studioReaderCues(result.scene);
   expect(starts[0]).toBeGreaterThan(0);
@@ -288,6 +301,8 @@ test.each([
         { anchor: 'Ada' },
         { anchor: 'Bruno. Il modulo' },
         { anchor: 'Bruno. Il modulo' },
+        { anchor: 'Carla' },
+        { anchor: 'Carla' },
       ],
     },
   });
@@ -297,27 +312,215 @@ test.each([
   });
 });
 
-test('falls back to the catalog when a whiteboard contains just one nested item', async () => {
+test.each([
+  { name: 'one link', relations: [['arrow', 'a', 'b']], board: false },
+  {
+    name: 'two-way pair',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'b', 'a'],
+    ],
+    board: false,
+  },
+  {
+    name: 'path',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'b', 'c'],
+    ],
+    board: false,
+  },
+  {
+    name: 'path with a back-arrow',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'b', 'a'],
+      ['arrow', 'b', 'c'],
+    ],
+    board: false,
+  },
+  {
+    name: 'path with nondirectional associations',
+    relations: [
+      ['association', 'a', 'b'],
+      ['association', 'c', 'b'],
+    ],
+    board: false,
+  },
+  {
+    name: 'disconnected pairs',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'b', 'a'],
+      ['arrow', 'c', 'd'],
+    ],
+    board: false,
+  },
+  { name: 'one nested item', relations: [['contains', 'a', 'b']], board: false },
+  {
+    name: 'flat container of unrelated items',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'a', 'c'],
+    ],
+    board: false,
+  },
+  {
+    name: 'container linked outside while its members are unrelated',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['arrow', 'a', 'c'],
+    ],
+    board: false,
+  },
+  {
+    name: 'parent link repeated alongside an external link',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['arrow', 'b', 'a'],
+      ['arrow', 'c', 'a'],
+    ],
+    board: false,
+  },
+  {
+    name: 'independent flat containers',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'c', 'd'],
+    ],
+    board: false,
+  },
+  {
+    name: 'unary containment chain',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'b', 'c'],
+    ],
+    board: false,
+  },
+  {
+    name: 'convergence',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'c', 'b'],
+    ],
+    board: true,
+  },
+  {
+    name: 'cycle',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'b', 'c'],
+      ['arrow', 'c', 'a'],
+    ],
+    board: true,
+  },
+  {
+    name: 'linked members',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'a', 'c'],
+      ['association', 'b', 'c'],
+    ],
+    board: true,
+  },
+  {
+    name: 'member linked outside',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['arrow', 'b', 'c'],
+    ],
+    board: true,
+  },
+  {
+    name: 'member linked across containment levels',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'b', 'c'],
+      ['arrow', 'c', 'a'],
+    ],
+    board: true,
+  },
+  {
+    name: 'nested groups with distinct members',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'a', 'c'],
+      ['contains', 'b', 'd'],
+    ],
+    board: true,
+  },
+] as const)('routes $name through the published visual selector', async ({ relations, board }) => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  const board = compactWhiteboard();
-  board.spec.relations = [{ kind: 'contains', from: 'ada', to: 'bruno', label: undefined }];
-  generateStructuredOutputMock
-    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
-    .mockResolvedValueOnce(board)
-    .mockResolvedValueOnce({ route: 'other', reason: 'No relation to draw' })
-    .mockResolvedValue(sceneDraft(whiteboardSource));
-
-  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
-    kind: 'scene',
-    scene: { type: 'concepts' },
+  const catalog = { ...orderedDraft(3), type: 'stack' };
+  const proposal = {
+    route: 'diagram',
+    spec: {
+      kind: 'whiteboard',
+      title: 'Field equipment',
+      entities: [
+        { id: 'a', label: 'Kit', anchor: 'Kit' },
+        { id: 'b', label: 'Case', anchor: 'Case' },
+        { id: 'c', label: 'Cable', anchor: 'Cable' },
+        { id: 'd', label: 'Lens', anchor: 'Lens' },
+      ],
+      relations: relations.map(([kind, from, to]) => ({ kind, from, to })),
+    },
+  };
+  const onValidatedScene = vi.fn();
+  generateStructuredOutputMock.mockImplementation(async ({ output }) => {
+    switch (output.name) {
+      case 'lesson_specialist_claim':
+        return { studio: 'none' };
+      case 'lesson_whiteboard_extraction':
+        return proposal;
+      case 'lesson_whiteboard_source_review':
+        return { supported: true, addsMeaning: true };
+      case 'lesson_scene':
+        return catalog;
+      default:
+        throw new Error(`Unexpected visual request ${output.name}`);
+    }
   });
-  expect(whiteboardRoles()).toContain('lesson_whiteboard_repair');
-  expect(whiteboardRoles()).not.toContain('lesson_whiteboard_source_review');
+
+  const input = {
+    ...whiteboardInput,
+    lessonMarkdown: `Kit, Case, Cable and Lens. ${catalog.evidence}`,
+    studioNarration: 'Kit, Case, Cable and Lens.',
+    allowedSceneTypes: ['concepts', 'geometry', 'stack'] as const,
+    requireWhiteboardValue: true,
+    stackStageLimit: STACK_SCENE_MAX_STAGES_V29,
+    onValidatedScene,
+  };
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const { outcome, diagnostics } = await generateLessonScene(input)
+    .then(outcome => ({ outcome, diagnostics: [...log.mock.calls] }))
+    .finally(() => log.mockRestore());
+  expect(outcome).toMatchObject({
+    kind: 'scene',
+    scene: board
+      ? { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } }
+      : { type: 'stack', items: catalog.items.map(({ label, detail }) => ({ label, detail })) },
+  });
+  if (outcome.kind !== 'scene') throw new Error('Expected a published visual');
+  expect(onValidatedScene).toHaveBeenCalledExactlyOnceWith(outcome.scene);
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    board ? 'lesson_whiteboard_source_review' : 'lesson_scene',
+  ]);
+  if (!board) {
+    expect(diagnostics).toContainEqual([
+      '[lesson-studio] diagram other',
+      { decisionId: expect.any(String), reason: 'list-or-comparison', route: 'catalog' },
+    ]);
+  }
 });
 
 test('reveals a contained item before its container when it is mentioned first', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  const passage = 'Contenitori. La chiave si trova nella scatola. Il cassetto contiene il libro.';
+  const passage =
+    'Contenitori. La chiave si trova nella scatola. La chiave apre il cassetto che contiene il libro.';
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
     .mockResolvedValueOnce({
@@ -327,13 +530,14 @@ test('reveals a contained item before its container when it is mentioned first',
         title: 'Contenitori',
         entities: [
           { id: 'box', label: 'Scatola', anchor: 'scatola' },
-          { id: 'key', label: 'Chiave', anchor: 'chiave' },
+          { id: 'key', label: 'Chiave', anchor: 'chiave si trova' },
           { id: 'drawer', label: 'Cassetto', anchor: 'cassetto' },
           { id: 'book', label: 'Libro', anchor: 'libro' },
         ],
         relations: [
           { kind: 'contains', from: 'box', to: 'key' },
           { kind: 'contains', from: 'drawer', to: 'book' },
+          { kind: 'arrow', from: 'key', to: 'drawer' },
         ],
       },
     })
@@ -525,7 +729,7 @@ test('reads the correction to a quoted rooted path before reserving the graph st
 
 test('uses a shared prefix when the first sentence exceeds the selection cap', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  const firstWords = 'Ada trasferisce 37 euro a Bruno, ';
+  const firstWords = 'Ada trasferisce 37 euro a Bruno, Carla gli manda una copia, ';
   const filler = 'a condizione che la richiesta sia valida, ';
   const passage = firstWords + filler.repeat(Math.ceil(MAX_VISUAL_LESSON_CHARS / filler.length));
   const draft = compactWhiteboard();
@@ -823,7 +1027,12 @@ test('stages a grounded repair and attributes its model call to the same decisio
     })
   ).resolves.toMatchObject({
     kind: 'scene',
-    scene: { geometryStudio: { id: 'diagram', spec: { links: [{ label: '37 euro' }] } } },
+    scene: {
+      geometryStudio: {
+        id: 'diagram',
+        spec: { links: [{ label: '37 euro' }, { label: 'Copia' }] },
+      },
+    },
   });
   expect(whiteboardRoles()).toEqual([
     'lesson_specialist_claim',
@@ -890,7 +1099,7 @@ test('stores a semantic drawing with illustrative geometry and leaves the spoken
 test('repairs the recorded incomplete identifier in a title before display', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage =
-    'La procedura ordina salva il parametro per chiamare la procedura scambia. Ada manda il modulo a Bruno.';
+    'La procedura ordina salva il parametro per chiamare la procedura scambia. Ada manda il modulo a Bruno. Carla manda una copia a Bruno.';
   const broken = compactWhiteboard();
   broken.spec.title = 'Salvare i parametri di ordina per chiamare sc (c';
   const repaired = compactWhiteboard();
@@ -905,7 +1114,7 @@ test('repairs the recorded incomplete identifier in a title before display', asy
     generateLessonScene({
       ...whiteboardInput,
       lessonMarkdown: passage,
-      studioNarration: 'Ada manda il modulo a Bruno.',
+      studioNarration: whiteboardSource,
     })
   ).resolves.toMatchObject({
     kind: 'scene',
@@ -927,7 +1136,7 @@ test('repairs the recorded incomplete identifier in a title before display', asy
 test('keeps a sourced containment caption on the staged board', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage =
-    'La coda di revisione riceve le domande. La domanda resta in coda per 3 giorni. Anche il modulo entra in coda. Entrambi restano fino alla decisione.';
+    'La coda di revisione riceve le domande. La domanda resta in coda per 3 giorni. Il modulo allegato completa la domanda. Entrambi restano in coda fino alla decisione.';
   const draft = {
     route: 'diagram',
     spec: {
@@ -941,19 +1150,21 @@ test('keeps a sourced containment caption on the staged board', async () => {
       relations: [
         { kind: 'contains', from: 'queue', to: 'request', label: '3 giorni', anchor: '3 giorni' },
         { kind: 'contains', from: 'queue', to: 'form' },
+        { kind: 'arrow', from: 'form', to: 'request', label: 'completa' },
       ],
     },
   };
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none' })
     .mockResolvedValueOnce(draft)
-    .mockResolvedValueOnce({ supported: true });
+    .mockResolvedValueOnce({ supported: true, addsMeaning: true });
 
   await expect(
     generateLessonScene({
       ...whiteboardInput,
       lessonMarkdown: passage,
       studioNarration: passage,
+      requireWhiteboardValue: true,
     })
   ).resolves.toMatchObject({
     kind: 'scene',
@@ -962,6 +1173,7 @@ test('keeps a sourced containment caption on the staged board', async () => {
         { anchor: 'coda di revisione' },
         { anchor: 'domande' },
         { anchor: '3 giorni' },
+        { anchor: 'modulo' },
         { anchor: 'modulo' },
       ],
       geometryStudio: {
@@ -988,7 +1200,17 @@ test('repairs competing containment parents before any source review', async () 
 
   await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
     kind: 'scene',
-    scene: { geometryStudio: { id: 'diagram', spec: { links: [{ from: 'ada', to: 'bruno' }] } } },
+    scene: {
+      geometryStudio: {
+        id: 'diagram',
+        spec: {
+          links: [
+            { from: 'ada', to: 'bruno' },
+            { from: 'carla', to: 'bruno' },
+          ],
+        },
+      },
+    },
   });
   expect(whiteboardRoles()).toEqual([
     'lesson_specialist_claim',
@@ -1014,7 +1236,9 @@ test('compiles a diagram when a source entity ID resembles a connector ID', asyn
 
   await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
     kind: 'scene',
-    scene: { geometryStudio: { id: 'diagram', spec: { links: [{ from: 'edge-0' }] } } },
+    scene: {
+      geometryStudio: { id: 'diagram', spec: { links: [{ from: 'edge-0' }, { from: 'carla' }] } },
+    },
   });
 });
 
