@@ -18,6 +18,7 @@ import {
   LessonPlaybackRequestError,
   prepareLessonPlayback,
   reportLessonPlaybackStall,
+  subscribeToPlaybackChanges,
   waitForLessonPlayback,
 } from '../../../../services/openrouter/lesson/lessonPlaybackClient.ts';
 
@@ -46,6 +47,32 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.useRealTimers());
+
+test('playback listeners share one connection and stop it after the last listener leaves', () => {
+  subscribe.mockClear();
+  const stop = vi.fn();
+  subscribe.mockReturnValueOnce(stop);
+  const first = vi.fn();
+  const second = vi.fn();
+  const other = vi.fn();
+  const unsubscribe = [
+    subscribeToPlaybackChanges('project', first),
+    subscribeToPlaybackChanges('project', second),
+    subscribeToPlaybackChanges('other-project', other),
+  ];
+  try {
+    expect(subscribe).toHaveBeenCalledOnce();
+    subscribe.mock.calls[0][0].listener({ projectId: 'project', revision: 1 });
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+    expect(other).not.toHaveBeenCalled();
+    unsubscribe[0]();
+    expect(stop).not.toHaveBeenCalled();
+  } finally {
+    unsubscribe.forEach(unsubscribe => unsubscribe());
+  }
+  expect(stop).toHaveBeenCalledOnce();
+});
 
 test('retains the active visual-only mode when an audio request joins it', async () => {
   fetchMock.mockResolvedValueOnce(

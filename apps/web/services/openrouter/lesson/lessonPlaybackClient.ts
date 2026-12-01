@@ -103,14 +103,29 @@ const PlaybackRunSchema = z.object({
   }),
 });
 
-export const subscribeToPlaybackChanges = (projectId: string, notify: () => void) =>
-  subscribeToProjectRevisionStream({
+const playbackRevisionListeners = new Set<{ projectId: string; notify: () => void }>();
+let stopPlaybackRevisionStream: (() => void) | undefined;
+
+/** Reuse the revision connection for every passage waiting on audio or visuals. */
+export const subscribeToPlaybackChanges = (projectId: string, notify: () => void) => {
+  const subscription = { projectId, notify };
+  playbackRevisionListeners.add(subscription);
+  stopPlaybackRevisionStream ??= subscribeToProjectRevisionStream({
     url: `${getBackendUrl()}/api/projects/events`,
     listener: event => {
-      if (event.projectId === projectId) notify();
+      for (const listener of playbackRevisionListeners)
+        if (event.projectId === listener.projectId) listener.notify();
     },
-    onCatchUp: notify,
+    onCatchUp: () => {
+      for (const listener of playbackRevisionListeners) listener.notify();
+    },
   });
+  return () => {
+    if (!playbackRevisionListeners.delete(subscription) || playbackRevisionListeners.size) return;
+    stopPlaybackRevisionStream?.();
+    stopPlaybackRevisionStream = undefined;
+  };
+};
 
 /** Wait for the saved block, or for a run in another mode to release its active key. */
 export const waitForLessonPlayback = async (

@@ -191,7 +191,7 @@ Worker attempts keep their own eligibility and claim timestamps across retries. 
 
 The client exposes `nous.playback.preparation`, `nous.playback.passage` and `nous.playback.stall` User Timing measures. Read them in browser performance tools or with a `PerformanceObserver` for `measure` entries, inspecting each entry's `detail`. Their definitions live in [playbackTrace](../../../apps/web/utils/reader/playbackTrace.ts).
 
-`preparation` separates queue time, server delivery, download and decode. The browser draws visuals independently of the audio buffer. Pausing, seeking, or closing can stop the player's local wait. Audio preparations and visual admissions share three slots in the page. A visual request releases its page slot after HTTP admission and follows the durable result separately. Use the run ID when available to check whether preparation completed and saved a recording.
+`preparation` separates queue time, server delivery, download and decode. The browser draws visuals independently of the audio buffer. Pausing, seeking, or closing can stop the player's local wait. Audio preparations and visual admissions share three slots in the page. A visual request releases its page slot after HTTP admission and follows the durable result separately. All playback listeners share a single project revision connection, leaving room for status and asset requests. Use the run ID when available to check whether preparation completed and saved a recording.
 
 `passage` reports how early the recording was ready. `stall` records the stage and `runIdAtBoundary` when audio runs out, then reports the duration on resumption. The timeline retains the latest measure of each kind. Use a live observer to keep consecutive events.
 
