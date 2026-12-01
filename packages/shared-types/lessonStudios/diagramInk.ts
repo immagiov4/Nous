@@ -1,5 +1,6 @@
 import rough from 'roughjs';
 import { textAt } from './chart';
+import { type ConnectorRoute, connectorArrowhead } from './diagramRoute';
 import {
   type LayoutBounds,
   type LayoutElement,
@@ -76,7 +77,13 @@ export function diagramInk(surface: VectorNode) {
     roughness: 1.12,
     strokeWidth: 1.5,
   });
-  const connectorStroke = () => ({ ...stroke(accent), maxRandomnessOffset: 1, bowing: 0.4 });
+  // Anchor the tips and bound the jitter inside the clearance reserved by the router.
+  const connectorStroke = () => ({
+    ...stroke(accent),
+    maxRandomnessOffset: BOX_RANDOMNESS_OFFSET,
+    bowing: 0,
+    preserveVertices: true,
+  });
 
   function label(
     value: string,
@@ -164,18 +171,10 @@ export function diagramInk(surface: VectorNode) {
     drawOn(generator.line(left, y, right, y, stroke(accent)), 'focus');
   }
 
-  function connector(points: [Point, Point, ...Point[]], arrowhead: boolean, animated: boolean) {
-    const [x, y] = points[points.length - 1];
-    const [fromX, fromY] = points[points.length - 2];
-    const direction = Math.atan2(fromY - y, fromX - x);
-    const size = Math.min(MIN_TEXT_GAP_PX, Math.hypot(fromX - x, fromY - y) / 2);
+  function connector(points: ConnectorRoute, arrowhead: boolean, animated: boolean) {
     drawOn(generator.linearPath(points, connectorStroke()), 'arrow', { animated });
     if (!arrowhead) return;
-    const wing = (delta: number): Point => [
-      x + size * Math.cos(direction + delta),
-      y + size * Math.sin(direction + delta),
-    ];
-    drawOn(generator.linearPath([wing(0.5), [x, y], wing(-0.5)], connectorStroke()), 'arrowhead', {
+    drawOn(generator.linearPath(connectorArrowhead(points), connectorStroke()), 'arrowhead', {
       animated,
     });
   }

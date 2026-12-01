@@ -3,6 +3,10 @@ import { diagramViewports, renderDiagramFrame } from '@shared/lessonStudios/diag
 import { type DiagramSpec, isPlayableDiagram } from '@shared/lessonStudios/diagramSpec';
 import { NEUTRAL_DIAGRAM_ICON } from '@shared/lessonStudios/geometryStudioSpec';
 import { WhiteboardDrawingSpecSchema } from '@shared/lessonStudios/whiteboardDrawingSpec';
+import {
+  layoutWhiteboard,
+  preferredWhiteboardLayout,
+} from '@shared/lessonStudios/whiteboardLayout';
 import type { WhiteboardSpec } from '@shared/lessonStudios/whiteboardSpec';
 import {
   findLessonSceneProblems,
@@ -431,7 +435,10 @@ async function chooseDiagramIcons(input: DiagramRequest, spec: ProposedScene['sp
 function readerChecks(spec: DiagramSpec) {
   return Object.fromEntries(
     Object.entries(diagramViewports).map(([name, viewport]) => {
-      const poses = spec.beats.map((_, index) => renderDiagramFrame(spec, viewport, index, 1));
+      const placements = spec.kind === 'whiteboard' ? layoutWhiteboard(spec, viewport) : undefined;
+      const poses = spec.beats.map((_, index) =>
+        renderDiagramFrame(spec, viewport, index, 1, {}, placements)
+      );
       return [
         name,
         {
@@ -445,7 +452,19 @@ function readerChecks(spec: DiagramSpec) {
 
 function layoutChoices(spec: DiagramSpec): DiagramSpec[] {
   if (spec.kind === 'drawing') return [spec];
-  return [spec, { ...spec, layout: 'column' }, { ...spec, layout: 'grid' }];
+  const preferred = preferredWhiteboardLayout(spec);
+  if (preferred === 'two-sides') return [{ ...spec, layout: preferred }];
+  return [...new Set([preferred, 'column', 'grid'] as const)].map(layout => ({ ...spec, layout }));
+}
+
+function checkCandidateLayout(input: DiagramRequest, candidate: DiagramSpec): Feedback | undefined {
+  const readers = readerChecks(candidate);
+  const first = Object.entries(readers).find(([, viewer]) => viewer.problems.length);
+  diagramDiagnostic(input, first ? 'layout rejected' : 'layout checked', {
+    readers,
+    layout: candidate.kind === 'whiteboard' ? candidate.layout : 'drawing',
+  });
+  if (first) return { stage: 'geometry', field: first[0], reason: first[1].problems.join(', ') };
 }
 
 function hasNestedGroups(parents: ReadonlyMap<string, string | undefined>): boolean {
@@ -564,17 +583,8 @@ function compileLayout(
     const sceneIssues = findLessonSceneProblems(scene, section, input.narration);
     if (sceneIssues.length)
       return { feedback: { stage: 'scene-validation', reason: sceneIssues[0] } };
-    const readers = readerChecks(candidate);
-    const first = Object.entries(readers).find(([, viewer]) => viewer.problems.length);
-    if (first) {
-      failedLayout = { stage: 'geometry', field: first[0], reason: first[1].problems.join(', ') };
-      continue;
-    }
-    diagramDiagnostic(input, 'layout checked', {
-      readers,
-      layout: candidate.kind === 'whiteboard' ? candidate.layout : 'drawing',
-    });
-    return { scene };
+    failedLayout = checkCandidateLayout(input, candidate);
+    if (!failedLayout) return { scene };
   }
   return { feedback: failedLayout ?? { stage: 'geometry', reason: 'No supported layout' } };
 }

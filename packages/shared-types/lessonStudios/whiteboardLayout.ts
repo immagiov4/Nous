@@ -12,6 +12,7 @@ const WHITEBOARD_ICON_SIZE = 24;
 export const MIN_WHITEBOARD_STAGE_SHARE = 0.8;
 
 type Arrangement = WhiteboardSpec['layout'];
+type BoardRelations = Pick<WhiteboardSpec, 'nodes' | 'links'>;
 type Area = { width: number; height: number };
 export type DiagramPlacement = Area & {
   at: Point;
@@ -23,8 +24,8 @@ export type DiagramPlacement = Area & {
   iconSize: number;
 };
 
-function labelMetrics(label: string) {
-  const { bounds } = studioTextShape(label, 'diagram-label', 'middle');
+function labelMetrics(label: string, style: 'diagram-label' | 'diagram-data' = 'diagram-label') {
+  const { bounds } = studioTextShape(label, style, 'middle');
   return { width: bounds.right - bounds.left, height: bounds.bottom - bounds.top };
 }
 
@@ -128,12 +129,138 @@ function pack(
     : packRows(nodes, arrangement, width, gap, rowGap);
 }
 
+function findForks({ nodes, links }: BoardRelations) {
+  return nodes.flatMap(({ id }) =>
+    (['from', 'to'] as const).flatMap(end => {
+      const opposite = end === 'from' ? 'to' : 'from';
+      const branches = new Set(links.filter(link => link[end] === id).map(link => link[opposite]));
+      return branches.size > 1 ? [[...branches]] : [];
+    })
+  );
+}
+
+function rowJoinsNeighbours(spec: BoardRelations) {
+  return spec.links.every(({ from, to }) => {
+    const parent = spec.nodes.find(node => node.id === from)?.parent;
+    const siblings = spec.nodes.filter(node => node.parent === parent);
+    const source = siblings.findIndex(node => node.id === from);
+    const target = siblings.findIndex(node => node.id === to);
+    return source >= 0 && target >= 0 && Math.abs(source - target) === 1;
+  });
+}
+
+export function preferredWhiteboardLayout(spec: WhiteboardSpec): Arrangement {
+  if (findForks(spec).length) return 'two-sides';
+  return rowJoinsNeighbours(spec) ? 'row' : 'grid';
+}
+
+function groupForkBranches(nodes: WhiteboardNode[], forks: string[][]) {
+  const groups = new Map(nodes.map(({ id }) => [id, id]));
+  for (const branches of forks) {
+    const first = groups.get(branches[0]);
+    const members = new Set(branches.map(id => groups.get(id)));
+    if (!first || members.has(undefined)) return undefined;
+    for (const [id, group] of groups) {
+      if (members.has(group)) groups.set(id, first);
+    }
+  }
+  return groups;
+}
+
+function rankForkGroups(prerequisites: Map<string, Set<string>>) {
+  const ranks = new Map<string, number>();
+  const pending = [...prerequisites];
+  while (pending.length) {
+    const ready = pending.findIndex(([, predecessors]) =>
+      [...predecessors].every(id => ranks.has(id))
+    );
+    if (ready < 0) return undefined;
+    const [[group, predecessors]] = pending.splice(ready, 1);
+    ranks.set(group, Math.max(0, ...[...predecessors].map(id => (ranks.get(id) ?? 0) + 1)));
+  }
+  return ranks;
+}
+
+function forkColumns(spec: BoardRelations) {
+  const forks = findForks(spec);
+  if (!forks.length) return undefined;
+  const all = columnsForForks(spec, forks);
+  if (all.length > 1) return all;
+  // An edge between branches may also form a second fork with the opposite hub.
+  // Keep the first viable fork when the two sets of constraints cannot share a layout.
+  for (const fork of forks) {
+    const columns = columnsForForks(spec, [fork]);
+    if (columns.length > 1) return columns;
+  }
+  return [];
+}
+
+function columnsForForks(spec: BoardRelations, forks: string[][]) {
+  // Rank whole sets of sibling branches so a shorter path can join a longer one at a fan-in.
+  const groups = groupForkBranches(spec.nodes, forks);
+  if (!groups) return [];
+  const prerequisites = new Map([...groups.values()].map(group => [group, new Set<string>()]));
+  for (const link of spec.links) {
+    const from = groups.get(link.from);
+    const to = groups.get(link.to);
+    const predecessors = to && prerequisites.get(to);
+    if (!from || !predecessors) return [];
+    if (from !== to) predecessors.add(from);
+  }
+  const ranks = rankForkGroups(prerequisites);
+  if (!ranks) return [];
+  const columns: string[][] = [];
+  for (const [id, group] of groups) {
+    const rank = ranks.get(group);
+    if (rank === undefined) throw new Error('Expected a rank for each whiteboard fork group');
+    columns[rank] ??= [];
+    columns[rank].push(id);
+  }
+  return columns;
+}
+
+function packColumns(columns: DiagramPlacement[][], gap: number, rowGap: number): Area {
+  const areas = columns.map(column => packRows(column, 'column', Infinity, 0, rowGap));
+  const height = Math.max(...areas.map(area => area.height));
+  let left = 0;
+  for (const [index, column] of columns.entries()) {
+    for (const node of column) {
+      node.at = [left + node.at[0], node.at[1] + (height - areas[index].height) / 2];
+    }
+    left += areas[index].width + gap;
+  }
+  return { width: left - gap, height };
+}
+
+function sum(widths: number[]) {
+  return widths.reduce((total, width) => total + width, 0);
+}
+
+function widest(group: DiagramPlacement[]) {
+  return Math.max(...group.map(node => node.width));
+}
+
 function labelVariants(spec: WhiteboardSpec) {
-  const variants = new Map(spec.nodes.map(node => [node.id, [node.label]]));
+  const variants = new Map([...spec.nodes, ...spec.callouts].map(node => [node.id, [node.label]]));
   for (const beat of spec.beats) {
     if (beat.kind === 'replace') variants.get(beat.target)?.push(beat.label);
   }
   return variants;
+}
+
+function siblingBoards(spec: WhiteboardSpec) {
+  const boards = new Map<string | undefined, BoardRelations>();
+  const parentOf = new Map(spec.nodes.map(node => [node.id, node.parent]));
+  for (const node of spec.nodes) {
+    const siblings = boards.get(node.parent) ?? { nodes: [], links: [] };
+    siblings.nodes.push(node);
+    boards.set(node.parent, siblings);
+  }
+  for (const link of spec.links) {
+    const parent = parentOf.get(link.from);
+    if (parent === parentOf.get(link.to)) boards.get(parent)?.links.push(link);
+  }
+  return boards;
 }
 
 export function fillsWhiteboardStage(spec: WhiteboardSpec) {
@@ -144,6 +271,14 @@ export function fillsWhiteboardStage(spec: WhiteboardSpec) {
 }
 
 export function layoutWhiteboard(spec: WhiteboardSpec, { width, height }: Area) {
+  const siblings = siblingBoards(spec);
+  const columnsByParent = new Map(
+    [...siblings].map(([parent, board]) => [parent, forkColumns(board)])
+  );
+  if ([...columnsByParent.values()].some(columns => columns?.length === 0))
+    return new Map<string, DiagramPlacement>();
+  const columns = columnsByParent.get(undefined);
+  const arrangement = spec.layout === 'row' && !rowJoinsNeighbours(spec) ? 'grid' : spec.layout;
   const variants = labelVariants(spec);
   const gap = spec.links.length ? CONNECTOR_GAP : GAP;
   const rowGap = Math.max(
@@ -154,12 +289,6 @@ export function layoutWhiteboard(spec: WhiteboardSpec, { width, height }: Area) 
       return [labelMetrics(caption).height + 2 * GAP];
     })
   );
-  const children = new Map<string | undefined, WhiteboardNode[]>();
-  for (const node of spec.nodes) {
-    const siblings = children.get(node.parent) ?? [];
-    siblings.push(node);
-    children.set(node.parent, siblings);
-  }
   function place(node: WhiteboardNode, maxWidth: number, glyphSize: number): DiagramPlacement {
     const available = maxWidth - 2 * INSET;
     const iconSize = node.icon && node.icon !== NEUTRAL_DIAGRAM_ICON ? glyphSize : 0;
@@ -170,46 +299,133 @@ export function layoutWhiteboard(spec: WhiteboardSpec, { width, height }: Area) 
         wrapWhiteboardText(label, available - iconWidth),
       ])
     );
-    const sizes = [...labels.values()].map(labelMetrics);
+    const sizes = [...labels.values()].map(label => labelMetrics(label));
     const headingHeight = Math.max(...sizes.map(size => size.height), iconSize) + 2 * INSET;
-    const placedChildren = (children.get(node.id) ?? []).map(child =>
-      place(child, available, glyphSize)
-    );
-    const contents = pack(placedChildren, node.layout ?? 'row', available, GAP, GAP);
+    const contents = packChildren(node, available, glyphSize);
     const fullWidth =
-      Math.max(contents.width, ...sizes.map(size => size.width + iconWidth)) + 2 * INSET;
+      Math.max(contents.occupied.width, ...sizes.map(size => size.width + iconWidth)) + 2 * INSET;
     return {
       at: [0, 0],
       node,
       labels,
       width: fullWidth,
-      height: headingHeight + (placedChildren.length ? contents.height + INSET : 0),
+      height: headingHeight + (contents.roots.length ? contents.occupied.height + INSET : 0),
       headingHeight,
-      children: placedChildren,
+      children: contents.roots,
       scale: 1,
       iconSize,
     };
   }
-  const rootNodes = children.get(undefined) ?? [];
+  const rootBoard = siblings.get(undefined) ?? { nodes: [], links: [] };
+  const rootNodes = rootBoard.nodes;
   const availableWidth = width - 2 * GAP;
   const availableHeight = height - 2 * GAP;
+  function packFork(
+    board: BoardRelations,
+    fork: string[][],
+    glyphSize: number,
+    connectorGap = gap,
+    widthBudget = availableWidth
+  ) {
+    const nodeColumns = fork.map(ids => board.nodes.filter(node => ids.includes(node.id)));
+    const space = widthBudget - (fork.length - 1) * connectorGap;
+    let groups = nodeColumns.map(column => column.map(node => place(node, Infinity, glyphSize)));
+    const ideal = groups.map(widest);
+    if (sum(ideal) > space) {
+      const minimum = nodeColumns.map(column =>
+        widest(column.map(node => place(node, 0, glyphSize)))
+      );
+      const minimumWidth = sum(minimum);
+      const fraction = Math.max(0, space - minimumWidth) / (sum(ideal) - minimumWidth || 1);
+      groups = nodeColumns.map((column, index) => {
+        const limit = minimum[index] + fraction * (ideal[index] - minimum[index]);
+        return column.map(node => place(node, limit, glyphSize));
+      });
+    }
+    const naturalWidth = sum(groups.map(widest));
+    const captionWidth = Math.max(
+      0,
+      ...board.links.map(link => labelMetrics(link.label ?? '').width)
+    );
+    const columnGap = Math.max(
+      connectorGap,
+      Math.min(captionWidth + 2 * GAP, (widthBudget - naturalWidth) / (fork.length - 1))
+    );
+    const byId = new Map(groups.flat().map(node => [node.node.id, node]));
+    const roots = board.nodes.flatMap(node => byId.get(node.id) ?? []);
+    return { roots, occupied: packColumns(groups, columnGap, GAP) };
+  }
+  function packChildren(node: WhiteboardNode, available: number, glyphSize: number) {
+    const board = siblings.get(node.id);
+    if (!board) return { roots: [], occupied: { width: 0, height: 0 } };
+    const fork = columnsByParent.get(node.id);
+    const preferred = node.layout ?? 'row';
+    const arrangement = preferred === 'row' && !rowJoinsNeighbours(board) ? 'grid' : preferred;
+    const gap = board.links.length ? CONNECTOR_GAP : GAP;
+    const contents = fork
+      ? packFork(board, fork, glyphSize, gap, available)
+      : (() => {
+          const roots = board.nodes.map(child => place(child, available, glyphSize));
+          return { roots, occupied: pack(roots, arrangement, available, gap, gap) };
+        })();
+    const notes = spec.callouts
+      .filter(
+        note =>
+          board.nodes.some(child => child.id === note.target) ||
+          board.links.some(link => link.id === note.target)
+      )
+      .map(note => {
+        const sizes = (variants.get(note.id) ?? [note.label]).map(label =>
+          labelMetrics(
+            wrapWhiteboardText(label, width / 2),
+            note.style === 'number' ? 'diagram-data' : 'diagram-label'
+          )
+        );
+        return {
+          width: Math.max(...sizes.map(size => size.width)),
+          height: Math.max(...sizes.map(size => size.height)),
+        };
+      });
+    contents.occupied.width = Math.max(
+      contents.occupied.width,
+      ...notes.map(note => note.width + 2 * INSET)
+    );
+    contents.occupied.height += sum(notes.map(note => note.height + 2 * INSET + GAP));
+    return contents;
+  }
   function packRoots(arrangement: Arrangement, glyphSize: number, columns?: number) {
     const columnWidth = columns ? (availableWidth - (columns - 1) * gap) / columns : availableWidth;
     const roots = rootNodes.map(node => place(node, columnWidth, glyphSize));
     return { roots, occupied: pack(roots, arrangement, availableWidth, gap, rowGap) };
   }
-  let { roots, occupied } = packRoots(spec.layout, WHITEBOARD_ICON_SIZE);
-  if (spec.layout === 'row' && occupied.height > Math.max(...roots.map(root => root.height))) {
-    const compact = packRoots(spec.layout, MIN_TEXT_PX);
-    if (compact.occupied.height === Math.max(...compact.roots.map(root => root.height))) {
-      ({ roots, occupied } = compact);
+  const fits = ({ width, height }: Area) => width <= availableWidth && height <= availableHeight;
+  function choosePack() {
+    if (columns) {
+      const standard = packFork(rootBoard, columns, WHITEBOARD_ICON_SIZE);
+      if (fits(standard.occupied)) return standard;
+      const textOnly = packFork(rootBoard, columns, 0);
+      return fits(textOnly.occupied) ? textOnly : packFork(rootBoard, columns, 0, GAP, width - GAP);
     }
+    let standard = packRoots(arrangement, WHITEBOARD_ICON_SIZE);
+    if (
+      arrangement === 'row' &&
+      standard.occupied.height > Math.max(...standard.roots.map(root => root.height))
+    ) {
+      const compact = packRoots(arrangement, MIN_TEXT_PX);
+      if (compact.occupied.height === Math.max(...compact.roots.map(root => root.height)))
+        standard = compact;
+    }
+    if (fits(standard.occupied)) return standard;
+    const textOnly = packRoots(arrangement, 0);
+    if (
+      textOnly.occupied.height > availableHeight &&
+      rootNodes.length > 1 &&
+      arrangement !== 'radial'
+    )
+      return packRoots('grid', 0, columnCount('grid', rootNodes.length));
+    return textOnly;
   }
-  if (occupied.width > availableWidth || occupied.height > availableHeight) {
-    ({ roots, occupied } = packRoots(spec.layout, 0));
-    if (occupied.height > availableHeight && rootNodes.length > 1 && spec.layout !== 'radial')
-      ({ roots, occupied } = packRoots('grid', 0, columnCount('grid', rootNodes.length)));
-  }
+  const { roots, occupied } = choosePack();
   const fitScale = Math.max(
     1,
     Math.min(
