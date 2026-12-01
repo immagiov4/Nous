@@ -441,6 +441,21 @@ class WorkflowRuntimeWorker<Services> {
     }
   }
 
+  private claimStep(
+    supportedDefinitions: readonly WorkflowDefinitionBoundary[],
+    runningStepCount: number
+  ): Promise<WorkflowStepClaim | null> {
+    // Optional scenes alone must leave room for narration.
+    const lastConcurrentSlot =
+      runningStepCount > 0 && runningStepCount === this.input.stepConcurrency - 1;
+    return this.input.store.steps.claimNext({
+      leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+      ...(lastConcurrentSlot ? { skipPlaybackVisualPreparation: true } : {}),
+      supportedDefinitions,
+      workerId: this.input.workerId,
+    });
+  }
+
   private async runStepBatch(): Promise<boolean> {
     const failures: unknown[] = [];
     const runningSteps = new Set<Promise<void>>();
@@ -456,15 +471,7 @@ class WorkflowRuntimeWorker<Services> {
       ) {
         let claim: WorkflowStepClaim | null = null;
         try {
-          claim = await this.input.store.steps.claimNext({
-            leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
-            // Optional scenes alone must leave room for narration.
-            ...(runningSteps.size > 0 && runningSteps.size === this.input.stepConcurrency - 1
-              ? { skipPlaybackVisualPreparation: true }
-              : {}),
-            supportedDefinitions,
-            workerId: this.input.workerId,
-          });
+          claim = await this.claimStep(supportedDefinitions, runningSteps.size);
         } catch (error) {
           failures.push(error);
         }

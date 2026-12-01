@@ -55,6 +55,26 @@ function ownsVisualFollowup(input: LessonPlaybackInput, block: LessonPlaybackBlo
   );
 }
 
+async function queueVisualFollowup(
+  { config, execution, input, services }: PlaybackStepContext,
+  block: LessonPlaybackBlock
+) {
+  if (!services.queueVisualPreparation)
+    throw new Error('Playback visual preparation requires a workflow starter.');
+  await services.queueVisualPreparation(input, config, execution.runId);
+  return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
+}
+
+function visualPreparationSource(block: LessonPlaybackBlock, preserveSavedAudio: boolean) {
+  const resolved = resolvePlaybackNarration(block);
+  if (preserveSavedAudio && block.audio.length) return resolved;
+  return {
+    ...resolved,
+    visuals: [],
+    prepared: { ...block.prepared, scene: undefined, motion: [] },
+  };
+}
+
 function prepareRecording(
   input: Parameters<typeof prepareLessonPlaybackBlock>[0],
   audioOnly: boolean
@@ -197,12 +217,7 @@ export const createProductionLessonPlaybackServices = (
     ) {
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     }
-    if (phase === 'visual-followup') {
-      if (!context.services.queueVisualPreparation)
-        throw new Error('Playback visual preparation requires a workflow starter.');
-      await context.services.queueVisualPreparation(input, config, execution.runId);
-      return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
-    }
+    if (phase === 'visual-followup') return queueVisualFollowup(context, block);
     if (!providerEffect) throw new Error('Playback preparation requires durable provider results.');
     const models = await resolveLiveWorkflowModels(config.liveModels);
     diagnostics.observePlayback?.({
@@ -260,19 +275,11 @@ export const createProductionLessonPlaybackServices = (
       signal,
     };
     if (input.visualOnly) {
-      const resolved = resolvePlaybackNarration(block);
       return diagnostics.run('playback-visuals', async () => {
         const prepared = await prepareLessonPlaybackVisuals(
           {
             ...preparationInput,
-            block:
-              phase === 'visual' && block.audio.length
-                ? resolved
-                : {
-                    ...resolved,
-                    visuals: [],
-                    prepared: { ...block.prepared, scene: undefined, motion: [] },
-                  },
+            block: visualPreparationSource(block, phase === 'visual'),
           },
           true
         );
