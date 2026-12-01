@@ -71,7 +71,9 @@ test('shares visual-only work across consumers and returns the persisted scene a
     concurrency: 3,
     queueWaitMs: expect.any(Number),
   };
-  expect(prepare.mock.calls.map(([request]) => request)).toEqual([
+  expect(
+    prepare.mock.calls.map(([request]) => ({ ...request, decision: request.decision?.() }))
+  ).toEqual([
     {
       projectId: 'project',
       sectionId: 'section',
@@ -218,4 +220,22 @@ test('audio can be submitted while three admitted visual requests wait for their
     releaseVisuals();
     await Promise.all(scenes);
   }
+});
+
+test('leaving a passage stops its local visual wait without resubmitting', async () => {
+  prepare.mockResolvedValueOnce({ runId: 'visual-run', created: true });
+  wait.mockImplementationOnce(
+    (_runId: string, _projectId: string, signal: AbortSignal) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      })
+  );
+  const stage = new AbortController();
+  const result = prepareLessonPlaybackVisual({ ...target, projectId: 'leaving' }, stage.signal);
+  const outcome = result.catch((error: unknown) => error);
+  await vi.waitFor(() => expect(wait).toHaveBeenCalledOnce());
+  stage.abort();
+  expect(wait.mock.calls[0][2].aborted).toBe(true);
+  await expect(outcome).resolves.toMatchObject({ name: 'AbortError' });
+  expect(prepare).toHaveBeenCalledOnce();
 });

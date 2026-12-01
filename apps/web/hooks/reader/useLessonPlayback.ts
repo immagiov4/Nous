@@ -3,6 +3,7 @@ import {
   resolvePlaybackNarration,
 } from '@shared/playback/lessonPlayback';
 import type { PlaybackDecision } from '@shared/playback/lessonPlaybackObservations';
+import { isRetiredLessonScene } from '@shared/playback/lessonScene';
 import {
   type RefObject,
   useCallback,
@@ -97,7 +98,14 @@ function recordingTimingUpdate(incoming: Playback, activeBlockId?: string) {
     const aligned = mergeRecordingAlignment(block, saved);
     if (block.id === activeBlockId) return aligned;
     const prepared = saved?.prepared;
-    if (!saved || !(prepared?.scene || prepared?.textOnlyRanges?.length)) return aligned;
+    if (
+      !saved ||
+      !(
+        prepared?.textOnlyRanges?.length ||
+        (prepared?.scene && !isRetiredLessonScene(prepared.scene))
+      )
+    )
+      return aligned;
     if (resolvePlaybackNarration(block).speech !== resolvePlaybackNarration(saved).speech)
       return aligned;
     const updated = {
@@ -246,10 +254,14 @@ async function submitPreparation(
   const request = () => {
     requestSignal = listener.signal;
     requestSignal.throwIfAborted();
-    return prepareLessonPlayback({ ...target, decision: listener.decision() }, undefined, () => {
-      requestSignal = listener.signal;
-      requestSignal.throwIfAborted();
-    });
+    return prepareLessonPlayback(
+      { ...target, decision: () => listener.decision() },
+      undefined,
+      () => {
+        requestSignal = listener.signal;
+        requestSignal.throwIfAborted();
+      }
+    );
   };
   let response = await request();
   while ('runId' in response || requestSignal !== listener.signal) {

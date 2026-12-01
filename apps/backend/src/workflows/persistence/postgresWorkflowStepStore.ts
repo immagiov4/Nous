@@ -268,7 +268,7 @@ export class PostgresWorkflowStepStore {
     if (!input.workerId.trim()) throw new Error('workerId is required.');
     if (input.supportedDefinitions.length === 0) return null;
 
-    const claim = await this.sql.begin(async sql => {
+    const claimTransaction = this.sql.begin(async sql => {
       const authorizedDefinitions = this.enforceCurrentDefinitions
         ? await lockAuthorizedWorkflowDefinitions(sql, input.supportedDefinitions)
         : input.supportedDefinitions;
@@ -277,7 +277,12 @@ export class PostgresWorkflowStepStore {
       const playbackLimit = input.playbackStepConcurrency ?? 0;
       const schedulePlayback =
         playbackLimit > 0 && supportedDefinitions.workflowIds.includes(LESSON_PLAYBACK_WORKFLOW_ID);
-      if (schedulePlayback) await lockPlaybackCapacity(sql);
+      if (schedulePlayback) {
+        // Maintenance must not hold the capacity lock while blocking claim writes.
+        await sql`lock table public.workflow_runs, public.workflow_node_runs,
+          public.workflow_node_attempts in row exclusive mode nowait`;
+        await lockPlaybackCapacity(sql);
+      }
       const accountLimit = Math.min(PLAYBACK_PREPARATION_CONCURRENCY, playbackLimit);
       // Leave a slot for narration when the worker pool can run stages concurrently.
       const visualLimit = Math.max(1, playbackLimit - 1);
@@ -475,6 +480,10 @@ export class PostgresWorkflowStepStore {
         workerId: input.workerId,
         workflowId: candidate.workflow_id,
       };
+    });
+    const claim = await claimTransaction.catch(error => {
+      if (error instanceof Error && 'code' in error && error.code === '55P03') return null;
+      throw error;
     });
     if (claim) {
       emitWorkflowLog(this.logger, {

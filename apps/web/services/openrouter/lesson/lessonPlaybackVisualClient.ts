@@ -15,8 +15,8 @@ import {
 } from './lessonPlaybackClient.ts';
 
 type PreparedVisual = NonNullable<LessonPlaybackBlock['prepared']>;
-type VisualListener = { signal: AbortSignal; submitted: boolean };
-const pending = new Map<string, { listener: VisualListener; result: Promise<PreparedVisual> }>();
+const prepareWithoutCancellation = new AbortController().signal;
+const pending = new Map<string, { signal: AbortSignal; result: Promise<PreparedVisual> }>();
 
 /** The durable block preparation owns paid work and persistence, independently of the mounted stage. */
 export const prepareLessonPlaybackVisual = async (
@@ -26,7 +26,7 @@ export const prepareLessonPlaybackVisual = async (
     block: LessonPlaybackBlock;
     lessonKey?: string;
   },
-  signal = new AbortController().signal
+  signal = prepareWithoutCancellation
 ): Promise<PreparedVisual> => {
   const playback = await getLessonPlayback(target, signal);
   signal.throwIfAborted();
@@ -39,46 +39,38 @@ export const prepareLessonPlaybackVisual = async (
     throw new Error('Playback visual source changed.');
   const key = JSON.stringify([target.projectId, target.sectionId, playback.lessonKey, block.id]);
   const existing = pending.get(key);
-  if (existing && (existing.listener.submitted || !existing.listener.signal.aborted)) {
-    existing.listener.signal = signal;
-    return existing.result;
-  }
-  const listener: VisualListener = { signal, submitted: false };
-  const serverSignal = new AbortController().signal;
-  const queuedAt = performance.now();
+  if (existing?.signal === signal) return existing.result;
   const sessionId = globalThis.crypto?.randomUUID?.();
-  const submit = () =>
-    playbackServerPreparations.run(
-      () => {
-        listener.signal.throwIfAborted();
-        listener.submitted = true;
-        const request = {
-          projectId: target.projectId,
-          sectionId: target.sectionId,
-          lessonKey: playback.lessonKey,
-          blockId: block.id,
-          voice: DEFAULT_TTS_VOICE,
-          visualOnly: true,
-          decision: sessionId
-            ? {
-                sessionId,
-                epoch: 0,
-                blockIndex: playback.blocks.indexOf(block),
-                leadTimeMs: null,
-                horizonSeconds: 0,
-                concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
-                queueWaitMs: performance.now() - queuedAt,
-              }
-            : undefined,
-        };
-        return prepareLessonPlayback(request, undefined, () => listener.signal.throwIfAborted());
-      },
-      listener.submitted ? serverSignal : listener.signal
-    );
+  const submit = () => {
+    const queuedAt = performance.now();
+    return playbackServerPreparations.run(async () => {
+      const queueWaitMs = performance.now() - queuedAt;
+      const request = {
+        projectId: target.projectId,
+        sectionId: target.sectionId,
+        lessonKey: playback.lessonKey,
+        blockId: block.id,
+        voice: DEFAULT_TTS_VOICE,
+        visualOnly: true,
+        decision: sessionId
+          ? () => ({
+              sessionId,
+              epoch: 0,
+              blockIndex: playback.blocks.indexOf(block),
+              leadTimeMs: null,
+              horizonSeconds: 0,
+              concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
+              queueWaitMs,
+            })
+          : undefined,
+      };
+      return prepareLessonPlayback(request, signal, () => signal.throwIfAborted());
+    }, signal);
+  };
   const prepare = async () => {
     let result = await submit();
     while ('runId' in result) {
-      await waitForLessonPlayback(result.runId, target.projectId, serverSignal, {
+      await waitForLessonPlayback(result.runId, target.projectId, signal, {
         optionalPreparation: result.created === false && !result.visualOnly,
         allowEarlyPersistence: false,
       });
@@ -93,10 +85,10 @@ export const prepareLessonPlaybackVisual = async (
       throw new Error('Playback visual unavailable.');
     return prepared;
   };
-  // Only HTTP admission uses a page slot. Visual polling continues on its own.
+  // Only HTTP admission uses a page slot. The stage can detach from polling.
   const result = prepare().finally(() => {
-    if (pending.get(key)?.listener === listener) pending.delete(key);
+    if (pending.get(key)?.result === result) pending.delete(key);
   });
-  pending.set(key, { listener, result });
+  pending.set(key, { signal, result });
   return result;
 };

@@ -1427,7 +1427,8 @@ test('an underrun waits for the existing preparation and resumes at the next cli
   });
   const decision = vi
     .mocked(prepareLessonPlayback)
-    .mock.calls.find(([request]) => request.blockId === '2')?.[0].decision;
+    .mock.calls.find(([request]) => request.blockId === '2')?.[0]
+    .decision?.();
   expect(decision).toMatchObject({
     sessionId: expect.any(String),
     epoch: expect.any(Number),
@@ -1580,6 +1581,35 @@ test('a visual revision cannot replace the narration used in a newer recording',
   await act(async () => decoded.resolve({ duration: 10 } as AudioBuffer));
   expect(result.current.blocks[0].prepared?.spokenMath).toEqual(spokenMath);
   expect(result.current.blocks[0].prepared?.scene).toBeUndefined();
+  expect(audio.start).toHaveBeenCalledOnce();
+});
+
+test('keeps the usable scene returned with the recording when an older visual revision arrives', async () => {
+  const lessonKey = 'a'.repeat(64);
+  const recording = sceneBlocks[0];
+  const old = {
+    ...recording,
+    prepared: { motion: [], scene: { ...recording.prepared.scene, type: 'quote' as const } },
+  };
+  vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey, blocks: [blocks[0]] });
+  vi.mocked(prepareLessonPlayback).mockResolvedValue({
+    block: recording,
+    voice: 'Kore',
+    model: 'tts',
+  });
+  const decoded = deferred<AudioBuffer>();
+  audio.decode.mockImplementationOnce(() => decoded.promise);
+  const { result } = renderHook(() => useLessonPlayback({ ...target, initialBlocks: [blocks[0]] }));
+  act(() => {
+    void result.current.play();
+  });
+  await waitFor(() => expect(audio.decode).toHaveBeenCalled());
+  vi.mocked(getLessonPlayback).mockResolvedValueOnce({ lessonKey, blocks: [old] });
+  const notify = vi.mocked(subscribeToPlaybackChanges).mock.calls.at(-1)?.[1];
+  if (!notify) throw new Error('Playback revision listener is required');
+  await act(async () => notify());
+  await act(async () => decoded.resolve({ duration: 10 } as AudioBuffer));
+  expect(result.current.blocks[0].prepared?.scene).toEqual(recording.prepared.scene);
   expect(audio.start).toHaveBeenCalledOnce();
 });
 
