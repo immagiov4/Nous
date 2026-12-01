@@ -898,18 +898,18 @@ describe('workflow runtime worker', () => {
     }
   });
 
-  test('a single worker slot starts queued narration first and then runs the visual', async () => {
+  test('a single worker slot takes queued narration first, then resumes eligibility order', async () => {
     const started: string[] = [];
     const { definition, registry } = registerStepWorkflow(async text => {
       started.push(text);
       return text;
     });
     const store = makeStore();
-    const queued = ['visual', 'narration'];
+    const queued = ['visual', 'unrelated', 'narration'];
     vi.mocked(store.steps.claimNext).mockImplementation(async options => {
       if (!queued.length) return null;
-      const narration = queued.indexOf('narration');
-      const index = options.playbackVisualPreparation === 'last' && narration >= 0 ? narration : 0;
+      const preferred = queued.findIndex(text => text !== 'visual');
+      const index = options.playbackVisualPreparation === 'last' && preferred >= 0 ? preferred : 0;
       const [text] = queued.splice(index, 1);
       return makeClaim(definition, 'worker-1', { input: { text }, runId: crypto.randomUUID() });
     });
@@ -926,8 +926,8 @@ describe('workflow runtime worker', () => {
     });
     await worker.start();
     try {
-      await vi.waitFor(() => expect(started).toHaveLength(2));
-      expect(started).toEqual(['narration', 'visual']);
+      await vi.waitFor(() => expect(started).toHaveLength(3));
+      expect(started).toEqual(['narration', 'visual', 'unrelated']);
     } finally {
       await worker.stop();
     }
