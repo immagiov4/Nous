@@ -172,25 +172,158 @@ const compactWhiteboard = () => ({
 });
 
 test.each([
-  'path',
-  'convergence',
-  'cycle',
-] as const)('routes a three-stage %s through the published visual selector', async shape => {
+  { name: 'one link', relations: [['arrow', 'a', 'b']], board: false },
+  {
+    name: 'two-way pair',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'b', 'a'],
+    ],
+    board: false,
+  },
+  {
+    name: 'path',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'b', 'c'],
+    ],
+    board: false,
+  },
+  {
+    name: 'path with a back-arrow',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'b', 'a'],
+      ['arrow', 'b', 'c'],
+    ],
+    board: false,
+  },
+  {
+    name: 'path with nondirectional associations',
+    relations: [
+      ['association', 'a', 'b'],
+      ['association', 'c', 'b'],
+    ],
+    board: false,
+  },
+  {
+    name: 'disconnected pairs',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'b', 'a'],
+      ['arrow', 'c', 'd'],
+    ],
+    board: false,
+  },
+  { name: 'one nested item', relations: [['contains', 'a', 'b']], board: false },
+  {
+    name: 'flat container of unrelated items',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'a', 'c'],
+    ],
+    board: false,
+  },
+  {
+    name: 'container linked outside while its members are unrelated',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['arrow', 'a', 'c'],
+    ],
+    board: false,
+  },
+  {
+    name: 'parent link repeated alongside an external link',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['arrow', 'b', 'a'],
+      ['arrow', 'c', 'a'],
+    ],
+    board: false,
+  },
+  {
+    name: 'independent flat containers',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'c', 'd'],
+    ],
+    board: false,
+  },
+  {
+    name: 'unary containment chain',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'b', 'c'],
+    ],
+    board: false,
+  },
+  {
+    name: 'convergence',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'c', 'b'],
+    ],
+    board: true,
+  },
+  {
+    name: 'cycle',
+    relations: [
+      ['arrow', 'a', 'b'],
+      ['arrow', 'b', 'c'],
+      ['arrow', 'c', 'a'],
+    ],
+    board: true,
+  },
+  {
+    name: 'linked members',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'a', 'c'],
+      ['association', 'b', 'c'],
+    ],
+    board: true,
+  },
+  {
+    name: 'member linked outside',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['arrow', 'b', 'c'],
+    ],
+    board: true,
+  },
+  {
+    name: 'member linked across containment levels',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'b', 'c'],
+      ['arrow', 'c', 'a'],
+    ],
+    board: true,
+  },
+  {
+    name: 'nested groups with distinct members',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['contains', 'a', 'c'],
+      ['contains', 'b', 'd'],
+    ],
+    board: true,
+  },
+] as const)('routes $name through the published visual selector', async ({ relations, board }) => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const catalog = { ...orderedDraft(3), type: 'stack' };
-  const board = {
+  const proposal = {
     route: 'diagram',
     spec: {
       kind: 'whiteboard',
-      title: catalog.title,
-      entities: catalog.items.map(({ label }, index) => ({ id: `stage-${index}`, label })),
-      relations: [
-        { kind: 'arrow', from: 'stage-0', to: 'stage-1' },
-        ...(shape === 'convergence'
-          ? [{ kind: 'arrow', from: 'stage-2', to: 'stage-1' }]
-          : [{ kind: 'arrow', from: 'stage-1', to: 'stage-2' }]),
-        ...(shape === 'cycle' ? [{ kind: 'arrow', from: 'stage-2', to: 'stage-0' }] : []),
+      title: 'Field equipment',
+      entities: [
+        { id: 'a', label: 'Kit' },
+        { id: 'b', label: 'Case' },
+        { id: 'c', label: 'Cable' },
+        { id: 'd', label: 'Lens' },
       ],
+      relations: relations.map(([kind, from, to]) => ({ kind, from, to })),
     },
   };
   const onValidatedScene = vi.fn();
@@ -199,7 +332,7 @@ test.each([
       case 'lesson_specialist_claim':
         return { studio: 'none' };
       case 'lesson_whiteboard_extraction':
-        return board;
+        return proposal;
       case 'lesson_whiteboard_source_review':
         return { supported: true, addsMeaning: true };
       case 'lesson_scene':
@@ -224,81 +357,23 @@ test.each([
     .finally(() => log.mockRestore());
   expect(outcome).toMatchObject({
     kind: 'scene',
-    scene:
-      shape === 'path'
-        ? { type: 'stack', items: catalog.items.map(({ label, detail }) => ({ label, detail })) }
-        : {
-            geometryStudio: {
-              id: 'diagram',
-              spec: { links: board.spec.relations.map(({ from, to }) => ({ from, to })) },
-            },
-          },
+    scene: board
+      ? { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } }
+      : { type: 'stack', items: catalog.items.map(({ label, detail }) => ({ label, detail })) },
   });
   if (outcome.kind !== 'scene') throw new Error('Expected a published visual');
   expect(onValidatedScene).toHaveBeenCalledExactlyOnceWith(outcome.scene);
   expect(whiteboardRoles()).toEqual([
     'lesson_specialist_claim',
     'lesson_whiteboard_extraction',
-    shape === 'path' ? 'lesson_scene' : 'lesson_whiteboard_source_review',
+    board ? 'lesson_whiteboard_source_review' : 'lesson_scene',
   ]);
-  if (shape === 'path') {
+  if (!board) {
     expect(diagnostics).toContainEqual([
       '[lesson-studio] diagram other',
       { decisionId: expect.any(String), reason: 'list-or-comparison', route: 'catalog' },
     ]);
   }
-});
-
-test('falls back to the catalog when a whiteboard contains just one nested item', async () => {
-  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  const board = compactWhiteboard();
-  board.spec.relations = [{ kind: 'contains', from: 'ada', to: 'bruno', label: undefined }];
-  generateStructuredOutputMock
-    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
-    .mockResolvedValueOnce(board)
-    .mockResolvedValueOnce({ route: 'other', reason: 'No relation to draw' })
-    .mockResolvedValue(sceneDraft(whiteboardSource));
-
-  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
-    kind: 'scene',
-    scene: { type: 'concepts' },
-  });
-  expect(whiteboardRoles()).toContain('lesson_whiteboard_repair');
-  expect(whiteboardRoles()).not.toContain('lesson_whiteboard_source_review');
-});
-
-test('sends two independent containment relations to source review', async () => {
-  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  const passage = 'Contenitori. La scatola contiene la chiave. Il cassetto contiene il libro.';
-  generateStructuredOutputMock
-    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
-    .mockResolvedValueOnce({
-      route: 'diagram',
-      spec: {
-        kind: 'whiteboard',
-        title: 'Contenitori',
-        entities: [
-          { id: 'box', label: 'Scatola' },
-          { id: 'key', label: 'Chiave' },
-          { id: 'drawer', label: 'Cassetto' },
-          { id: 'book', label: 'Libro' },
-        ],
-        relations: [
-          { kind: 'contains', from: 'box', to: 'key' },
-          { kind: 'contains', from: 'drawer', to: 'book' },
-        ],
-      },
-    })
-    .mockResolvedValueOnce({ supported: true })
-    .mockResolvedValue(sceneDraft(passage));
-
-  await expect(
-    generateLessonScene({ ...whiteboardInput, lessonMarkdown: passage, studioNarration: passage })
-  ).resolves.toMatchObject({
-    kind: 'scene',
-    scene: { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } },
-  });
-  expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
 });
 
 test('keeps a specialised passage out of the whiteboard even when its engine is disabled', async () => {
@@ -863,7 +938,7 @@ test('repairs the recorded incomplete identifier in a title before display', asy
 test('keeps a sourced containment caption on the staged board', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage =
-    'La coda di revisione riceve le domande. La domanda resta in coda per 3 giorni. Anche il modulo entra in coda. Entrambi restano fino alla decisione.';
+    'La coda di revisione riceve le domande. La domanda resta in coda per 3 giorni. Il modulo allegato completa la domanda. Entrambi restano in coda fino alla decisione.';
   const draft = {
     route: 'diagram',
     spec: {
@@ -877,6 +952,7 @@ test('keeps a sourced containment caption on the staged board', async () => {
       relations: [
         { kind: 'contains', from: 'queue', to: 'request', label: '3 giorni' },
         { kind: 'contains', from: 'queue', to: 'form' },
+        { kind: 'arrow', from: 'form', to: 'request', label: 'completa' },
       ],
     },
   };

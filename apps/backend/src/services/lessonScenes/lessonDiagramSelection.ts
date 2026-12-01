@@ -114,7 +114,7 @@ const reviewGuide = [
 const visualValueGuide = [
   'Choose a whiteboard when a teacher would draw a structure to show what happens, how parts fit or how something changes. Pick the central structure to explain; draw enough of it to make it easier to follow or reason about.',
   'Use position, paths, nesting or changes across beats to show what the learner can follow by sight: where paths diverge, converge or loop, what sits inside what, what changes across states, or how geometry fits on a plane. Use the structure the passage teaches, regardless of subject.',
-  'A single chain of steps belongs to the catalog, even when each step depends on the previous one. Return route other with reason list-or-comparison.',
+  'For a box-and-link board, return route other with reason list-or-comparison for a two-entity exchange or a chain without branching or convergence, even with back-arrows or undirected associations. A box around unrelated entries, or a chain of boxes that each contain one item, also belongs to the catalog. Use containment when the members have other relationships or distinct membership across levels carries part of the explanation.',
   'If converting the drawing back into a simple definition, flat list of parallel effects, or plain side-by-side comparison would lose nothing that is easier to follow visually, return route other. Adding arrows to each item or splitting a definition into more boxes does not make it a structure. Use list-or-comparison for lists or comparisons, no-visual-value when the passage gives the learner no useful structure to see, and unsupported when there is a useful structure the whiteboard cannot faithfully draw. A repair may also decline.',
 ].join(' ');
 
@@ -448,33 +448,63 @@ function layoutChoices(spec: DiagramSpec): DiagramSpec[] {
   return [spec, { ...spec, layout: 'column' }, { ...spec, layout: 'grid' }];
 }
 
-const MIN_CONTAINMENT_RELATIONS = 2;
-
-function hasBoardRelation(spec: WhiteboardSpec): boolean {
-  if (spec.links.length || spec.beats.some(beat => beat.kind === 'replace')) return true;
-  return spec.nodes.filter(node => node.parent).length >= MIN_CONTAINMENT_RELATIONS;
+function hasNestedGroups(parents: ReadonlyMap<string, string | undefined>): boolean {
+  const memberCount = new Map<string, number>();
+  for (const parent of parents.values()) {
+    if (parent) memberCount.set(parent, (memberCount.get(parent) ?? 0) + 1);
+  }
+  // Two levels distinguish groups when one of them also holds a separate member.
+  return [...memberCount].some(([container, count]) => {
+    const outerParent = parents.get(container);
+    return outerParent !== undefined && (count > 1 || (memberCount.get(outerParent) ?? 0) > 1);
+  });
 }
 
-function isSinglePathBoard({ nodes, links, beats }: WhiteboardSpec): boolean {
-  if (!links.length || links.length !== nodes.length - 1) return false;
-  if (nodes.some(node => node.parent) || beats.some(beat => beat.kind === 'replace')) return false;
+function linkDirection(links: WhiteboardSpec['links'], from: string, to: string): number {
+  const forward = links.some(link => link.arrow && link.from === from && link.to === to);
+  const backward = links.some(link => link.arrow && link.from === to && link.to === from);
+  return Number(forward) - Number(backward);
+}
 
-  const successors = new Map<string, string>();
-  const destinations = new Set<string>();
+function hasLinkedStructure(links: WhiteboardSpec['links']): boolean {
+  const neighbors = new Map<string, Set<string>>();
   for (const { from, to } of links) {
-    if (successors.has(from) || destinations.has(to)) return false;
-    successors.set(from, to);
-    destinations.add(to);
+    neighbors.set(from, (neighbors.get(from) ?? new Set()).add(to));
+    neighbors.set(to, (neighbors.get(to) ?? new Set()).add(from));
+  }
+  for (const [node, adjacent] of neighbors) {
+    if (adjacent.size > 2) return true;
+    const [first, second] = adjacent;
+    if (first === undefined || second === undefined) continue;
+
+    // Two one-way arrows can fork or converge even when the undirected graph is a path.
+    const direction = linkDirection(links, node, first);
+    if (direction !== 0 && direction === linkDirection(links, node, second)) return true;
   }
 
-  // Follow the path from its start to rule out a disconnected cycle.
-  let node = nodes.find(({ id }) => !destinations.has(id))?.id;
-  let visited = 0;
-  while (node !== undefined) {
-    visited++;
-    node = successors.get(node);
+  // Starting from every endpoint visits all path components. Any remaining component is a cycle.
+  const reachable = new Set(
+    [...neighbors].filter(([, adjacent]) => adjacent.size === 1).map(([node]) => node)
+  );
+  for (const node of reachable) {
+    for (const neighbor of neighbors.get(node) ?? []) reachable.add(neighbor);
   }
-  return visited === nodes.length;
+  return reachable.size < neighbors.size;
+}
+
+function hasWhiteboardStructure(spec: WhiteboardSpec): boolean {
+  if (spec.beats.some(beat => beat.kind === 'replace')) return true;
+  if (spec.nodes.length <= 2) return false;
+  const parents = new Map(spec.nodes.map(({ id, parent }) => [id, parent]));
+  // A link to the immediate container alone cannot qualify that membership as structure.
+  const links = spec.links.filter(
+    ({ from, to }) => parents.get(from) !== to && parents.get(to) !== from
+  );
+  return (
+    hasNestedGroups(parents) ||
+    links.some(({ from, to }) => parents.get(from) || parents.get(to)) ||
+    hasLinkedStructure(links)
+  );
 }
 
 async function compile(
@@ -503,10 +533,8 @@ async function compile(
   const { spec } = compiled;
   if (!spec || !isPlayableDiagram(spec))
     return { feedback: { stage: 'geometry', reason: 'Invalid IDs or containment' } };
-  if (spec.kind === 'whiteboard' && isSinglePathBoard(spec))
+  if (spec.kind === 'whiteboard' && !hasWhiteboardStructure(spec))
     return { decline: 'list-or-comparison' };
-  if (spec.kind === 'whiteboard' && !hasBoardRelation(spec))
-    return { feedback: { stage: 'structure', reason: 'The board does not show a relation' } };
   return compileLayout(input, spec, section);
 }
 
@@ -576,7 +604,7 @@ async function testProposal(input: DiagramRequest, facts: DiagramFacts, proposed
     'lesson_whiteboard_source_review',
     input.requireWhiteboardValue ? valueReview : review,
     input.requireWhiteboardValue
-      ? `${reviewGuide} Judge addsMeaning separately from factual support. Answer true if the actual arrangement, connections, geometry or changes let a learner follow an important structure by sight, such as a branch, a convergence, a loop, spatial containment or a change across states. A simple sketch can qualify if it makes one of these visible. Answer false for a single chain of steps, a definition split into boxes, a list of parallel properties or effects with arrows attached, or a plain side-by-side comparison. Arrows into a shared label can still be a list of separate roles if the drawing does not show how those roles work together. Judge the actual drawing, including any missing steps or connections.`
+      ? `${reviewGuide} Judge addsMeaning separately from factual support. Answer true if the actual arrangement, connections, geometry or changes let a learner follow an important structure by sight, such as a branch, a convergence, a loop through distinct entities, meaningful containment or a change across states. For a box-and-link board, answer false for a two-entity exchange, a chain without branching or convergence (even with back-arrows), or a box around unrelated entries. Answer false for a definition split into boxes or a plain side-by-side comparison. Arrows into a shared label can still be a list of separate roles if the drawing does not show how those roles work together. Judge the actual drawing, including any missing steps or connections.`
       : reviewGuide,
     {
       ...facts,
