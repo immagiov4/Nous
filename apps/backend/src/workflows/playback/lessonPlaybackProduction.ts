@@ -58,7 +58,11 @@ async function queueVisualFollowup(
   { config, execution, input, services }: PlaybackStepContext,
   source: PlaybackVisualSource
 ) {
-  if (!usesAttachedNonScenePlaybackVisual(source)) {
+  const firstRecording = source.block.audio[0];
+  const canStartAutomaticVisual =
+    firstRecording?.model === input.model &&
+    firstRecording.voice === ttsClient.resolveVoice(input.model, input.voice);
+  if (canStartAutomaticVisual && !usesAttachedNonScenePlaybackVisual(source)) {
     if (!services.queueVisualPreparation)
       throw new Error('Playback visual preparation requires a workflow starter.');
     await services.queueVisualPreparation(input, config, execution.runId);

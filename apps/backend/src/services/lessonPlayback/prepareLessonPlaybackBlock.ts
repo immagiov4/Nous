@@ -206,6 +206,7 @@ const hasNonSceneSourceVisual = ({ block, lesson }: PlaybackVisualSource) =>
 
 export const usesAttachedNonScenePlaybackVisual = (input: PlaybackVisualSource) =>
   hasNonSceneSourceVisual(input) &&
+  existingScenes(input).length === 0 &&
   !getPlaybackFormulaMarkdown(input.block, input.lesson.sources) &&
   playbackVisualSections(input.block, input.lesson.sources ?? []).length === 0;
 
