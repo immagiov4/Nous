@@ -985,7 +985,13 @@ test('keeps waiting for a visual when the same passage receives word alignment',
   expect(prepareLessonPlaybackVisual).toHaveBeenCalledOnce();
 });
 
-test('shows a visual received during narration at its next spoken cue', async () => {
+test.each([
+  'continuous',
+  'pause',
+  'forward seek',
+  'backward seek',
+  'seek buffering',
+] as const)('shows a late visual at its next spoken cue (%s)', async mode => {
   vi.mocked(useShouldAnimate).mockReturnValue(false);
   const frames = new Map<number, FrameRequestCallback>();
   let frameId = 0;
@@ -1019,7 +1025,7 @@ test('shows a visual received during narration at its next spoken cue', async ()
         complete = resolve;
       })
     );
-  let heard = 3;
+  let heard = mode === 'backward seek' ? 5 : 3;
   const tick = (time: number) =>
     act(() => {
       heard = time;
@@ -1027,7 +1033,7 @@ test('shows a visual received during narration at its next spoken cue', async ()
       frames.clear();
       for (const callback of callbacks) callback(0);
     });
-  const { container } = render(
+  const view = (seekRevision = 0, deferNewVisual = true, loading = false) => (
     <LessonPlaybackStage
       lessonKey="lesson-key"
       block={block}
@@ -1042,23 +1048,55 @@ test('shows a visual received during narration at its next spoken cue', async ()
       time={heard}
       readTime={() => heard}
       alignment={{ status: 'aligned', onsets: [0, 2, 4, 6] }}
-      deferNewVisual
+      seekRevision={seekRevision}
+      deferNewVisual={deferNewVisual}
+      loading={loading}
     />
   );
+  const { container, rerender } = render(view());
   await waitFor(() => expect(prepareLessonPlaybackVisual).toHaveBeenCalledOnce());
+  if (mode === 'seek buffering') {
+    heard = 7;
+    rerender(view(1, true, true));
+  }
   await act(async () =>
     complete({
       scene,
       motion: [
         { effect: 'focus', quote: 'Ora', targets: ['item:0'] },
+        ...(mode === 'backward seek'
+          ? [{ effect: 'focus' as const, quote: 'il', targets: ['item:0'] }]
+          : []),
         { effect: 'focus', quote: 'segnale', targets: ['item:1'] },
       ],
     })
   );
-  tick(5.9);
-  expect(container.querySelector('.scene-host h2')).toBeNull();
-  tick(6);
-  expect(container.querySelector('.scene-host h2')?.textContent).toBe(scene.title);
+  const title = () => container.querySelector('.scene-host h2')?.textContent;
+  expect(title()).toBeUndefined();
+  if (mode === 'pause') {
+    rerender(view(0, false));
+    expect(title()).toBeUndefined();
+    rerender(view());
+  }
+  if (mode === 'forward seek') {
+    heard = 7;
+    rerender(view(1));
+  }
+  if (mode === 'forward seek' || mode === 'seek buffering') {
+    tick(7.5);
+    expect(title()).toBeUndefined();
+    rerender(view(1, false));
+  } else {
+    if (mode === 'backward seek') {
+      heard = 2;
+      rerender(view(1));
+    }
+    const cue = mode === 'backward seek' ? 4 : 6;
+    tick(cue - 0.1);
+    expect(title()).toBeUndefined();
+    tick(cue);
+  }
+  expect(title()).toBe(scene.title);
   expect(prepareLessonPlaybackVisual).toHaveBeenCalledOnce();
 });
 
