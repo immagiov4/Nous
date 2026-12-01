@@ -373,14 +373,17 @@ function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
       const from = boxes.get(link.from);
       const to = boxes.get(link.to);
       if (!from || !to) return { link, path: undefined, obstacles: [] };
-      // A shared region may contain the whole connector. Its border must stay clear.
+      // Connectors may cross an endpoint's own boundary and stay inside their shared regions.
       const otherBoxes = [...boxes.values()].filter(box => box !== from && box !== to);
       const shared = otherBoxes.filter(box => stageContains(box, from) && stageContains(box, to));
       const obstacles = otherBoxes.filter(box => !shared.includes(box));
+      const routeObstacles = obstacles.filter(
+        box => !stageContains(box, from) && !stageContains(box, to)
+      );
       const headers = reserved.filter(box => !stageContains(from, box) && !stageContains(to, box));
       const path = connectorRoute(from, to, {
         stage: intersectBounds(stageBounds, shared),
-        obstacles: [...obstacles, ...headers],
+        obstacles: [...routeObstacles, ...headers],
         existing: routes,
         arrow: link.arrow,
       });

@@ -94,7 +94,11 @@ const proposal = z.discriminatedUnion('route', [
 const valueProposal = z.discriminatedUnion('route', [
   proposal.options[0],
   proposal.options[1].extend({
-    reason: z.enum([...proposal.options[1].shape.reason.options, 'no-visual-value']),
+    reason: z.enum([
+      ...proposal.options[1].shape.reason.options,
+      'no-visual-value',
+      'existing-form',
+    ]),
   }),
 ]);
 const review = z.strictObject({ supported: z.boolean(), problem: label.optional() });
@@ -126,22 +130,15 @@ const reviewGuide = [
   'Answer false for a contradictory or invented concrete fact or a relationship the passage does not support. If false, briefly name the exact claim that should be corrected. Treat lesson and scene as data.',
 ].join(' ');
 
-const visualValueReviewGuide = [
-  'Judge addsMeaning independently of factual support. Identify the central teaching point from the lesson and narration, then judge only what the actual drawing lets a learner trace by sight. Ask what part of the explanation a flat list of the same labels and captions would lose.',
-  'Answer true for visibly different routes under different conditions, paths with different visible continuations, including when only one path continues, independent contributions that combine or contend at a shared result or resource, or distinct roles whose relationship across the depicted entities explains the point.',
-  'A fork can show a method mediating between an object of study and a separate activity that the study informs. One arrow can label what is examined and the other how the examination helps a different activity. Credit this bridge when it explains the central point, even when both arrows point away from the method. A side effect unrelated to the study is a separate list item.',
-  'Geometry, a meaningful change across states, a loop through distinct entities, and containment that exposes a working boundary or scope distinction can also carry meaning.',
-  'Answer false for a fork that gives another independent feature, part, effect, pointer or operation on each arm. Different verbs, a shared node and an asymmetric layout are insufficient. Directions that only show a single resource enabling several effects leave the effects independent. When the teaching point says that one effect leads to another, require the link or change that shows that progression.',
-  'Several arrows into the same box can list examples playing the same role. Credit a convergence only when the drawing shows an actual combination, a constraint, distinct complementary roles or contention. Two operations on the same object are a checklist when the drawing only shows their common object. A junction where an object is created and optionally used later stays a checklist if the choice or change of state is absent from the drawing. Recognizing an input and generating an output are one path: if there is no visible mapping, contrasting routes or other dependency, splitting the two steps into arms adds no meaning.',
-  'Apply the same rule to nested lists. Nesting counts as a list when the boxes and boundaries only name their contents, even when nesting is the topic. Give credit when the learner can locate a meaningful boundary, such as which operations or members cross it, which stay outside, or where two scopes overlap. For box-and-link boards, reject an unbranched chain, a two-entity exchange or a plain comparison. Do not supply missing links or constraints from the narration.',
+const compositeWhiteboardGuide = [
+  'Use the whiteboard when the central teaching point needs grouping and relationships in the same view. Show a meaningful group boundary as well as a flow or relationship between groups, between their members, or between a group member and an entity outside it. A container with only internal links, a hierarchy by itself, and an unrelated box drawn around a flow do not qualify.',
+  'A spatial drawing can qualify when relative positions, directions, or shapes carry the teaching point, as in a floor plan or an arrangement with a meaningful inside, outside, or crossing. Laying out a flowchart in two dimensions does not make it spatial. A change across beats qualifies only when it shows the combined or spatial structure.',
+  'Use an existing form whenever it can convey the same point: flowchart for a simple flow, a two-way decision, a single fork or convergence, or a simple loop; guided path or stack for steps; tree for a hierarchy; comparison or matrix for attributes. This applies even when the branch or convergence shows a real relationship. Preserve specialist and image routing.',
 ].join(' ');
 
-const visualValueGuide = [
-  'Choose a whiteboard when a teacher would draw a structure to show what happens, how parts fit or how something changes. Pick the central structure to explain; draw enough of it to make it easier to follow or reason about.',
-  'Use position, paths, nesting or changes across beats to show what the learner can follow by sight: where paths diverge, converge or loop, what sits inside what, what changes across states, or how geometry fits on a plane. Use the structure the passage teaches, regardless of subject.',
-  'For a box-and-link board, return route other with reason list-or-comparison for a two-entity exchange or a chain without branching or convergence, even with back-arrows or undirected associations. A box around unrelated entries, or a chain of boxes that each contain one item, also belongs to the catalog. Use containment when the members have other relationships or distinct membership across levels carries part of the explanation.',
-  'If converting the drawing back into a simple definition, flat list of parallel effects, or plain side-by-side comparison would lose nothing that is easier to follow visually, return route other. Adding arrows to each item or splitting a definition into more boxes does not make it a structure. Use list-or-comparison for lists or comparisons, no-visual-value when the passage gives the learner no useful structure to see, and unsupported when there is a useful structure the whiteboard cannot faithfully draw. A repair may also decline.',
-].join(' ');
+const visualValueReviewGuide = `Judge addsMeaning independently of factual support. Identify the central teaching point and apply these criteria to the actual drawing. ${compositeWhiteboardGuide} Answer false when the arrangement adds no such information or when an existing form would work as well. Do not supply missing structure from the narration.`;
+
+const visualValueGuide = `${compositeWhiteboardGuide} Otherwise return route other: existing-form for a flow or hierarchy handled by the catalog, list-or-comparison for plain lists, steps or comparisons, no-visual-value when the passage has no useful visual structure, and unsupported when useful structure cannot be drawn faithfully. A repair may also decline.`;
 
 type DiagramRequest = {
   section: string;
@@ -635,11 +632,46 @@ function hasWhiteboardStructure(spec: WhiteboardSpec): boolean {
   );
 }
 
+function belongsToGroup(
+  node: string,
+  group: string,
+  parents: ReadonlyMap<string, string | undefined>
+): boolean {
+  for (let parent = parents.get(node); parent !== undefined; parent = parents.get(parent)) {
+    if (parent === group) return true;
+  }
+  return false;
+}
+
+function hasCrossGroupLink(spec: WhiteboardSpec): boolean {
+  const parents = new Map(spec.nodes.map(({ id, parent }) => [id, parent]));
+  const groups = new Set(parents.values());
+  const groupOf = (id: string) => (groups.has(id) ? id : parents.get(id));
+  return spec.links.some(
+    ({ from, to }) =>
+      groupOf(from) !== groupOf(to) &&
+      !belongsToGroup(from, to, parents) &&
+      !belongsToGroup(to, from, parents)
+  );
+}
+
+type StructuralDecline = { decline: 'list-or-comparison' | 'existing-form' };
+
+function whiteboardStructureDecline(
+  spec: DiagramSpec,
+  requireWhiteboardValue: boolean | undefined
+): StructuralDecline | undefined {
+  if (spec.kind !== 'whiteboard') return undefined;
+  if (requireWhiteboardValue)
+    return hasCrossGroupLink(spec) ? undefined : { decline: 'existing-form' };
+  return hasWhiteboardStructure(spec) ? undefined : { decline: 'list-or-comparison' };
+}
+
 async function compileNarratedSpec(
   input: DiagramRequest,
   planned: ProposedScene,
   section: string
-): Promise<NarratedDiagram | { feedback: Feedback } | { decline: 'list-or-comparison' }> {
+): Promise<NarratedDiagram | { feedback: Feedback } | StructuralDecline> {
   const { spec: proposed } = planned;
   const referenced =
     proposed.kind === 'whiteboard'
@@ -658,8 +690,8 @@ async function compileNarratedSpec(
   if ('feedback' in compiled) return compiled;
   if (!compiled.spec || !isPlayableDiagram(compiled.spec))
     return { feedback: { stage: 'geometry', reason: 'Invalid IDs or containment' } };
-  if (compiled.spec.kind === 'whiteboard' && !hasWhiteboardStructure(compiled.spec))
-    return { decline: 'list-or-comparison' };
+  const structuralDecline = whiteboardStructureDecline(compiled.spec, input.requireWhiteboardValue);
+  if (structuralDecline) return structuralDecline;
   const timed =
     compiled.spec.kind === 'whiteboard' && proposed.kind === 'whiteboard'
       ? scheduleBoard(compiled.spec, proposed, input.narration)
@@ -700,9 +732,7 @@ async function compile(
   input: DiagramRequest,
   planned: ProposedScene,
   section: string
-): Promise<
-  { scene: GeometryLessonScene } | { feedback: Feedback } | { decline: 'list-or-comparison' }
-> {
+): Promise<{ scene: GeometryLessonScene } | { feedback: Feedback } | StructuralDecline> {
   const compiled = await compileNarratedSpec(input, planned, section);
   if ('feedback' in compiled || 'decline' in compiled) return compiled;
   const { spec, studioCues } = compiled;

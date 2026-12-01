@@ -668,6 +668,36 @@ test('keeps a visible caption clear of a connection that has yet to appear', () 
   expect(late.problems).toContain('label-placement');
 });
 
+test('draws a connector across its group border while keeping the caption clear', () => {
+  const spec = getBoard();
+  spec.nodes[0].parent = 'office';
+  spec.nodes.unshift({ id: 'office', label: 'Office', shape: 'region' });
+  spec.beats.unshift({ kind: 'reveal', target: 'office' });
+  spec.links[0].label = 'Transfer';
+  const viewport = { width: 272, height: 160 };
+  const placements = layoutWhiteboard(spec, viewport);
+  for (const [id, at, width, height, headingHeight] of [
+    ['office', [16, 24], 112, 96, 40],
+    ['ada', [40, 64], 80, 40, 40],
+    ['bruno', [168, 64], 80, 40, 40],
+  ] as const) {
+    const placement = placements.get(id);
+    if (!placement) throw new Error(`Expected the ${id} box`);
+    Object.assign(placement, { at, width, height, headingHeight });
+  }
+  const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1, {}, placements);
+  const caption = frame.surface.children.find(node => node.textContent === 'Transfer');
+  if (!caption) throw new Error('Expected the caption for the cross-group connector');
+  const { left, right, top, bottom } = caption.glyphs().bounds;
+  expect(frame.surface.children.some(node => node.data.diagramPart === 'arrow')).toBe(true);
+  expect(
+    caption.number('x') + left >= 128 ||
+      caption.number('x') + right <= 16 ||
+      caption.number('y') + top >= 120 ||
+      caption.number('y') + bottom <= 24
+  ).toBe(true);
+});
+
 test('reports an intersection only after both crossing arrows appear', () => {
   const spec = getBoard();
   spec.nodes.push(

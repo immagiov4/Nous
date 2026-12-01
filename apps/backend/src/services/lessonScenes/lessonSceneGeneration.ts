@@ -1965,6 +1965,15 @@ function diagramSelection(
   });
 }
 
+function catalogInputAfterDiagram(
+  input: GenerateLessonSceneInput & { allowTextFallback?: boolean },
+  diagram: Awaited<ReturnType<typeof diagramSelection>>
+) {
+  if (diagram?.route === 'catalog' && diagram.reason === 'existing-form')
+    return { ...input, allowTextFallback: false };
+  return input;
+}
+
 /** Generates and validates one lesson scene, then chooses its icons. */
 export function generateLessonScene(
   input: GenerateLessonSceneInput & { allowTextFallback: true }
@@ -2002,8 +2011,9 @@ export async function generateLessonScene(
     if (imageOutcome) return imageOutcome;
   }
   const isWhiteboardHandoff = input.requireWhiteboardValue && diagram?.route === 'catalog';
+  const catalogInput = catalogInputAfterDiagram(input, diagram);
   const catalog = isWhiteboardHandoff
-    ? catalogSelection({ ...input, studioNarration: undefined }, enabledStudios)
+    ? catalogSelection({ ...catalogInput, studioNarration: undefined }, enabledStudios)
     : selection;
   const { outputSchema, traceStudio: studio, system } = catalog;
   if (!outputSchema) return { kind: 'invalid', problems: [MALFORMED_ANSWER_PROBLEM] };
@@ -2033,7 +2043,7 @@ export async function generateLessonScene(
     resolveCatalogScene(
       draft,
       catalog,
-      { source: excerpt, config, input },
+      { source: excerpt, config, input: catalogInput },
       sceneDiagnostic(input, excerpt, () => outputPath)
     );
   const resolveResponse = (response: unknown) =>
@@ -2069,6 +2079,9 @@ function diagramCatalogGuidance(
 ): string {
   if (diagram?.route === 'specialist') {
     return `Prefer the ${diagram.studio} specialist for this passage when offered. Use the catalog if the available specialist cannot express the source.`;
+  }
+  if (diagram?.route === 'catalog' && diagram.reason === 'existing-form') {
+    return 'Choose the available catalog form that conveys the source. When flowchart is available, use it for a meaningful flow, a single fork or convergence, a two-way decision, or a simple loop. Use guided path or stack for ordered steps, tree for a hierarchy, and comparison or matrix for attributes.';
   }
   if (
     diagram?.route === 'catalog' &&
