@@ -19,7 +19,6 @@ import {
   type WorkflowUndoClaim,
 } from '../../../src/workflows/persistence/postgresWorkflowUndoStore.js';
 import { PostgresWorkflowWaitStore } from '../../../src/workflows/persistence/postgresWorkflowWaitStore.js';
-import { LESSON_PLAYBACK_WORKFLOW_ID } from '../../../src/workflows/playback/lessonPlaybackObservationContract.js';
 import { canonicalJson } from '../../../src/workflows/shared/schemaFingerprint.js';
 import type { RegisteredWorkflow, WorkflowStepClaim } from '../../../src/workflows/shared/types.js';
 
@@ -32,29 +31,22 @@ const STORED_REQUEST_FINGERPRINT = buildSha256HexDigest(
   new TextEncoder().encode(canonicalJson({ input: STORED_RUN_INPUT, projectId: null }))
 );
 
-const createScriptedSql = (...responses: (unknown[] | Error)[]) => {
+const createScriptedSql = (...responses: unknown[][]) => {
   const jsonValues: unknown[] = [];
   let transactionOpen = false;
   const transaction = Object.assign(
-    () => ({
-      // biome-ignore lint/suspicious/noThenProperty: Postgres tagged queries execute only when awaited.
-      then: (resolve: (value: unknown[]) => unknown, reject: (error: unknown) => unknown) =>
-        Promise.resolve()
-          .then(() => {
-            const response = responses.shift();
-            if (!response) throw new Error('Unexpected workflow observability query.');
-            if (response instanceof Error) throw response;
-            return response;
-          })
-          .then(resolve, reject),
-    }),
+    async (strings: TemplateStringsArray | readonly unknown[][], ..._values: unknown[]) => {
+      if (!Object.hasOwn(strings, 'raw')) return strings;
+      const response = responses.shift();
+      if (!response) throw new Error('Unexpected workflow observability query.');
+      return response;
+    },
     {
       array: (value: unknown) => value,
       json: (value: unknown) => {
         jsonValues.push(value);
         return value;
       },
-      savepoint: <T>(callback: (sql: TransactionSql) => Promise<T>) => callback(transaction),
     }
   ) as unknown as TransactionSql;
   const sql = Object.assign(transaction, {
@@ -179,33 +171,12 @@ const undoClaim: WorkflowUndoClaim = {
 };
 
 describe('PostgreSQL workflow observability', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
-  });
+  afterEach(() => vi.unstubAllEnvs());
 
-  test.each([
-    'available',
-    'locked',
-  ])('commits and logs admission when its observation is %s', async availability => {
+  test('logs run creation and deduplication only after their transactions commit', async () => {
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
     vi.stubEnv('SUPABASE_URL', 'https://storage.example.test');
-    const database = createScriptedSql(
-      [],
-      [],
-      [storedRun],
-      [],
-      [],
-      [],
-      [{ timeout: '0' }],
-      ...(availability === 'locked'
-        ? [[], Object.assign(new Error('Observation locked'), { code: '55P03' })]
-        : [[], [], []]),
-      [],
-      [],
-      [storedRun]
-    );
-    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const database = createScriptedSql([], [], [storedRun], [], [], [], [], [], [storedRun]);
     const logs = captureLogs(database.isTransactionOpen);
     const store = new PostgresWorkflowStore({
       enforceCurrentDefinitions: false,
@@ -253,22 +224,6 @@ describe('PostgreSQL workflow observability', () => {
           },
         ],
       },
-      playbackDecision: {
-        blockId: 'generate',
-        blockIndex: 0,
-        concurrency: 3,
-        epoch: 1,
-        horizonSeconds: 60,
-        incarnationId: 'incarnation',
-        leadTimeMs: 2000,
-        lessonKey: 'a'.repeat(64),
-        projectId: RUN_ID,
-        queueWaitMs: 0,
-        receivedAtMonotonicMs: performance.now(),
-        sectionId: 'section',
-        sessionId: PERSISTED_CORRELATION_ID,
-        userId: 'private-user',
-      },
       requestKey: 'private-request-key',
       userId: 'private-user',
       workflowId: 'lesson-generation',
@@ -301,68 +256,6 @@ describe('PostgreSQL workflow observability', () => {
       }),
     ]);
     expect(JSON.stringify(logs.events)).not.toContain('private');
-    expect(database.remaining()).toBe(0);
-    expect(warning).toHaveBeenCalledTimes(availability === 'locked' ? 1 : 0);
-  });
-
-  test.each([
-    ['57014', false],
-    ['55P03', false],
-    ['57014', true],
-  ])('releases the claim after an unavailable deadline (%s, fallback timed out: %s)', async (code, fallbackTimedOut) => {
-    const deadlineFailure = Object.assign(new Error('Observation unavailable'), { code });
-    const database = createScriptedSql(
-      [],
-      [],
-      [{ timeout: '0' }],
-      [],
-      deadlineFailure,
-      [{ timeout: '0' }],
-      [],
-      ...(fallbackTimedOut ? [deadlineFailure] : [[], []])
-    );
-    const logs = captureLogs(database.isTransactionOpen);
-    const steps = new PostgresWorkflowStepStore(database.sql, logs.logger);
-    await expect(
-      steps.claimNext({
-        leaseMs: 60_000,
-        playbackStepConcurrency: 4,
-        supportedDefinitions: [
-          {
-            workflowId: LESSON_PLAYBACK_WORKFLOW_ID,
-            definitionHash: definition.definitionHash,
-            definitionHashVersion: definition.definitionHashVersion,
-          },
-        ],
-        workerId: stepClaim.workerId,
-      })
-    ).resolves.toBeNull();
-    expect(database.remaining()).toBe(0);
-    expect(logs.events).toEqual([]);
-  });
-
-  test('backs off a maintenance-blocked claim and can still renew an unrelated playback lease', async () => {
-    const database = createScriptedSql(
-      Object.assign(new Error('Claim writes locked'), { code: '55P03' }),
-      [],
-      [],
-      [{ cancellation_requested: false, lease_expires_at: NOW }]
-    );
-    const logs = captureLogs(database.isTransactionOpen);
-    const steps = new PostgresWorkflowStepStore(database.sql, logs.logger);
-    const claim = { ...stepClaim, workflowId: LESSON_PLAYBACK_WORKFLOW_ID };
-    await expect(
-      steps.claimNext({
-        leaseMs: 60_000,
-        playbackStepConcurrency: 4,
-        supportedDefinitions: [claim],
-        workerId: stepClaim.workerId,
-      })
-    ).resolves.toBeNull();
-    await expect(steps.heartbeat({ claim, leaseMs: 60_000 })).resolves.toEqual({
-      status: 'renewed',
-      leaseExpiresAt: NOW,
-    });
     expect(database.remaining()).toBe(0);
   });
 

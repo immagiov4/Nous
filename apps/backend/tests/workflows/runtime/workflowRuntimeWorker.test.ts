@@ -349,7 +349,6 @@ describe('workflow runtime worker', () => {
     expect(store.steps.claimNext).toHaveBeenCalledOnce();
     expect(store.steps.claimNext).toHaveBeenCalledWith({
       leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
-      playbackStepConcurrency: 1,
       supportedDefinitions,
       workerId: 'worker-1',
     });

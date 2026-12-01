@@ -24,7 +24,6 @@ export interface StartWorkflowRunInput {
   idempotencyInput?: unknown;
   input: unknown;
   mapPreviousIdempotencyInput?: (workflowInput: unknown) => JsonValue | undefined;
-  playbackDecision?: CreateWorkflowRunInput['playbackDecision'];
   projectId?: string;
   publishTransientEvent?: WorkflowTransientEventPublisher;
   registry: WorkflowRegistry;
@@ -78,7 +77,6 @@ export const startWorkflowRun = async (
       ? {}
       : { mapPreviousIdempotencyInput: input.mapPreviousIdempotencyInput }),
     materialization,
-    ...(input.playbackDecision === undefined ? {} : { playbackDecision: input.playbackDecision }),
     ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
     requestKey: input.requestKey,
     userId: input.userId,

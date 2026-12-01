@@ -17,14 +17,11 @@ import { LESSON_PLAYBACK_WORKFLOW_ID } from '../../../src/workflows/playback/les
 import { createProductionLessonPlaybackServices } from '../../../src/workflows/playback/lessonPlaybackProduction.js';
 import { createWorkflowRuntimeApi } from '../../../src/workflows/runtime/workflowRuntimeApi.js';
 import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
-import { startWorkflowRun } from '../../../src/workflows/runtime/workflowStart.js';
 import { runWorkflowStepClaim } from '../../../src/workflows/runtime/workflowStepRunner.js';
 import { playbackProject, playbackSection } from '../../helpers/lessonPlayback.js';
 import {
   claimNextStep,
   createPostgresWorkflowIntegrationContext,
-  createStore,
-  definitionBoundary,
   setupPostgresWorkflowIntegrationContext,
   teardownPostgresWorkflowIntegrationContext,
 } from '../persistence/postgresWorkflowStore.integration.fixture.js';
@@ -53,167 +50,6 @@ function silentWav(): ArrayBuffer {
 describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', () => {
   beforeAll(() => setupPostgresWorkflowIntegrationContext(context));
   afterAll(() => teardownPostgresWorkflowIntegrationContext(context));
-
-  test('claims the soonest listening deadlines while reserving capacity for another account', async () => {
-    const { sql } = context;
-    if (!sql || !registry) throw new Error('Workflow integration database is required.');
-    const definition = registry.current(LESSON_PLAYBACK_WORKFLOW_ID);
-    const peer = { ...context, projectId: randomUUID(), userId: randomUUID() };
-    const store = createStore(sql);
-    const sessionId = randomUUID();
-    const start = async (
-      { projectId, userId }: typeof context,
-      blockIndex: number,
-      leadTimeMs: number | null
-    ) => {
-      const target = {
-        blockId: String(blockIndex),
-        incarnationId: 'incarnation',
-        lessonKey: 'a'.repeat(64),
-        projectId,
-        sectionId: 'section',
-        userId,
-      };
-      const { run } = await startWorkflowRun({
-        dedupeKey: JSON.stringify([sessionId, projectId, blockIndex]),
-        input: { ...target, voice: 'Kore', model: 'test-tts' },
-        projectId,
-        registry,
-        requestKey: randomUUID(),
-        store,
-        userId,
-        workflowId: LESSON_PLAYBACK_WORKFLOW_ID,
-        playbackDecision: {
-          ...target,
-          blockIndex,
-          leadTimeMs,
-          sessionId,
-          epoch: 1,
-          queueWaitMs: 0,
-          horizonSeconds: 60,
-          concurrency: 3,
-        },
-      });
-      return run.id;
-    };
-    const claimNext = (playbackStepConcurrency: number) =>
-      store.steps.claimNext({
-        leaseMs: 60_000,
-        playbackStepConcurrency,
-        supportedDefinitions: [definitionBoundary(definition)],
-        workerId: 'playback-scheduler',
-      });
-    await setupPostgresWorkflowIntegrationContext(peer);
-    try {
-      const later = await start(context, 0, 60_000);
-      const third = await start(context, 1, 45_000);
-      const second = await start(context, 2, 30_000);
-      const first = await start(context, 3, 0);
-      await start(context, 4, null);
-      await start(context, 8, -900_000);
-      const otherAccount = await start(peer, 0, 55_000);
-      await start(peer, 1, 58_000);
-      const claims = [];
-      for (let worker = 0; worker < 5; worker++) {
-        const claim = await claimNext(4);
-        claims.push(claim?.runId);
-      }
-      expect(claims).toEqual([first, second, third, otherAccount, undefined]);
-      expect(claims).not.toContain(later);
-      await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;
-      const warming = await start(context, 5, null);
-      expect((await claimNext(2))?.runId).toBe(warming);
-      await start(context, 6, null);
-      const audible = await start(context, 7, 0);
-      expect((await claimNext(2))?.runId).toBe(audible);
-      expect(await claimNext(2)).toBeNull();
-      await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;
-      const locked = await start(context, 9, 0);
-      const independent = await start(peer, 10, 10_000);
-      await sql.begin(async transaction => {
-        await transaction`select id from public.workflow_runs where id = ${locked} for update`;
-        expect((await claimNext(2))?.runId).toBe(independent);
-      });
-      expect((await claimNext(2))?.runId).toBe(locked);
-
-      await sql.begin(async transaction => {
-        await transaction`lock table public.lesson_playback_decisions in share mode`;
-        const published = await start(context, 11, 0);
-        const [run] =
-          await transaction`select status from public.workflow_runs where id = ${published}`;
-        expect(run?.status).toBe('queued');
-      });
-      await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;
-      const queued = await start(context, 12, 0);
-      const duringMaintenance = await sql.begin(async transaction => {
-        await transaction`lock table public.lesson_playback_decisions in access exclusive mode`;
-        const claim = claimNext(1);
-        const beforeUnlock = await Promise.race([claim, Bun.sleep(2000).then(() => null)]);
-        return { claim, beforeUnlock };
-      });
-      await duringMaintenance.claim;
-      expect(duringMaintenance.beforeUnlock?.runId).toBe(queued);
-
-      await sql`update public.workflow_node_runs set lease_expires_at = now() - interval '1 second'
-        where run_id = ${queued} and status = 'running'`;
-      const canProceed = await start(peer, 13, 0);
-      expect((await claimNext(1))?.runId).toBe(canProceed);
-
-      const duringReindex = await start(context, 15, 0);
-      const indexMaintenance = await sql.begin(async transaction => {
-        await transaction`reindex index public.lesson_playback_decisions_received_at_idx`;
-        const claim = claimNext(2);
-        const beforeUnlock = await Promise.race([claim, Bun.sleep(2000).then(() => null)]);
-        return { claim, beforeUnlock };
-      });
-      await indexMaintenance.claim;
-      expect(indexMaintenance.beforeUnlock?.runId).toBe(duringReindex);
-
-      const active = indexMaintenance.beforeUnlock;
-      if (!active) throw new Error('Expected the playback claim during index maintenance');
-      const unblocked = await start(peer, 16, 0);
-      const duringRenewal = await sql.begin(async transaction => {
-        await transaction`select run_id from public.workflow_node_runs
-          where run_id = ${active.runId} and node_instance_id = ${active.nodeInstanceId} for update`;
-        const renewal = store.steps.heartbeat({ claim: active, leaseMs: 60_000 });
-        await vi.waitFor(async () => {
-          const [state] = await transaction`select exists (
-            select 1 from pg_stat_activity
-            where pg_backend_pid() = any(pg_blocking_pids(pid))
-          ) as waiting`;
-          expect(state.waiting).toBe(true);
-        });
-        const claim = claimNext(4);
-        const beforeUnlock = await Promise.race([claim, Bun.sleep(1000).then(() => null)]);
-        return { renewal, claim, beforeUnlock };
-      });
-      await Promise.all([duringRenewal.renewal, duringRenewal.claim]);
-      expect(duringRenewal.beforeUnlock?.runId).toBe(unblocked);
-
-      const afterAttemptMaintenance = await start(context, 17, 0);
-      const duringAttemptMaintenance = await sql.begin(async transaction => {
-        await transaction`lock table public.workflow_node_attempts in share mode`;
-        const claim = claimNext(4);
-        const renewed = claim.then(() => store.steps.heartbeat({ claim: active, leaseMs: 60_000 }));
-        const beforeUnlock = await Promise.race([renewed, Bun.sleep(2000).then(() => null)]);
-        return { claim, renewed, beforeUnlock };
-      });
-      await Promise.all([duringAttemptMaintenance.claim, duringAttemptMaintenance.renewed]);
-      expect(duringAttemptMaintenance.beforeUnlock?.status).toBe('renewed');
-      expect((await claimNext(4))?.runId).toBe(afterAttemptMaintenance);
-
-      const joining = await start(context, 14, 0);
-      await sql.begin(async transaction => {
-        await transaction`delete from public.lesson_playback_decisions where run_id = ${joining}`;
-        expect(await start(context, 14, 0)).toBe(joining);
-      });
-      expect((await claimNext(2 ** 31))?.runId).toBe(joining);
-    } finally {
-      await sql`delete from public.lesson_playback_decisions where session_id = ${sessionId}`;
-      await sql`delete from public.workflow_runs where project_id in (${context.projectId}, ${peer.projectId})`;
-      await sql`delete from auth.users where id = ${peer.userId}`;
-    }
-  });
 
   test('serves saved narration before preparing visuals and records each retry claim wait', async () => {
     const { sql, projectId, userId } = context;

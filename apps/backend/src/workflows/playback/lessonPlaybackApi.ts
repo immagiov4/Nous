@@ -147,7 +147,6 @@ export const createLessonPlaybackApi = (dependencies: {
       return { lessonKey: playback.lessonKey, blocks: playback.blocks };
     },
     prepare: async ({ decision, ...input }) => {
-      const receivedAtMonotonicMs = performance.now();
       if (!ttsClient.getVoiceProfiles().some(profile => profile.id === input.voice)) {
         throw new LessonPlaybackVoiceError();
       }
@@ -155,19 +154,26 @@ export const createLessonPlaybackApi = (dependencies: {
       if (playback.lessonKey !== input.lessonKey) throw new LessonPlaybackStaleError();
       const block = playback.blocks.find(candidate => candidate.id === input.blockId);
       if (!block) throw new LessonPlaybackTargetError();
-      const observation =
-        decision && playback.blocks[decision.blockIndex]?.id === block.id
-          ? {
-              ...decision,
-              receivedAtMonotonicMs,
-              userId: input.userId,
-              projectId: input.projectId,
-              sectionId: input.sectionId,
-              incarnationId: project.incarnationId,
-              lessonKey: playback.lessonKey,
-              blockId: block.id,
-            }
-          : undefined;
+      const recordDecision = (runId?: string) => {
+        if (!decision || playback.blocks[decision.blockIndex]?.id !== block.id) return;
+        void dependencies.observations
+          ?.recordDecision({
+            ...decision,
+            userId: input.userId,
+            projectId: input.projectId,
+            sectionId: input.sectionId,
+            incarnationId: project.incarnationId,
+            lessonKey: playback.lessonKey,
+            blockId: block.id,
+            runId,
+          })
+          .catch(error =>
+            console.warn('[lesson-playback] Decision could not be stored.', {
+              runId,
+              diagnostic: toWorkflowErrorDiagnostic(error, { includeContent: false }),
+            })
+          );
+      };
       const models = await dependencies.resolveModels?.(input);
       const model = models?.ttsModel ?? (await dependencies.resolveTtsModel());
       const voice = ttsClient.resolveVoice(model, input.voice);
@@ -177,12 +183,7 @@ export const createLessonPlaybackApi = (dependencies: {
           ? isPlaybackVisualReady(block, sources)
           : isPlaybackBlockReady(block, voice, model)
       ) {
-        if (observation)
-          void dependencies.observations?.recordDecision(observation).catch(error =>
-            console.warn('[lesson-playback] Decision could not be stored.', {
-              diagnostic: toWorkflowErrorDiagnostic(error, { includeContent: false }),
-            })
-          );
+        recordDecision();
         // Playback receives the saved audio immediately; alignment has its own durable run.
         if (!input.visualOnly)
           void dependencies
@@ -211,7 +212,6 @@ export const createLessonPlaybackApi = (dependencies: {
           ...preparationKeySuffix(recording, input.visualOnly),
         ]),
         projectId: input.projectId,
-        playbackDecision: observation,
         requestKey: randomUUID(),
         userId: input.userId,
         workflowId: LESSON_PLAYBACK_WORKFLOW_ID,
@@ -219,6 +219,7 @@ export const createLessonPlaybackApi = (dependencies: {
         store: dependencies.store,
         publishTransientEvent: dependencies.publishTransientEvent,
       });
+      recordDecision(run.id);
       return pendingPlayback(run, created, recording);
     },
   };

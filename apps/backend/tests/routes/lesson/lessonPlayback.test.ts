@@ -152,7 +152,12 @@ test('correlates a preparation decision and early stall without putting diagnost
     lessonKey,
     ...stall,
   });
-  expect(createRun.mock.calls[0][0].playbackDecision).toMatchObject(decision);
+  expect(observations.recordDecision).toHaveBeenCalledWith(
+    expect.objectContaining({
+      runId: preparation.body.runId,
+      ...decision,
+    })
+  );
   expect(createRun.mock.calls[0][0].input).not.toHaveProperty('decision');
 });
 
@@ -175,6 +180,7 @@ test('returns cached audio while its recording of the decision is still pending'
         ...decision,
         projectId: 'project-1',
         blockId: '0',
+        runId: undefined,
       })
     );
   } finally {
@@ -183,7 +189,7 @@ test('returns cached audio while its recording of the decision is still pending'
 });
 
 test('reports a decision write failure without disclosing database text or failing preparation', async () => {
-  const { app, section, observations } = setup(true);
+  const { app, section, observations } = setup();
   observations.recordDecision.mockRejectedValueOnce(
     Object.assign(new Error('Private database parameters'), { code: 'ECONNRESET' })
   );
@@ -193,8 +199,9 @@ test('reports a decision write failure without disclosing database text or faili
       .post(`${url}/blocks/0/prepare`)
       .set(PLAYBACK_DECISION_HEADER, JSON.stringify(decision))
       .send({ lessonKey: preparedPlayback(section).lessonKey, voice: 'Kore' });
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(202);
     expect(warning).toHaveBeenCalledWith('[lesson-playback] Decision could not be stored.', {
+      runId: response.body.runId,
       diagnostic: { type: 'Error', code: 'ECONNRESET' },
     });
   } finally {
