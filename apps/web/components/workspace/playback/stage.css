@@ -2436,6 +2436,18 @@
   .lesson-player-stage .listening-stage[data-studio-layout="true"] .caption-page {
     max-height: 3lh;
   }
+  @media (orientation: landscape) {
+    .lesson-player-stage .listening-stage[data-studio-layout="true"] {
+      padding-block-end: calc(var(--space) * 1.5);
+    }
+    .lesson-player-stage .listening-stage[data-studio-layout="true"] .caption-headings {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
 }
 @media (max-width: 650px) {
   .lesson-player-stage .listening-stage[data-studio-layout="true"] > .scene-fit {
