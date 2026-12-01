@@ -79,7 +79,7 @@ export interface WorkflowRuntimeStore extends WorkflowStepRunnerStore {
   steps: WorkflowStepRunnerStore['steps'] & {
     claimNext(input: {
       leaseMs: number;
-      playbackVisualPreparation?: 'skip' | 'last';
+      playbackPreparation?: 'skip-visuals' | 'narration-first';
       supportedDefinitions: readonly WorkflowDefinitionBoundary[];
       workerId: string;
     }): Promise<WorkflowStepClaim | null>;
@@ -449,7 +449,9 @@ class WorkflowRuntimeWorker<Services> {
     const lastSlot = runningStepCount === this.input.stepConcurrency - 1;
     return this.input.store.steps.claimNext({
       leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
-      ...(lastSlot && { playbackVisualPreparation: runningStepCount === 0 ? 'last' : 'skip' }),
+      ...(lastSlot && {
+        playbackPreparation: runningStepCount === 0 ? 'narration-first' : 'skip-visuals',
+      }),
       supportedDefinitions,
       workerId: this.input.workerId,
     });

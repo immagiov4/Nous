@@ -349,7 +349,7 @@ describe('workflow runtime worker', () => {
     expect(store.steps.claimNext).toHaveBeenCalledOnce();
     expect(store.steps.claimNext).toHaveBeenCalledWith({
       leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
-      playbackVisualPreparation: 'last',
+      playbackPreparation: 'narration-first',
       supportedDefinitions,
       workerId: 'worker-1',
     });
@@ -868,7 +868,7 @@ describe('workflow runtime worker', () => {
     const wakeSource = new FakeWakeSource();
     const queued = ['visual 1', 'visual 2'];
     vi.mocked(store.steps.claimNext).mockImplementation(async options => {
-      const skipVisual = options.playbackVisualPreparation === 'skip';
+      const skipVisual = options.playbackPreparation === 'skip-visuals';
       const index = queued.findIndex(text => !skipVisual || !text.startsWith('visual'));
       if (index < 0) return null;
       const [text] = queued.splice(index, 1);
@@ -908,8 +908,9 @@ describe('workflow runtime worker', () => {
     const queued = ['visual', 'unrelated', 'narration'];
     vi.mocked(store.steps.claimNext).mockImplementation(async options => {
       if (!queued.length) return null;
-      const preferred = queued.findIndex(text => text !== 'visual');
-      const index = options.playbackVisualPreparation === 'last' && preferred >= 0 ? preferred : 0;
+      const narration = queued.indexOf('narration');
+      const index =
+        options.playbackPreparation === 'narration-first' && narration >= 0 ? narration : 0;
       const [text] = queued.splice(index, 1);
       return makeClaim(definition, 'worker-1', { input: { text }, runId: crypto.randomUUID() });
     });

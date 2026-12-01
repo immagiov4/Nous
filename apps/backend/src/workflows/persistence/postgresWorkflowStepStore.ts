@@ -232,7 +232,7 @@ export class PostgresWorkflowStepStore {
 
   async claimNext(input: {
     leaseMs: number;
-    playbackVisualPreparation?: 'skip' | 'last';
+    playbackPreparation?: 'skip-visuals' | 'narration-first';
     supportedDefinitions: readonly WorkflowDefinitionBoundary[];
     workerId: string;
   }): Promise<WorkflowStepClaim | null> {
@@ -271,11 +271,15 @@ export class PostgresWorkflowStepStore {
         from public.workflow_node_runs node
         join public.workflow_runs run on run.id = node.run_id
         cross join lateral (
-          select run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID} and (
-            node.node_definition_id = 'prepare-visuals'
-            or (node.node_definition_id = 'prepare-synchronized-block'
-              and node.input->>'visualOnly' is not distinct from 'true')
-          ) as optional_visual
+          select
+            run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID} and (
+              node.node_definition_id = 'prepare-visuals'
+              or (node.node_definition_id = 'prepare-synchronized-block'
+                and node.input->>'visualOnly' is not distinct from 'true')
+            ) as optional_visual,
+            run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
+              and node.node_definition_id in ('prepare-block', 'prepare-synchronized-block', 'persist-block')
+              and run.input->>'visualOnly' is distinct from 'true' as narration
         ) playback
         left join lateral (
           select attempt.attempt_number, attempt.error
@@ -291,7 +295,7 @@ export class PostgresWorkflowStepStore {
           and node.attempt_count < node.max_attempts
           and run.status in ('queued', 'running')
           and not run.cancellation_requested
-          and not (${input.playbackVisualPreparation === 'skip'} and playback.optional_visual)
+          and not (${input.playbackPreparation === 'skip-visuals'} and playback.optional_visual)
           and exists (
             select 1
             from unnest(
@@ -303,7 +307,7 @@ export class PostgresWorkflowStepStore {
               and supported.definition_hash = run.definition_hash
               and supported.definition_hash_version = run.definition_hash_version
           )
-        order by (${input.playbackVisualPreparation === 'last'} and playback.optional_visual),
+        order by (${input.playbackPreparation === 'narration-first'} and playback.narration) desc,
           node.available_at, node.created_at, node.run_id, node.node_instance_id
         for update of node skip locked
         limit 1

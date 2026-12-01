@@ -189,7 +189,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       }
       const visualOnReservedSlot = await store.steps.claimNext({
         leaseMs: 60_000,
-        playbackVisualPreparation: 'skip',
+        playbackPreparation: 'skip-visuals',
         supportedDefinitions: [definitionBoundary(definition)],
         workerId: 'playback-observations-worker',
       });
@@ -201,7 +201,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       const claimWhenAlone = () =>
         store.steps.claimNext({
           leaseMs: 60_000,
-          playbackVisualPreparation: 'last',
+          playbackPreparation: 'narration-first',
           supportedDefinitions: [definitionBoundary(definition)],
           workerId: 'playback-observations-worker',
         });

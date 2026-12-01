@@ -650,42 +650,43 @@ function PlaybackPassage({
     [content.activeSectionGeneratedVisualsById, unavailableImages]
   );
   const [preparedVisual, setPreparedVisual] = useState<LessonPlaybackBlock['prepared']>(undefined);
-  const [lateVisual, setLateVisual] = useState<{
-    prepared: NonNullable<LessonPlaybackBlock['prepared']>;
-    heardMs: number;
-  }>();
+  const [lateVisual, setLateVisual] = useState<LessonPlaybackBlock['prepared']>(undefined);
+  const lateVisualCursor = useRef<{ afterMs: number; seekRevision: number }>(null);
   useLayoutEffect(() => {
-    if (!lateVisual) return;
-    const { prepared, heardMs } = lateVisual;
-    const timing = prepareVisualCueTimings(block, prepared);
+    if (!lateVisual || loading) return;
+    const timing = prepareVisualCueTimings(block, lateVisual);
     let frame = 0;
-    const show = () => {
-      setPreparedVisual(prepared);
-      setLateVisual(undefined);
-    };
     const tick = () => {
       const current = clock.current;
-      if (!deferNewVisual) {
-        show();
+      if (!current?.width || !current.bodyDuration) {
+        frame = requestAnimationFrame(tick);
         return;
       }
-      if (current?.width && current.bodyDuration) {
-        const now = current.read().blockTime * 1000;
-        const { spans, events } = timing.read(current);
-        const wasReached = (cue: number) => cue > heardMs && cue <= now;
-        if (
-          spans.some(span => span && wasReached(span.startMs)) ||
-          events.some(event => wasReached(event.atMs))
-        ) {
-          show();
-          return;
-        }
+      const now = current.read().blockTime * 1000;
+      // Rebase at the new audio position, without counting cues skipped by the seek.
+      let cursor = lateVisualCursor.current;
+      if (cursor?.seekRevision !== seekRevision) {
+        cursor = { afterMs: now, seekRevision };
+        lateVisualCursor.current = cursor;
       }
-      frame = requestAnimationFrame(tick);
+      const { afterMs } = cursor;
+      const { spans, events } = timing.read(current);
+      const nextCue = Math.min(
+        ...[...spans.map(span => span?.startMs), ...events.map(event => event.atMs)].filter(
+          (cue): cue is number => cue !== undefined && cue > afterMs
+        )
+      );
+      if (nextCue <= now || (!deferNewVisual && !Number.isFinite(nextCue))) {
+        setPreparedVisual(lateVisual);
+        lateVisualCursor.current = null;
+        setLateVisual(undefined);
+      } else if (deferNewVisual) {
+        frame = requestAnimationFrame(tick);
+      }
     };
     tick();
     return () => cancelAnimationFrame(frame);
-  }, [block, deferNewVisual, lateVisual]);
+  }, [block, deferNewVisual, lateVisual, loading, seekRevision]);
   const visualBlock = useMemo(
     () => (preparedVisual ? { ...block, prepared: preparedVisual } : block),
     [block, preparedVisual]
@@ -817,8 +818,12 @@ function PlaybackPassage({
         prepared => {
           if (signal.aborted || !prepared) return;
           const current = clock.current;
-          if (deferVisual.current && current && !latest.current.loading) {
-            setLateVisual({ prepared, heardMs: current.read().blockTime * 1000 });
+          if (deferVisual.current && current) {
+            lateVisualCursor.current = {
+              afterMs: current.read().blockTime * 1000,
+              seekRevision: current.seekRevision,
+            };
+            setLateVisual(prepared);
           } else {
             setPreparedVisual(prepared);
           }
