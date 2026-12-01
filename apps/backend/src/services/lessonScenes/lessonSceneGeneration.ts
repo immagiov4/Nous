@@ -2007,6 +2007,7 @@ export async function generateLessonScene(
     : selection;
   const { outputSchema, traceStudio: studio, system } = catalog;
   if (!outputSchema) return { kind: 'invalid', problems: [MALFORMED_ANSWER_PROBLEM] };
+  const diagramGuidance = diagramCatalogGuidance(diagram, catalog.types, input.stackStageLimit);
   // Malformed output surfaces either as an error or as JSON of the wrong shape; both become
   // corrective feedback for the next attempt.
   let outputPath: 'direct' | 'json-envelope' | 'unavailable' = 'unavailable';
@@ -2026,10 +2027,7 @@ export async function generateLessonScene(
       },
       prompt: correction ? `${prompt}\n\nSTUDIO REPAIR:\n${correction}` : prompt,
       signal: input.signal,
-      system:
-        diagram?.route === 'specialist'
-          ? `Prefer the ${diagram.studio} specialist for this passage when offered. Use the catalog if the available specialist cannot express the source.\n\n${system}`
-          : system,
+      system: diagramGuidance ? `${diagramGuidance}\n\n${system}` : system,
     });
   const resolveCatalog: ResolveCatalog = draft =>
     resolveCatalogScene(
@@ -2062,6 +2060,25 @@ export async function generateLessonScene(
       console.info('[lesson-studio] selection request failed', { decisionId: studio.decisionId });
     return resolveResponse(null);
   });
+}
+
+function diagramCatalogGuidance(
+  diagram: Awaited<ReturnType<typeof diagramSelection>>,
+  types: readonly LessonSceneType[],
+  stackStageLimit?: number
+): string {
+  if (diagram?.route === 'specialist') {
+    return `Prefer the ${diagram.studio} specialist for this passage when offered. Use the catalog if the available specialist cannot express the source.`;
+  }
+  if (
+    diagram?.route === 'catalog' &&
+    diagram.reason === 'list-or-comparison' &&
+    stackStageLimit !== undefined &&
+    types.includes('stack')
+  ) {
+    return `The whiteboard passed this passage to the catalog as a list or comparison. ${stackStageRule(stackStageLimit)} For a plain sequence in that range, choose stack and give each stage a short detail from the source. Step order alone does not call for a flowchart or a guided path. A comparison can still use the comparison forms.`;
+  }
+  return '';
 }
 
 async function resolveSceneResult(
