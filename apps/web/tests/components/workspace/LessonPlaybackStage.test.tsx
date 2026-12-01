@@ -1011,7 +1011,7 @@ test('shows a visual received during narration at its next spoken cue', async ()
       { label: 'Segnale', detail: '', icon: '' },
     ],
   };
-  let complete!: (prepared: LessonPlaybackBlock['prepared']) => void;
+  let complete!: (prepared: NonNullable<LessonPlaybackBlock['prepared']>) => void;
   vi.mocked(prepareLessonPlaybackVisual)
     .mockReset()
     .mockReturnValue(
