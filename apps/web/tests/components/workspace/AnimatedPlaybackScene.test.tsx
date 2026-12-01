@@ -5,7 +5,8 @@ import {
   type LessonScene,
   LessonSceneSchema,
 } from '@shared/playback/lessonScene';
-import { act, render } from '@testing-library/react';
+import type { PlaybackWordAlignment } from '@shared/playback/playbackWordTiming';
+import { act, render, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
   guidedPathScene,
@@ -53,7 +54,12 @@ const flush = () =>
     });
   });
 
-function mount(scene: LessonScene | LessonScene[], speech: string, duration = 9.6, stored = false) {
+function mount(
+  scene: LessonScene | LessonScene[],
+  speech: string,
+  duration = 9.6,
+  { stored = false, alignment }: { stored?: boolean; alignment?: PlaybackWordAlignment } = {}
+) {
   let time = 0;
   const scenes = Array.isArray(scene) ? scene : [scene];
   const sources = [{ type: 'markdown' as const, markdown: speech }];
@@ -74,7 +80,7 @@ function mount(scene: LessonScene | LessonScene[], speech: string, duration = 9.
     ),
   } as WorkspaceReaderContentModel;
   const readTime = () => time;
-  const props = { block, content, duration, readTime };
+  const props = { block, content, duration, readTime, alignment };
   const result = render(<LessonPlaybackStage {...props} time={time} />);
   const paragraph = result.container.querySelector<HTMLElement>('.captions .caption-page');
   if (!paragraph) throw new Error('Captions must be mounted');
@@ -123,6 +129,10 @@ function mountDrawing(narration: string, anchors: string[], world: [number, numb
       },
     },
   });
+  return mountDiagram(scene);
+}
+
+function mountDiagram(scene: LessonScene) {
   if (!isStudioLessonScene(scene)) throw new Error('Expected a diagram studio');
   const host = document.createElement('div');
   vi.spyOn(host, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 403, 204.72));
@@ -134,6 +144,89 @@ function mountDrawing(narration: string, anchors: string[], world: [number, numb
     onCatalogFallback,
   };
 }
+
+function whiteboardScene() {
+  return LessonSceneSchema.parse({
+    type: 'geometry',
+    title: 'The transmission',
+    body: '',
+    groups: [],
+    items: [],
+    note: '',
+    quote: '',
+    autoplay: true,
+    narration: 'We start with Ada. Then Bruno.',
+    studioCues: [{ anchor: 'Ada' }, { anchor: 'Bruno' }],
+    geometryStudio: {
+      id: 'diagram',
+      spec: {
+        kind: 'whiteboard',
+        title: 'The transmission',
+        layout: 'row',
+        nodes: [
+          { id: 'ada', label: 'Ada', shape: 'box' },
+          { id: 'bruno', label: 'Bruno', shape: 'box' },
+        ],
+        links: [],
+        callouts: [],
+        beats: [
+          { kind: 'reveal', target: 'ada' },
+          { kind: 'reveal', target: 'bruno' },
+        ],
+      },
+    },
+  });
+}
+
+test('shows one whiteboard heading in the lesson player before the aligned first reveal', async () => {
+  const scene = whiteboardScene();
+  vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(
+    new DOMRect(0, 0, 403, 204.72)
+  );
+  const { container, tick } = mount(scene, 'We start with Ada. Then Bruno.', 9, {
+    alignment: { status: 'aligned', onsets: [0, 0.3, 0.7, 4, 5, 8] },
+  });
+  const drawing = () => container.querySelector('[data-studio=diagram] svg');
+  tick(0);
+  // The composed player loads its studio renderer through React.lazy.
+  await waitFor(() => expect(drawing()).not.toBeNull());
+  expect(container.querySelector('.scene h2')?.textContent).toBe('The transmission');
+  expect(drawing()?.querySelector('path')).toBeNull();
+  tick(3.999);
+  expect(drawing()?.querySelector('path')).toBeNull();
+  tick(4.001);
+  expect(drawing()?.getAttribute('aria-label')).toBe('The transmission. Ada');
+  tick(7.999);
+  expect(drawing()?.getAttribute('aria-label')).toBe('The transmission. Ada');
+  tick(8.001);
+  expect(drawing()?.getAttribute('aria-label')).toContain('Bruno');
+});
+
+test.each([
+  { firstCue: 4000, kept: true },
+  { firstCue: 6000, kept: true },
+  { firstCue: 7000, kept: false },
+])('checks the whiteboard fallback at a $firstCue ms recorded lead-in', ({ firstCue, kept }) => {
+  const scene = whiteboardScene();
+  const { renderer, drawing, onCatalogFallback } = mountDiagram(scene);
+  const seek = (elapsedMs: number) =>
+    renderer.render({ elapsedMs, durationMs: 9000, cueTimes: [firstCue, 8000] });
+  try {
+    seek(0);
+    expect(drawing?.hidden).toBe(!kept);
+    expect(onCatalogFallback).toHaveBeenLastCalledWith(!kept);
+    if (!kept) return;
+    expect(drawing?.querySelector('path')).toBeNull();
+    expect(drawing?.querySelector('svg')?.getAttribute('aria-label')).toBe('The transmission');
+    seek(firstCue - 1);
+    expect(drawing?.querySelector('svg')?.getAttribute('aria-label')).toBe('The transmission');
+    seek(firstCue);
+    expect(drawing?.querySelector('svg')?.getAttribute('aria-label')).toBe('The transmission. Ada');
+    expect(drawing?.querySelector('title')?.textContent).toBe('Ada');
+  } finally {
+    renderer.dispose();
+  }
+});
 
 test('uses the catalog fallback for a saved drawing far outside the stage', () => {
   const { renderer, drawing, onCatalogFallback } = mountDrawing('Ada.', ['Ada.'], [0.1, 0.1]);
@@ -501,7 +594,7 @@ test.each([
     [quotedPath('Late', ['sei', 'otto.']), quotedPath('Early', ['Uno', 'due tre'])],
     speech,
     8,
-    stored
+    { stored }
   );
   const visible = () => mountedTitles(container);
   expect(visible()).toEqual(['Early']);
@@ -532,7 +625,7 @@ test.each([
     [quotedPath('Late', ['sei', 'otto.']), quotedPath('Middle', ['quattro', 'sette'])],
     speech,
     8,
-    stored
+    { stored }
   );
   tick(3.1);
   expect(mountedTitles(container)).toEqual(['Middle']);

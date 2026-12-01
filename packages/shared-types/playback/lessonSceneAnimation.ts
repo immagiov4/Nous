@@ -1,5 +1,6 @@
 import type {
   AnimatedLessonScene,
+  GeometryLessonScene,
   ProportionalLessonScene,
   StudioLessonScene,
 } from './lessonSceneRegistry';
@@ -21,6 +22,31 @@ const PROPORTIONAL_AUTOMATIC_STEP_LIMIT = 12;
 
 // Ported from notes-live-lab/interactive-model.mjs. Scene data never supplies executable formulas.
 const interactionTiming = { stepMs: 2400, wordMs: 250 };
+// Rounded median per-word lead-in from the three nonzero openings in aligned Pack 31.
+const WHITEBOARD_OPENING_WORD_MS = 560;
+// Rounded median after the first cue across eight aligned whiteboards.
+const WHITEBOARD_NARRATION_WORD_MS = 413;
+
+type StudioNarrationSource = {
+  narration: string;
+  durationMs?: number;
+  geometryStudio?: GeometryLessonScene['geometryStudio'];
+  studioCues?: readonly StudioNarrationCue[];
+};
+
+function usesCalibratedWhiteboardClock({ durationMs, geometryStudio }: StudioNarrationSource) {
+  // An explicit duration uses the original word clock for saved scenes.
+  return (
+    durationMs === undefined &&
+    geometryStudio?.id === 'diagram' &&
+    geometryStudio.spec.kind === 'whiteboard'
+  );
+}
+
+function whiteboardOpeningAdjustment(firstMs: number) {
+  const wordsBeforeFirst = firstMs / WHITEBOARD_NARRATION_WORD_MS;
+  return wordsBeforeFirst * (WHITEBOARD_OPENING_WORD_MS - WHITEBOARD_NARRATION_WORD_MS);
+}
 
 export const interactiveSelectionRules = `Gradual playback is the default.
 To synchronize with words, associate every element with an exact, unique, ordered narration anchor; elements may share an anchor as a group.
@@ -103,7 +129,11 @@ export function studioCueOffset(text: string, { anchor, occurrence }: StudioNarr
   return offset;
 }
 
-export function cueTimes(text: string, cues: readonly Partial<StudioNarrationCue>[]): number[] {
+export function cueTimes(
+  text: string,
+  cues: readonly Partial<StudioNarrationCue>[],
+  wordMs = interactionTiming.wordMs
+): number[] {
   if (typeof text !== 'string' || !text.trim() || !Array.isArray(cues) || !cues.length) {
     throw new Error('Missing narration cues');
   }
@@ -120,7 +150,7 @@ export function cueTimes(text: string, cues: readonly Partial<StudioNarrationCue
     const wordsBefore = text.slice(0, offset).match(/\S+/gu)?.length ?? 0;
     // A quotation can start after punctuation within the same spoken token.
     const insideWord = /\S/u.test(text[offset - 1] ?? '') && /\S/u.test(text[offset] ?? '');
-    return (wordsBefore - Number(insideWord)) * interactionTiming.wordMs;
+    return (wordsBefore - Number(insideWord)) * wordMs;
   });
 }
 
@@ -139,12 +169,13 @@ function proportionalStepCount(scene: ProportionalLessonScene): number {
     : scene.max - scene.initial + 1;
 }
 
-export function studioNarrationDuration(
-  scene: Pick<StudioLessonScene, 'narration' | 'durationMs'>
-) {
-  return (
-    scene.durationMs ?? (scene.narration.match(/\S+/gu)?.length ?? 1) * interactionTiming.wordMs
-  );
+export function studioNarrationDuration(scene: StudioNarrationSource) {
+  if (scene.durationMs !== undefined) return scene.durationMs;
+  const words = scene.narration.match(/\S+/gu)?.length ?? 1;
+  if (!usesCalibratedWhiteboardClock(scene)) return words * interactionTiming.wordMs;
+  const first = scene.studioCues?.[0];
+  const firstMs = first ? cueTimes(scene.narration, [first], WHITEBOARD_NARRATION_WORD_MS)[0] : 0;
+  return words * WHITEBOARD_NARRATION_WORD_MS + whiteboardOpeningAdjustment(firstMs);
 }
 
 export function studioCueStartsWord(narration: string, offset: number) {
@@ -159,9 +190,13 @@ export function automaticDuration(scene: AnimatedLessonScene): number {
 }
 
 export function studioReaderCues(
-  scene: Pick<StudioLessonScene, 'studioCues' | 'narration'>
+  scene: StudioNarrationSource & Pick<StudioLessonScene, 'studioCues'>
 ): number[] {
-  return scene.studioCues.length ? cueTimes(scene.narration, scene.studioCues) : [];
+  if (!scene.studioCues.length) return [];
+  if (!usesCalibratedWhiteboardClock(scene)) return cueTimes(scene.narration, scene.studioCues);
+  const times = cueTimes(scene.narration, scene.studioCues, WHITEBOARD_NARRATION_WORD_MS);
+  const opening = whiteboardOpeningAdjustment(times[0]);
+  return times.map(time => time + opening);
 }
 
 export function automaticQuantity(scene: ProportionalLessonScene, time: number): number {

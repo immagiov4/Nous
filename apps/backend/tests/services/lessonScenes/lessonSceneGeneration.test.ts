@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createCanvas } from '@napi-rs/canvas';
 import { MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
 import { buildDiagram, diagramViewports } from '@shared/lessonStudios/diagram';
+import { whiteboardHasDeadStage } from '@shared/lessonStudios/whiteboardTiming';
 import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import {
   HistoricalLessonSceneSchemas,
@@ -257,7 +258,7 @@ test('reveals whiteboard boxes at their first mention and shares the topic cue w
   const starts = studioReaderCues(result.scene);
   expect(starts[0]).toBeGreaterThan(0);
   expect(starts[0]).toBe(
-    studioReaderCues({ narration: passage, studioCues: [{ anchor: '(partita' }] })[0]
+    studioReaderCues({ ...result.scene, studioCues: [{ anchor: '(partita' }] })[0]
   );
   const diagram = buildDiagram(
     result.scene.geometryStudio.spec,
@@ -296,6 +297,49 @@ test('attempts repair and uses the catalog when a whiteboard topic arrives too l
   expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
     stage: 'timing',
   });
+});
+
+test('keeps a generated whiteboard on both the estimated and recorded opening clocks', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = `Prima vediamo insieme come avviene questa ${whiteboardSource}`;
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce({ supported: true });
+
+  const result = await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: passage,
+    studioNarration: passage,
+  });
+  if (
+    result?.kind !== 'scene' ||
+    result.scene.type !== 'geometry' ||
+    result.scene.geometryStudio.id !== 'diagram'
+  ) {
+    throw new Error('Expected a diagram studio');
+  }
+  const { scene } = result;
+  const estimated = studioReaderCues(scene);
+  // Pack 31, sample 10: seven words before the first reveal, with first speech at 30 ms.
+  const recorded = [4215, 15740, 17095, 20080, 20080];
+  expect(Math.abs(estimated[0] - (recorded[0] - 30))).toBeLessThan(500);
+  expect(
+    whiteboardHasDeadStage({
+      spec: scene.geometryStudio.spec,
+      cues: scene.studioCues,
+      starts: estimated,
+      durationMs: automaticDuration(scene),
+    })
+  ).toBe(false);
+  expect(
+    whiteboardHasDeadStage({
+      spec: scene.geometryStudio.spec,
+      cues: scene.studioCues,
+      starts: recorded,
+      durationMs: 39650,
+    })
+  ).toBe(false);
 });
 
 test.each([

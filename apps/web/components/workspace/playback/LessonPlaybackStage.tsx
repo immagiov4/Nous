@@ -107,7 +107,11 @@ function prepareVisualCueTimings(
     const anchors = isStudioLessonScene(scene)
       ? []
       : (sceneCaptionAnchors(scene, block.speech) ?? []);
-    return [...ranges.map(range => ({ range })), ...anchors.map(anchor => ({ anchors: [anchor] }))];
+    const preferAlignedCues = isStructuredWhiteboard(scene);
+    return [
+      ...ranges.map(range => ({ range, preferAlignedCues })),
+      ...anchors.map(anchor => ({ anchors: [anchor] })),
+    ];
   });
   return createCaptionTiming(block.speech, { visuals, events: prepared.motion });
 }
@@ -162,7 +166,16 @@ type StudioPresentation = {
 };
 type VisualReferences = Pick<StudioPresentation, 'cueRanges' | 'sectionRange'> & {
   anchors?: string[];
+  preferAlignedCues?: boolean;
 };
+
+function isStructuredWhiteboard(scene: LessonScene | undefined) {
+  return (
+    scene?.type === 'geometry' &&
+    scene.geometryStudio?.id === 'diagram' &&
+    scene.geometryStudio.spec.kind === 'whiteboard'
+  );
+}
 
 function PlaybackScene({
   scene: sourceScene,
@@ -210,6 +223,7 @@ function PlaybackScene({
       anchors,
       anchorRanges,
       formula: scene.type === 'formula-spotlight' ? (scene as FormulaSpotlightData) : undefined,
+      preferAlignedCues: isStructuredWhiteboard(scene),
     });
     return () => {
       const current = clock.current;
@@ -900,6 +914,7 @@ function PlaybackPassage({
             sectionRange,
           }),
           sectionRange,
+          preferAlignedCues: isStructuredWhiteboard(scene ?? undefined),
         };
       })
     );
@@ -954,12 +969,16 @@ function PlaybackPassage({
         : [];
     const timing = createCaptionTiming(block.speech, {
       visuals: [
-        ...visualReferences.map(({ anchors, cueRanges }, index) => ({
+        ...visualReferences.map(({ anchors, cueRanges, preferAlignedCues }, index) => ({
           anchors,
           anchorRanges: visuals.length > 1 ? cueRanges : undefined,
           range: visualRanges[index],
+          preferAlignedCues,
         })),
-        ...cues.map(({ range }) => ({ range })),
+        ...cues.map(({ index, range }) => ({
+          range,
+          preferAlignedCues: visualReferences[index].preferAlignedCues,
+        })),
       ],
     });
     const needsMeasurement =
