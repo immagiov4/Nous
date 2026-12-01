@@ -4,6 +4,7 @@ import { type DiagramSpec, isPlayableDiagram } from '@shared/lessonStudios/diagr
 import { NEUTRAL_DIAGRAM_ICON } from '@shared/lessonStudios/geometryStudioSpec';
 import { WhiteboardDrawingSpecSchema } from '@shared/lessonStudios/whiteboardDrawingSpec';
 import type { WhiteboardSpec } from '@shared/lessonStudios/whiteboardSpec';
+import { whiteboardHasDeadStage } from '@shared/lessonStudios/whiteboardTiming';
 import {
   findLessonSceneProblems,
   type GeometryLessonScene,
@@ -13,6 +14,8 @@ import {
   type StudioNarrationCue,
   studioCueOffset,
   studioCueStartsWord,
+  studioNarrationDuration,
+  studioReaderCues,
 } from '@shared/playback/lessonSceneAnimation';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
@@ -110,6 +113,7 @@ const extractionDetails = [
   'Select arrow for stated direction, association for a nondirectional relationship, and contains from container to member. Captions are optional. On contains, use a caption only for a quantity attached to that membership, such as a duration. Choose a compact English iconConcept by meaning or omit it. If plane drawing is more helpful, use drawing for its geometry with illustrative grid coordinates. Show an example only if the passage states one.',
   'For each whiteboard entity, use anchor to quote the exact words at its first spoken reference in narration, even if the spoken words differ from its label. Start on the first word of the reference. The quotation must occur exactly once in narration. If it repeats, extend it with following words to identify the first mention. If an entity is never specifically named, copy the anchor of the nearest named entity it belongs with. Never quote a general introduction to reveal a specific entity. For an arrow or association, quote the first spoken reference to the relationship or its caption. For containment, the layout shows membership and only a quantitative caption can have its own cue. If narration names that quantity, quote the words that state it. Omit a relation anchor only when there is no separate spoken reference for its connector or caption, so it appears with its participating entities.',
   'Leave photos, physical appearance, anatomy, geographic maps and artwork to images. If imageUnavailable is true, the image attempt already failed and you may draw a supported relationship without inventing appearance. Leave a plain list or attribute comparison to the catalog. Avoid inventing facts or values. If feedback is present, correct that issue in the new proposal; the earlier draft is discarded.',
+  'Start and end each anchor at a whole spoken word.',
 ].join(' ');
 
 const reviewGuide = [
@@ -139,6 +143,7 @@ type DiagramRequest = {
 type Feedback = { stage: string; field?: string; value?: string; reason?: string };
 
 function diagramDiagnostic(input: DiagramRequest, event: string, fields: object) {
+  // The decision ID joins timing and repair events without logging the narration quotations.
   console.info(`[lesson-studio] diagram ${event}`, { decisionId: input.decisionId, ...fields });
 }
 
@@ -315,12 +320,15 @@ type NarratedDiagram = { spec: DiagramSpec; studioCues: StudioNarrationCue[] };
 function boardTiming(narration: string, anchor: string, field: string): BoardTimingResult {
   const offset = studioCueOffset(narration, { anchor });
   const firstToken = anchor.match(/^\S+/u)?.[0] ?? '';
-  if (!/[\p{L}\p{N}]/u.test(firstToken) || !studioCueStartsWord(narration, offset)) {
+  const end = offset + anchor.length;
+  const cutsWord =
+    /[\p{L}\p{N}\p{M}_]$/u.test(anchor) && /^[\p{L}\p{N}\p{M}_]/u.test(narration.slice(end));
+  if (!/[\p{L}\p{N}]/u.test(firstToken) || !studioCueStartsWord(narration, offset) || cutsWord) {
     return {
       feedback: {
         stage: 'timing',
         field,
-        reason: 'Quote a unique, exact narration reference beginning at a spoken word',
+        reason: 'Quote a unique, exact narration reference using complete spoken words',
       },
     };
   }
@@ -572,6 +580,24 @@ async function compileNarratedSpec(
   const { spec, studioCues } = timed;
   if (!studioCues)
     return { feedback: { stage: 'timing', reason: 'Too many visual changes for the narration' } };
+  const narrated = { narration: input.narration, studioCues };
+  if (
+    spec.kind === 'whiteboard' &&
+    whiteboardHasDeadStage({
+      spec,
+      cues: studioCues,
+      starts: studioReaderCues(narrated),
+      durationMs: studioNarrationDuration(narrated),
+    })
+  ) {
+    return {
+      feedback: {
+        stage: 'timing',
+        reason:
+          'The board waits too long before its first reveal. Choose a relevant part actually introduced earlier, or use another route. Keep each quotation at its first spoken reference.',
+      },
+    };
+  }
   return { spec, studioCues };
 }
 

@@ -174,7 +174,7 @@ const compactWhiteboard = () => ({
 test('reveals whiteboard boxes at their first mention and shares the topic cue with the connector', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage =
-    'Per capire come si valuta un gioco in questo caso, guardiamo una (partita a tessere) che porta al (confronto delle mosse).';
+    'Per capire questo caso, guardiamo una (partita a tessere) che porta al (confronto delle mosse).';
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
     .mockResolvedValueOnce({
@@ -216,7 +216,7 @@ test('reveals whiteboard boxes at their first mention and shares the topic cue w
     passage.indexOf('confronto delle mosse'),
   ]);
   const starts = studioReaderCues(result.scene);
-  expect(starts[0]).toBeGreaterThan(2000);
+  expect(starts[0]).toBeGreaterThan(0);
   expect(starts[0]).toBe(
     studioReaderCues({ narration: passage, studioCues: [{ anchor: '(partita' }] })[0]
   );
@@ -236,10 +236,34 @@ test('reveals whiteboard boxes at their first mention and shares the topic cue w
   );
 });
 
+test('attempts repair and uses the catalog when a whiteboard topic arrives too late', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = `Prima di entrare nel dettaglio consideriamo come funziona in generale la consegna. ${whiteboardSource}`;
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValue(sceneDraft(passage));
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, lessonMarkdown: passage, studioNarration: passage })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_repair',
+    'lesson_scene',
+  ]);
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
+    stage: 'timing',
+  });
+});
+
 test.each([
   'Bruno',
   'ADA',
   'da prepara',
+  'Ada pre',
   '— Ada',
 ])('repairs an ambiguous or inexact whiteboard quotation: %s', async anchor => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
@@ -881,7 +905,7 @@ test('repairs the recorded incomplete identifier in a title before display', asy
     generateLessonScene({
       ...whiteboardInput,
       lessonMarkdown: passage,
-      studioNarration: passage,
+      studioNarration: 'Ada manda il modulo a Bruno.',
     })
   ).resolves.toMatchObject({
     kind: 'scene',

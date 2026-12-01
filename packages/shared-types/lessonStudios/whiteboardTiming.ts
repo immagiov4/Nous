@@ -87,7 +87,7 @@ export function whiteboardHasDeadStage({
     return true;
   if (firstMeaningfulMs === undefined) return !allowPartial;
   // The player owns the lead-in of a clipped window. Validate its stage from the first cue.
-  const windowStart = clipped || spec.kind === 'whiteboard' ? firstMeaningfulMs : 0;
+  const windowStart = clipped ? firstMeaningfulMs : 0;
   const active: StudioActiveWindow[] = [];
   for (const [index, startMs] of starts.entries()) {
     const next = starts[index + 1] ?? durationMs;
