@@ -554,25 +554,23 @@ test.each([
 
 test('reveals a contained item before its container when it is mentioned first', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  const passage =
-    'Contenitori. La chiave si trova nella scatola. La chiave apre il cassetto che contiene il libro.';
+  const passage = 'Tools. The Case sits inside the Kit. The Cable inside it connects to the Case.';
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
     .mockResolvedValueOnce({
       route: 'diagram',
       spec: {
         kind: 'whiteboard',
-        title: 'Contenitori',
+        title: 'Tools',
         entities: [
-          { id: 'box', label: 'Scatola', anchor: 'scatola' },
-          { id: 'key', label: 'Chiave', anchor: 'chiave si trova' },
-          { id: 'drawer', label: 'Cassetto', anchor: 'cassetto' },
-          { id: 'book', label: 'Libro', anchor: 'libro' },
+          { id: 'kit', label: 'Kit', anchor: 'Kit' },
+          { id: 'case', label: 'Case', anchor: 'Case sits' },
+          { id: 'cable', label: 'Cable', anchor: 'Cable' },
         ],
         relations: [
-          { kind: 'contains', from: 'box', to: 'key' },
-          { kind: 'contains', from: 'drawer', to: 'book' },
-          { kind: 'arrow', from: 'key', to: 'drawer' },
+          { kind: 'contains', from: 'kit', to: 'case' },
+          { kind: 'contains', from: 'kit', to: 'cable' },
+          { kind: 'association', from: 'case', to: 'cable' },
         ],
       },
     })
@@ -599,9 +597,9 @@ test('reveals a contained item before its container when it is mentioned first',
     automaticDuration(result.scene)
   );
   diagram.seek(starts[0] / 1000, true);
-  expect(diagram.surface.attrs['aria-label']).toBe('Contenitori. Chiave');
+  expect(diagram.surface.attrs['aria-label']).toBe('Tools. Case');
   diagram.seek(starts[1] / 1000, true);
-  expect(diagram.surface.attrs['aria-label']).toContain('Scatola: Chiave');
+  expect(diagram.surface.attrs['aria-label']).toContain('Kit: Case');
   expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
 });
 
