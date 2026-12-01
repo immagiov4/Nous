@@ -55,6 +55,11 @@ type PlaybackExecutionConfig = WorkflowExecutionDefaults & { liveModels?: Profil
 
 export interface LessonPlaybackServices {
   queueRecordingAlignment?: (result: LessonPlaybackResult) => Promise<void>;
+  queueVisualPreparation?: (
+    input: LessonPlaybackInput,
+    config: PlaybackExecutionConfig,
+    parentRunId: string
+  ) => Promise<void>;
   preparePlayback: (
     context: StepExecutionContext<
       LessonPlaybackInput,
@@ -77,7 +82,7 @@ export interface LessonPlaybackServices {
     prepareStudios?: boolean,
     stackStageLimit?: number,
     requireWhiteboardValue?: boolean,
-    phase?: 'audio' | 'visual-followup'
+    phase?: 'audio' | 'visual' | 'visual-followup'
   ) => Promise<LessonPlaybackResult>;
   persistPlayback: (
     context: StepCommitContext<
@@ -124,7 +129,7 @@ export const createLessonPlaybackWorkflow = (
       PlaybackExecutionConfig,
       LessonPlaybackServices
     >,
-    phase?: 'audio' | 'visual-followup'
+    phase?: 'audio' | 'visual' | 'visual-followup'
   ) =>
     context.services.preparePlayback(
       context,
@@ -183,11 +188,13 @@ export const createLessonPlaybackWorkflow = (
     externalEffect: 'provider-with-postprocessing',
     inputSchema: resultSchema,
     outputSchema: resultSchema,
-    run: context =>
-      prepareBlock(
+    run: async context => {
+      const result = await prepareBlock(
         { ...context, input: { ...context.input.target, visualOnly: true } },
-        context.input.target.visualOnly ? undefined : 'visual-followup'
-      ),
+        context.input.target.visualOnly ? 'visual' : 'visual-followup'
+      );
+      return context.input.target.visualOnly ? result : context.input;
+    },
   });
   const persistVisual = step<
     typeof resultSchema,
@@ -199,7 +206,9 @@ export const createLessonPlaybackWorkflow = (
     inputSchema: resultSchema,
     outputSchema: resultSchema,
     run: async ({ input }) => input,
-    commit: context => context.services.persistPlayback(context, true),
+    commit: async context => {
+      if (context.input.target.visualOnly) await context.services.persistPlayback(context, true);
+    },
   });
   const align = step<
     typeof resultSchema,

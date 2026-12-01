@@ -1425,10 +1425,10 @@ test('an underrun waits for the existing preparation and resumes at the next cli
     stage: 'server',
     runId: 'later-run',
   });
-  const decision = vi
+  const pendingDecision = vi
     .mocked(prepareLessonPlayback)
-    .mock.calls.find(([request]) => request.blockId === '2')?.[0]
-    .decision?.();
+    .mock.calls.find(([request]) => request.blockId === '2')?.[0].decision;
+  const decision = typeof pendingDecision === 'function' ? pendingDecision() : pendingDecision;
   expect(decision).toMatchObject({
     sessionId: expect.any(String),
     epoch: expect.any(Number),
@@ -1584,12 +1584,33 @@ test('a visual revision cannot replace the narration used in a newer recording',
   expect(audio.start).toHaveBeenCalledOnce();
 });
 
-test('keeps the usable scene returned with the recording when an older visual revision arrives', async () => {
+test.each([
+  'retired scene',
+  'missing sections',
+] as const)('keeps the visuals returned with audio when an older revision has %s', async older => {
   const lessonKey = 'a'.repeat(64);
-  const recording = sceneBlocks[0];
+  const sceneBlock = sceneBlocks[0];
+  const recording =
+    older === 'retired scene'
+      ? sceneBlock
+      : {
+          ...sceneBlock,
+          prepared: {
+            ...sceneBlock.prepared,
+            sections: [
+              {
+                range: { start: 0, end: sceneBlock.speech.length },
+                scene: sceneBlock.prepared.scene,
+              },
+            ],
+          },
+        };
   const old = {
-    ...recording,
-    prepared: { motion: [], scene: { ...recording.prepared.scene, type: 'quote' as const } },
+    ...sceneBlock,
+    prepared:
+      older === 'retired scene'
+        ? { motion: [], scene: { ...sceneBlock.prepared.scene, type: 'quote' as const } }
+        : sceneBlock.prepared,
   };
   vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey, blocks: [blocks[0]] });
   vi.mocked(prepareLessonPlayback).mockResolvedValue({
@@ -1609,7 +1630,7 @@ test('keeps the usable scene returned with the recording when an older visual re
   if (!notify) throw new Error('Playback revision listener is required');
   await act(async () => notify());
   await act(async () => decoded.resolve({ duration: 10 } as AudioBuffer));
-  expect(result.current.blocks[0].prepared?.scene).toEqual(recording.prepared.scene);
+  expect(result.current.blocks[0].prepared).toMatchObject(recording.prepared);
   expect(audio.start).toHaveBeenCalledOnce();
 });
 

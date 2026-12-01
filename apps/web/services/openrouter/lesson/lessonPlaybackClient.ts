@@ -49,7 +49,7 @@ export const prepareLessonPlayback = async (
     lessonKey: string;
     voice: string;
     visualOnly?: boolean;
-    decision?: () => PlaybackDecision | undefined;
+    decision?: PlaybackDecision | (() => PlaybackDecision | undefined);
   },
   signal?: AbortSignal,
   beforeSend?: () => void
@@ -70,7 +70,8 @@ export const prepareLessonPlayback = async (
     {
       beforeSend() {
         beforeSend?.();
-        const decision = target.decision?.();
+        const decision =
+          typeof target.decision === 'function' ? target.decision() : target.decision;
         if (decision) headers.set(PLAYBACK_DECISION_HEADER, JSON.stringify(decision));
         else headers.delete(PLAYBACK_DECISION_HEADER);
       },
@@ -137,11 +138,10 @@ export const waitForLessonPlayback = async (
   runId: string,
   projectId: string,
   signal: AbortSignal,
-  {
-    optionalPreparation = false,
-    allowEarlyPersistence = !optionalPreparation,
-  }: { optionalPreparation?: boolean; allowEarlyPersistence?: boolean } = {}
+  options: boolean | { optionalPreparation?: boolean; allowEarlyPersistence?: boolean } = {}
 ) => {
+  const { optionalPreparation = false, allowEarlyPersistence = !optionalPreparation } =
+    typeof options === 'boolean' ? { optionalPreparation: options } : options;
   let changed = false;
   let wake: (() => void) | undefined;
   const notify = () => {

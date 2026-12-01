@@ -197,6 +197,12 @@ export const createProductionLessonPlaybackServices = (
     ) {
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     }
+    if (phase === 'visual-followup') {
+      if (!context.services.queueVisualPreparation)
+        throw new Error('Playback visual preparation requires a workflow starter.');
+      await context.services.queueVisualPreparation(input, config, execution.runId);
+      return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
+    }
     if (!providerEffect) throw new Error('Playback preparation requires durable provider results.');
     const models = await resolveLiveWorkflowModels(config.liveModels);
     diagnostics.observePlayback?.({
@@ -260,7 +266,7 @@ export const createProductionLessonPlaybackServices = (
           {
             ...preparationInput,
             block:
-              phase === 'visual-followup'
+              phase === 'visual' && block.audio.length
                 ? resolved
                 : {
                     ...resolved,
@@ -271,8 +277,6 @@ export const createProductionLessonPlaybackServices = (
           true
         );
         if (!visualReady({ ...block, prepared })) {
-          if (phase === 'visual-followup')
-            return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
           throw failPermanently({
             code: 'lesson_playback_scene_invalid',
             message: 'No usable passage visual was prepared.',

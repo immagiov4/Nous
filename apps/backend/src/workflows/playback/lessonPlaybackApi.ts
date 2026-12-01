@@ -15,7 +15,11 @@ import { ttsClient } from '../../services/speech/ttsClient.js';
 import { toWorkflowErrorDiagnostic } from '../diagnostics/workflowErrorDiagnostics.js';
 import type { WorkflowTransientEventPublisher } from '../diagnostics/workflowObservability.js';
 import { WorkflowRuntimeUnavailableError } from '../runtime/workflowRuntimeApi.js';
-import { startWorkflowRun, type WorkflowRunCreator } from '../runtime/workflowStart.js';
+import {
+  type StartWorkflowRunInput,
+  startWorkflowRun,
+  type WorkflowRunCreator,
+} from '../runtime/workflowStart.js';
 import type { WorkflowRegistry } from '../shared/definition.js';
 import { snapshotProfiledLiveModels } from '../shared/profiledWorkflowModels.js';
 import {
@@ -23,7 +27,11 @@ import {
   type PlaybackObservationStore,
   type PlaybackTarget,
 } from './lessonPlaybackObservationContract.js';
-import { LessonPlaybackPreparationInputSchema } from './lessonPlaybackWorkflow.js';
+import {
+  type LessonPlaybackInput,
+  LessonPlaybackPreparationInputSchema,
+  type LessonPlaybackServices,
+} from './lessonPlaybackWorkflow.js';
 
 export class LessonPlaybackTargetError extends Error {}
 export class LessonPlaybackStaleError extends Error {}
@@ -80,10 +88,37 @@ function preparationKeySuffix(
   visualOnly: boolean | undefined
 ): string[] {
   const { block, model, voice } = recording;
-  // A visual request can join existing cold narration once its audio is safe to use.
-  if (visualOnly) return block.audio.length ? [] : ['visuals'];
+  if (visualOnly) return ['visuals'];
   return block.audio.length && block.prepared ? [model, voice] : [];
 }
+
+const preparationKey = (input: LessonPlaybackInput, suffix: readonly string[]) =>
+  JSON.stringify([
+    LESSON_PLAYBACK_WORKFLOW_ID,
+    input.projectId,
+    input.incarnationId,
+    input.sectionId,
+    input.lessonKey,
+    input.blockId,
+    ...suffix,
+  ]);
+
+export const createLessonPlaybackVisualStarter =
+  (
+    dependencies: Pick<StartWorkflowRunInput, 'registry' | 'store' | 'publishTransientEvent'>
+  ): NonNullable<LessonPlaybackServices['queueVisualPreparation']> =>
+  async (input, config, parentRunId) => {
+    await startWorkflowRun({
+      ...dependencies,
+      configOverride: { ...config },
+      input: { ...input, visualOnly: true },
+      dedupeKey: preparationKey(input, ['visuals']),
+      projectId: input.projectId,
+      requestKey: `lesson-playback-visuals:${parentRunId}`,
+      userId: input.userId,
+      workflowId: LESSON_PLAYBACK_WORKFLOW_ID,
+    });
+  };
 
 function pendingPlayback(
   run: { id: string; input: unknown },
@@ -196,21 +231,14 @@ export const createLessonPlaybackApi = (dependencies: {
             );
         return recording;
       }
+      const workflowInput = { ...input, incarnationId: project.incarnationId, model };
       const { run, created } = await startWorkflowRun({
         ...(models?.modelProfile
           ? { configOverride: { liveModels: snapshotProfiledLiveModels(models) } }
           : {}),
-        input: { ...input, incarnationId: project.incarnationId, model },
+        input: workflowInput,
         // Share the initial narration, then prepare recordings independently of earlier visual work.
-        dedupeKey: JSON.stringify([
-          LESSON_PLAYBACK_WORKFLOW_ID,
-          input.projectId,
-          project.incarnationId,
-          input.sectionId,
-          input.lessonKey,
-          input.blockId,
-          ...preparationKeySuffix(recording, input.visualOnly),
-        ]),
+        dedupeKey: preparationKey(workflowInput, preparationKeySuffix(recording, input.visualOnly)),
         projectId: input.projectId,
         requestKey: randomUUID(),
         userId: input.userId,

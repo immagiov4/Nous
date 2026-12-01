@@ -6,6 +6,7 @@ import {
   emitWorkflowLog,
   type WorkflowLogger,
 } from '../diagnostics/workflowObservability.js';
+import { LESSON_PLAYBACK_WORKFLOW_ID } from '../playback/lessonPlaybackObservationContract.js';
 import { getRetryDecision, parseStepFailure } from '../runtime/retryPolicy.js';
 import type {
   ErasedRegisteredWorkflow,
@@ -231,6 +232,7 @@ export class PostgresWorkflowStepStore {
 
   async claimNext(input: {
     leaseMs: number;
+    skipPlaybackVisualPreparation?: boolean;
     supportedDefinitions: readonly WorkflowDefinitionBoundary[];
     workerId: string;
   }): Promise<WorkflowStepClaim | null> {
@@ -282,6 +284,15 @@ export class PostgresWorkflowStepStore {
           and node.attempt_count < node.max_attempts
           and run.status in ('queued', 'running')
           and not run.cancellation_requested
+          and (
+            not ${input.skipPlaybackVisualPreparation ?? false}
+            or run.workflow_id <> ${LESSON_PLAYBACK_WORKFLOW_ID}
+            or (
+              node.node_definition_id <> 'prepare-visuals'
+              and (node.node_definition_id <> 'prepare-synchronized-block'
+                or node.input->>'visualOnly' is distinct from 'true')
+            )
+          )
           and exists (
             select 1
             from unnest(

@@ -125,6 +125,7 @@ import type { PostgresWorkflowOutboxStore } from '../persistence/postgresWorkflo
 import { PostgresWorkflowStore } from '../persistence/postgresWorkflowStore.js';
 import {
   createLessonPlaybackApi,
+  createLessonPlaybackVisualStarter,
   type LessonPlaybackApi,
   unavailableLessonPlaybackApi,
 } from '../playback/lessonPlaybackApi.js';
@@ -972,6 +973,11 @@ const createProductionWorker = (
     ...createProductionCourseGenerationServices(store),
     ...createProductionLessonGenerationServices(store),
     ...createProductionLessonPlaybackServices(store.projectAssets),
+    queueVisualPreparation: createLessonPlaybackVisualStarter({
+      registry,
+      store,
+      publishTransientEvent,
+    }),
     ...createProductionRecordingAlignmentServices(store.projectAssets),
     queueRecordingAlignment: async (
       result: import('../playback/lessonPlaybackWorkflow.js').LessonPlaybackResult

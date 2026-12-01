@@ -72,7 +72,10 @@ test('shares visual-only work across consumers and returns the persisted scene a
     queueWaitMs: expect.any(Number),
   };
   expect(
-    prepare.mock.calls.map(([request]) => ({ ...request, decision: request.decision?.() }))
+    prepare.mock.calls.map(([request]) => ({
+      ...request,
+      decision: typeof request.decision === 'function' ? request.decision() : request.decision,
+    }))
   ).toEqual([
     {
       projectId: 'project',

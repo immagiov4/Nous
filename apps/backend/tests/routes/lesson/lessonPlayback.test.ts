@@ -406,6 +406,25 @@ test('voices of one block share canonical narration before another recording sta
   expect(createRun.mock.calls[0][0].dedupeKey).toBe(createRun.mock.calls[1][0].dedupeKey);
 });
 
+test('keeps the visual preparation key when narration is saved', async () => {
+  const { app, section, createRun } = setup();
+  section.content = '1. First decision.\n2. Second decision.';
+  section.contentBlocks = [{ type: 'markdown', markdown: section.content }];
+  const recorded = preparedPlayback(section);
+  section.playback = {
+    ...recorded,
+    blocks: recorded.blocks.map(block => ({ ...block, audio: [] })),
+  };
+  const prepareVisual = () =>
+    request(app)
+      .post(`${url}/blocks/0/prepare`)
+      .send({ lessonKey: recorded.lessonKey, voice: 'Kore', visualOnly: true });
+  expect((await prepareVisual()).status).toBe(202);
+  section.playback = recorded;
+  expect((await prepareVisual()).status).toBe(202);
+  expect(createRun.mock.calls[0][0].dedupeKey).toBe(createRun.mock.calls[1][0].dedupeKey);
+});
+
 test('returns authoritative saved audio with a retriable visual-only list preparation', async () => {
   const { app, section, createRun } = setup();
   section.content = '1. First decision.\n2. Second decision.';

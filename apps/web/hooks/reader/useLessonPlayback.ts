@@ -106,6 +106,7 @@ function recordingTimingUpdate(incoming: Playback, activeBlockId?: string) {
       )
     )
       return aligned;
+    if (block.prepared?.sections?.length && !prepared.sections?.length) return aligned;
     if (resolvePlaybackNarration(block).speech !== resolvePlaybackNarration(saved).speech)
       return aligned;
     const updated = {
