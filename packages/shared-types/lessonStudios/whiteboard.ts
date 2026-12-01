@@ -50,6 +50,15 @@ function innerPadding(outer: LayoutBounds, inner: LayoutBounds) {
   );
 }
 
+function outline(bounds: LayoutBounds): LayoutBounds[] {
+  return [
+    { ...bounds, right: bounds.left },
+    { ...bounds, left: bounds.right },
+    { ...bounds, bottom: bounds.top },
+    { ...bounds, top: bounds.bottom },
+  ];
+}
+
 function intersectBounds(stage: LayoutBounds, boxes: readonly LayoutBounds[]) {
   return boxes.reduce(
     (bounds, box) => ({
@@ -372,7 +381,7 @@ function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
     .map(link => {
       const from = boxes.get(link.from);
       const to = boxes.get(link.to);
-      if (!from || !to) return { link, path: undefined, obstacles: [] };
+      if (!from || !to) return { link, path: undefined, obstacles: [], shared: [] };
       // Connectors may cross an endpoint's own boundary and stay inside their shared regions.
       const otherBoxes = [...boxes.values()].filter(box => box !== from && box !== to);
       const shared = otherBoxes.filter(box => stageContains(box, from) && stageContains(box, to));
@@ -388,13 +397,13 @@ function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
         arrow: link.arrow,
       });
       if (path) routes.push(path);
-      return { link, path, obstacles };
+      return { link, path, obstacles, shared };
     });
   const heads = new Map<Route, Route>();
   for (const { link, path } of planned) {
     if (path && link.arrow) heads.set(path, connectorArrowhead(path));
   }
-  for (const { link, path, obstacles } of planned) {
+  for (const { link, path, obstacles, shared } of planned) {
     const area = path && midpointArea(path);
     if (!path || !area) {
       problems.add('connector-placement');
@@ -406,7 +415,7 @@ function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
       link.label &&
       !putCallout(paint, link.label, area, {
         available: stageBounds,
-        reserved: [...reserved, ...obstacles],
+        reserved: [...reserved, ...obstacles, ...shared.flatMap(outline)],
         style: 'connection',
         routes,
         heads,

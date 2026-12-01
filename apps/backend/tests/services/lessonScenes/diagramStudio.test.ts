@@ -704,6 +704,33 @@ test('draws a connector across its group border while keeping the caption clear'
   ).toBe(true);
 });
 
+test('keeps an internal arrow caption clear of the shared region outline', () => {
+  const spec = getBoard();
+  spec.nodes = [
+    { id: 'cluster', label: 'Cluster', shape: 'region' },
+    { id: 'origin', label: 'Origine', shape: 'box', parent: 'cluster' },
+    { id: 'other', label: 'Altro nodo', shape: 'box', parent: 'cluster' },
+    { id: 'view', label: 'Vista app', shape: 'box' },
+  ];
+  spec.links = [
+    { id: 'migration', from: 'origin', to: 'other', arrow: true, label: 'Processo' },
+    { id: 'logical', from: 'view', to: 'cluster', arrow: false, label: 'Una macchina' },
+  ];
+  spec.beats = [...spec.nodes, ...spec.links].map(({ id }) => ({ kind: 'reveal', target: id }));
+  const viewport = { width: 350, height: 178 };
+  const placements = layoutWhiteboard(spec, viewport);
+  const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1, {}, placements);
+  expect(frame.problems).toEqual([]);
+  const region = placements.get('cluster');
+  const caption = frame.surface.children.find(node => node.textContent === 'Processo');
+  if (!region || !caption) throw new Error('Expected the cluster region and its arrow caption');
+  const { top, bottom } = caption.glyphs().bounds;
+  const regionBottom = region.at[1] + region.height;
+  expect(
+    Math.max(caption.number('y') + top - regionBottom, regionBottom - caption.number('y') - bottom)
+  ).toBeGreaterThan(0);
+});
+
 test('reports an intersection only after both crossing arrows appear', () => {
   const spec = getBoard();
   spec.nodes.push(
