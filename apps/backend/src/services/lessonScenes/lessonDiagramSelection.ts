@@ -671,9 +671,9 @@ function whiteboardStructureDecline(
   requireWhiteboardValue: boolean | undefined
 ): StructuralDecline | undefined {
   if (spec.kind !== 'whiteboard') return undefined;
-  if (requireWhiteboardValue)
-    return hasCrossGroupLink(spec) ? undefined : { decline: 'existing-form' };
-  return hasWhiteboardStructure(spec) ? undefined : { decline: 'list-or-comparison' };
+  if (requireWhiteboardValue && hasCrossGroupLink(spec)) return undefined;
+  if (!hasWhiteboardStructure(spec)) return { decline: 'list-or-comparison' };
+  return requireWhiteboardValue ? { decline: 'existing-form' } : undefined;
 }
 
 async function compileNarratedSpec(

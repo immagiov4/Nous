@@ -404,14 +404,14 @@ test.each([
 });
 
 test.each([
-  { name: 'one link', relations: [['arrow', 'a', 'b']], board: false },
+  { name: 'one link', relations: [['arrow', 'a', 'b']], board: 'list-or-comparison' },
   {
     name: 'two-way pair',
     relations: [
       ['arrow', 'a', 'b'],
       ['arrow', 'b', 'a'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'path',
@@ -419,7 +419,7 @@ test.each([
       ['arrow', 'a', 'b'],
       ['arrow', 'b', 'c'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'path with a back-arrow',
@@ -428,7 +428,7 @@ test.each([
       ['arrow', 'b', 'a'],
       ['arrow', 'b', 'c'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'path with nondirectional associations',
@@ -436,7 +436,7 @@ test.each([
       ['association', 'a', 'b'],
       ['association', 'c', 'b'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'disconnected pairs',
@@ -445,16 +445,16 @@ test.each([
       ['arrow', 'b', 'a'],
       ['arrow', 'c', 'd'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
-  { name: 'one nested item', relations: [['contains', 'a', 'b']], board: false },
+  { name: 'one nested item', relations: [['contains', 'a', 'b']], board: 'list-or-comparison' },
   {
     name: 'flat container of unrelated items',
     relations: [
       ['contains', 'a', 'b'],
       ['contains', 'a', 'c'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'container linked outside while its members are unrelated',
@@ -470,7 +470,7 @@ test.each([
       ['contains', 'a', 'b'],
       ['arrow', 'b', 'a'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'parent link repeated alongside an external link',
@@ -487,7 +487,7 @@ test.each([
       ['contains', 'a', 'b'],
       ['contains', 'c', 'd'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'unary containment chain',
@@ -495,7 +495,7 @@ test.each([
       ['contains', 'a', 'b'],
       ['contains', 'b', 'c'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'convergence',
@@ -503,7 +503,7 @@ test.each([
       ['arrow', 'a', 'b'],
       ['arrow', 'c', 'b'],
     ],
-    board: false,
+    board: 'existing-form',
   },
   {
     name: 'cycle',
@@ -512,7 +512,7 @@ test.each([
       ['arrow', 'b', 'c'],
       ['arrow', 'c', 'a'],
     ],
-    board: false,
+    board: 'existing-form',
   },
   {
     name: 'linked members of one container',
@@ -521,7 +521,7 @@ test.each([
       ['contains', 'a', 'c'],
       ['association', 'b', 'c'],
     ],
-    board: false,
+    board: 'existing-form',
   },
   {
     name: 'member linked outside',
@@ -547,7 +547,7 @@ test.each([
       ['contains', 'b', 'c'],
       ['arrow', 'c', 'a'],
     ],
-    board: false,
+    board: 'existing-form',
   },
   {
     name: 'nested groups with distinct members',
@@ -556,7 +556,7 @@ test.each([
       ['contains', 'a', 'c'],
       ['contains', 'b', 'd'],
     ],
-    board: false,
+    board: 'existing-form',
   },
 ] as const)('routes $name through the published visual selector', async ({ relations, board }) => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
@@ -637,7 +637,7 @@ test.each([
             ? 'no-visual-value'
             : board === 'geometry-repair'
               ? 'attempts-exhausted'
-              : 'existing-form',
+              : board,
         route: 'catalog',
       },
     ]);
@@ -790,6 +790,37 @@ test.each([
     'lesson_whiteboard_extraction',
     'lesson_scene',
   ]);
+});
+
+test('offers ordered cards and allows narration for a plain whiteboard chain', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'Ada prepara il modulo. Bruno lo controlla. Carla lo archivia.';
+  const draft = compactWhiteboard();
+  draft.spec.entities = draft.spec.entities.map(entity => ({ ...entity, anchor: entity.label }));
+  draft.spec.relations = [
+    { from: 'ada', to: 'bruno', kind: 'arrow', label: 'Controllo' },
+    { from: 'bruno', to: 'carla', kind: 'arrow', label: 'Archiviazione' },
+  ];
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ ...sceneDraft(passage), type: 'text', items: [] });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+      allowTextFallback: true,
+      requireWhiteboardValue: true,
+      allowedSceneTypes: ['concepts', 'flowchart', 'geometry', 'stack'],
+      stackStageLimit: STACK_SCENE_MAX_STAGES_V29,
+    })
+  ).resolves.toEqual({ kind: 'text' });
+  expect(whiteboardRoles().at(-1)).toBe('lesson_scene');
+  expect(generateStructuredOutputMock.mock.lastCall?.[0].system).toContain(
+    'For a plain sequence in that range, choose stack'
+  );
 });
 
 test.each([
