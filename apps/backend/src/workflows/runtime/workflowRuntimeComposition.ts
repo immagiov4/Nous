@@ -125,6 +125,7 @@ import type { PostgresWorkflowOutboxStore } from '../persistence/postgresWorkflo
 import { PostgresWorkflowStore } from '../persistence/postgresWorkflowStore.js';
 import {
   createLessonPlaybackApi,
+  createLessonPlaybackVisualStarter,
   type LessonPlaybackApi,
   unavailableLessonPlaybackApi,
 } from '../playback/lessonPlaybackApi.js';
@@ -191,7 +192,7 @@ const DEFAULT_WORKFLOW_STEP_CONCURRENCY = 4;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 30;
+export const WORKFLOW_SET_VERSION = 31;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -842,7 +843,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     profiled = false,
     prepareStudios = false,
     stackStageLimit?: number,
-    requireWhiteboardValue = false
+    requireWhiteboardValue = false,
+    audioFirst = false
   ) =>
     createLessonPlaybackWorkflow(
       playbackExecutionDefaults,
@@ -855,18 +857,32 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       profiled ? ProfiledLessonPlaybackConfigSchema : undefined,
       prepareStudios,
       stackStageLimit,
-      requireWhiteboardValue
+      requireWhiteboardValue,
+      audioFirst
     );
   const createStackPlayback = (schema: typeof LessonSceneSchema) => ({
     ...createTextOnlyPlayback(schema, true, true, true, true, STACK_SCENE_MAX_STAGES_V29),
     compatibilityId: 'prepare-lesson-playback-block-v5',
   });
-  const createWhiteboardPlayback = (schema: typeof LessonSceneSchema) =>
-    createTextOnlyPlayback(schema, true, true, true, true, STACK_SCENE_MAX_STAGES_V29, true);
+  const createWhiteboardPlayback = (schema: typeof LessonSceneSchema, audioFirst = false) =>
+    createTextOnlyPlayback(
+      schema,
+      true,
+      true,
+      true,
+      true,
+      STACK_SCENE_MAX_STAGES_V29,
+      true,
+      audioFirst
+    );
+  const [audioFirstPlayback, ...previousAudioFirstPlayback] = stackSceneSchemas.map(schema =>
+    createWhiteboardPlayback(schema, true)
+  );
   registry.register({
-    current: createWhiteboardPlayback(sceneSchema),
+    current: audioFirstPlayback,
     previous: [
-      ...stackSceneSchemas.slice(1).map(createWhiteboardPlayback),
+      ...previousAudioFirstPlayback,
+      ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema)),
       ...stackSceneSchemas.map(createStackPlayback),
       ...profiledSceneSchemas.map(schema => createTextOnlyPlayback(schema, true, true, true, true)),
       createTextOnlyPlayback(FrozenPreDiagramStudioSceneSchema, true, true, true),
@@ -957,6 +973,11 @@ const createProductionWorker = (
     ...createProductionCourseGenerationServices(store),
     ...createProductionLessonGenerationServices(store),
     ...createProductionLessonPlaybackServices(store.projectAssets),
+    queueVisualPreparation: createLessonPlaybackVisualStarter({
+      registry,
+      store,
+      publishTransientEvent,
+    }),
     ...createProductionRecordingAlignmentServices(store.projectAssets),
     queueRecordingAlignment: async (
       result: import('../playback/lessonPlaybackWorkflow.js').LessonPlaybackResult

@@ -71,7 +71,12 @@ test('shares visual-only work across consumers and returns the persisted scene a
     concurrency: 3,
     queueWaitMs: expect.any(Number),
   };
-  expect(prepare.mock.calls.map(([request]) => request)).toEqual([
+  expect(
+    prepare.mock.calls.map(([request]) => ({
+      ...request,
+      decision: typeof request.decision === 'function' ? request.decision() : request.decision,
+    }))
+  ).toEqual([
     {
       projectId: 'project',
       sectionId: 'section',
@@ -102,11 +107,15 @@ test('continues its visual request after a joined audio failure releases the run
     voice: 'Zephyr',
     model: 'stored-model',
   });
-  wait.mockImplementationOnce(async (_runId, _projectId, _signal, optionalPreparation) => {
-    if (!optionalPreparation) throw new Error('Audio preparation failed');
+  wait.mockImplementationOnce(async (_runId, _projectId, _signal, options) => {
+    if (typeof options !== 'object' || !options.optionalPreparation)
+      throw new Error('Audio preparation failed');
   });
   await expect(prepareLessonPlaybackVisual(target)).resolves.toEqual(prepared);
-  expect(wait).toHaveBeenCalledWith('audio-run', 'project', expect.any(AbortSignal), true);
+  expect(wait).toHaveBeenCalledWith('audio-run', 'project', expect.any(AbortSignal), {
+    optionalPreparation: true,
+    allowEarlyPersistence: false,
+  });
   expect(prepare).toHaveBeenCalledTimes(2);
 });
 
@@ -141,11 +150,15 @@ test.each([
   undefined,
 ])('surfaces its own visual failure without starting another paid attempt (%s)', async visualOnly => {
   prepare.mockResolvedValueOnce({ runId: 'visual-run', created: true, visualOnly });
-  wait.mockImplementationOnce(async (_runId, _projectId, _signal, optionalPreparation) => {
-    if (!optionalPreparation) throw new Error('Visual preparation failed');
+  wait.mockImplementationOnce(async (_runId, _projectId, _signal, options) => {
+    if (typeof options !== 'object' || !options.optionalPreparation)
+      throw new Error('Visual preparation failed');
   });
   await expect(prepareLessonPlaybackVisual(target)).rejects.toThrow('Visual preparation failed');
-  expect(wait).toHaveBeenCalledWith('visual-run', 'project', expect.any(AbortSignal), false);
+  expect(wait).toHaveBeenCalledWith('visual-run', 'project', expect.any(AbortSignal), {
+    optionalPreparation: false,
+    allowEarlyPersistence: false,
+  });
   expect(prepare).toHaveBeenCalledOnce();
 });
 
@@ -184,4 +197,50 @@ test('an obsolete visual request cannot bypass three occupied server slots', asy
     releaseAudio();
     await Promise.all(occupied);
   }
+});
+
+test('audio can be submitted while three admitted visual requests wait for their scenes', async () => {
+  let releaseVisuals = () => {};
+  const held = new Promise<void>(resolve => {
+    releaseVisuals = resolve;
+  });
+  let ready = false;
+  prepare.mockImplementation(async () =>
+    ready ? { block: { ...block, prepared } } : { runId: 'visual-run', created: true }
+  );
+  wait.mockReturnValue(held);
+  const scenes = Array.from({ length: PLAYBACK_PREPARATION_CONCURRENCY }, (_, index) =>
+    prepareLessonPlaybackVisual({ ...target, projectId: `visual-${index}` })
+  );
+  try {
+    await vi.waitFor(() => expect(wait).toHaveBeenCalledTimes(PLAYBACK_PREPARATION_CONCURRENCY));
+    const narration = playbackServerPreparations.run(
+      async () => 'audio',
+      new AbortController().signal
+    );
+    const blocked = new Promise(resolve => setTimeout(() => resolve('blocked'), 200));
+    await expect(Promise.race([narration, blocked])).resolves.toBe('audio');
+  } finally {
+    ready = true;
+    releaseVisuals();
+    await Promise.all(scenes);
+  }
+});
+
+test('leaving a passage stops its local visual wait without resubmitting', async () => {
+  prepare.mockResolvedValueOnce({ runId: 'visual-run', created: true });
+  wait.mockImplementationOnce(
+    (_runId: string, _projectId: string, signal: AbortSignal) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      })
+  );
+  const stage = new AbortController();
+  const result = prepareLessonPlaybackVisual({ ...target, projectId: 'leaving' }, stage.signal);
+  const outcome = result.catch((error: unknown) => error);
+  await vi.waitFor(() => expect(wait).toHaveBeenCalledOnce());
+  stage.abort();
+  expect(wait.mock.calls[0][2].aborted).toBe(true);
+  await expect(outcome).resolves.toMatchObject({ name: 'AbortError' });
+  expect(prepare).toHaveBeenCalledOnce();
 });

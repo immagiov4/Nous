@@ -79,6 +79,28 @@ test.each([
 });
 
 describe('playback block commit', () => {
+  test('saves the narration used to synthesize audio despite a concurrent visual write', () => {
+    const section = playbackSection();
+    section.contentBlocks = [{ type: 'markdown', markdown: 'Il valore è $x$.' }];
+    const result = playbackResult(section);
+    if (!result.block.prepared) throw new Error('Expected recorded playback fixture');
+    const spokenMath = [{ formula: '$x$', spoken: 'ics' }];
+    result.block = { ...result.block, prepared: { motion: [], spokenMath } };
+    const visualOnly = { ...result.block, audio: [], prepared: { motion: [] } };
+    const original = preparedPlayback(section);
+    section.playback = { ...original, blocks: [visualOnly, ...original.blocks.slice(1)] };
+    const snapshot = playbackProject(section);
+    const patch = buildLessonPlaybackCommitPatch(
+      { snapshot, incarnationId: 'incarnation-1', revision: 1 },
+      result,
+      true
+    );
+    const saved = applyProjectPatch(snapshot, patch ?? {}, snapshot.updatedAt).learningPlan
+      ?.sections?.[0]?.playback?.blocks[0];
+    expect(saved?.prepared?.spokenMath).toEqual(spokenMath);
+    expect(saved?.audio).toEqual(result.block.audio);
+  });
+
   test('persists an intentional text-only result beside cached audio', () => {
     const section = playbackSection();
     section.playback = preparedPlayback(section);

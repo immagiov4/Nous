@@ -21,6 +21,7 @@ import { readProjectLanguage } from '../../services/lesson-generation/lessonGene
 import {
   prepareLessonPlaybackBlock,
   prepareLessonPlaybackVisuals,
+  usesAttachedNonScenePlaybackVisual,
   validatePlaybackSceneTypes,
 } from '../../services/lessonPlayback/prepareLessonPlaybackBlock.js';
 import { readLessonSpeechProvenance } from '../../services/speech/lessonSpeechSource.js';
@@ -34,10 +35,59 @@ import { resolveLiveWorkflowModels } from '../shared/profiledWorkflowModels.js';
 import { isPlaybackBlockReady, isPlaybackVisualReady } from './lessonPlaybackApi.js';
 import { createLessonPlaybackPersistence } from './lessonPlaybackPersistence.js';
 import { lessonPlaybackTargetKeys } from './lessonPlaybackTargets.js';
-import type { LessonPlaybackServices } from './lessonPlaybackWorkflow.js';
+import type {
+  LessonPlaybackInput,
+  LessonPlaybackServices,
+  PlaybackPreparationPhase,
+} from './lessonPlaybackWorkflow.js';
 
 type PlaybackStepContext = Parameters<LessonPlaybackServices['preparePlayback']>[0];
+type PlaybackVisualSource = Parameters<typeof usesAttachedNonScenePlaybackVisual>[0];
 
+function canReusePreparation(
+  input: LessonPlaybackInput,
+  block: LessonPlaybackBlock,
+  visualReady: (block: LessonPlaybackBlock) => boolean,
+  phase?: PlaybackPreparationPhase
+) {
+  if (input.visualOnly) return phase === 'audio' || visualReady(block);
+  return isPlaybackBlockReady(block, ttsClient.resolveVoice(input.model, input.voice), input.model);
+}
+
+async function queueVisualFollowup(
+  { config, execution, input, services }: PlaybackStepContext,
+  source: PlaybackVisualSource
+) {
+  const voice = ttsClient.resolveVoice(input.model, input.voice);
+  const canStartAutomaticVisual = source.block.audio.some(
+    audio => audio.model === input.model && audio.voice === voice
+  );
+  if (canStartAutomaticVisual && !usesAttachedNonScenePlaybackVisual(source)) {
+    if (!services.queueVisualPreparation)
+      throw new Error('Playback visual preparation requires a workflow starter.');
+    await services.queueVisualPreparation(input, config, execution.runId);
+  }
+  return { target: input, block: LessonPlaybackBlockSchema.parse(source.block) };
+}
+
+function visualPreparationSource(source: PlaybackVisualSource, preserveSavedAudio: boolean) {
+  const { block } = source;
+  const resolved = resolvePlaybackNarration(block);
+  if (preserveSavedAudio && block.audio.length && !usesAttachedNonScenePlaybackVisual(source))
+    return resolved;
+  return {
+    ...resolved,
+    visuals: [],
+    prepared: { ...block.prepared, scene: undefined, motion: [] },
+  };
+}
+
+function prepareRecording(
+  input: Parameters<typeof prepareLessonPlaybackBlock>[0],
+  audioOnly: boolean
+) {
+  return audioOnly ? prepareLessonPlaybackBlock(input, true) : prepareLessonPlaybackBlock(input);
+}
 function newPlaybackImageAssetIds(
   block: LessonPlaybackBlock,
   prepared: LessonPlaybackBlock['prepared'],
@@ -121,7 +171,8 @@ export const createProductionLessonPlaybackServices = (
     supportsBankGraphForms,
     prepareStudios = false,
     stackStageLimit,
-    requireWhiteboardValue = false
+    requireWhiteboardValue = false,
+    phase
   ) => {
     const { config, input, signal, execution, idempotencyKey, providerEffect } = context;
     const diagnostics = playbackStageDiagnostics(context);
@@ -150,29 +201,27 @@ export const createProductionLessonPlaybackServices = (
       generatedVisuals: lessonPlaybackVisuals(section),
       sources: lessonPlaybackContent(section),
     };
-    validatePlaybackSceneTypes({
-      block,
-      lesson,
-      allowedSceneRelationKinds,
-      allowedSceneTypes,
-      supportsUnlinkedFormulaSymbols,
-      supportsConceptLayout,
-      allowedGeometryStudios,
-      supportsBankGraphForms,
-    });
+    if (phase !== 'audio')
+      validatePlaybackSceneTypes({
+        block,
+        lesson,
+        allowedSceneRelationKinds,
+        allowedSceneTypes,
+        supportsUnlinkedFormulaSymbols,
+        supportsConceptLayout,
+        allowedGeometryStudios,
+        supportsBankGraphForms,
+      });
     const visualSources = supportsVisualSections ? lesson.sources : [];
     const visualReady = (candidate: LessonPlaybackBlock) =>
       isPlaybackVisualReady(candidate, visualSources) ||
       (!supportsTextOnlyVisuals &&
         Boolean(candidate.prepared && getPlaybackFormulaMarkdown(candidate, lesson.sources)) &&
         hasPreparedVisualSections(candidate, visualSources));
-    if (
-      input.visualOnly
-        ? visualReady(block)
-        : isPlaybackBlockReady(block, ttsClient.resolveVoice(input.model, input.voice), input.model)
-    ) {
+    if (canReusePreparation(input, block, visualReady, phase)) {
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     }
+    if (phase === 'visual-followup') return queueVisualFollowup(context, { block, lesson });
     if (!providerEffect) throw new Error('Playback preparation requires durable provider results.');
     const models = await resolveLiveWorkflowModels(config.liveModels);
     diagnostics.observePlayback?.({
@@ -230,24 +279,20 @@ export const createProductionLessonPlaybackServices = (
       signal,
     };
     if (input.visualOnly) {
-      const resolved = resolvePlaybackNarration(block);
       return diagnostics.run('playback-visuals', async () => {
         const prepared = await prepareLessonPlaybackVisuals(
           {
             ...preparationInput,
-            block: {
-              ...resolved,
-              visuals: [],
-              prepared: { ...block.prepared, scene: undefined, motion: [] },
-            },
+            block: visualPreparationSource(preparationInput, phase === 'visual'),
           },
           true
         );
-        if (!visualReady({ ...block, prepared }))
+        if (!visualReady({ ...block, prepared })) {
           throw failPermanently({
             code: 'lesson_playback_scene_invalid',
             message: 'No usable passage visual was prepared.',
           });
+        }
         const imageAssetIds = newPlaybackImageAssetIds(block, prepared, lesson.generatedVisuals);
         return {
           target: input,
@@ -256,7 +301,7 @@ export const createProductionLessonPlaybackServices = (
         };
       });
     }
-    const prepared = await prepareLessonPlaybackBlock(preparationInput);
+    const prepared = await prepareRecording(preparationInput, phase === 'audio');
     const { bytes, mediaType, ...audio } = prepared.audio;
     const imageAssetIds = newPlaybackImageAssetIds(
       block,

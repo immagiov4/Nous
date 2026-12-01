@@ -15,7 +15,11 @@ import { ttsClient } from '../../services/speech/ttsClient.js';
 import { toWorkflowErrorDiagnostic } from '../diagnostics/workflowErrorDiagnostics.js';
 import type { WorkflowTransientEventPublisher } from '../diagnostics/workflowObservability.js';
 import { WorkflowRuntimeUnavailableError } from '../runtime/workflowRuntimeApi.js';
-import { startWorkflowRun, type WorkflowRunCreator } from '../runtime/workflowStart.js';
+import {
+  type StartWorkflowRunInput,
+  startWorkflowRun,
+  type WorkflowRunCreator,
+} from '../runtime/workflowStart.js';
 import type { WorkflowRegistry } from '../shared/definition.js';
 import { snapshotProfiledLiveModels } from '../shared/profiledWorkflowModels.js';
 import {
@@ -23,23 +27,27 @@ import {
   type PlaybackObservationStore,
   type PlaybackTarget,
 } from './lessonPlaybackObservationContract.js';
-import { LessonPlaybackPreparationInputSchema } from './lessonPlaybackWorkflow.js';
+import {
+  type LessonPlaybackInput,
+  LessonPlaybackPreparationInputSchema,
+  type LessonPlaybackServices,
+} from './lessonPlaybackWorkflow.js';
 
 export class LessonPlaybackTargetError extends Error {}
 export class LessonPlaybackStaleError extends Error {}
 export class LessonPlaybackVoiceError extends Error {}
 
 type RecordedPlaybackResult = { block: LessonPlaybackBlock; voice: string; model: string };
-export type PlaybackPreparationResult =
-  | RecordedPlaybackResult
-  | {
-      runId: string;
-      blockId: string;
-      voice: string;
-      created: boolean;
-      recorded?: RecordedPlaybackResult;
-      visualOnly?: boolean;
-    };
+type PendingPlaybackResult = {
+  runId: string;
+  blockId: string;
+  voice: string;
+  created: boolean;
+  recorded?: RecordedPlaybackResult;
+  visualOnly?: boolean;
+  audioCheckpoint?: true;
+};
+export type PlaybackPreparationResult = RecordedPlaybackResult | PendingPlaybackResult;
 export interface LessonPlaybackApi {
   reportStall(stall: PlaybackStall & PlaybackTarget): Promise<void>;
   get(
@@ -74,6 +82,62 @@ export const isPlaybackVisualReady = (
       (block.prepared?.scene && !isRetiredLessonScene(block.prepared.scene))) &&
       hasPreparedVisualSections(block, sources)
   );
+
+function preparationKeySuffix(
+  recording: RecordedPlaybackResult,
+  visualOnly: boolean | undefined
+): string[] {
+  const { block, model, voice } = recording;
+  if (visualOnly) return ['visuals'];
+  return block.audio.length && block.prepared ? [model, voice] : [];
+}
+
+const preparationKey = (input: LessonPlaybackInput, suffix: readonly string[]) =>
+  JSON.stringify([
+    LESSON_PLAYBACK_WORKFLOW_ID,
+    input.projectId,
+    input.incarnationId,
+    input.sectionId,
+    input.lessonKey,
+    input.blockId,
+    ...suffix,
+  ]);
+
+export const createLessonPlaybackVisualStarter =
+  (
+    dependencies: Pick<StartWorkflowRunInput, 'registry' | 'store' | 'publishTransientEvent'>
+  ): NonNullable<LessonPlaybackServices['queueVisualPreparation']> =>
+  async (input, config, parentRunId) => {
+    await startWorkflowRun({
+      ...dependencies,
+      configOverride: { ...config },
+      input: { ...input, visualOnly: true },
+      dedupeKey: preparationKey(input, ['visuals']),
+      projectId: input.projectId,
+      requestKey: `lesson-playback-visuals:${parentRunId}`,
+      userId: input.userId,
+      workflowId: LESSON_PLAYBACK_WORKFLOW_ID,
+    });
+  };
+
+function pendingPlayback(
+  run: { id: string; input: unknown },
+  created: boolean,
+  recording: RecordedPlaybackResult
+): PendingPlaybackResult {
+  const active = LessonPlaybackPreparationInputSchema.parse(run.input);
+  const { block, model, voice } = recording;
+  return {
+    runId: run.id,
+    blockId: active.blockId,
+    voice: active.voice,
+    created,
+    ...(active.visualOnly ? { visualOnly: true } : { audioCheckpoint: true }),
+    ...(block.audio.some(audio => audio.voice === voice && audio.model === model)
+      ? { recorded: recording }
+      : {}),
+  };
+}
 
 export const createLessonPlaybackApi = (dependencies: {
   projectReader: Pick<ProjectStore, 'loadProjectWithRevision'>;
@@ -148,6 +212,7 @@ export const createLessonPlaybackApi = (dependencies: {
       const models = await dependencies.resolveModels?.(input);
       const model = models?.ttsModel ?? (await dependencies.resolveTtsModel());
       const voice = ttsClient.resolveVoice(model, input.voice);
+      const recording = { block, voice, model };
       if (
         input.visualOnly
           ? isPlaybackVisualReady(block, sources)
@@ -164,22 +229,16 @@ export const createLessonPlaybackApi = (dependencies: {
             .catch(error =>
               console.warn('[recording-alignment] Could not queue recording.', error)
             );
-        return { block, voice, model };
+        return recording;
       }
+      const workflowInput = { ...input, incarnationId: project.incarnationId, model };
       const { run, created } = await startWorkflowRun({
         ...(models?.modelProfile
           ? { configOverride: { liveModels: snapshotProfiledLiveModels(models) } }
           : {}),
-        input: { ...input, incarnationId: project.incarnationId, model },
-        // Voices share one block preparation so narration stays canonical; other blocks can fill the buffer.
-        dedupeKey: JSON.stringify([
-          LESSON_PLAYBACK_WORKFLOW_ID,
-          input.projectId,
-          project.incarnationId,
-          input.sectionId,
-          input.lessonKey,
-          input.blockId,
-        ]),
+        input: workflowInput,
+        // Share the initial narration, then prepare recordings independently of earlier visual work.
+        dedupeKey: preparationKey(workflowInput, preparationKeySuffix(recording, input.visualOnly)),
         projectId: input.projectId,
         requestKey: randomUUID(),
         userId: input.userId,
@@ -188,18 +247,8 @@ export const createLessonPlaybackApi = (dependencies: {
         store: dependencies.store,
         publishTransientEvent: dependencies.publishTransientEvent,
       });
-      const active = LessonPlaybackPreparationInputSchema.parse(run.input);
       recordDecision(run.id);
-      return {
-        runId: run.id,
-        blockId: active.blockId,
-        voice: active.voice,
-        created,
-        ...(block.audio.some(audio => audio.voice === voice && audio.model === model)
-          ? { recorded: { block, voice, model } }
-          : {}),
-        ...(active.visualOnly ? { visualOnly: true } : {}),
-      };
+      return pendingPlayback(run, created, recording);
     },
   };
 };

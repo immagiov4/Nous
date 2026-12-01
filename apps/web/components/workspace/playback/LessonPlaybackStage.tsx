@@ -88,6 +88,30 @@ interface CaptionClock extends CaptionTimingClock {
   duration: number;
 }
 
+function prepareVisualCueTimings(
+  block: LessonPlaybackBlock,
+  prepared: NonNullable<LessonPlaybackBlock['prepared']>
+) {
+  const readyBlock = { ...block, prepared };
+  const sections = preparedVisualTimeline(readyBlock).filter(section => section.scene);
+  const scenes = sections.length
+    ? sections
+    : [{ scene: prepared.scene, range: undefined, items: undefined }];
+  const visuals = scenes.flatMap(({ scene, range, items }) => {
+    if (!scene) return [];
+    const ranges = [
+      ...(range ? [range] : []),
+      ...(items ?? []),
+      ...(studioCaptionRanges(scene, readyBlock, { sectionRange: range }) ?? []),
+    ];
+    const anchors = isStudioLessonScene(scene)
+      ? []
+      : (sceneCaptionAnchors(scene, block.speech) ?? []);
+    return [...ranges.map(range => ({ range })), ...anchors.map(anchor => ({ anchors: [anchor] }))];
+  });
+  return createCaptionTiming(block.speech, { visuals, events: prepared.motion });
+}
+
 /** Theme colours stay in CSS; only changed progress is written to the retained word DOM. */
 function drawCaptionWord(run: DrawnCaptionRun, progress: number) {
   const opacity = CAPTION_FUTURE_OPACITY + progress * (1 - CAPTION_FUTURE_OPACITY);
@@ -458,6 +482,8 @@ function PlaybackPassage({
   alignment,
   seekRevision = 0,
   loading = false,
+  requestMissingVisual = true,
+  deferNewVisual = false,
   questionContextRef,
 }: Readonly<{
   lessonKey?: string;
@@ -472,6 +498,8 @@ function PlaybackPassage({
   alignment?: PlaybackWordAlignment;
   seekRevision?: number;
   loading?: boolean;
+  requestMissingVisual?: boolean;
+  deferNewVisual?: boolean;
   questionContextRef?: RefObject<(() => PlaybackQuestionContext) | null>;
 }>) {
   const source = useMemo(() => captionSource(block, sources), [block, sources]);
@@ -622,6 +650,51 @@ function PlaybackPassage({
     [content.activeSectionGeneratedVisualsById, unavailableImages]
   );
   const [preparedVisual, setPreparedVisual] = useState<LessonPlaybackBlock['prepared']>(undefined);
+  const [lateVisual, setLateVisual] = useState<LessonPlaybackBlock['prepared']>(undefined);
+  const lateVisualCursor = useRef<{ afterMs: number; seekRevision: number }>(null);
+  useLayoutEffect(() => {
+    if (!lateVisual) return;
+    if (loading) {
+      lateVisualCursor.current = { afterMs: time * 1000, seekRevision };
+      return;
+    }
+    const timing = prepareVisualCueTimings(block, lateVisual);
+    let frame = 0;
+    const show = () => {
+      setPreparedVisual(lateVisual);
+      lateVisualCursor.current = null;
+      setLateVisual(undefined);
+    };
+    const tick = () => {
+      const current = clock.current;
+      if (!current?.width || !current.bodyDuration) {
+        if (deferNewVisual) frame = requestAnimationFrame(tick);
+        else if (!current?.bodyDuration) show();
+        return;
+      }
+      const now = current.read().blockTime * 1000;
+      // Rebase at the new audio position, without counting cues skipped by the seek.
+      let cursor = lateVisualCursor.current;
+      if (cursor?.seekRevision !== seekRevision) {
+        cursor = { afterMs: now, seekRevision };
+        lateVisualCursor.current = cursor;
+      }
+      const { afterMs } = cursor;
+      const { spans, events } = timing.read(current);
+      const nextCue = Math.min(
+        ...[...spans.map(span => span?.startMs), ...events.map(event => event.atMs)].filter(
+          (cue): cue is number => cue !== undefined && cue >= afterMs
+        )
+      );
+      if (nextCue <= now || (!deferNewVisual && !Number.isFinite(nextCue))) {
+        show();
+      } else if (deferNewVisual) {
+        frame = requestAnimationFrame(tick);
+      }
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [block, deferNewVisual, lateVisual, loading, seekRevision, time]);
   const visualBlock = useMemo(
     () => (preparedVisual ? { ...block, prepared: preparedVisual } : block),
     [block, preparedVisual]
@@ -725,26 +798,58 @@ function PlaybackPassage({
     visualTimeline,
     formulaFallback,
   ]);
-  const needsVisual = visualCandidates.length === 0 && !visualTimeline?.length;
+  // The formula card keeps the passage readable while its generated visual is missing.
+  const hasOnlyFormulaFallback =
+    !visualBlock.prepared?.scene &&
+    visualCandidates.length === 1 &&
+    visualCandidates[0] === formulaFallback;
+  const needsVisual =
+    !visualTimeline?.length && (visualCandidates.length === 0 || hasOnlyFormulaFallback);
   const { projectId, activeSectionId: sectionId } = content;
+  const { id: blockId, speech: narrationSpeech } = block;
+  const deferVisual = useRef(deferNewVisual);
+  useLayoutEffect(() => {
+    deferVisual.current = deferNewVisual;
+  }, [deferNewVisual]);
   useEffect(() => {
-    if (!needsVisual || !projectId || !sectionId) return;
+    if (!requestMissingVisual || !needsVisual || !projectId || !sectionId) return;
     const controller = new AbortController();
     const { signal } = controller;
     void import('../../../services/openrouter/lesson/lessonPlaybackVisualClient.ts')
       .then(({ prepareLessonPlaybackVisual }) =>
-        prepareLessonPlaybackVisual({ projectId, sectionId, block, lessonKey }, signal)
+        prepareLessonPlaybackVisual(
+          { projectId, sectionId, block: { id: blockId, speech: narrationSpeech }, lessonKey },
+          signal
+        )
       )
       .then(
         prepared => {
-          if (!signal.aborted) setPreparedVisual(prepared);
+          if (signal.aborted || !prepared) return;
+          const current = clock.current;
+          if (deferVisual.current && current) {
+            lateVisualCursor.current = {
+              afterMs: current.read().blockTime * 1000,
+              seekRevision: current.seekRevision,
+            };
+            setLateVisual(prepared);
+          } else {
+            setPreparedVisual(prepared);
+          }
         },
         error => {
           if (!signal.aborted) console.warn('Playback visual preparation failed.', error);
         }
       );
     return () => controller.abort();
-  }, [needsVisual, projectId, sectionId, block, lessonKey]);
+  }, [
+    requestMissingVisual,
+    needsVisual,
+    projectId,
+    sectionId,
+    blockId,
+    narrationSpeech,
+    lessonKey,
+  ]);
   const visualProjection = JSON.stringify(visualCandidates, (_key, value: unknown) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(

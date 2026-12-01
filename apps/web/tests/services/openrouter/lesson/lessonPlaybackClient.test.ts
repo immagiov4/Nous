@@ -18,6 +18,7 @@ import {
   LessonPlaybackRequestError,
   prepareLessonPlayback,
   reportLessonPlaybackStall,
+  subscribeToPlaybackChanges,
   waitForLessonPlayback,
 } from '../../../../services/openrouter/lesson/lessonPlaybackClient.ts';
 
@@ -47,9 +48,36 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+test('playback listeners share one connection and stop it after the last listener leaves', () => {
+  subscribe.mockClear();
+  const stop = vi.fn();
+  subscribe.mockReturnValueOnce(stop);
+  const first = vi.fn();
+  const second = vi.fn();
+  const other = vi.fn();
+  const unsubscribe = [
+    subscribeToPlaybackChanges('project', first),
+    subscribeToPlaybackChanges('project', second),
+    subscribeToPlaybackChanges('other-project', other),
+  ];
+  try {
+    expect(subscribe).toHaveBeenCalledOnce();
+    subscribe.mock.calls[0][0].listener({ projectId: 'project', revision: 1 });
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+    expect(other).not.toHaveBeenCalled();
+    unsubscribe[0]();
+    expect(stop).not.toHaveBeenCalled();
+  } finally {
+    unsubscribe.forEach(unsubscribe => unsubscribe());
+  }
+  expect(stop).toHaveBeenCalledOnce();
+});
+
 test('retains the active visual-only mode when an audio request joins it', async () => {
-  fetchMock.mockResolvedValueOnce(
-    new Response(
+  fetchMock.mockImplementationOnce(async (_url, _init, options) => {
+    options.beforeSend?.();
+    return new Response(
       JSON.stringify({
         runId: 'run',
         blockId: 'block',
@@ -57,8 +85,8 @@ test('retains the active visual-only mode when an audio request joins it', async
         created: false,
         visualOnly: true,
       })
-    )
-  );
+    );
+  });
   const decision = {
     sessionId: 'd66d0827-550f-4e42-8592-9075166a26f9',
     epoch: 1,
@@ -75,15 +103,48 @@ test('retains the active visual-only mode when an audio request joins it', async
       blockId: 'block',
       lessonKey: 'a'.repeat(64),
       voice: 'Kore',
-      decision,
+      decision: () => decision,
     })
   ).toMatchObject({ runId: 'run', visualOnly: true });
   const [url, init] = fetchMock.mock.calls[0];
   expect(url).toBe(
     'http://localhost:3301/api/projects/project/sections/section/playback/blocks/block/prepare'
   );
-  expect(JSON.parse(init.headers['x-nous-playback-decision'])).toEqual(decision);
+  expect(JSON.parse(new Headers(init.headers).get('x-nous-playback-decision') ?? '')).toEqual(
+    decision
+  );
   expect(JSON.parse(init.body)).toEqual({ lessonKey: 'a'.repeat(64), voice: 'Kore' });
+});
+
+test('resamples the remaining listening time every time the transport invokes beforeSend', async () => {
+  const leadTimes: number[] = [];
+  let leadTimeMs = 5000;
+  fetchMock.mockImplementationOnce(async (_url, init, options) => {
+    for (const remainingMs of [5000, 2000]) {
+      leadTimeMs = remainingMs;
+      options.beforeSend?.();
+      const decision = new Headers(init.headers).get('x-nous-playback-decision');
+      if (decision) leadTimes.push(JSON.parse(decision).leadTimeMs);
+    }
+    return new Response(JSON.stringify({ runId: 'run', blockId: 'block', voice: 'Kore' }));
+  });
+  await prepareLessonPlayback({
+    projectId: 'project',
+    sectionId: 'section',
+    blockId: 'block',
+    lessonKey: 'a'.repeat(64),
+    voice: 'Kore',
+    decision: () => ({
+      sessionId: 'd66d0827-550f-4e42-8592-9075166a26f9',
+      epoch: 1,
+      blockIndex: 2,
+      leadTimeMs,
+      horizonSeconds: 60,
+      concurrency: 3,
+      queueWaitMs: 250,
+    }),
+  });
+  expect(leadTimes).toEqual([5000, 2000]);
 });
 
 test.each([
@@ -120,12 +181,9 @@ test.each([
   const failed = await completed().json();
   failed.state.run.status = 'failed';
   fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(failed)));
-  const waiting = waitForLessonPlayback(
-    'run',
-    'project',
-    new AbortController().signal,
-    optionalVisual
-  );
+  const waiting = waitForLessonPlayback('run', 'project', new AbortController().signal, {
+    optionalPreparation: optionalVisual,
+  });
   if (optionalVisual) await expect(waiting).resolves.toBeUndefined();
   else await expect(waiting).rejects.toThrow();
 });
@@ -133,8 +191,73 @@ test.each([
 test('an optional visual still propagates a polling permission failure', async () => {
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 403 }));
   await expect(
-    waitForLessonPlayback('run', 'project', new AbortController().signal, true)
+    waitForLessonPlayback('run', 'project', new AbortController().signal, {
+      optionalPreparation: true,
+    })
   ).rejects.toThrow();
+});
+
+test('plays the saved block while alignment is still queued', async () => {
+  const saved = await completed().json();
+  saved.state.run.status = 'running';
+  saved.state.nodes = [
+    { definitionId: 'persist-block', status: 'completed' },
+    { definitionId: 'queue-alignment', status: 'queued' },
+  ];
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(saved)));
+  const signal = new AbortController().signal;
+  const waiting = waitForLessonPlayback('run', 'project', signal);
+  const elapsed = vi.advanceTimersByTimeAsync(0).then(() => 'waiting for alignment');
+  await expect(Promise.race([waiting.then(() => 'saved'), elapsed])).resolves.toBe('saved');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test('a joined preparation can wait for the block key to be released', async () => {
+  const saved = await completed().json();
+  saved.state.run.status = 'running';
+  saved.state.nodes = [{ definitionId: 'persist-block', status: 'completed' }];
+  fetchMock
+    .mockResolvedValueOnce(new Response(JSON.stringify(saved)))
+    .mockResolvedValueOnce(completed());
+  const waiting = waitForLessonPlayback('run', 'project', new AbortController().signal, {
+    allowEarlyPersistence: false,
+  });
+  const elapsed = vi.advanceTimersByTimeAsync(0).then(() => 'waiting for release');
+  await expect(Promise.race([waiting.then(() => 'released'), elapsed])).resolves.toBe(
+    'waiting for release'
+  );
+  streamListener.current?.();
+  await expect(waiting).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test('releases the saved narration checkpoint while the joined run has visuals pending', async () => {
+  const saved = await completed().json();
+  saved.state.run.status = 'running';
+  saved.state.nodes = [
+    { definitionId: 'persist-block', status: 'completed' },
+    { definitionId: 'prepare-visuals', status: 'running' },
+  ];
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(saved)));
+  const waiting = waitForLessonPlayback('run', 'project', new AbortController().signal, {
+    optionalPreparation: true,
+    allowEarlyPersistence: true,
+  });
+  const elapsed = vi.advanceTimersByTimeAsync(0).then(() => 'waiting for visuals');
+  await expect(Promise.race([waiting.then(() => 'saved'), elapsed])).resolves.toBe('saved');
+});
+
+test('waits a poll interval before reading a repeated saved-audio run', async () => {
+  fetchMock.mockResolvedValueOnce(completed());
+  const pending = waitForLessonPlayback('run', 'project', new AbortController().signal, {
+    allowEarlyPersistence: false,
+    waitBeforeFirstRead: true,
+  });
+  await vi.advanceTimersByTimeAsync(999);
+  expect(fetchMock).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  await expect(pending).resolves.toBeUndefined();
+  expect(fetchMock).toHaveBeenCalledOnce();
 });
 
 test('an optional visual releases audio only after terminal cleanup', async () => {
@@ -147,11 +270,11 @@ test('an optional visual releases audio only after terminal cleanup', async () =
     .mockResolvedValueOnce(new Response(JSON.stringify(cleaning)))
     .mockResolvedValueOnce(new Response(JSON.stringify(cleaned)));
   let settled = false;
-  const pending = waitForLessonPlayback('run', 'project', new AbortController().signal, true).then(
-    () => {
-      settled = true;
-    }
-  );
+  const pending = waitForLessonPlayback('run', 'project', new AbortController().signal, {
+    optionalPreparation: true,
+  }).then(() => {
+    settled = true;
+  });
   await vi.advanceTimersByTimeAsync(0);
   expect(settled).toBe(false);
   streamListener.current?.();

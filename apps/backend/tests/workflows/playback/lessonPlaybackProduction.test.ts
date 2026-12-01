@@ -82,6 +82,33 @@ const setup = (section = playbackSection()) => {
   };
 };
 
+function prepareVisualPhase(
+  services: ReturnType<typeof setup>['services'],
+  context: Parameters<ReturnType<typeof setup>['services']['preparePlayback']>[0],
+  phase: 'visual' | 'visual-followup'
+) {
+  return services.preparePlayback(
+    { ...context, input: { ...context.input, visualOnly: true } },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    phase
+  );
+}
+
 test.each([
   'succeeded',
   'failed',
@@ -251,6 +278,70 @@ test('prepares a real scene for cached audio without staging or synthesizing ano
   );
   expect(prepare).not.toHaveBeenCalled();
   expect(assets.stage).not.toHaveBeenCalled();
+});
+
+test.each([
+  false,
+  true,
+])('prepares an explicit visual with Mermaid and authored scene=%s', async hasScene => {
+  const section = playbackSection();
+  section.content = 'Prima frase.\n\n```mermaid\ngraph TD; A --> B\n```';
+  section.contentBlocks = [{ type: 'markdown', markdown: section.content }];
+  const scene = guidedPathScene;
+  if (hasScene) {
+    section.contentBlocks.push({ type: 'generated-visual', visualId: 'authored-scene' });
+    section.generatedVisuals = [
+      {
+        id: 'authored-scene',
+        slotId: 'visual-1',
+        createdAt: section.lastGenerationRunId,
+        render: { kind: 'scene', scene },
+      },
+    ];
+  }
+  const { context, services } = setup(section);
+  prepareVisuals.mockImplementationOnce(async ({ block }) =>
+    (
+      hasScene
+        ? block.visuals.some(visual => visual.kind === 'generated-visual')
+        : block.visuals.length === 0
+    )
+      ? { scene, motion: [] }
+      : { motion: [] }
+  );
+  await expect(prepareVisualPhase(services, context, 'visual')).resolves.toMatchObject({
+    block: { prepared: { scene } },
+  });
+});
+
+test.each([
+  { voice: 'Kore', queuesVisual: true },
+  { voice: 'Puck', queuesVisual: true },
+  { voice: 'Zephyr', queuesVisual: false },
+] as const)('starts automatic visuals for the requested saved voice ($voice)', async ({
+  voice,
+  queuesVisual,
+}) => {
+  const { section, context, services } = setup();
+  const playback = preparedPlayback(section);
+  section.playback = {
+    ...playback,
+    blocks: playback.blocks.map(block => ({
+      ...block,
+      audio: [...block.audio, { ...block.audio[0], voice: 'Puck' }],
+    })),
+  };
+  const queueVisualPreparation = vi.fn(async () => {});
+  await prepareVisualPhase(
+    services,
+    {
+      ...context,
+      input: { ...context.input, voice },
+      services: { ...services, queueVisualPreparation },
+    },
+    'visual-followup'
+  );
+  expect(queueVisualPreparation).toHaveBeenCalledTimes(Number(queuesVisual));
 });
 
 test('returns an intentional all-text visual preparation and reuses the stored result', async () => {

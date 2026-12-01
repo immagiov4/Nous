@@ -349,6 +349,7 @@ describe('workflow runtime worker', () => {
     expect(store.steps.claimNext).toHaveBeenCalledOnce();
     expect(store.steps.claimNext).toHaveBeenCalledWith({
       leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+      playbackPreparation: 'narration-first',
       supportedDefinitions,
       workerId: 'worker-1',
     });
@@ -850,6 +851,87 @@ describe('workflow runtime worker', () => {
     }
 
     expect(store.checkpointStep).toHaveBeenCalledTimes(2);
+  });
+
+  test('can start narration while optional visuals occupy the other worker slots', async () => {
+    let finishVisual = () => {};
+    const drawn = new Promise<void>(resolve => {
+      finishVisual = resolve;
+    });
+    const started: string[] = [];
+    const { definition, registry } = registerStepWorkflow(async text => {
+      started.push(text);
+      if (text.startsWith('visual')) await drawn;
+      return text;
+    });
+    const store = makeStore();
+    const wakeSource = new FakeWakeSource();
+    const queued = ['visual 1', 'visual 2'];
+    vi.mocked(store.steps.claimNext).mockImplementation(async options => {
+      const skipVisual = options.playbackPreparation === 'skip-visuals';
+      const index = queued.findIndex(text => !skipVisual || !text.startsWith('visual'));
+      if (index < 0) return null;
+      const [text] = queued.splice(index, 1);
+      return makeClaim(definition, 'worker-1', { input: { text }, runId: crypto.randomUUID() });
+    });
+    const worker = createWorkflowRuntimeWorker({
+      onLoopError: vi.fn(),
+      pollIntervalMs: POLL_INTERVAL_MS,
+      reconcileUnavailableDefinitions: reconcileAvailableDefinitions,
+      registry,
+      services: {},
+      stepConcurrency: 2,
+      store,
+      wakeSource,
+      workerId: 'worker-1',
+    });
+    await worker.start();
+    try {
+      await vi.waitFor(() => expect(started).toContain('visual 1'));
+      queued.push('narration');
+      wakeSource.emit('step');
+      await vi.waitFor(() => expect(started).toContain('narration'));
+      expect(started).toEqual(['visual 1', 'narration']);
+    } finally {
+      finishVisual();
+      await worker.stop();
+    }
+  });
+
+  test('a single worker slot takes queued narration first, then resumes eligibility order', async () => {
+    const started: string[] = [];
+    const { definition, registry } = registerStepWorkflow(async text => {
+      started.push(text);
+      return text;
+    });
+    const store = makeStore();
+    const queued = ['visual', 'unrelated', 'narration'];
+    vi.mocked(store.steps.claimNext).mockImplementation(async options => {
+      if (!queued.length) return null;
+      const narration = queued.indexOf('narration');
+      const index =
+        options.playbackPreparation === 'narration-first' && narration >= 0 ? narration : 0;
+      const [text] = queued.splice(index, 1);
+      return makeClaim(definition, 'worker-1', { input: { text }, runId: crypto.randomUUID() });
+    });
+    const worker = createWorkflowRuntimeWorker({
+      onLoopError: vi.fn(),
+      pollIntervalMs: POLL_INTERVAL_MS,
+      reconcileUnavailableDefinitions: reconcileAvailableDefinitions,
+      registry,
+      services: {},
+      stepConcurrency: 1,
+      store,
+      wakeSource: new FakeWakeSource(),
+      workerId: 'worker-1',
+    });
+    await worker.start();
+    try {
+      await vi.waitFor(() => expect(started).toHaveLength(3));
+      expect(started).toEqual(['narration', 'visual', 'unrelated']);
+    } finally {
+      await worker.stop();
+    }
   });
 
   test('claims new work as soon as one concurrency slot becomes free', async () => {

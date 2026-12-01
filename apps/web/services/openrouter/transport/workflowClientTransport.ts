@@ -157,7 +157,7 @@ const abortReason = (signal: AbortSignal): unknown => {
   return error;
 };
 
-const waitForNextPoll = (
+export const waitForNextWorkflowPoll = (
   signal?: AbortSignal,
   subscribeToChanges?: (wake: () => void) => () => void
 ): Promise<void> => {
@@ -193,7 +193,7 @@ export const retryTransientWorkflowRequest = async <Result>(
     return await request();
   } catch (error) {
     if (!isTransientWorkflowPollError(error)) throw error;
-    await waitForNextPoll(signal);
+    await waitForNextWorkflowPoll(signal);
     return retryTransientWorkflowRequest(request, signal);
   }
 };
@@ -210,7 +210,7 @@ export const pollWorkflow = async <State extends object>({
   onState?.(currentState);
 
   while (!isTerminal(currentState)) {
-    await waitForNextPoll(signal, subscribeToChanges);
+    await waitForNextWorkflowPoll(signal, subscribeToChanges);
     let nextState: State;
     try {
       nextState = await readState(currentState, signal);

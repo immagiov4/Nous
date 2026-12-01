@@ -1,5 +1,9 @@
-import type { LessonPlaybackBlock } from '@shared/playback/lessonPlayback';
+import {
+  type LessonPlaybackBlock,
+  resolvePlaybackNarration,
+} from '@shared/playback/lessonPlayback';
 import type { PlaybackDecision } from '@shared/playback/lessonPlaybackObservations';
+import { isRetiredLessonScene } from '@shared/playback/lessonScene';
 import {
   type RefObject,
   useCallback,
@@ -86,10 +90,34 @@ class PlaybackPreparationAbort extends DOMException {
   }
 }
 
-/** Merge timing revisions without replacing unchanged lesson or recording content. */
-function recordingTimingUpdate(incoming: Playback) {
+/** Keep the active passage's visual stable while adopting saved visuals for future passages. */
+function recordingTimingUpdate(incoming: Playback, activeBlockId?: string) {
   const byId = new Map(incoming.blocks.map(block => [block.id, block]));
-  const merge = (block: LessonPlaybackBlock) => mergeRecordingAlignment(block, byId.get(block.id));
+  const merge = (block: LessonPlaybackBlock) => {
+    const saved = byId.get(block.id);
+    const aligned = mergeRecordingAlignment(block, saved);
+    if (block.id === activeBlockId) return aligned;
+    const prepared = saved?.prepared;
+    if (
+      !saved ||
+      !(
+        prepared?.textOnlyRanges?.length ||
+        (prepared?.scene && !isRetiredLessonScene(prepared.scene))
+      )
+    )
+      return aligned;
+    if (block.prepared?.sections?.length && !prepared.sections?.length) return aligned;
+    if (resolvePlaybackNarration(block).speech !== resolvePlaybackNarration(saved).speech)
+      return aligned;
+    const updated = {
+      ...prepared,
+      spokenMath: block.prepared?.spokenMath,
+      fencedCode: block.prepared?.fencedCode,
+    };
+    return JSON.stringify(block.prepared) === JSON.stringify(updated)
+      ? aligned
+      : { ...aligned, prepared: updated };
+  };
   return {
     merge,
     blocks: (current: readonly LessonPlaybackBlock[]) => {
@@ -174,18 +202,22 @@ async function readSavedRecording(
   }
 }
 
+type PendingPreparation = Extract<PreparationResponse, { runId: string }>;
+
 async function observePreparation({
   response,
   target,
   runs,
   blockIndex,
   signal,
+  repeatedRun,
 }: {
-  response: Extract<PreparationResponse, { runId: string }>;
+  response: PendingPreparation;
   target: Parameters<typeof prepareLessonPlayback>[0];
   runs: PreparationRuns;
   blockIndex: number;
   signal: AbortSignal;
+  repeatedRun: boolean;
 }) {
   const run: PreparationRun = {
     runId: response.runId,
@@ -195,12 +227,12 @@ async function observePreparation({
   runs.lastWaited = run;
   const attachedAt = performance.now();
   try {
-    await waitForLessonPlayback(
-      response.runId,
-      target.projectId,
-      signal,
-      response.voice !== target.voice ? true : response.visualOnly
-    );
+    await waitForLessonPlayback(response.runId, target.projectId, signal, {
+      optionalPreparation: response.voice !== target.voice || response.visualOnly,
+      allowEarlyPersistence:
+        !repeatedRun && (response.audioCheckpoint ?? response.created === true),
+      ...(repeatedRun && { waitBeforeFirstRead: true }),
+    });
     tracePlayback('preparation', blockIndex, attachedAt, {
       stage: 'server',
       ...run,
@@ -225,24 +257,32 @@ async function submitPreparation(
   listener: PreparationListener
 ) {
   const serverSignal = new AbortController().signal;
+  const observedRunIds = new Set<string>();
   let requestSignal = listener.signal;
   const request = () => {
     requestSignal = listener.signal;
     requestSignal.throwIfAborted();
-    return prepareLessonPlayback({ ...target, decision: listener.decision() }, undefined, () => {
-      requestSignal = listener.signal;
-      requestSignal.throwIfAborted();
-    });
+    return prepareLessonPlayback(
+      { ...target, decision: () => listener.decision() },
+      undefined,
+      () => {
+        requestSignal = listener.signal;
+        requestSignal.throwIfAborted();
+      }
+    );
   };
   let response = await request();
   while ('runId' in response || requestSignal !== listener.signal) {
     if ('runId' in response) {
+      const repeatedRun = observedRunIds.has(response.runId);
+      observedRunIds.add(response.runId);
       const recorded = await observePreparation({
         response,
         target,
         runs,
         blockIndex,
         signal: serverSignal,
+        repeatedRun,
       });
       runs.active = undefined;
       if (recorded) {
@@ -328,7 +368,11 @@ export function useLessonPlayback({
           if (request.signal.aborted || incoming.lessonKey !== playbackRef.current?.lessonKey)
             return;
           latestRecordingTimings.current = incoming;
-          const update = recordingTimingUpdate(incoming);
+          const position = getAudio().activePosition;
+          const activeBlockId = position
+            ? playbackRef.current.blocks[position.index]?.id
+            : undefined;
+          const update = recordingTimingUpdate(incoming, activeBlockId);
           for (const [key, prepared] of ready.current) {
             const block = update.merge(prepared.block);
             if (block !== prepared.block) ready.current.set(key, { ...prepared, block });
@@ -348,7 +392,7 @@ export function useLessonPlayback({
       stop();
       controller?.abort();
     };
-  }, [projectId, sectionId]);
+  }, [getAudio, projectId, sectionId]);
   const isCurrentAttempt = useCallback(
     (epoch: number, signal: AbortSignal) => epoch === intent.current.epoch && !signal.aborted,
     []
@@ -380,6 +424,15 @@ export function useLessonPlayback({
         // A user start can begin at a seek offset; only continuous boundaries have elapsed audio.
         const elapsed = lastPassage.current < 0 ? 0 : position.time;
         lastPassage.current = position.index;
+        const latestRevision = latestRecordingTimings.current;
+        const playback = playbackRef.current;
+        if (playback) {
+          if (latestRevision?.lessonKey === playback.lessonKey) {
+            const update = recordingTimingUpdate(latestRevision);
+            playbackRef.current = { ...playback, blocks: update.blocks(playback.blocks) };
+            setBlocks(update.blocks);
+          }
+        }
         const now = performance.now();
         const prepared = ready.current.get(
           `${playbackRef.current?.lessonKey}:${position.index}:${latest.current.voice}`
@@ -548,14 +601,18 @@ export function useLessonPlayback({
           sessionId.current ??= globalThis.crypto?.randomUUID?.();
           if (!sessionId.current) return undefined;
           const stall = stalled.current?.blockIndex === blockIndex ? stalled.current : null;
-          const leadTimeMs = stall
-            ? stall.at - performance.now()
-            : playbackLeadTimeMs(
+          let leadTimeMs: number | null = null;
+          if (intent.current.playing) {
+            if (stall) leadTimeMs = stall.at - performance.now();
+            else if (blockIndex === intent.current.index) leadTimeMs = 0;
+            else
+              leadTimeMs = playbackLeadTimeMs(
                 getAudio().activePosition,
                 timeline,
                 blockIndex,
                 latest.current.speed
               );
+          }
           return {
             sessionId: sessionId.current,
             epoch,
@@ -636,34 +693,17 @@ export function useLessonPlayback({
         timing.downloadDecodeMs = performance.now() - deliveredAt;
         return { playback, result, buffer };
       }, signal);
-      // Submit drawings in listening order even when later media finishes first.
-      const precedingVisuals = visualTail.current;
-      const task = media.then(async media => {
+      const task = media.then(media => {
         if (!media) return null;
         const { playback, result, buffer } = media;
         signal.throwIfAborted();
         if (!isCurrentLesson(playback)) return null;
-        const decodedAt = performance.now();
         let preparedBlock: LessonPlaybackBlock = result.block;
-        progress.stage = 'visual-queue';
-        await waitForPlaybackCancellation(precedingVisuals, signal);
-        signal.throwIfAborted();
-        if (!isCurrentLesson(playback)) return null;
-        const drawingAt = performance.now();
-        timing.visualQueueMs = drawingAt - decodedAt;
-        progress.stage = 'visuals';
-        await waitForPlaybackCancellation(prepareVisuals?.([preparedBlock], signal), signal);
-        signal.throwIfAborted();
-        if (!isCurrentLesson(playback)) return null;
         const latestTimings = latestRecordingTimings.current;
         if (latestTimings?.lessonKey === playback.lessonKey) {
-          preparedBlock = mergeRecordingAlignment(
-            preparedBlock,
-            latestTimings.blocks.find(block => block.id === preparedBlock.id)
-          );
+          preparedBlock = recordingTimingUpdate(latestTimings).merge(preparedBlock);
         }
         const readyAt = performance.now();
-        timing.visualMs = readyAt - drawingAt;
         const prepared = {
           ...result,
           block: preparedBlock,
@@ -690,8 +730,17 @@ export function useLessonPlayback({
         return prepared;
       });
       if (prepareVisuals) {
-        // Failed media must not let a later drawing overtake the remaining earlier work.
-        visualTail.current = Promise.allSettled([precedingVisuals, task]).then(() => {});
+        // Drawing keeps its listening order without holding the audio's ready state.
+        visualTail.current = Promise.resolve(visualTail.current)
+          .then(async () => {
+            const prepared = await task;
+            if (prepared && !signal.aborted) {
+              await waitForPlaybackCancellation(prepareVisuals([prepared.block], signal), signal);
+            }
+          })
+          .catch(error => {
+            if (!signal.aborted) console.warn('Could not prepare playback drawings.', error);
+          });
       }
       pending.current.set(pendingKey, { task, progress });
       // During playback, retain failed tasks until the next user attempt to prevent automatic retries.
@@ -853,7 +902,7 @@ export function useLessonPlayback({
       audio.pause();
       loadedVoice.current = null;
       try {
-        const visualAssets = loadSceneIconNodes().catch(error => {
+        void loadSceneIconNodes().catch(error => {
           // Decorative paths can fail while the complete scene text remains available.
           console.error('Lesson scene icons could not be loaded.', error);
         });
@@ -880,15 +929,6 @@ export function useLessonPlayback({
           audio.select({ index: blockIndex, buffer: prepared.buffer }, position);
           return;
         }
-        if (prepared.block.prepared?.scene) await visualAssets;
-        if (!isCurrentStart()) return;
-        if (trigger !== 'automatic') {
-          const visualBlocks = playbackRef.current.blocks.map((block, index) =>
-            index === blockIndex ? prepared.block : block
-          );
-          await waitForPlaybackCancellation(prepareVisuals?.(visualBlocks, signal), signal);
-        }
-        if (!isCurrentStart()) return;
         await audio.start(bufferedRecordings(), position, latest.current.speed, signal);
         if (!isCurrentStart()) return;
         setPlaying(true);
@@ -909,7 +949,6 @@ export function useLessonPlayback({
       getAudio,
       stopPlayback,
       prepare,
-      prepareVisuals,
       loadPlayback,
     ]
   );

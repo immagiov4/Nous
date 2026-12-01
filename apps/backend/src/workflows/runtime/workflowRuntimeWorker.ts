@@ -79,6 +79,7 @@ export interface WorkflowRuntimeStore extends WorkflowStepRunnerStore {
   steps: WorkflowStepRunnerStore['steps'] & {
     claimNext(input: {
       leaseMs: number;
+      playbackPreparation?: 'skip-visuals' | 'narration-first';
       supportedDefinitions: readonly WorkflowDefinitionBoundary[];
       workerId: string;
     }): Promise<WorkflowStepClaim | null>;
@@ -440,6 +441,22 @@ class WorkflowRuntimeWorker<Services> {
     }
   }
 
+  private claimStep(
+    supportedDefinitions: readonly WorkflowDefinitionBoundary[],
+    runningStepCount: number
+  ): Promise<WorkflowStepClaim | null> {
+    // Keep the last slot available for narration. A one-slot worker can draw when idle.
+    const lastSlot = runningStepCount === this.input.stepConcurrency - 1;
+    return this.input.store.steps.claimNext({
+      leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+      ...(lastSlot && {
+        playbackPreparation: runningStepCount === 0 ? 'narration-first' : 'skip-visuals',
+      }),
+      supportedDefinitions,
+      workerId: this.input.workerId,
+    });
+  }
+
   private async runStepBatch(): Promise<boolean> {
     const failures: unknown[] = [];
     const runningSteps = new Set<Promise<void>>();
@@ -455,11 +472,7 @@ class WorkflowRuntimeWorker<Services> {
       ) {
         let claim: WorkflowStepClaim | null = null;
         try {
-          claim = await this.input.store.steps.claimNext({
-            leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
-            supportedDefinitions,
-            workerId: this.input.workerId,
-          });
+          claim = await this.claimStep(supportedDefinitions, runningSteps.size);
         } catch (error) {
           failures.push(error);
         }

@@ -805,6 +805,8 @@ function LessonPlayerDialog({
             readTime={playback.readTime}
             seekRevision={playback.seekRevision}
             loading={playback.loading}
+            requestMissingVisual={block.audio.length > 0}
+            deferNewVisual={playback.loading || playback.playing}
             alignment={playback.recording?.wordAlignment}
           />
         </MermaidRenderCacheContext.Provider>

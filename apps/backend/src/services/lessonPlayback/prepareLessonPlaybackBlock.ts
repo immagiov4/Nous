@@ -9,6 +9,7 @@ import {
   motionTargets,
   type PlaybackContentBlock,
   type PlaybackMotionEvent,
+  resolvePlaybackNarration,
 } from '@shared/playback/lessonPlayback';
 import {
   LessonSceneSchema,
@@ -193,13 +194,21 @@ const playbackSceneMarkdown = (
     : block.speech;
 };
 
-const hasNonSceneSourceVisual = ({ block, lesson }: PrepareLessonPlaybackBlockInput) =>
+type PlaybackVisualSource = Pick<PrepareLessonPlaybackBlockInput, 'block' | 'lesson'>;
+
+const hasNonSceneSourceVisual = ({ block, lesson }: PlaybackVisualSource) =>
   block.visuals.some(visual => {
     if (visual.kind === 'scene') return false;
     if (visual.kind !== 'generated-visual') return true;
     const render = lesson.generatedVisuals?.find(stored => stored.id === visual.visualId)?.render;
     return render && render.kind !== 'scene';
   });
+
+export const usesAttachedNonScenePlaybackVisual = (input: PlaybackVisualSource) =>
+  hasNonSceneSourceVisual(input) &&
+  existingScenes(input).length === 0 &&
+  !getPlaybackFormulaMarkdown(input.block, input.lesson.sources) &&
+  playbackVisualSections(input.block, input.lesson.sources ?? []).length === 0;
 
 const playbackStudioContext = (input: PrepareLessonPlaybackBlockInput, speech: string) =>
   input.studioLanguage
@@ -302,13 +311,27 @@ const prepareScene = async (
 
 /** Prepares one block's visual cues and audio; the caller owns its eventual asset reference. */
 export const prepareLessonPlaybackBlock = async (
-  input: PrepareLessonPlaybackBlockInput
+  input: PrepareLessonPlaybackBlockInput,
+  audioOnly = false
 ): Promise<PreparedLessonPlaybackBlock> => {
   const { signal } = input;
   signal.throwIfAborted();
   validatePlaybackText(input.block.speech);
-  validatePlaybackSceneTypes(input);
-  const speechRequest = { ...input, sourceProvenance: input.lesson.sourceProvenance };
+  if (!audioOnly) validatePlaybackSceneTypes(input);
+  const { block } = input;
+  const needsNarration =
+    audioOnly &&
+    !block.audio.length &&
+    block.spans.some(
+      span =>
+        (span.math && !block.prepared?.spokenMath?.length) ||
+        (span.fencedCode && !block.prepared?.fencedCode?.length)
+    );
+  const speechRequest = {
+    ...input,
+    block: needsNarration ? { ...block, prepared: undefined } : block,
+    sourceProvenance: input.lesson.sourceProvenance,
+  };
   const speech = await (input.diagnostics?.run('playback-speech', () =>
     prepareSpeech(speechRequest)
   ) ?? prepareSpeech(speechRequest));
@@ -319,12 +342,22 @@ export const prepareLessonPlaybackBlock = async (
     block: speech.block,
   };
   validatePlaybackText(request.block.speech);
+  const prepareRecording = () =>
+    input.diagnostics?.run('playback-audio', () => prepareAudio(request)) ?? prepareAudio(request);
+  if (audioOnly) {
+    const audio = await prepareRecording();
+    signal.throwIfAborted();
+    const saved = input.block.prepared;
+    const keepsVisualTiming = resolvePlaybackNarration(input.block).speech === speech.block.speech;
+    const prepared = keepsVisualTiming ? saved : undefined;
+    return { prepared: { motion: [], ...prepared, ...narration }, audio };
+  }
   // Audio does not depend on the scene, so both are prepared at the same time. Both settle
   // before a failure propagates, so a retry never overlaps paid work still in flight.
   const [visuals, audio] = await Promise.allSettled([
     input.diagnostics?.run('playback-visuals', () => prepareLessonPlaybackVisuals(request)) ??
       prepareLessonPlaybackVisuals(request),
-    input.diagnostics?.run('playback-audio', () => prepareAudio(request)) ?? prepareAudio(request),
+    prepareRecording(),
   ]);
   if (visuals.status === 'rejected') throw visuals.reason;
   if (audio.status === 'rejected') throw audio.reason;

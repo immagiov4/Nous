@@ -12,7 +12,10 @@ import { buildProjectMeta } from '../../../src/projects/persistence/projectMeta.
 import * as scenes from '../../../src/services/lessonScenes/lessonSceneGeneration.js';
 import { ttsClient } from '../../../src/services/speech/ttsClient.js';
 import { PostgresWorkflowStore } from '../../../src/workflows/persistence/postgresWorkflowStore.js';
-import { createLessonPlaybackApi } from '../../../src/workflows/playback/lessonPlaybackApi.js';
+import {
+  createLessonPlaybackApi,
+  createLessonPlaybackVisualStarter,
+} from '../../../src/workflows/playback/lessonPlaybackApi.js';
 import { LESSON_PLAYBACK_WORKFLOW_ID } from '../../../src/workflows/playback/lessonPlaybackObservationContract.js';
 import { createProductionLessonPlaybackServices } from '../../../src/workflows/playback/lessonPlaybackProduction.js';
 import { createWorkflowRuntimeApi } from '../../../src/workflows/runtime/workflowRuntimeApi.js';
@@ -22,7 +25,10 @@ import { playbackProject, playbackSection } from '../../helpers/lessonPlayback.j
 import {
   claimNextStep,
   createPostgresWorkflowIntegrationContext,
+  definitionBoundary,
+  registeredStepWorkflow,
   setupPostgresWorkflowIntegrationContext,
+  stepMaterialization,
   teardownPostgresWorkflowIntegrationContext,
 } from '../persistence/postgresWorkflowStore.integration.fixture.js';
 
@@ -51,7 +57,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
   beforeAll(() => setupPostgresWorkflowIntegrationContext(context));
   afterAll(() => teardownPostgresWorkflowIntegrationContext(context));
 
-  test('joins an early stall to a prepared block and keeps each retry claim wait', async () => {
+  test('serves saved narration before preparing visuals and records each retry claim wait', async () => {
     const { sql, projectId, userId } = context;
     if (!sql || !registry) throw new Error('Workflow integration database is required.');
     const definition = registry.current(LESSON_PLAYBACK_WORKFLOW_ID);
@@ -74,7 +80,10 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       observations: store.playbackObservations,
       resolveTtsModel: async () => 'tts-model',
     });
-    const services = createProductionLessonPlaybackServices(store.projectAssets, projectReader);
+    const services = {
+      ...createProductionLessonPlaybackServices(store.projectAssets, projectReader),
+      queueVisualPreparation: createLessonPlaybackVisualStarter({ registry, store }),
+    };
     const section = playbackSection();
     const { lessonKey } = readLessonPlayback(section);
     const snapshot = { ...playbackProject(section), id: projectId };
@@ -108,6 +117,13 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       const stall = { ...boundary, lessonKey, boundaryAtMs: Date.now(), readyAheadSeconds: 0 };
       expect((await request(app).post(`${url}/stalls`).send(stall)).status).toBe(204);
       expect((await request(app).post(`${url}/stalls`).send(stall)).status).toBe(204);
+      const coldVisual = await request(app)
+        .post(`${url}/blocks/0/prepare`)
+        .send({ lessonKey, voice: 'Kore', visualOnly: true });
+      expect(coldVisual.body).toMatchObject({ runId: expect.any(String), created: true });
+      const visualRunId = coldVisual.body.runId;
+      await sql`update public.workflow_node_runs set available_at = 'infinity'
+        where run_id = ${visualRunId}`;
       const prepare = await request(app)
         .post(`${url}/blocks/0/prepare`)
         .set(
@@ -123,9 +139,13 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         .send({ lessonKey, voice: 'Kore' });
       expect(prepare.status).toBe(202);
       const { runId } = prepare.body;
-      const runStep = async () => {
+      const joined = await request(app)
+        .post(`${url}/blocks/0/prepare`)
+        .send({ lessonKey, voice: 'Kore' });
+      expect(joined.body).toMatchObject({ runId, created: false, audioCheckpoint: true });
+      const runStep = async (expectedRunId = runId) => {
         const claim = await claimNextStep(store, definition, 'playback-observations-worker');
-        if (!claim || claim.runId !== runId)
+        if (!claim || claim.runId !== expectedRunId)
           throw new Error('Expected the playback workflow step.');
         return runWorkflowStepClaim({ registry, claim, services, store });
       };
@@ -136,9 +156,88 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         where run_id = ${runId} and status = 'retrying'
         returning available_at::text as eligible_at
       `;
-      for (const _step of ['prepare-synchronized-block', 'persist-block', 'queue-alignment']) {
+      for (const _step of ['prepare-synchronized-block', 'persist-block']) {
         expect((await runStep()).status).toBe('checkpointed');
       }
+      expect(scene).not.toHaveBeenCalled();
+      const during = await request(app)
+        .post(`${url}/blocks/0/prepare`)
+        .send({ lessonKey, voice: 'Kore' });
+      expect(during.status).toBe(200);
+      expect(during.body.block.audio).toHaveLength(1);
+      expect(during.body.block.prepared.scene).toBeUndefined();
+      const waitingVisual = await request(app)
+        .post(`${url}/blocks/0/prepare`)
+        .send({ lessonKey, voice: 'Kore', visualOnly: true });
+      expect(waitingVisual.body).toMatchObject({ runId: visualRunId, created: false });
+      const anotherVoice = await request(app)
+        .post(`${url}/blocks/0/prepare`)
+        .send({ lessonKey, voice: 'Zephyr' });
+      expect(anotherVoice.status).toBe(202);
+      expect(anotherVoice.body).toMatchObject({ created: true, audioCheckpoint: true });
+      expect(anotherVoice.body.runId).not.toBe(runId);
+      await store.cancellation.request({ runId: anotherVoice.body.runId, userId });
+      for (const _step of ['queue-alignment', 'prepare-visuals', 'persist-visuals']) {
+        expect((await runStep()).status).toBe('checkpointed');
+      }
+      expect(scene).not.toHaveBeenCalled();
+      const visualWorkflows = await sql`select id from public.workflow_runs
+        where project_id = ${projectId} and input->>'visualOnly' = 'true'`;
+      expect(visualWorkflows).toEqual([{ id: visualRunId }]);
+      await sql`update public.workflow_node_runs set available_at = clock_timestamp()
+        where run_id = ${visualRunId}`;
+      for (const _step of ['prepare-synchronized-block', 'persist-block', 'queue-alignment']) {
+        expect((await runStep(visualRunId)).status).toBe('checkpointed');
+      }
+      const visualOnReservedSlot = await store.steps.claimNext({
+        leaseMs: 60_000,
+        playbackPreparation: 'skip-visuals',
+        supportedDefinitions: [definitionBoundary(definition)],
+        workerId: 'playback-observations-worker',
+      });
+      expect(visualOnReservedSlot).toBeNull();
+      const newNarration = await request(app)
+        .post(`${url}/blocks/0/prepare`)
+        .send({ lessonKey, voice: 'Puck' });
+      expect(newNarration.status).toBe(202);
+      const unrelated = registeredStepWorkflow('playback-test-unrelated', 'prepare');
+      const unrelatedInput = { content: 'Other queued work' };
+      const unrelatedRunId = randomUUID();
+      await store.createRun({
+        id: unrelatedRunId,
+        input: unrelatedInput,
+        config: unrelated.executionDefaults,
+        definitionHash: unrelated.definitionHash,
+        definitionHashVersion: unrelated.definitionHashVersion,
+        materialization: stepMaterialization(unrelatedInput, 'prepare'),
+        projectId,
+        requestKey: randomUUID(),
+        userId,
+        workflowId: unrelated.id,
+      });
+      const claimWhenAlone = () =>
+        store.steps.claimNext({
+          leaseMs: 60_000,
+          playbackPreparation: 'narration-first',
+          supportedDefinitions: [definitionBoundary(definition), definitionBoundary(unrelated)],
+          workerId: 'playback-observations-worker',
+        });
+      const narrationClaim = await claimWhenAlone();
+      expect(narrationClaim?.runId).toBe(newNarration.body.runId);
+      await store.cancellation.request({ runId: newNarration.body.runId, userId });
+      const visualClaim = await claimWhenAlone();
+      expect(visualClaim?.runId).toBe(visualRunId);
+      if (!visualClaim) throw new Error('Expected the playback visual workflow step.');
+      expect(
+        (await runWorkflowStepClaim({ registry, claim: visualClaim, services, store })).status
+      ).toBe('checkpointed');
+      expect((await runStep(visualRunId)).status).toBe('checkpointed');
+      expect((await claimWhenAlone())?.runId).toBe(unrelatedRunId);
+      await store.cancellation.request({ runId: unrelatedRunId, userId });
+      const complete = await request(app).get(url);
+      expect(complete.status).toBe(200);
+      expect(complete.body.blocks[0].audio).toEqual(during.body.block.audio);
+      expect(complete.body.blocks[0].prepared.textOnlyRanges).not.toHaveLength(0);
       const readAttempts = () => sql`
         select n.node_definition_id as step, a.attempt_number as attempt, a.status,
           a.eligible_at::text, a.finished_at::text,
@@ -160,7 +259,7 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       `;
       const rows = await vi.waitFor(async () => {
         const attempts = await readAttempts();
-        expect(attempts).toHaveLength(4);
+        expect(attempts).toHaveLength(6);
         expect(attempts.slice(0, 3).every(row => row.observation)).toBe(true);
         return attempts;
       });
@@ -169,6 +268,8 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         ['prepare-synchronized-block', 2, 'completed'],
         ['persist-block', 1, 'completed'],
         ['queue-alignment', 1, 'completed'],
+        ['prepare-visuals', 1, 'completed'],
+        ['persist-visuals', 1, 'completed'],
       ]);
       expect(rows.every(row => row.run_id === runId && Number(row.claim_wait_ms) >= 0)).toBe(true);
       expect(rows[0].eligible_at).not.toBe(retry.eligible_at);
@@ -176,7 +277,11 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       expect(new Date(rows[3].eligible_at).getTime()).toBeGreaterThanOrEqual(
         new Date(rows[2].finished_at).getTime()
       );
-      expect(rows[0].observation.sceneAttemptCount).toBeGreaterThan(0);
+      const [visualAttempt] = await sql`select a.playback_observation as observation
+        from public.workflow_node_attempts a
+        join public.workflow_node_runs n using (run_id, node_instance_id)
+        where a.run_id = ${visualRunId} and n.node_definition_id = 'prepare-visuals'`;
+      expect(visualAttempt.observation.sceneAttemptCount).toBeGreaterThan(0);
       expect(rows[0].observation.stages).toContainEqual(
         expect.objectContaining({
           name: 'playback-tts',
@@ -188,18 +293,11 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
         ready_ahead_seconds: 0,
         observation: {
           ttsProviderCost: null,
-          sectionCount: 0,
           spokenCharacters: 'Prima frase.'.length,
           spokenSeconds: 1,
           targets: { tts: expect.stringContaining('"voiceId":"') },
           stages: expect.arrayContaining(
-            [
-              'playback-speech',
-              'playback-visuals',
-              'playback-tts',
-              'playback-encoding',
-              'stage-assets',
-            ].map(name =>
+            ['playback-speech', 'playback-tts', 'playback-encoding', 'stage-assets'].map(name =>
               expect.objectContaining({
                 name,
                 durationMs: expect.any(Number),

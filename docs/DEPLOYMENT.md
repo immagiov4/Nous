@@ -208,6 +208,21 @@ left join public.workflow_node_attempts a
 order by a.started_at, r.id, d.received_at;
 ```
 
+For versions that prepare visuals in a separate run, bind the audio run ID as `$2` and the account ID as `$1`. The request binding also points to an existing visual run when the audio workflow joined one.
+
+```sql
+select request.run_id, node.node_definition_id as step, attempt.attempt_number, attempt.status,
+       extract(epoch from (attempt.started_at - attempt.eligible_at)) * 1000 as claim_wait_ms,
+       attempt.playback_observation
+from public.workflow_run_requests request
+join public.workflow_node_attempts attempt using (run_id)
+join public.workflow_node_runs node using (run_id, node_instance_id)
+where request.user_id = $1
+  and request.workflow_id = 'prepare-lesson-playback-block'
+  and request.request_key = 'lesson-playback-visuals:' || $2::text
+order by attempt.started_at;
+```
+
 Filter attempts for a resolved model target with `playback_observation is not null and playback_observation -> 'targets' @> $1::jsonb`, binding an object containing one slot and its recorded target key. The recording begins with this release. Earlier attempts have null eligibility or timing details. See the [playback observability contract](../.cubic/wiki/03-section-features/04-p-multimedia.md#-observability) for how to interpret cached work, parallel stages and unknown costs.
 
 ### Resume automatic deployment after a rejected release

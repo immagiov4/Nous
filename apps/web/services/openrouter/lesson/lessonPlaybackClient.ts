@@ -16,6 +16,7 @@ import {
   isTransientWorkflowPollError,
   pollWorkflow,
   readWorkflowPollJson,
+  waitForNextWorkflowPoll,
 } from '../transport/workflowClientTransport.ts';
 
 const PLAYBACK_ERROR = 'Impossibile preparare l’ascolto della lezione. Riprova.';
@@ -49,19 +50,17 @@ export const prepareLessonPlayback = async (
     lessonKey: string;
     voice: string;
     visualOnly?: boolean;
-    decision?: PlaybackDecision;
+    decision?: PlaybackDecision | (() => PlaybackDecision | undefined);
   },
   signal?: AbortSignal,
   beforeSend?: () => void
 ) => {
+  const headers = new Headers({ 'Content-Type': 'application/json' });
   const response = await fetchWithSupabaseAuth(
     `${playbackUrl(target)}/blocks/${encodeURIComponent(target.blockId)}/prepare`,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(target.decision ? { [PLAYBACK_DECISION_HEADER]: JSON.stringify(target.decision) } : {}),
-      },
+      headers,
       body: JSON.stringify({
         lessonKey: target.lessonKey,
         voice: target.voice,
@@ -69,7 +68,15 @@ export const prepareLessonPlayback = async (
       }),
       signal,
     },
-    { beforeSend }
+    {
+      beforeSend() {
+        beforeSend?.();
+        const decision =
+          typeof target.decision === 'function' ? target.decision() : target.decision;
+        if (decision) headers.set(PLAYBACK_DECISION_HEADER, JSON.stringify(decision));
+        else headers.delete(PLAYBACK_DECISION_HEADER);
+      },
+    }
   );
   if (!response.ok) throw new LessonPlaybackRequestError(response.status);
   const parsed = PrepareLessonPlaybackResponseSchema.safeParse(
@@ -92,6 +99,7 @@ export const reportLessonPlaybackStall = async (target: PlaybackTarget, stall: P
 const PlaybackRunSchema = z.object({
   success: z.literal(true),
   state: z.object({
+    nodes: z.array(z.object({ definitionId: z.string(), status: z.string() })).optional(),
     run: z.object({
       id: z.string(),
       projectId: z.string(),
@@ -102,22 +110,49 @@ const PlaybackRunSchema = z.object({
   }),
 });
 
-export const subscribeToPlaybackChanges = (projectId: string, notify: () => void) =>
-  subscribeToProjectRevisionStream({
+const playbackRevisionListeners = new Set<{ projectId: string; notify: () => void }>();
+let stopPlaybackRevisionStream: (() => void) | undefined;
+
+/** Reuse the revision connection for every passage waiting on audio or visuals. */
+export const subscribeToPlaybackChanges = (projectId: string, notify: () => void) => {
+  const subscription = { projectId, notify };
+  playbackRevisionListeners.add(subscription);
+  stopPlaybackRevisionStream ??= subscribeToProjectRevisionStream({
     url: `${getBackendUrl()}/api/projects/events`,
     listener: event => {
-      if (event.projectId === projectId) notify();
+      for (const listener of playbackRevisionListeners)
+        if (event.projectId === listener.projectId) listener.notify();
     },
-    onCatchUp: notify,
+    onCatchUp: () => {
+      for (const listener of playbackRevisionListeners) listener.notify();
+    },
   });
+  return () => {
+    if (!playbackRevisionListeners.delete(subscription) || playbackRevisionListeners.size) return;
+    stopPlaybackRevisionStream?.();
+    stopPlaybackRevisionStream = undefined;
+  };
+};
 
-/** Wait until preparation completes or releases its active block key. */
+/** Wait for the saved block, or for a run in another mode to release its active key. */
 export const waitForLessonPlayback = async (
   runId: string,
   projectId: string,
   signal: AbortSignal,
-  optionalPreparation = false
+  options:
+    | boolean
+    | {
+        optionalPreparation?: boolean;
+        allowEarlyPersistence?: boolean;
+        waitBeforeFirstRead?: boolean;
+      } = {}
 ) => {
+  const {
+    optionalPreparation = false,
+    allowEarlyPersistence = !optionalPreparation,
+    waitBeforeFirstRead = false,
+  } = typeof options === 'boolean' ? { optionalPreparation: options } : options;
+  if (waitBeforeFirstRead) await waitForNextWorkflowPoll(signal);
   let changed = false;
   let wake: (() => void) | undefined;
   const notify = () => {
@@ -134,10 +169,13 @@ export const waitForLessonPlayback = async (
       );
       assertWorkflowPollResponse(response, PLAYBACK_ERROR);
       const {
-        state: { run },
+        state: { run, nodes },
       } = PlaybackRunSchema.parse(await readWorkflowPollJson(response, PLAYBACK_ERROR));
       if (run.id !== runId || run.projectId !== projectId) throw new Error(PLAYBACK_ERROR);
-      return run;
+      const persisted =
+        allowEarlyPersistence &&
+        nodes?.some(node => node.definitionId === 'persist-block' && node.status === 'completed');
+      return { ...run, persisted };
     };
     const initialState = await readState().catch(error => {
       if (signal.aborted || !isTransientWorkflowPollError(error)) throw error;
@@ -147,6 +185,7 @@ export const waitForLessonPlayback = async (
         workflowId: 'prepare-lesson-playback-block' as const,
         status: 'running',
         cleanupStatus: 'not-required',
+        persisted: false,
       };
     });
     const run = await pollWorkflow({
@@ -162,11 +201,13 @@ export const waitForLessonPlayback = async (
       },
       isTerminal: state =>
         state.status === 'completed' ||
+        state.persisted === true ||
         (!['queued', 'running', 'waiting'].includes(state.status) &&
           !['pending', 'running'].includes(state.cleanupStatus)),
     });
     // Failure in another joined mode releases the caller to prepare its own requested result.
-    if (run.status !== 'completed' && !optionalPreparation) throw new Error(PLAYBACK_ERROR);
+    if (run.status !== 'completed' && !run.persisted && !optionalPreparation)
+      throw new Error(PLAYBACK_ERROR);
   } finally {
     stop();
   }
