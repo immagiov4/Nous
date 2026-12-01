@@ -1,7 +1,14 @@
 import { diagram as stage } from './chart';
 import type { StudioViewport } from './chartDimensions';
 import { type DiagramIconNodes, type DiagramInk, diagramInk } from './diagramInk';
-import { countRouteCrossings, crossesLabel } from './diagramRoute';
+import {
+  boxRouteDistance,
+  connectorArrowhead,
+  connectorRoute,
+  countRouteCrossings,
+  type ConnectorRoute as Route,
+  routeTouchesBox,
+} from './diagramRoute';
 import {
   checkStudioLayout,
   type LayoutBounds,
@@ -40,6 +47,18 @@ function innerPadding(outer: LayoutBounds, inner: LayoutBounds) {
     inner.top - outer.top,
     outer.right - inner.right,
     outer.bottom - inner.bottom
+  );
+}
+
+function intersectBounds(stage: LayoutBounds, boxes: readonly LayoutBounds[]) {
+  return boxes.reduce(
+    (bounds, box) => ({
+      left: Math.max(bounds.left, box.left),
+      top: Math.max(bounds.top, box.top),
+      right: Math.min(bounds.right, box.right),
+      bottom: Math.min(bounds.bottom, box.bottom),
+    }),
+    stage
   );
 }
 
@@ -91,56 +110,7 @@ export function whiteboardStateAt(spec: WhiteboardSpec, index: number) {
   return { revealed, labels, active: spec.beats[index] };
 }
 
-function sides({ left, top, right, bottom }: LayoutBounds): Point[] {
-  const x = (left + right) / 2;
-  const y = (top + bottom) / 2;
-  const gap = PAD / 4;
-  return [
-    [left - gap, y],
-    [right + gap, y],
-    [x, top - gap],
-    [x, bottom + gap],
-  ];
-}
-
-type Route = [Point, Point, ...Point[]];
-
-function connectorRoute(
-  from: LayoutBounds,
-  to: LayoutBounds,
-  obstacles: LayoutBounds[],
-  existing: Route[] = []
-): Route | undefined {
-  const routes = sides(from).flatMap(start =>
-    sides(to).flatMap((end): Route[] => [
-      [start, end],
-      [start, [start[0], end[1]], end],
-      [start, [end[0], start[1]], end],
-    ])
-  );
-  const length = (route: Route) =>
-    route
-      .slice(1)
-      .reduce(
-        (total, [x, y], index) => total + Math.hypot(x - route[index][0], y - route[index][1]),
-        0
-      );
-  const viable = routes
-    .filter(route =>
-      route
-        .slice(1)
-        .every((end, index) =>
-          obstacles.every(obstacle => !crossesLabel(route[index], end, obstacle, PAD / 4))
-        )
-    )
-    .map(route => ({
-      route,
-      length: length(route),
-      crossings: existing.reduce((count, drawn) => count + countRouteCrossings([drawn, route]), 0),
-    }));
-  viable.sort((a, b) => a.crossings - b.crossings || a.length - b.length);
-  return viable[0]?.route;
-}
+type CalloutPlacement = { bounds: LayoutBounds; stem?: Route };
 
 function putCallout(
   paint: DiagramInk,
@@ -151,15 +121,21 @@ function putCallout(
     reserved,
     style,
     routes = [],
+    heads = new Map<Route, Route>(),
     labelWidth,
+    ownRoute,
+    enclosing = [],
   }: {
     available: LayoutBounds;
     reserved: readonly LayoutBounds[];
     style: 'callout' | 'number' | 'connection';
     routes?: readonly Route[];
+    heads?: ReadonlyMap<Route, Route>;
     labelWidth?: number;
+    ownRoute?: Route;
+    enclosing?: readonly LayoutBounds[];
   }
-): LayoutBounds | undefined {
+): CalloutPlacement | undefined {
   const stageWidth = available.right - available.left;
   const label = wrapWhiteboardText(
     text,
@@ -201,31 +177,68 @@ function putCallout(
     bottom: top + height,
   });
   const obstacles = [...reserved, ...paint.labels.map(label => label.bounds)];
-  const fits = (rect: LayoutBounds) =>
-    stageContains(available, rect) &&
-    obstacles.every(box => boxDistance(rect, box) >= PAD / 2) &&
-    routes.every(route =>
-      route.slice(1).every((end, index) => !crossesLabel(route[index], end, rect, PAD / 2))
-    );
-  let target = positions.map(boundsAt).find(fits);
+  const arrowheads = [...heads.values()];
+  const placementArea = intersectBounds(available, enclosing);
+  const borderGap = enclosing.length ? PAD / 4 : 0;
+  const place = (bounds: LayoutBounds): CalloutPlacement | undefined => {
+    if (
+      !stageContains(available, bounds) ||
+      obstacles.some(box => boxDistance(bounds, box) < PAD / 2) ||
+      routes.some(route => routeTouchesBox(route, bounds, PAD / 2)) ||
+      arrowheads.some(head => routeTouchesBox(head, bounds, PAD / 2))
+    )
+      return;
+    if (style === 'connection') return { bounds };
+    if (innerPadding(placementArea, bounds) < borderGap - FLOATING_POINT_TOLERANCE) return;
+    const stemObstacles = obstacles.filter(box => !stageContains(box, anchor));
+    const stem = connectorRoute(anchor, bounds, {
+      stage: placementArea,
+      obstacles: stemObstacles,
+      existing: routes,
+    });
+    if (stem) return { bounds, stem };
+  };
+  const preferred = positions.map(boundsAt);
+  let target = ownRoute ? undefined : preferred.map(place).find(Boolean);
   if (!target) {
     const gap = PAD / 2;
     const columns = [
       x,
-      available.left,
-      available.right - width,
+      placementArea.left + borderGap,
+      placementArea.right - width - borderGap,
       ...obstacles.flatMap(box => [box.left - width - gap, box.right + gap]),
     ];
     const rows = [
       y,
-      available.top,
-      available.bottom - height,
+      placementArea.top + borderGap,
+      placementArea.bottom - height - borderGap,
       ...obstacles.flatMap(box => [box.top - height - gap, box.bottom + gap]),
     ];
-    target = columns
-      .flatMap(left => rows.map(top => boundsAt([left, top])))
-      .filter(fits)
-      .sort((a, b) => boxDistance(a, anchor) - boxDistance(b, anchor))[0];
+    const candidates = [
+      ...preferred,
+      ...columns.flatMap(left => rows.map(top => boundsAt([left, top]))),
+    ].flatMap(bounds => {
+      const placement = place(bounds);
+      if (!placement) return [];
+      const midpointGap = boxDistance(bounds, anchor);
+      if (!ownRoute) return [{ placement, gap: midpointGap, midpointGap }];
+      const glyphs = {
+        left: bounds.left + labelInset,
+        top: bounds.top + labelInset,
+        right: bounds.right - labelInset,
+        bottom: bounds.bottom - labelInset,
+      };
+      const gap = arrowDistance(glyphs, ownRoute, heads.get(ownRoute));
+      if (
+        routes.some(
+          route => route !== ownRoute && arrowDistance(glyphs, route, heads.get(route)) <= gap
+        )
+      )
+        return [];
+      return [{ placement, gap, midpointGap }];
+    });
+    candidates.sort((a, b) => a.midpointGap - b.midpointGap || a.gap - b.gap);
+    target = candidates[0]?.placement;
   }
   if (!target)
     return style === 'connection' && labelWidth === undefined
@@ -234,23 +247,24 @@ function putCallout(
           reserved,
           style,
           routes,
+          heads,
           labelWidth: stageWidth / 2,
+          ownRoute,
         })
       : undefined;
-  if (style !== 'connection') {
-    paint.box(target.left, target.top, width, height);
-    const stem = connectorRoute(
-      anchor,
-      target,
-      paint.labels.map(label => label.bounds)
-    );
-    if (stem) paint.connector(stem, false, false);
-  }
-  const baseline = target.top + labelInset - bounds.top;
-  paint.label(label, [target.left + labelInset - bounds.left, baseline], {
+  const { bounds: placement, stem } = target;
+  if (style !== 'connection') paint.box(placement.left, placement.top, width, height);
+  if (stem) paint.connector(stem, false, false);
+  const baseline = placement.top + labelInset - bounds.top;
+  paint.label(label, [placement.left + labelInset - bounds.left, baseline], {
     data: style === 'number',
   });
   return target;
+}
+
+function arrowDistance(bounds: LayoutBounds, path: Route, head?: Route) {
+  const distance = boxRouteDistance(bounds, path);
+  return head ? Math.min(distance, boxRouteDistance(bounds, head)) : distance;
 }
 
 /** Returns the caption anchor for a route with at least one segment. */
@@ -312,6 +326,7 @@ type WhiteboardFrame = {
   paint: DiagramInk;
   stageBounds: LayoutBounds;
   reserved: LayoutBounds[];
+  boxes: ReadonlyMap<string, LayoutBounds>;
   state: ReturnType<typeof whiteboardStateAt>;
   labelElements: Map<string, LayoutElement>;
   anchors: Map<string, LayoutBounds>;
@@ -351,59 +366,90 @@ function paintNodes(
 }
 
 function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
-  const { paint, stageBounds, state, reserved, anchors, problems, routes } = frame;
-  for (const link of links) {
-    if (!state.revealed.has(link.id)) continue;
-    const from = anchors.get(link.from);
-    const to = anchors.get(link.to);
-    const path =
-      from &&
-      to &&
-      connectorRoute(
-        from,
-        to,
-        paint.labels.map(label => label.bounds),
-        routes
-      );
+  const { paint, stageBounds, state, reserved, boxes, anchors, problems, routes } = frame;
+  const planned = links
+    .filter(link => state.revealed.has(link.id))
+    .map(link => {
+      const from = boxes.get(link.from);
+      const to = boxes.get(link.to);
+      if (!from || !to) return { link, path: undefined, obstacles: [] };
+      // A shared region may contain the whole connector. Its border must stay clear.
+      const otherBoxes = [...boxes.values()].filter(box => box !== from && box !== to);
+      const shared = otherBoxes.filter(box => stageContains(box, from) && stageContains(box, to));
+      const obstacles = otherBoxes.filter(box => !shared.includes(box));
+      const headers = reserved.filter(box => !stageContains(from, box) && !stageContains(to, box));
+      const path = connectorRoute(from, to, {
+        stage: intersectBounds(stageBounds, shared),
+        obstacles: [...obstacles, ...headers],
+        existing: routes,
+        arrow: link.arrow,
+      });
+      if (path) routes.push(path);
+      return { link, path, obstacles };
+    });
+  const heads = new Map<Route, Route>();
+  for (const { link, path } of planned) {
+    if (path && link.arrow) heads.set(path, connectorArrowhead(path));
+  }
+  for (const { link, path, obstacles } of planned) {
     const area = path && midpointArea(path);
     if (!path || !area) {
-      problems.add('label-placement');
+      problems.add('connector-placement');
       continue;
     }
-    routes.push(path);
     paint.connector(path, link.arrow, state.active?.target === link.id);
     anchors.set(link.id, area);
     if (
       link.label &&
       !putCallout(paint, link.label, area, {
         available: stageBounds,
-        reserved,
+        reserved: [...reserved, ...obstacles],
         style: 'connection',
         routes,
+        heads,
+        ownRoute: path,
       })
     )
       problems.add('label-placement');
   }
+  return heads;
 }
 
-function paintCallouts(frame: WhiteboardFrame, notes: WhiteboardSpec['callouts']) {
+function paintCallouts(
+  frame: WhiteboardFrame,
+  notes: WhiteboardSpec['callouts'],
+  heads: ReadonlyMap<Route, Route>
+) {
   const { surface, paint, stageBounds, state, reserved, anchors, problems } = frame;
+  const routes = [...frame.routes];
+  const noteBoxes: LayoutBounds[] = [];
   for (const note of notes) {
     if (!state.revealed.has(note.id)) continue;
     const anchor = anchors.get(note.target);
     const start = surface.children.length;
-    const position =
+    const placement =
       anchor &&
       putCallout(paint, state.labels.get(note.id) ?? note.label, anchor, {
         available: stageBounds,
-        reserved,
+        reserved: [
+          ...reserved,
+          ...[...frame.boxes.values()].filter(box => !stageContains(box, anchor)),
+          ...noteBoxes,
+        ],
         style: note.style,
-        routes: frame.routes,
+        routes,
+        heads,
+        enclosing: [...frame.boxes].flatMap(([id, box]) =>
+          id !== note.target && stageContains(box, anchor) ? [box] : []
+        ),
       });
-    if (!position) {
+    if (!placement) {
       problems.add('label-placement');
       continue;
     }
+    const { bounds: position, stem } = placement;
+    noteBoxes.push(position);
+    if (stem) routes.push(stem);
     anchors.set(note.id, position);
     recordLabel(frame, note.id, position);
     for (const node of surface.children.slice(start))
@@ -436,6 +482,7 @@ export function renderWhiteboardFrame(
     paint,
     stageBounds,
     state: whiteboardStateAt(spec, index),
+    boxes: new Map([...placements].map(([id, placement]) => [id, boundsFor(placement)])),
     reserved: [...placements.values()].map(placement => {
       const bounds = boundsFor(placement);
       return { ...bounds, bottom: bounds.top + placement.headingHeight };
@@ -446,10 +493,11 @@ export function renderWhiteboardFrame(
     routes: [],
   };
   paintNodes(frame, placements, icons);
-  paintLinks(frame, spec.links);
-  paintCallouts(frame, spec.callouts);
+  const arrowheads = paintLinks(frame, spec.links);
+  paintCallouts(frame, spec.callouts, arrowheads);
   paintFocus(frame);
-  if (index >= 0) {
+  if (index >= 0 && !placements.size) frame.problems.add('layout-unavailable');
+  if (index >= 0 && placements.size) {
     const boxes = [...placements.values()].map(boundsFor);
     const width =
       Math.max(...boxes.map(box => box.right)) - Math.min(...boxes.map(box => box.left));
