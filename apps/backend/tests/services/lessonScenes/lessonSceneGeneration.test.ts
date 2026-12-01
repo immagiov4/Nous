@@ -177,6 +177,27 @@ const compactWhiteboard = () => ({
   },
 });
 
+const compositeWhiteboardSource =
+  'Officina. Ada lavora in Officina e Bruno in Archivio. Ada invia il modulo a Bruno.';
+const compositeWhiteboard = () => ({
+  route: 'diagram',
+  spec: {
+    kind: 'whiteboard',
+    title: 'Trasmissione',
+    entities: [
+      { id: 'workshop', label: 'Officina', anchor: 'Officina. Ada' },
+      { id: 'archive', label: 'Archivio', anchor: 'Archivio' },
+      { id: 'ada', label: 'Ada', anchor: 'Ada lavora' },
+      { id: 'bruno', label: 'Bruno', anchor: 'Bruno in' },
+    ],
+    relations: [
+      { from: 'workshop', to: 'ada', kind: 'contains' },
+      { from: 'archive', to: 'bruno', kind: 'contains' },
+      { from: 'ada', to: 'bruno', kind: 'arrow' },
+    ],
+  },
+});
+
 test('repairs an unplaceable whiteboard fork and returns the catalog when it still cannot fit', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage = whiteboardSource;
@@ -383,14 +404,14 @@ test.each([
 });
 
 test.each([
-  { name: 'one link', relations: [['arrow', 'a', 'b']], board: false },
+  { name: 'one link', relations: [['arrow', 'a', 'b']], board: 'list-or-comparison' },
   {
     name: 'two-way pair',
     relations: [
       ['arrow', 'a', 'b'],
       ['arrow', 'b', 'a'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'path',
@@ -398,7 +419,7 @@ test.each([
       ['arrow', 'a', 'b'],
       ['arrow', 'b', 'c'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'path with a back-arrow',
@@ -407,7 +428,7 @@ test.each([
       ['arrow', 'b', 'a'],
       ['arrow', 'b', 'c'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'path with nondirectional associations',
@@ -415,7 +436,7 @@ test.each([
       ['association', 'a', 'b'],
       ['association', 'c', 'b'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'disconnected pairs',
@@ -424,16 +445,16 @@ test.each([
       ['arrow', 'b', 'a'],
       ['arrow', 'c', 'd'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
-  { name: 'one nested item', relations: [['contains', 'a', 'b']], board: false },
+  { name: 'one nested item', relations: [['contains', 'a', 'b']], board: 'list-or-comparison' },
   {
     name: 'flat container of unrelated items',
     relations: [
       ['contains', 'a', 'b'],
       ['contains', 'a', 'c'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'container linked outside while its members are unrelated',
@@ -441,7 +462,15 @@ test.each([
       ['contains', 'a', 'b'],
       ['arrow', 'a', 'c'],
     ],
-    board: false,
+    board: 'review-reject',
+  },
+  {
+    name: 'parent link repeated as an arrow',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['arrow', 'b', 'a'],
+    ],
+    board: 'list-or-comparison',
   },
   {
     name: 'parent link repeated alongside an external link',
@@ -450,7 +479,7 @@ test.each([
       ['arrow', 'b', 'a'],
       ['arrow', 'c', 'a'],
     ],
-    board: false,
+    board: 'geometry-repair',
   },
   {
     name: 'independent flat containers',
@@ -458,7 +487,7 @@ test.each([
       ['contains', 'a', 'b'],
       ['contains', 'c', 'd'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'unary containment chain',
@@ -466,7 +495,7 @@ test.each([
       ['contains', 'a', 'b'],
       ['contains', 'b', 'c'],
     ],
-    board: false,
+    board: 'list-or-comparison',
   },
   {
     name: 'convergence',
@@ -474,7 +503,7 @@ test.each([
       ['arrow', 'a', 'b'],
       ['arrow', 'c', 'b'],
     ],
-    board: true,
+    board: 'existing-form',
   },
   {
     name: 'cycle',
@@ -483,16 +512,16 @@ test.each([
       ['arrow', 'b', 'c'],
       ['arrow', 'c', 'a'],
     ],
-    board: true,
+    board: 'existing-form',
   },
   {
-    name: 'linked members',
+    name: 'linked members of one container',
     relations: [
       ['contains', 'a', 'b'],
       ['contains', 'a', 'c'],
       ['association', 'b', 'c'],
     ],
-    board: true,
+    board: 'existing-form',
   },
   {
     name: 'member linked outside',
@@ -500,7 +529,16 @@ test.each([
       ['contains', 'a', 'b'],
       ['arrow', 'b', 'c'],
     ],
-    board: 'geometry-repair',
+    board: true,
+  },
+  {
+    name: 'group-owned flow with a contained component',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['arrow', 'a', 'c'],
+      ['arrow', 'a', 'd'],
+    ],
+    board: true,
   },
   {
     name: 'member linked across containment levels',
@@ -509,7 +547,7 @@ test.each([
       ['contains', 'b', 'c'],
       ['arrow', 'c', 'a'],
     ],
-    board: 'geometry-repair',
+    board: 'existing-form',
   },
   {
     name: 'nested groups with distinct members',
@@ -518,7 +556,7 @@ test.each([
       ['contains', 'a', 'c'],
       ['contains', 'b', 'd'],
     ],
-    board: true,
+    board: 'existing-form',
   },
 ] as const)('routes $name through the published visual selector', async ({ relations, board }) => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
@@ -546,7 +584,7 @@ test.each([
       case 'lesson_whiteboard_repair':
         return proposal;
       case 'lesson_whiteboard_source_review':
-        return { supported: true, addsMeaning: true };
+        return { supported: true, addsMeaning: board !== 'review-reject' };
       case 'lesson_scene':
         return catalog;
       default:
@@ -580,7 +618,8 @@ test.each([
     'lesson_specialist_claim',
     'lesson_whiteboard_extraction',
     ...(board === 'geometry-repair' ? ['lesson_whiteboard_repair'] : []),
-    board === true ? 'lesson_whiteboard_source_review' : 'lesson_scene',
+    ...(board === true || board === 'review-reject' ? ['lesson_whiteboard_source_review'] : []),
+    ...(board !== true ? ['lesson_scene'] : []),
   ]);
   if (board === 'geometry-repair') {
     expect(diagnostics).toContainEqual([
@@ -588,10 +627,19 @@ test.each([
       expect.objectContaining({ stage: 'geometry', request: 'lesson_whiteboard_extraction' }),
     ]);
   }
-  if (!board) {
+  if (board !== true) {
     expect(diagnostics).toContainEqual([
       '[lesson-studio] diagram other',
-      { decisionId: expect.any(String), reason: 'list-or-comparison', route: 'catalog' },
+      {
+        decisionId: expect.any(String),
+        reason:
+          board === 'review-reject'
+            ? 'no-visual-value'
+            : board === 'geometry-repair'
+              ? 'attempts-exhausted'
+              : board,
+        route: 'catalog',
+      },
     ]);
   }
 });
@@ -684,6 +732,331 @@ test('sends a straight path drawn as a segment to source review', async () => {
       studioNarration: passage,
     })
   ).resolves.toMatchObject({ kind: 'scene', scene: { geometryStudio: { id: 'diagram' } } });
+  expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
+});
+
+test.each([
+  {
+    name: 'fork',
+    destinations: [
+      { from: 'ada', to: 'bruno', evidence: 'manda il modulo a Bruno' },
+      { from: 'ada', to: 'carla', evidence: 'invia una copia a Carla' },
+    ],
+    passage: 'Ada manda il modulo a Bruno. Poi invia una copia a Carla.',
+  },
+  {
+    name: 'convergence',
+    destinations: [
+      { from: 'ada', to: 'bruno', evidence: 'manda il modulo a Bruno' },
+      { from: 'carla', to: 'bruno', evidence: 'manda una copia a Bruno' },
+    ],
+    passage: 'Ada manda il modulo a Bruno. Carla manda una copia a Bruno.',
+  },
+])('uses the catalog flowchart for a simple $name', async ({ destinations, passage }) => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const { spec } = compactWhiteboard();
+  const nodes = spec.entities.map(({ id, label }) => ({ id, label, kind: 'step' }));
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({
+      route: 'diagram',
+      spec: {
+        ...spec,
+        entities: spec.entities.map(entity => ({ ...entity, anchor: entity.label })),
+        relations: destinations.map(({ from, to }) => ({ kind: 'arrow', from, to })),
+      },
+    })
+    .mockResolvedValueOnce({
+      ...sceneDraft(passage),
+      type: 'flowchart',
+      items: [],
+      diagram: {
+        nodes,
+        edges: destinations.map(edge => ({ ...edge, kind: 'call', label: '' })),
+      },
+    });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+      requireWhiteboardValue: true,
+      allowedSceneTypes: ['concepts', 'flowchart', 'geometry'],
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'flowchart', diagram: { nodes } } });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_specialist_claim',
+    'lesson_whiteboard_extraction',
+    'lesson_scene',
+  ]);
+});
+
+test('offers ordered cards and allows narration for a plain whiteboard chain', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'Ada prepara il modulo. Bruno lo controlla. Carla lo archivia.';
+  const draft = compactWhiteboard();
+  draft.spec.entities = draft.spec.entities.map(entity => ({ ...entity, anchor: entity.label }));
+  draft.spec.relations = [
+    { from: 'ada', to: 'bruno', kind: 'arrow', label: 'Controllo' },
+    { from: 'bruno', to: 'carla', kind: 'arrow', label: 'Archiviazione' },
+  ];
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce({ ...sceneDraft(passage), type: 'text', items: [] });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+      allowTextFallback: true,
+      requireWhiteboardValue: true,
+      allowedSceneTypes: ['concepts', 'flowchart', 'geometry', 'stack'],
+      stackStageLimit: STACK_SCENE_MAX_STAGES_V29,
+    })
+  ).resolves.toEqual({ kind: 'text' });
+  expect(whiteboardRoles().at(-1)).toBe('lesson_scene');
+  expect(generateStructuredOutputMock.mock.lastCall?.[0].system).toContain(
+    'For a plain sequence in that range, choose stack'
+  );
+});
+
+test.each([
+  false,
+  true,
+])('requires a visual for a catalog handoff (after value review: %s)', async afterReview => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock.mockResolvedValueOnce({ studio: 'none', imageFit: false });
+  if (afterReview) {
+    generateStructuredOutputMock
+      .mockResolvedValueOnce(compositeWhiteboard())
+      .mockResolvedValueOnce({ supported: true, addsMeaning: false });
+  } else {
+    generateStructuredOutputMock.mockResolvedValueOnce({ route: 'other', reason: 'existing-form' });
+  }
+  generateStructuredOutputMock.mockResolvedValueOnce({
+    ...sceneDraft(compositeWhiteboardSource),
+    type: 'text',
+    items: [],
+  });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: compositeWhiteboardSource,
+      studioNarration: compositeWhiteboardSource,
+      allowTextFallback: true,
+      requireWhiteboardValue: true,
+      allowedSceneTypes: ['concepts', 'flowchart', 'geometry'],
+    })
+  ).resolves.toMatchObject({ kind: 'invalid' });
+});
+
+test.each([
+  { names: ['Ada', 'Ivo', 'Eva', 'Ugo'], keepsBoard: true },
+  {
+    names: [
+      'Guardia del deposito centrale',
+      'Addetta al controllo qualità',
+      'Responsabile della distribuzione',
+      'Supervisore delle spedizioni',
+      'Contabile del magazzino',
+      'Operatrice della logistica',
+      'Tecnico delle apparecchiature',
+      'Addetta alla ricezione',
+      'Referente per i resi',
+      'Responsabile della sicurezza',
+    ],
+    keepsBoard: false,
+  },
+])('requires a larger whiteboard to fit the phone ($keepsBoard)', async ({ names, keepsBoard }) => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const [first, second, third, fourth] = names;
+  const passage = `Officina e Archivio collaborano. Le postazioni sono ${names.join(', ')}. ${first} invia un modulo a ${second} e ${third} invia una copia a ${fourth}.`;
+  const members = names.map((label, index) => ({
+    id: `desk-${index}`,
+    label,
+    anchor: index === names.length - 1 ? `${label}. ${first}` : `${label},`,
+  }));
+  const draft = {
+    route: 'diagram',
+    spec: {
+      kind: 'whiteboard',
+      title: 'Trasmissione',
+      entities: [
+        { id: 'workshop', label: 'Officina', anchor: 'Officina' },
+        { id: 'archive', label: 'Archivio', anchor: 'Archivio' },
+        ...members,
+      ],
+      relations: [
+        ...members.map(({ id }, index) => ({
+          from: index % 2 === 0 ? 'workshop' : 'archive',
+          to: id,
+          kind: 'contains',
+        })),
+        { from: 'desk-0', to: 'desk-1', kind: 'arrow' },
+        { from: 'desk-2', to: 'desk-3', kind: 'arrow' },
+      ],
+    },
+  };
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce(
+      keepsBoard
+        ? { supported: true, addsMeaning: true }
+        : { route: 'other', reason: 'unsupported' }
+    )
+    .mockResolvedValueOnce(sceneDraft(passage));
+
+  const result = await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: passage,
+    studioNarration: passage,
+    requireWhiteboardValue: true,
+  });
+
+  if (keepsBoard) {
+    expect(result).toMatchObject({
+      kind: 'scene',
+      scene: {
+        geometryStudio: {
+          id: 'diagram',
+          spec: {
+            kind: 'whiteboard',
+            nodes: expect.arrayContaining(members.map(({ id }) => expect.objectContaining({ id }))),
+          },
+        },
+      },
+    });
+    expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
+  } else {
+    expect(result).toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+    expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject(
+      { stage: 'geometry', field: 'compactPhoneInline' }
+    );
+    expect(whiteboardRoles().slice(1)).toEqual([
+      'lesson_whiteboard_extraction',
+      'lesson_whiteboard_repair',
+      'lesson_scene',
+    ]);
+  }
+}, 30_000);
+
+test('keeps the cluster view and the process migration in one readable diagram', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage =
+    "Un cluster MOSIX appare come una sola macchina per l'applicazione. Il processo parte dal nodo di origine e può migrare su un altro nodo.";
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({
+      route: 'diagram',
+      identifiers: ['MOSIX'],
+      spec: {
+        kind: 'whiteboard',
+        title: 'Migrazione MOSIX',
+        entities: [
+          { id: 'cluster', label: 'Cluster', anchor: 'Un cluster MOSIX' },
+          { id: 'origin', label: 'Nodo A', anchor: 'nodo di origine' },
+          { id: 'destination', label: 'Nodo B', anchor: 'un altro nodo' },
+          { id: 'view', label: 'Una macchina', anchor: 'una sola macchina' },
+        ],
+        relations: [
+          { from: 'cluster', to: 'origin', kind: 'contains' },
+          { from: 'cluster', to: 'destination', kind: 'contains' },
+          { from: 'origin', to: 'destination', kind: 'arrow', label: 'Migra' },
+          { from: 'cluster', to: 'view', kind: 'association', label: 'Vista app' },
+        ],
+      },
+    })
+    .mockResolvedValueOnce({ supported: true, addsMeaning: true });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+      requireWhiteboardValue: true,
+    })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: {
+      geometryStudio: {
+        id: 'diagram',
+        spec: {
+          nodes: expect.arrayContaining([
+            expect.objectContaining({ id: 'origin', parent: 'cluster' }),
+            expect.objectContaining({ id: 'destination', parent: 'cluster' }),
+          ]),
+          links: [
+            expect.objectContaining({ from: 'origin', to: 'destination', arrow: true }),
+            expect.objectContaining({ from: 'cluster', to: 'view', arrow: false }),
+          ],
+        },
+      },
+    },
+  });
+});
+
+test('keeps narration when a whiteboard handoff has no available visual form', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'existing-form' })
+    .mockResolvedValueOnce({ ...sceneDraft(whiteboardSource), type: 'text', items: [] });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      allowTextFallback: true,
+      requireWhiteboardValue: true,
+      allowedSceneTypes: ['geometry'],
+    })
+  ).resolves.toEqual({ kind: 'text' });
+});
+
+test('keeps a meaningful spatial plan on the whiteboard even without group links', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'Passaggio. Due pareti sfalsate lasciano una via a zig zag.';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({
+      route: 'diagram',
+      spec: {
+        kind: 'drawing',
+        title: 'Passaggio',
+        world: [12, 6],
+        parts: [
+          { id: 'left', kind: 'segment', from: [4, 1], to: [4, 4] },
+          { id: 'right', kind: 'segment', from: [8, 2], to: [8, 5] },
+          {
+            id: 'passage',
+            kind: 'arrow',
+            points: [
+              [2, 5],
+              [6, 3],
+              [10, 1],
+            ],
+          },
+        ],
+        beats: [{ show: ['left', 'right', 'passage'] }],
+      },
+    })
+    .mockResolvedValueOnce({ supported: true, addsMeaning: true });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+      requireWhiteboardValue: true,
+    })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram', spec: { kind: 'drawing' } } },
+  });
   expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
 });
 
@@ -850,14 +1223,20 @@ test.each([
   true,
 ])('renders a paraphrase with code-owned cues (value review: %s)', async requireWhiteboardValue => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'images,graph,diagram');
+  const passage = requireWhiteboardValue ? compositeWhiteboardSource : whiteboardSource;
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none' })
-    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce(requireWhiteboardValue ? compositeWhiteboard() : compactWhiteboard())
     .mockResolvedValueOnce(
       requireWhiteboardValue ? { supported: true, addsMeaning: true } : { supported: true }
     );
   await expect(
-    generateLessonScene({ ...whiteboardInput, requireWhiteboardValue })
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+      requireWhiteboardValue,
+    })
   ).resolves.toMatchObject({
     kind: 'scene',
     scene: { title: 'Trasmissione', geometryStudio: { id: 'diagram' } },
@@ -888,12 +1267,17 @@ test('lets a factual but redundant diagram go to the catalog without spending a 
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'graph,diagram');
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
-    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce(compositeWhiteboard())
     .mockResolvedValueOnce({ supported: true, addsMeaning: false })
-    .mockResolvedValue(sceneDraft(whiteboardSource));
+    .mockResolvedValue(sceneDraft(compositeWhiteboardSource));
 
   await expect(
-    generateLessonScene({ ...whiteboardInput, requireWhiteboardValue: true })
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: compositeWhiteboardSource,
+      studioNarration: compositeWhiteboardSource,
+      requireWhiteboardValue: true,
+    })
   ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
   expect(whiteboardRoles()).toEqual([
     'lesson_specialist_claim',
@@ -988,16 +1372,18 @@ test.each([
   generateStructuredOutputMock.mockResolvedValueOnce({ studio: 'none', imageFit: false });
   if (afterDraft) {
     generateStructuredOutputMock
-      .mockResolvedValueOnce(compactWhiteboard())
+      .mockResolvedValueOnce(compositeWhiteboard())
       .mockResolvedValueOnce({ supported: false, addsMeaning: true });
   }
   generateStructuredOutputMock
     .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
-    .mockResolvedValueOnce(sceneDraft(whiteboardSource));
+    .mockResolvedValueOnce(sceneDraft(compositeWhiteboardSource));
 
   await expect(
     generateLessonScene({
       ...whiteboardInput,
+      lessonMarkdown: compositeWhiteboardSource,
+      studioNarration: compositeWhiteboardSource,
       allowTextFallback: true,
       requireWhiteboardValue: true,
     })
@@ -1213,7 +1599,7 @@ test('repairs the recorded incomplete identifier in a title before display', asy
 test('keeps a sourced containment caption on the staged board', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage =
-    'La coda di revisione riceve le domande. La domanda resta in coda per 3 giorni. Il modulo allegato completa la domanda. Entrambi restano in coda fino alla decisione.';
+    'La coda di revisione riceve le domande. La domanda resta in coda per 3 giorni. Dall’esterno arriva il modulo che completa la domanda.';
   const draft = {
     route: 'diagram',
     spec: {
@@ -1226,8 +1612,7 @@ test('keeps a sourced containment caption on the staged board', async () => {
       ],
       relations: [
         { kind: 'contains', from: 'queue', to: 'request', label: '3 giorni', anchor: '3 giorni' },
-        { kind: 'contains', from: 'queue', to: 'form' },
-        { kind: 'arrow', from: 'form', to: 'request', label: 'completa' },
+        { kind: 'arrow', from: 'form', to: 'request' },
       ],
     },
   };
@@ -7329,6 +7714,72 @@ test('keeps a valid text-only recovery after an invalid playback studio response
   });
   expect(result?.scene).toBeUndefined();
   expect(result?.textOnlyRanges).toEqual([{ start: 0, end: speech.length }]);
+});
+
+test('preserves a catalog handoff across correction of a playback scene', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const speech = 'Ada consegna il modulo a Bruno. Carla consegna una copia a Bruno.';
+  const draft = {
+    ...sceneDraft(speech),
+    type: 'flowchart',
+    items: [],
+    diagram: {
+      nodes: ['Ada', 'Carla', 'Bruno'].map(label => ({
+        id: label.toLowerCase(),
+        label,
+        kind: 'step',
+      })),
+      edges: [
+        { from: 'ada', to: 'bruno', label: '', kind: 'call', evidence: 'il modulo a Bruno' },
+        { from: 'carla', to: 'bruno', label: '', kind: 'call', evidence: 'una copia a Bruno' },
+      ],
+    },
+  };
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'existing-form' })
+    .mockResolvedValueOnce({ ...draft, diagram: null })
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'no-visual-value' })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValue({ plans: [{ chunk: 0, events: [], reason: 'Static' }] });
+
+  const result = await prepareQuantitativePlayback(speech, {
+    studioLanguage: 'Italiano',
+    requireWhiteboardValue: true,
+    allowedSceneTypes: ['concepts', 'flowchart', 'geometry'],
+    allowedGeometryStudios: ['diagram'],
+  });
+  expect(result?.scene).toMatchObject({ type: 'flowchart' });
+  expect(result?.textOnlyRanges).toBeUndefined();
+});
+
+test('preserves a catalog handoff when playback rejects an incomplete spotlight', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const markdown = `${FORMULA_SPOTLIGHT_MARKDOWN} Anche $e=mc^2$ è una formula.`;
+  const sources = [{ type: 'markdown' as const, markdown }];
+  const [block] = segmentLessonPlayback(sources);
+  const catalogDraft = sceneDraft('La probabilità');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'existing-form' })
+    .mockResolvedValueOnce({ ...catalogDraft, ...formulaSpotlight })
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'no-visual-value' })
+    .mockResolvedValueOnce(catalogDraft)
+    .mockResolvedValue({ plans: [{ chunk: 0, events: [], reason: 'Static' }] });
+
+  const result = await prepareQuantitativePlayback(block.speech, {
+    block,
+    lesson: { title: 'Formule', sources },
+    studioLanguage: 'Italiano',
+    supportsVisualSections: false,
+    requireWhiteboardValue: true,
+    allowedSceneTypes: ['concepts', 'formula-spotlight', 'geometry'],
+    allowedGeometryStudios: ['diagram'],
+  });
+  expect(result?.scene).toMatchObject({ type: 'concepts' });
+  expect(result?.textOnlyRanges).toBeUndefined();
 });
 
 test.each([

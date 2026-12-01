@@ -221,6 +221,10 @@ const playbackStudioContext = (input: PrepareLessonPlaybackBlockInput, speech: s
       }
     : {};
 
+const formulaRetryFeedback = (allowTextFallback: boolean) =>
+  'The spotlight must retain every complete authored expression, including scripts, conditions and operators. Return the complete equations.' +
+  (allowTextFallback ? ' You may choose text for the sourced-formula presentation.' : '');
+
 const generateNarratedScene = async (
   input: PrepareLessonPlaybackBlockInput,
   lessonMarkdown: string,
@@ -231,11 +235,8 @@ const generateNarratedScene = async (
   const supportsTextOnly = input.supportsTextOnlyVisuals !== false;
   const sourceFormulas = getPlaybackFormulaSources(block, input.lesson.sources);
   const authoredFormulaFallback = !supportsTextOnly && sourceFormulas.length > 0;
-  const allowTextFallback = supportsTextOnly || authoredFormulaFallback;
+  let allowTextFallback = supportsTextOnly || authoredFormulaFallback;
   const textFallback = supportsTextOnly ? { textOnly: true as const } : {};
-  const formulaCorrection =
-    'The spotlight must retain every complete authored expression, including scripts, conditions and operators. Return the complete equations.' +
-    (allowTextFallback ? ' You may choose text for the sourced-formula presentation.' : '');
   let retryFeedback: string | undefined;
   let diagnostic: WorkflowErrorDiagnostic | undefined;
   for (let attempt = 0; attempt < MAX_PLAYBACK_PREPARATION_ATTEMPTS; attempt += 1) {
@@ -267,13 +268,14 @@ const generateNarratedScene = async (
       signal,
     });
     signal.throwIfAborted();
+    allowTextFallback &&= !('preserveVisualOnRetry' in outcome);
     if (outcome.kind === 'scene') {
       if (sceneRetainsSourceMath(outcome.scene, sourceFormulas)) return { scene: outcome.scene };
       diagnostic = {
         type: 'Error',
         originalMessage: 'Generated scene did not retain authored mathematics.',
       };
-      retryFeedback = formulaCorrection;
+      retryFeedback = formulaRetryFeedback(allowTextFallback);
       continue;
     }
     if (outcome.kind === 'text') return textFallback;
@@ -515,7 +517,7 @@ const generateSectionScene = async (
 ): Promise<{ scene?: LessonScene }> => {
   const { speech, listType, types, listRule } = sectionSceneRequest(input, section);
   let feedback = listRule;
-  const allowTextFallback = !section.items && input.supportsTextOnlyVisuals !== false;
+  let allowTextFallback = !section.items && input.supportsTextOnlyVisuals !== false;
   let diagnostic: WorkflowErrorDiagnostic | undefined;
   for (let attempt = 0; attempt < MAX_PLAYBACK_PREPARATION_ATTEMPTS; attempt++) {
     input.diagnostics?.countPlaybackSceneAttempt?.();
@@ -543,6 +545,7 @@ const generateSectionScene = async (
       sourceProvenance: input.lesson.sourceProvenance,
       signal: input.signal,
     });
+    allowTextFallback &&= !('preserveVisualOnRetry' in outcome);
     if (outcome.kind === 'scene' && sceneCoversSection(outcome.scene, section, listType))
       return { scene: outcome.scene };
     if (allowTextFallback && outcome.kind === 'text') return {};

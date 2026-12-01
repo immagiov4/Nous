@@ -668,6 +668,69 @@ test('keeps a visible caption clear of a connection that has yet to appear', () 
   expect(late.problems).toContain('label-placement');
 });
 
+test('draws a connector across its group border while keeping the caption clear', () => {
+  const spec = getBoard();
+  spec.nodes[0].parent = 'office';
+  spec.nodes.unshift({ id: 'office', label: 'Office', shape: 'region' });
+  spec.beats.unshift({ kind: 'reveal', target: 'office' });
+  spec.links[0].label = 'Transfer';
+  const viewport = { width: 272, height: 160 };
+  const placements = layoutWhiteboard(spec, viewport);
+  for (const [id, at, width, height, headingHeight] of [
+    ['office', [16, 24], 112, 96, 40],
+    ['ada', [40, 64], 80, 40, 40],
+    ['bruno', [168, 64], 80, 40, 40],
+  ] as const) {
+    const placement = placements.get(id);
+    if (!placement) throw new Error(`Expected the ${id} box`);
+    Object.assign(placement, { at, width, height, headingHeight, scale: 1, iconSize: 0 });
+  }
+  const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1, {}, placements);
+  expect(frame.problems).toEqual([]);
+  const arrow = frame.surface.children.find(node => node.data.diagramPart === 'arrow');
+  const caption = frame.surface.children.find(node => node.textContent === 'Transfer');
+  if (!arrow || !caption) throw new Error('Expected the cross-group connector and its caption');
+  const arrowX = vectorPath(arrow)
+    .getParts()
+    .flatMap(part => [part.start.x, part.end.x]);
+  expect(Math.min(...arrowX)).toBeLessThan(128);
+  expect(Math.max(...arrowX)).toBeGreaterThan(128);
+  const { left, right, top, bottom } = caption.glyphs().bounds;
+  expect(
+    caption.number('x') + left >= 128 ||
+      caption.number('x') + right <= 16 ||
+      caption.number('y') + top >= 120 ||
+      caption.number('y') + bottom <= 24
+  ).toBe(true);
+});
+
+test('keeps an internal arrow caption clear of the shared region outline', () => {
+  const spec = getBoard();
+  spec.nodes = [
+    { id: 'cluster', label: 'Cluster', shape: 'region' },
+    { id: 'origin', label: 'Origine', shape: 'box', parent: 'cluster' },
+    { id: 'other', label: 'Altro nodo', shape: 'box', parent: 'cluster' },
+    { id: 'view', label: 'Vista app', shape: 'box' },
+  ];
+  spec.links = [
+    { id: 'migration', from: 'origin', to: 'other', arrow: true, label: 'Processo' },
+    { id: 'logical', from: 'view', to: 'cluster', arrow: false, label: 'Una macchina' },
+  ];
+  spec.beats = [...spec.nodes, ...spec.links].map(({ id }) => ({ kind: 'reveal', target: id }));
+  const viewport = { width: 350, height: 178 };
+  const placements = layoutWhiteboard(spec, viewport);
+  const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1, {}, placements);
+  expect(frame.problems).toEqual([]);
+  const region = placements.get('cluster');
+  const caption = frame.surface.children.find(node => node.textContent === 'Processo');
+  if (!region || !caption) throw new Error('Expected the cluster region and its arrow caption');
+  const { top, bottom } = caption.glyphs().bounds;
+  const regionBottom = region.at[1] + region.height;
+  expect(
+    Math.max(caption.number('y') + top - regionBottom, regionBottom - caption.number('y') - bottom)
+  ).toBeGreaterThan(0);
+});
+
 test('reports an intersection only after both crossing arrows appear', () => {
   const spec = getBoard();
   spec.nodes.push(
