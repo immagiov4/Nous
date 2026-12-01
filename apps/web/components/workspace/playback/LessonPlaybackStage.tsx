@@ -653,13 +653,23 @@ function PlaybackPassage({
   const [lateVisual, setLateVisual] = useState<LessonPlaybackBlock['prepared']>(undefined);
   const lateVisualCursor = useRef<{ afterMs: number; seekRevision: number }>(null);
   useLayoutEffect(() => {
-    if (!lateVisual || loading) return;
+    if (!lateVisual) return;
+    if (loading) {
+      lateVisualCursor.current = { afterMs: time * 1000, seekRevision };
+      return;
+    }
     const timing = prepareVisualCueTimings(block, lateVisual);
     let frame = 0;
+    const show = () => {
+      setPreparedVisual(lateVisual);
+      lateVisualCursor.current = null;
+      setLateVisual(undefined);
+    };
     const tick = () => {
       const current = clock.current;
       if (!current?.width || !current.bodyDuration) {
-        frame = requestAnimationFrame(tick);
+        if (deferNewVisual) frame = requestAnimationFrame(tick);
+        else if (!current?.bodyDuration) show();
         return;
       }
       const now = current.read().blockTime * 1000;
@@ -673,20 +683,18 @@ function PlaybackPassage({
       const { spans, events } = timing.read(current);
       const nextCue = Math.min(
         ...[...spans.map(span => span?.startMs), ...events.map(event => event.atMs)].filter(
-          (cue): cue is number => cue !== undefined && cue > afterMs
+          (cue): cue is number => cue !== undefined && cue >= afterMs
         )
       );
       if (nextCue <= now || (!deferNewVisual && !Number.isFinite(nextCue))) {
-        setPreparedVisual(lateVisual);
-        lateVisualCursor.current = null;
-        setLateVisual(undefined);
+        show();
       } else if (deferNewVisual) {
         frame = requestAnimationFrame(tick);
       }
     };
     tick();
     return () => cancelAnimationFrame(frame);
-  }, [block, deferNewVisual, lateVisual, loading, seekRevision]);
+  }, [block, deferNewVisual, lateVisual, loading, seekRevision, time]);
   const visualBlock = useMemo(
     () => (preparedVisual ? { ...block, prepared: preparedVisual } : block),
     [block, preparedVisual]
