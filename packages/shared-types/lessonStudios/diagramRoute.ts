@@ -1,7 +1,7 @@
 import { type LayoutBounds, MIN_TEXT_GAP_PX } from './layoutValidation';
 import type { Point } from './vectorScene';
 
-export function crossesLabel(from: Point, to: Point, bounds: LayoutBounds, clearance: number) {
+function crossesLabel(from: Point, to: Point, bounds: LayoutBounds, clearance: number) {
   let start = 0;
   let end = 1;
   for (const [origin, destination, low, high] of [
