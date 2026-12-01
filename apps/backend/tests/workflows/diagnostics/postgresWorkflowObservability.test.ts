@@ -306,11 +306,21 @@ describe('PostgreSQL workflow observability', () => {
   });
 
   test.each([
-    '57014',
-    '55P03',
-  ])('claims eligible jobs without playback deadlines after optional SQL fails (%s)', async code => {
+    ['57014', false],
+    ['55P03', false],
+    ['57014', true],
+  ])('releases the claim after an unavailable deadline (%s, fallback timed out: %s)', async (code, fallbackTimedOut) => {
     const deadlineFailure = Object.assign(new Error('Observation unavailable'), { code });
-    const database = createScriptedSql([], [], [{ timeout: '0' }], [], deadlineFailure, []);
+    const database = createScriptedSql(
+      [],
+      [],
+      [{ timeout: '0' }],
+      [],
+      deadlineFailure,
+      [{ timeout: '0' }],
+      [],
+      ...(fallbackTimedOut ? [deadlineFailure] : [[], []])
+    );
     const logs = captureLogs(database.isTransactionOpen);
     const steps = new PostgresWorkflowStepStore(database.sql, logs.logger);
     await expect(

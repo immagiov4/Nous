@@ -61,21 +61,24 @@ interface ClaimCandidateRow {
 const lockPlaybackCapacity = (sql: TransactionSql) =>
   sql`select pg_advisory_xact_lock(hashtextextended('workflow-claim-lesson-playback', 0))`;
 
+const isPlaybackClaimTimeout = (error: unknown) =>
+  error instanceof Error && 'code' in error && (error.code === '57014' || error.code === '55P03');
+
 async function selectWithPlaybackDeadlines(
   sql: TransactionSql,
   select: (sql: TransactionSql, includeDeadlines: boolean) => Promise<ClaimCandidateRow[]>
 ): Promise<ClaimCandidateRow[]> {
+  const selectWithinBudget = (includeDeadlines: boolean) =>
+    withinPlaybackObservationBudget(sql, transaction => select(transaction, includeDeadlines));
   try {
-    return await withinPlaybackObservationBudget(sql, transaction => select(transaction, true));
+    return await selectWithinBudget(true);
   } catch (error) {
-    // A maintenance lock can hide deadlines temporarily. Eligible work can still run.
-    if (
-      error instanceof Error &&
-      'code' in error &&
-      (error.code === '57014' || error.code === '55P03')
-    )
-      return select(sql, false);
-    throw error;
+    if (!isPlaybackClaimTimeout(error)) throw error;
+    // Drop the optional deadlines, and release the capacity lock if the queue itself is slow.
+    return selectWithinBudget(false).catch(error => {
+      if (isPlaybackClaimTimeout(error)) return [];
+      throw error;
+    });
   }
 }
 
