@@ -48,6 +48,7 @@ export const prepareLessonPlaybackVisual = async (
   const listener = { signal };
   const queuedAt = performance.now();
   const prepare = async () => {
+    const queueWaitMs = performance.now() - queuedAt;
     const sessionId = globalThis.crypto?.randomUUID?.();
     const request = {
       projectId: target.projectId,
@@ -64,7 +65,7 @@ export const prepareLessonPlaybackVisual = async (
             leadTimeMs: null,
             horizonSeconds: 0,
             concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
-            queueWaitMs: performance.now() - queuedAt,
+            queueWaitMs,
           })
         : undefined,
     };
