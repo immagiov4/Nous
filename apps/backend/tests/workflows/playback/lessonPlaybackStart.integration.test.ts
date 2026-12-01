@@ -1,9 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { createLessonPlaybackApi } from '../../../src/workflows/playback/lessonPlaybackApi.js';
+import { LESSON_PLAYBACK_WORKFLOW_ID } from '../../../src/workflows/playback/lessonPlaybackObservationContract.js';
 import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
+import { startWorkflowRun } from '../../../src/workflows/runtime/workflowStart.js';
 import { playbackProject, preparedPlayback } from '../../helpers/lessonPlayback.js';
 import {
+  claimNextStep,
   createPostgresWorkflowIntegrationContext,
   createStore,
   setupPostgresWorkflowIntegrationContext,
@@ -14,6 +18,63 @@ const context = createPostgresWorkflowIntegrationContext();
 describe.skipIf(!context.enabled)('durable playback request deduplication', () => {
   beforeAll(() => setupPostgresWorkflowIntegrationContext(context));
   afterAll(() => teardownPostgresWorkflowIntegrationContext(context));
+
+  test('claims listening deadlines first and keeps eligibility order for unobserved work', async () => {
+    const { sql, projectId, userId } = context;
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const store = createStore(sql);
+    const registry = createProductionRegistry();
+    const workflowId = LESSON_PLAYBACK_WORKFLOW_ID;
+    const definition = registry.current(workflowId);
+    const sessionId = randomUUID();
+    const queue = async (blockIndex: number, leadTimeMs?: number) => {
+      const target = {
+        projectId,
+        userId,
+        sectionId: 'section-1',
+        incarnationId: 'incarnation',
+        lessonKey: 'a'.repeat(64),
+        blockId: String(blockIndex),
+      };
+      const { run } = await startWorkflowRun({
+        projectId,
+        userId,
+        workflowId,
+        registry,
+        store,
+        requestKey: randomUUID(),
+        input: { ...target, voice: 'Kore', model: 'test-tts' },
+      });
+      if (leadTimeMs !== undefined) {
+        await store.playbackObservations.recordDecision({
+          ...target,
+          runId: run.id,
+          blockIndex,
+          leadTimeMs,
+          sessionId,
+          epoch: 1,
+          horizonSeconds: 60,
+          concurrency: 3,
+          queueWaitMs: 0,
+        });
+      }
+      return run.id;
+    };
+    try {
+      const olderWarmup = await queue(0);
+      const later = await queue(1, 25_000);
+      const earlier = await queue(2, 0);
+      const youngerWarmup = await queue(3);
+      const claims = [];
+      for (const _ of [earlier, later, olderWarmup, youngerWarmup]) {
+        claims.push((await claimNextStep(store, definition, 'deadline-worker'))?.runId);
+      }
+      expect(claims).toEqual([earlier, later, olderWarmup, youngerWarmup]);
+    } finally {
+      await sql`delete from public.lesson_playback_decisions where session_id = ${sessionId}`;
+      await sql`delete from public.workflow_runs where project_id = ${projectId}`;
+    }
+  });
 
   test('identical requests share one run while different blocks prepare independently', async () => {
     if (!context.sql) throw new Error('Workflow integration database is required.');

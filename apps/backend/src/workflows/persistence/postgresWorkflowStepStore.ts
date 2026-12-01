@@ -1,3 +1,4 @@
+import { PLAYBACK_BUFFER_SECONDS } from '@shared/playback/lessonPlaybackObservations';
 import type { Sql, TransactionSql } from 'postgres';
 import type { WorkflowAiUsageRecord } from '../diagnostics/workflowAiMetering.js';
 import { WorkflowLeaseLostError } from '../diagnostics/workflowErrors.js';
@@ -6,6 +7,7 @@ import {
   emitWorkflowLog,
   type WorkflowLogger,
 } from '../diagnostics/workflowObservability.js';
+import { LESSON_PLAYBACK_WORKFLOW_ID } from '../playback/lessonPlaybackObservationContract.js';
 import { getRetryDecision, parseStepFailure } from '../runtime/retryPolicy.js';
 import type {
   ErasedRegisteredWorkflow,
@@ -277,6 +279,18 @@ export class PostgresWorkflowStepStore {
           order by attempt.attempt_number desc
           limit 1
         ) corrective_attempt on true
+        left join lateral (
+          select min(decision.received_at + decision.lead_time_ms * interval '1 millisecond') as deadline
+          from public.lesson_playback_decisions decision
+          where run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
+            and run.input->>'visualOnly' is distinct from 'true'
+            and node.node_definition_id in ('prepare-block', 'prepare-synchronized-block', 'persist-block')
+            and decision.user_id = run.user_id
+            and decision.project_id = run.project_id
+            and decision.run_id = run.id
+            and abs(decision.lead_time_ms) <= ${PLAYBACK_BUFFER_SECONDS * 1000}
+            and decision.received_at >= statement_timestamp() - (${PLAYBACK_BUFFER_SECONDS} * interval '1 second')
+        ) listening on true
         where node.status in ('queued', 'retrying')
           and node.available_at <= clock_timestamp()
           and node.attempt_count < node.max_attempts
@@ -293,7 +307,8 @@ export class PostgresWorkflowStepStore {
               and supported.definition_hash = run.definition_hash
               and supported.definition_hash_version = run.definition_hash_version
           )
-        order by node.available_at, node.created_at, node.run_id, node.node_instance_id
+        order by listening.deadline nulls last,
+          node.available_at, node.created_at, node.run_id, node.node_instance_id
         for update of node skip locked
         limit 1
       `;
