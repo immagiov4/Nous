@@ -1,5 +1,6 @@
 import type {
   AnimatedLessonScene,
+  GeometryLessonScene,
   ProportionalLessonScene,
   StudioLessonScene,
 } from './lessonSceneRegistry';
@@ -21,6 +22,23 @@ const PROPORTIONAL_AUTOMATIC_STEP_LIMIT = 12;
 
 // Ported from notes-live-lab/interactive-model.mjs. Scene data never supplies executable formulas.
 const interactionTiming = { stepMs: 2400, wordMs: 250 };
+// Rounded median per-word lead-in from the three nonzero openings in aligned Pack 31.
+const WHITEBOARD_WORD_MS = 560;
+
+type StudioNarrationSource = {
+  narration: string;
+  durationMs?: number;
+  geometryStudio?: GeometryLessonScene['geometryStudio'];
+};
+
+function studioWordMs({ durationMs, geometryStudio }: StudioNarrationSource) {
+  // An explicit duration uses the original word clock for saved scenes.
+  return durationMs === undefined &&
+    geometryStudio?.id === 'diagram' &&
+    geometryStudio.spec.kind === 'whiteboard'
+    ? WHITEBOARD_WORD_MS
+    : interactionTiming.wordMs;
+}
 
 export const interactiveSelectionRules = `Gradual playback is the default.
 To synchronize with words, associate every element with an exact, unique, ordered narration anchor; elements may share an anchor as a group.
@@ -103,7 +121,11 @@ export function studioCueOffset(text: string, { anchor, occurrence }: StudioNarr
   return offset;
 }
 
-export function cueTimes(text: string, cues: readonly Partial<StudioNarrationCue>[]): number[] {
+export function cueTimes(
+  text: string,
+  cues: readonly Partial<StudioNarrationCue>[],
+  wordMs = interactionTiming.wordMs
+): number[] {
   if (typeof text !== 'string' || !text.trim() || !Array.isArray(cues) || !cues.length) {
     throw new Error('Missing narration cues');
   }
@@ -120,7 +142,7 @@ export function cueTimes(text: string, cues: readonly Partial<StudioNarrationCue
     const wordsBefore = text.slice(0, offset).match(/\S+/gu)?.length ?? 0;
     // A quotation can start after punctuation within the same spoken token.
     const insideWord = /\S/u.test(text[offset - 1] ?? '') && /\S/u.test(text[offset] ?? '');
-    return (wordsBefore - Number(insideWord)) * interactionTiming.wordMs;
+    return (wordsBefore - Number(insideWord)) * wordMs;
   });
 }
 
@@ -139,12 +161,8 @@ function proportionalStepCount(scene: ProportionalLessonScene): number {
     : scene.max - scene.initial + 1;
 }
 
-export function studioNarrationDuration(
-  scene: Pick<StudioLessonScene, 'narration' | 'durationMs'>
-) {
-  return (
-    scene.durationMs ?? (scene.narration.match(/\S+/gu)?.length ?? 1) * interactionTiming.wordMs
-  );
+export function studioNarrationDuration(scene: StudioNarrationSource) {
+  return scene.durationMs ?? (scene.narration.match(/\S+/gu)?.length ?? 1) * studioWordMs(scene);
 }
 
 export function studioCueStartsWord(narration: string, offset: number) {
@@ -159,9 +177,11 @@ export function automaticDuration(scene: AnimatedLessonScene): number {
 }
 
 export function studioReaderCues(
-  scene: Pick<StudioLessonScene, 'studioCues' | 'narration'>
+  scene: StudioNarrationSource & Pick<StudioLessonScene, 'studioCues'>
 ): number[] {
-  return scene.studioCues.length ? cueTimes(scene.narration, scene.studioCues) : [];
+  return scene.studioCues.length
+    ? cueTimes(scene.narration, scene.studioCues, studioWordMs(scene))
+    : [];
 }
 
 export function automaticQuantity(scene: ProportionalLessonScene, time: number): number {

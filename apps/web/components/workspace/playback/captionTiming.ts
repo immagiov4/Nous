@@ -25,6 +25,7 @@ interface VisualTimingRequest {
   range?: PlaybackRange | null;
   anchors?: readonly string[];
   anchorRanges?: readonly PlaybackRange[];
+  preferAlignedCues?: boolean;
 }
 
 interface TimingRequest {
@@ -35,6 +36,7 @@ interface TimingRequest {
   events?: readonly PlaybackMotionEvent[];
   itemRanges?: readonly PlaybackRange[];
   visuals?: readonly VisualTimingRequest[];
+  preferAlignedCues?: boolean;
 }
 
 function visualCaptionSpan(
@@ -47,6 +49,16 @@ function visualCaptionSpan(
     return { startMs: cues[0].startMs, endMs: Math.max(...cues.map(cue => cue.endMs)) };
   }
   return anchors ? captionAnchorSpan({ ...timing, anchors }) : undefined;
+}
+
+function prefersNewAlignment(
+  previous: CaptionTimingClock | undefined,
+  current: CaptionTimingClock,
+  request: TimingRequest
+) {
+  const adoptedAlignment = current.aligned && !previous?.aligned;
+  return (index: number) =>
+    adoptedAlignment && (request.preferAlignedCues || request.visuals?.[index]?.preferAlignedCues);
 }
 
 /** Passage-scoped acoustic timing. A new clock refreshes spans before retaining heard boundaries.
@@ -117,21 +129,25 @@ export function createCaptionTiming(speech: string, request: TimingRequest) {
         : captionMotionEvents({ ...timing, events: request.events ?? [] });
       const heardMs = (blockTime ?? current.read().blockTime) * 1000;
       const retain = previous?.seekRevision === current.seekRevision;
+      const prefersAlignedSpan = prefersNewAlignment(previous, current, request);
       let retained = 0;
-      const boundary = (before: number | undefined, next: number) => {
-        if (retain && before !== undefined && before <= heardMs) {
+      const boundary = (before: number | undefined, next: number, keep = retain) => {
+        if (keep && before !== undefined && before <= heardMs) {
           retained++;
           return before;
         }
         return next;
       };
-      spans = spans.map(
-        (span, index) =>
-          span && {
-            startMs: boundary(result.spans[index]?.startMs, span.startMs),
-            endMs: boundary(result.spans[index]?.endMs, span.endMs),
-          }
-      );
+      spans = spans.map((span, index) => {
+        if (!span) return span;
+        // Whiteboard windows and marks switch clocks together when alignment arrives.
+        const keep = retain && !prefersAlignedSpan(index);
+        const before = result.spans[index];
+        return {
+          startMs: boundary(before?.startMs, span.startMs, keep),
+          endMs: boundary(before?.endMs, span.endMs, keep),
+        };
+      });
       events = events.map((event, index) => {
         const before = result.events[index];
         const atMs = boundary(before?.atMs, event.atMs);

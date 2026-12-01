@@ -456,7 +456,7 @@ test.each([
   expect(frame.problems).toEqual([]);
 });
 
-function timingScene(paused: string, anchors: string[], durationMs: number) {
+function timingScene(paused: string, anchors: string[], durationMs?: number) {
   const spec = getBoard();
   return {
     type: 'geometry',
@@ -475,16 +475,15 @@ function timingScene(paused: string, anchors: string[], durationMs: number) {
 }
 
 test.each([
-  { wordsBefore: 8, problems: [] },
-  { wordsBefore: 9, problems: ['dead-stage'] },
-  { wordsBefore: 30, problems: ['dead-stage'] },
-])('checks the blank lead-in before a whiteboard cue after $wordsBefore words', ({
+  { wordsBefore: 10, problems: [] },
+  { wordsBefore: 11, problems: ['dead-stage'] },
+])('checks the estimated title-only lead-in before a whiteboard cue after $wordsBefore words', ({
   wordsBefore,
   problems,
 }) => {
   const text = `${'pausa '.repeat(wordsBefore)}Prima. Seconda. Terza.`;
   expect(
-    checkAlgorithmGeometry(timingScene(text, ['Prima.', 'Seconda.', 'Terza.'], 20_000), phone)
+    checkAlgorithmGeometry(timingScene(text, ['Prima.', 'Seconda.', 'Terza.']), phone)
   ).toEqual(problems);
 });
 

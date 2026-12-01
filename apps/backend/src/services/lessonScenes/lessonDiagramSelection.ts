@@ -661,7 +661,11 @@ async function compileNarratedSpec(
   const { spec, studioCues } = timed;
   if (!studioCues)
     return { feedback: { stage: 'timing', reason: 'Too many visual changes for the narration' } };
-  const narrated = { narration: input.narration, studioCues };
+  const narrated = {
+    narration: input.narration,
+    studioCues,
+    geometryStudio: { id: 'diagram', spec },
+  } satisfies Pick<GeometryLessonScene, 'narration' | 'studioCues' | 'geometryStudio'>;
   if (
     spec.kind === 'whiteboard' &&
     whiteboardHasDeadStage({
