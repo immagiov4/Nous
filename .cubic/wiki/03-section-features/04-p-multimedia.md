@@ -175,7 +175,7 @@ Sources: [packages/shared-types/lessonPlaybackSchema.ts:127-160](https://github.
 
 ## 👁️ Observability
 
-The worker claims narration work by its earliest recorded listening deadline. It uses observations within the existing playback horizon. Work without a recorded deadline keeps its eligibility order. The browser refreshes its estimate before each authenticated dispatch, including retries. The audio page can check for a completed recording while alignment is still queued.
+The worker claims narration work by its earliest recorded listening deadline. It uses observations within the existing playback horizon. Work without a recorded deadline keeps its eligibility order. A queued warmup keeps its recorded position until a new preparation request supplies a listening estimate. The browser refreshes its estimate before each authenticated dispatch, including retries. The audio page can check for a completed recording while alignment is still queued.
 
 The general diagram reader checks each narrated pose at the supported viewport sizes. Circle, curve, ray and arrow geometry comes from its stored specification. Drawings count crossings in stage coordinates and reject off-stage geometry before sampling strokes. Structured boards check 8 px of inner padding and require the board to span at least 80% of one stage dimension. Playback uses the saved cues and the existing catalog fallback when the board cannot fit. A clipped playback window shows earlier cues in their settled state and starts each remaining stroke at its cue. The plane and whiteboard forms are opt-in and use the same versioned diagram contract.
 
