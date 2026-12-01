@@ -53,7 +53,8 @@ const entityId = z
   .string()
   .regex(/^[a-z][a-z0-9-]*$/u)
   .max(24);
-const compactBoard = z.strictObject({
+const MAX_COMPOSITE_BOARD_ENTITIES = 12;
+const boardDraft = z.strictObject({
   kind: z.literal('whiteboard'),
   title: label,
   entities: z
@@ -65,8 +66,7 @@ const compactBoard = z.strictObject({
         anchor: z.string().min(1),
       })
     )
-    .min(2)
-    .max(4),
+    .min(2),
   relations: z
     .array(
       z.strictObject({
@@ -77,8 +77,14 @@ const compactBoard = z.strictObject({
         anchor: z.string().min(1).optional(),
       })
     )
-    .min(1)
-    .max(3),
+    .min(1),
+});
+const compactBoard = boardDraft.extend({
+  entities: boardDraft.shape.entities.max(4),
+  relations: boardDraft.shape.relations.max(3),
+});
+const compositeBoard = boardDraft.extend({
+  entities: boardDraft.shape.entities.max(MAX_COMPOSITE_BOARD_ENTITIES),
 });
 const proposal = z.discriminatedUnion('route', [
   z.strictObject({
@@ -92,7 +98,9 @@ const proposal = z.discriminatedUnion('route', [
   }),
 ]);
 const valueProposal = z.discriminatedUnion('route', [
-  proposal.options[0],
+  proposal.options[0].extend({
+    spec: z.discriminatedUnion('kind', [compositeBoard, WhiteboardDrawingSpecSchema]),
+  }),
   proposal.options[1].extend({
     reason: z.enum([
       ...proposal.options[1].shape.reason.options,
@@ -117,7 +125,7 @@ const rootedPathGuide =
   'The rootedPathCandidate hint identifies a pattern the graph planner supports. Select graph if the passage affirms that rooted parent chain. Read the surrounding text for quotes, corrections and negation before claiming it.';
 
 const extractionDetails = [
-  'For whiteboard give two to four short entity labels and one to three relations among them; code chooses the layout, order and timing. For example, replace a long noun phrase with a two-word label. Copy quantities, addresses, specific names and formulas accurately. List each displayed code or device identifier in identifiers. Keep every identifier complete and exact. Choose a short title without clipping a word. Labels may paraphrase or translate ordinary terms.',
+  'Code chooses the whiteboard layout, order and timing. For example, replace a long noun phrase with a two-word label. Copy quantities, addresses, specific names and formulas accurately. List each displayed code or device identifier in identifiers. Keep every identifier complete and exact. Choose a short title without clipping a word. Labels may paraphrase or translate ordinary terms.',
   'Select arrow for stated direction, association for a nondirectional relationship, and contains from container to member. Captions are optional. On contains, use a caption only for a quantity attached to that membership, such as a duration. Choose a compact English iconConcept by meaning or omit it. If plane drawing is more helpful, use drawing for its geometry with illustrative grid coordinates. Show an example only if the passage states one.',
   'For each whiteboard entity, use anchor to quote the exact words at its first spoken reference in narration, even if the spoken words differ from its label. Start on the first word of the reference. The quotation must occur exactly once in narration. If it repeats, extend it with following words to identify the first mention. If an entity is never specifically named, copy the anchor of the nearest named entity it belongs with. Never quote a general introduction to reveal a specific entity. For an arrow or association, quote the first spoken reference to the relationship or its caption. For containment, the layout shows membership and only a quantitative caption can have its own cue. If narration names that quantity, quote the words that state it. Omit a relation anchor only when there is no separate spoken reference for its connector or caption, so it appears with its participating entities.',
   'Leave photos, physical appearance, anatomy, geographic maps and artwork to images. If imageUnavailable is true, the image attempt already failed and you may draw a supported relationship without inventing appearance. Leave a plain list, a single chain of steps, or an attribute comparison to the catalog. Avoid inventing facts or values. If feedback is present, correct that issue in the new proposal; the earlier draft is discarded.',
@@ -131,14 +139,15 @@ const reviewGuide = [
 ].join(' ');
 
 const compositeWhiteboardGuide = [
-  'Use the whiteboard when the central teaching point needs grouping and relationships in the same view. Show a meaningful group boundary as well as a flow or relationship between groups, between their members, or between a group member and an entity outside it. A container with only internal links, a hierarchy by itself, and an unrelated box drawn around a flow do not qualify.',
+  'Use the whiteboard when someone needs to see several parts of the mechanism together. Typical cases show two or more meaningful groups, their members and relations across the groups, or a multi-step flow that crosses a group boundary and passes through its members. Show how membership and the relationships each contribute to the explanation. For example, show what appears to stay in one place to an observer alongside what actually moves between hosts.',
+  'Reject the board if a single sentence or an existing form conveys the same teaching point equally well, regardless of the number of groups. A box around the parts of a payment followed by an arrow to the recipient adds no more than a sentence naming the parts and who receives them. One arrow between the only member of each of two groups usually states a single relationship. A container with only internal links and a box drawn around an ordinary flow also fail.',
   'A spatial drawing can qualify when relative positions, directions, or shapes carry the teaching point, as in a floor plan or an arrangement with a meaningful inside, outside, or crossing. Laying out a flowchart in two dimensions does not make it spatial. A change across beats qualifies only when it shows the combined or spatial structure.',
   'Use an existing form whenever it can convey the same point: flowchart for a simple flow, a two-way decision, a single fork or convergence, or a simple loop; guided path or stack for steps; tree for a hierarchy; comparison or matrix for attributes. This applies even when the branch or convergence shows a real relationship. Preserve specialist and image routing.',
 ].join(' ');
 
-const visualValueReviewGuide = `Judge addsMeaning independently of factual support. Identify the central teaching point and apply these criteria to the actual drawing. ${compositeWhiteboardGuide} Answer false when the arrangement adds no such information or when an existing form would work as well. Do not supply missing structure from the narration.`;
+const visualValueReviewGuide = `Judge addsMeaning independently of factual support. Identify the central teaching point and apply these criteria to the actual drawing. ${compositeWhiteboardGuide} Set addsMeaning to false if a sentence or an existing form communicates the same point equally well. Consider only relationships and group memberships actually visible in the drawing.`;
 
-const visualValueGuide = `${compositeWhiteboardGuide} Otherwise return route other: existing-form for a flow or hierarchy handled by the catalog, list-or-comparison for plain lists, steps or comparisons, no-visual-value when the passage has no useful visual structure, and unsupported when useful structure cannot be drawn faithfully. A repair may also decline.`;
+const visualValueGuide = `${compositeWhiteboardGuide} For a composite whiteboard, draw the necessary entities and relationships, up to ${MAX_COMPOSITE_BOARD_ENTITIES} entities including the group boxes. Use the shortest accurate labels and captions that make sense on a phone. Preserve distinct groups and cross-group flows when the teaching point needs them. Keep containment shallow where the extra boundary adds no meaning. On a layout repair, shorten captions, omit icons and remove incidental material while retaining each part of the mechanism. If the combined mechanism still cannot fit, use another route. Return route other: existing-form when a catalog visual works equally well, list-or-comparison for plain lists, steps or comparisons, no-visual-value when a sentence works equally well and no visual helps, and unsupported when useful structure cannot be drawn faithfully.`;
 
 type DiagramRequest = {
   section: string;
@@ -319,9 +328,9 @@ function drawingNarrationCues(narration: string, count: number): StudioNarration
   });
 }
 
-type CompactBoard = z.infer<typeof compactBoard>;
+type BoardDraft = z.infer<typeof boardDraft>;
 
-function relationBeatId(index: number, kind: CompactBoard['relations'][number]['kind']) {
+function relationBeatId(index: number, kind: BoardDraft['relations'][number]['kind']) {
   return kind === 'contains' ? `note_${index}` : `edge_${index}`;
 }
 
@@ -348,7 +357,7 @@ function boardTiming(narration: string, anchor: string, field: string): BoardTim
 }
 
 function relationTiming(
-  relation: CompactBoard['relations'][number],
+  relation: BoardDraft['relations'][number],
   timings: ReadonlyMap<string, BoardTiming>,
   narration: string,
   field: string
@@ -365,7 +374,7 @@ function relationTiming(
 
 function scheduleBoard(
   spec: WhiteboardSpec,
-  proposal: CompactBoard,
+  proposal: BoardDraft,
   narration: string
 ): NarratedDiagram | { feedback: Feedback } {
   const timings = new Map<string, BoardTiming>();
@@ -412,7 +421,7 @@ function orderedNodes(nodes: WhiteboardSpec['nodes']) {
 }
 
 function compileBoard(
-  spec: z.infer<typeof compactBoard>,
+  spec: BoardDraft,
   parent: ReadonlyMap<string, string>,
   icons: ReadonlyMap<string, string>
 ): WhiteboardSpec | undefined {
@@ -466,7 +475,7 @@ function compileBoard(
   };
 }
 
-function collectContainmentParents(spec: z.infer<typeof compactBoard>) {
+function collectContainmentParents(spec: BoardDraft) {
   const parents = new Map<string, string>();
   for (const [index, relation] of spec.relations.entries()) {
     if (relation.kind !== 'contains') continue;
@@ -865,7 +874,7 @@ async function extractLessonDiagram(
   const schema = input.requireWhiteboardValue ? valueProposal : proposal;
   const system = input.requireWhiteboardValue
     ? `${visualValueGuide} ${extractionDetails}`
-    : `Draw one real relation that helps explain the central teaching point in the passage. ${extractionDetails}`;
+    : `Draw one real relation that helps explain the central teaching point in the passage. For whiteboard give two to four short entity labels and one to three relations among them; ${extractionDetails}`;
   for (const request of ['lesson_whiteboard_extraction', 'lesson_whiteboard_repair']) {
     const result = await requestOutput(
       input,

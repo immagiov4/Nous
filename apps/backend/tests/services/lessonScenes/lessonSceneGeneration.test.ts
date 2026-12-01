@@ -823,6 +823,152 @@ test.each([
   ).resolves.toMatchObject({ kind: 'invalid' });
 });
 
+test.each([
+  { names: ['Ada', 'Ivo', 'Eva', 'Ugo'], keepsBoard: true },
+  {
+    names: [
+      'Guardia del deposito centrale',
+      'Addetta al controllo qualità',
+      'Responsabile della distribuzione',
+      'Supervisore delle spedizioni',
+      'Contabile del magazzino',
+      'Operatrice della logistica',
+      'Tecnico delle apparecchiature',
+      'Addetta alla ricezione',
+      'Referente per i resi',
+      'Responsabile della sicurezza',
+    ],
+    keepsBoard: false,
+  },
+])('requires a larger whiteboard to fit the phone ($keepsBoard)', async ({ names, keepsBoard }) => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const [first, second, third, fourth] = names;
+  const passage = `Officina e Archivio collaborano. Le postazioni sono ${names.join(', ')}. ${first} invia un modulo a ${second} e ${third} invia una copia a ${fourth}.`;
+  const members = names.map((label, index) => ({
+    id: `desk-${index}`,
+    label,
+    anchor: index === names.length - 1 ? `${label}. ${first}` : `${label},`,
+  }));
+  const draft = {
+    route: 'diagram',
+    spec: {
+      kind: 'whiteboard',
+      title: 'Trasmissione',
+      entities: [
+        { id: 'workshop', label: 'Officina', anchor: 'Officina' },
+        { id: 'archive', label: 'Archivio', anchor: 'Archivio' },
+        ...members,
+      ],
+      relations: [
+        ...members.map(({ id }, index) => ({
+          from: index % 2 === 0 ? 'workshop' : 'archive',
+          to: id,
+          kind: 'contains',
+        })),
+        { from: 'desk-0', to: 'desk-1', kind: 'arrow' },
+        { from: 'desk-2', to: 'desk-3', kind: 'arrow' },
+      ],
+    },
+  };
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce(
+      keepsBoard
+        ? { supported: true, addsMeaning: true }
+        : { route: 'other', reason: 'unsupported' }
+    )
+    .mockResolvedValueOnce(sceneDraft(passage));
+
+  const result = await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: passage,
+    studioNarration: passage,
+    requireWhiteboardValue: true,
+  });
+
+  if (keepsBoard) {
+    expect(result).toMatchObject({
+      kind: 'scene',
+      scene: {
+        geometryStudio: {
+          id: 'diagram',
+          spec: {
+            kind: 'whiteboard',
+            nodes: expect.arrayContaining(members.map(({ id }) => expect.objectContaining({ id }))),
+          },
+        },
+      },
+    });
+    expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
+  } else {
+    expect(result).toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+    expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject(
+      { stage: 'geometry', field: 'compactPhoneInline' }
+    );
+    expect(whiteboardRoles().slice(1)).toEqual([
+      'lesson_whiteboard_extraction',
+      'lesson_whiteboard_repair',
+      'lesson_scene',
+    ]);
+  }
+}, 30_000);
+
+test('keeps the cluster view and the process migration in one readable diagram', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage =
+    "Un cluster MOSIX appare come una sola macchina per l'applicazione. Il processo parte dal nodo di origine e può migrare su un altro nodo.";
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({
+      route: 'diagram',
+      identifiers: ['MOSIX'],
+      spec: {
+        kind: 'whiteboard',
+        title: 'Migrazione MOSIX',
+        entities: [
+          { id: 'cluster', label: 'Cluster', anchor: 'Un cluster MOSIX' },
+          { id: 'origin', label: 'Nodo A', anchor: 'nodo di origine' },
+          { id: 'destination', label: 'Nodo B', anchor: 'un altro nodo' },
+          { id: 'view', label: 'Una macchina', anchor: 'una sola macchina' },
+        ],
+        relations: [
+          { from: 'cluster', to: 'origin', kind: 'contains' },
+          { from: 'cluster', to: 'destination', kind: 'contains' },
+          { from: 'origin', to: 'destination', kind: 'arrow', label: 'Migra' },
+          { from: 'cluster', to: 'view', kind: 'association', label: 'Vista app' },
+        ],
+      },
+    })
+    .mockResolvedValueOnce({ supported: true, addsMeaning: true });
+
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+      requireWhiteboardValue: true,
+    })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: {
+      geometryStudio: {
+        id: 'diagram',
+        spec: {
+          nodes: expect.arrayContaining([
+            expect.objectContaining({ id: 'origin', parent: 'cluster' }),
+            expect.objectContaining({ id: 'destination', parent: 'cluster' }),
+          ]),
+          links: [
+            expect.objectContaining({ from: 'origin', to: 'destination', arrow: true }),
+            expect.objectContaining({ from: 'cluster', to: 'view', arrow: false }),
+          ],
+        },
+      },
+    },
+  });
+});
+
 test('keeps narration when a whiteboard handoff has no available visual form', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   generateStructuredOutputMock
