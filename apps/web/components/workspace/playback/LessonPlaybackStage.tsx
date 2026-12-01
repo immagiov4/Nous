@@ -731,6 +731,7 @@ function PlaybackPassage({
   ]);
   const needsVisual = visualCandidates.length === 0 && !visualTimeline?.length;
   const { projectId, activeSectionId: sectionId } = content;
+  const { id: blockId, speech: blockSpeech } = block;
   const deferVisual = useRef(deferNewVisual);
   useLayoutEffect(() => {
     deferVisual.current = deferNewVisual;
@@ -741,7 +742,10 @@ function PlaybackPassage({
     const { signal } = controller;
     void import('../../../services/openrouter/lesson/lessonPlaybackVisualClient.ts')
       .then(({ prepareLessonPlaybackVisual }) =>
-        prepareLessonPlaybackVisual({ projectId, sectionId, block, lessonKey }, signal)
+        prepareLessonPlaybackVisual(
+          { projectId, sectionId, block: { id: blockId, speech: blockSpeech }, lessonKey },
+          signal
+        )
       )
       .then(
         prepared => {
@@ -752,7 +756,7 @@ function PlaybackPassage({
         }
       );
     return () => controller.abort();
-  }, [requestMissingVisual, needsVisual, projectId, sectionId, block, lessonKey]);
+  }, [requestMissingVisual, needsVisual, projectId, sectionId, blockId, blockSpeech, lessonKey]);
   const visualProjection = JSON.stringify(visualCandidates, (_key, value: unknown) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(

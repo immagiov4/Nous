@@ -23,7 +23,7 @@ export const prepareLessonPlaybackVisual = async (
   target: {
     projectId: string;
     sectionId: string;
-    block: LessonPlaybackBlock;
+    block: Pick<LessonPlaybackBlock, 'id' | 'speech'>;
     lessonKey?: string;
   },
   signal = prepareWithoutCancellation

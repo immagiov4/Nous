@@ -961,6 +961,30 @@ test('retains an available generated image without requesting visual preparation
   expect(prepareLessonPlaybackVisual).not.toHaveBeenCalled();
 });
 
+test('keeps waiting for a visual when the same passage receives word alignment', async () => {
+  const speech = 'DNS trova il controller.';
+  const sources = [{ type: 'markdown' as const, markdown: speech }];
+  const block = segmentLessonPlayback(sources)[0];
+  const content = {
+    projectId: 'project',
+    activeSectionId: 'section',
+    activeSectionAssetsById: {},
+    sectionContentBlocks: sources,
+    isDarkMode: false,
+  } as WorkspaceReaderContentModel;
+  const props = { lessonKey: 'lesson-key', block, content, duration: 10, time: 4 };
+  vi.mocked(prepareLessonPlaybackVisual).mockReturnValue(new Promise(() => {}));
+  const { rerender } = render(<LessonPlaybackStage {...props} />);
+  await waitFor(() => expect(prepareLessonPlaybackVisual).toHaveBeenCalledOnce());
+  const signal = vi.mocked(prepareLessonPlaybackVisual).mock.calls[0][1];
+  const alignment = { status: 'aligned' as const, onsets: [0, 1, 2, 3] };
+  await act(async () => {
+    rerender(<LessonPlaybackStage {...props} block={{ ...block }} alignment={alignment} />);
+  });
+  expect(signal?.aborted).toBe(false);
+  expect(prepareLessonPlaybackVisual).toHaveBeenCalledOnce();
+});
+
 test.each([
   'missing',
   'quote',
