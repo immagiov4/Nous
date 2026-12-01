@@ -49,19 +49,17 @@ export const prepareLessonPlayback = async (
     lessonKey: string;
     voice: string;
     visualOnly?: boolean;
-    decision?: PlaybackDecision;
+    decision?: () => PlaybackDecision | undefined;
   },
   signal?: AbortSignal,
   beforeSend?: () => void
 ) => {
+  const headers = new Headers({ 'Content-Type': 'application/json' });
   const response = await fetchWithSupabaseAuth(
     `${playbackUrl(target)}/blocks/${encodeURIComponent(target.blockId)}/prepare`,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(target.decision ? { [PLAYBACK_DECISION_HEADER]: JSON.stringify(target.decision) } : {}),
-      },
+      headers,
       body: JSON.stringify({
         lessonKey: target.lessonKey,
         voice: target.voice,
@@ -69,7 +67,14 @@ export const prepareLessonPlayback = async (
       }),
       signal,
     },
-    { beforeSend }
+    {
+      beforeSend() {
+        beforeSend?.();
+        const decision = target.decision?.();
+        if (decision) headers.set(PLAYBACK_DECISION_HEADER, JSON.stringify(decision));
+        else headers.delete(PLAYBACK_DECISION_HEADER);
+      },
+    }
   );
   if (!response.ok) throw new LessonPlaybackRequestError(response.status);
   const parsed = PrepareLessonPlaybackResponseSchema.safeParse(

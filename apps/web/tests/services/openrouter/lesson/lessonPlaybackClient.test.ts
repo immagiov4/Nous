@@ -48,8 +48,9 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 test('retains the active visual-only mode when an audio request joins it', async () => {
-  fetchMock.mockResolvedValueOnce(
-    new Response(
+  fetchMock.mockImplementationOnce(async (_url, _init, options) => {
+    options.beforeSend?.();
+    return new Response(
       JSON.stringify({
         runId: 'run',
         blockId: 'block',
@@ -57,8 +58,8 @@ test('retains the active visual-only mode when an audio request joins it', async
         created: false,
         visualOnly: true,
       })
-    )
-  );
+    );
+  });
   const decision = {
     sessionId: 'd66d0827-550f-4e42-8592-9075166a26f9',
     epoch: 1,
@@ -75,15 +76,48 @@ test('retains the active visual-only mode when an audio request joins it', async
       blockId: 'block',
       lessonKey: 'a'.repeat(64),
       voice: 'Kore',
-      decision,
+      decision: () => decision,
     })
   ).toMatchObject({ runId: 'run', visualOnly: true });
   const [url, init] = fetchMock.mock.calls[0];
   expect(url).toBe(
     'http://localhost:3301/api/projects/project/sections/section/playback/blocks/block/prepare'
   );
-  expect(JSON.parse(init.headers['x-nous-playback-decision'])).toEqual(decision);
+  expect(JSON.parse(new Headers(init.headers).get('x-nous-playback-decision') ?? '')).toEqual(
+    decision
+  );
   expect(JSON.parse(init.body)).toEqual({ lessonKey: 'a'.repeat(64), voice: 'Kore' });
+});
+
+test('samples the remaining listening time before each authenticated dispatch', async () => {
+  const leadTimes: number[] = [];
+  let leadTimeMs = 5000;
+  fetchMock.mockImplementationOnce(async (_url, init, options) => {
+    for (const remainingMs of [5000, 2000]) {
+      leadTimeMs = remainingMs;
+      options.beforeSend?.();
+      const decision = new Headers(init.headers).get('x-nous-playback-decision');
+      if (decision) leadTimes.push(JSON.parse(decision).leadTimeMs);
+    }
+    return new Response(JSON.stringify({ runId: 'run', blockId: 'block', voice: 'Kore' }));
+  });
+  await prepareLessonPlayback({
+    projectId: 'project',
+    sectionId: 'section',
+    blockId: 'block',
+    lessonKey: 'a'.repeat(64),
+    voice: 'Kore',
+    decision: () => ({
+      sessionId: 'd66d0827-550f-4e42-8592-9075166a26f9',
+      epoch: 1,
+      blockIndex: 2,
+      leadTimeMs,
+      horizonSeconds: 60,
+      concurrency: 3,
+      queueWaitMs: 250,
+    }),
+  });
+  expect(leadTimes).toEqual([5000, 2000]);
 });
 
 test.each([

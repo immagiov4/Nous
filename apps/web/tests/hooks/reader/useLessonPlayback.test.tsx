@@ -1420,7 +1420,8 @@ test('an underrun waits for the existing preparation and resumes at the next cli
   });
   const decision = vi
     .mocked(prepareLessonPlayback)
-    .mock.calls.find(([request]) => request.blockId === '2')?.[0].decision;
+    .mock.calls.find(([request]) => request.blockId === '2')?.[0]
+    .decision?.();
   expect(decision).toMatchObject({
     sessionId: expect.any(String),
     epoch: expect.any(Number),

@@ -190,6 +190,18 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       await Promise.all([duringRenewal.renewal, duringRenewal.claim]);
       expect(duringRenewal.beforeUnlock?.runId).toBe(unblocked);
 
+      const afterAttemptMaintenance = await start(context, 17, 0);
+      const duringAttemptMaintenance = await sql.begin(async transaction => {
+        await transaction`lock table public.workflow_node_attempts in share mode`;
+        const claim = claimNext(4);
+        const renewed = claim.then(() => store.steps.heartbeat({ claim: active, leaseMs: 60_000 }));
+        const beforeUnlock = await Promise.race([renewed, Bun.sleep(2000).then(() => null)]);
+        return { claim, renewed, beforeUnlock };
+      });
+      await Promise.all([duringAttemptMaintenance.claim, duringAttemptMaintenance.renewed]);
+      expect(duringAttemptMaintenance.beforeUnlock?.status).toBe('renewed');
+      expect((await claimNext(4))?.runId).toBe(afterAttemptMaintenance);
+
       const joining = await start(context, 14, 0);
       await sql.begin(async transaction => {
         await transaction`delete from public.lesson_playback_decisions where run_id = ${joining}`;

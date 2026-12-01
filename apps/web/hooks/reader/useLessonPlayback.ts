@@ -227,10 +227,14 @@ async function submitPreparation(
   const request = () => {
     requestSignal = listener.signal;
     requestSignal.throwIfAborted();
-    return prepareLessonPlayback({ ...target, decision: listener.decision() }, undefined, () => {
-      requestSignal = listener.signal;
-      requestSignal.throwIfAborted();
-    });
+    return prepareLessonPlayback(
+      { ...target, decision: () => listener.decision() },
+      undefined,
+      () => {
+        requestSignal = listener.signal;
+        requestSignal.throwIfAborted();
+      }
+    );
   };
   let response = await request();
   while ('runId' in response || requestSignal !== listener.signal) {

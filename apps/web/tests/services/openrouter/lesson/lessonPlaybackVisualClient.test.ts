@@ -71,7 +71,9 @@ test('shares visual-only work across consumers and returns the persisted scene a
     concurrency: 3,
     queueWaitMs: expect.any(Number),
   };
-  expect(prepare.mock.calls.map(([request]) => request)).toEqual([
+  expect(
+    prepare.mock.calls.map(([request]) => ({ ...request, decision: request.decision?.() }))
+  ).toEqual([
     {
       projectId: 'project',
       sectionId: 'section',

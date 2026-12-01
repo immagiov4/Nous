@@ -57,7 +57,7 @@ export const prepareLessonPlaybackVisual = async (
       voice: DEFAULT_TTS_VOICE,
       visualOnly: true,
       decision: sessionId
-        ? {
+        ? () => ({
             sessionId,
             epoch: 0,
             blockIndex: playback.blocks.indexOf(block),
@@ -65,7 +65,7 @@ export const prepareLessonPlaybackVisual = async (
             horizonSeconds: 0,
             concurrency: PLAYBACK_PREPARATION_CONCURRENCY,
             queueWaitMs: performance.now() - queuedAt,
-          }
+          })
         : undefined,
     };
     const submit = () => {
