@@ -7,7 +7,12 @@ import {
 } from '@shared/lessonStudios/diagram';
 import { citeDiagramText } from '@shared/lessonStudios/diagramEvidence';
 import { planDiagram } from '@shared/lessonStudios/diagramPlan';
-import { countRouteCrossings } from '@shared/lessonStudios/diagramRoute';
+import {
+  connectorArrowhead,
+  connectorRoute,
+  countRouteCrossings,
+  routeTouchesBox,
+} from '@shared/lessonStudios/diagramRoute';
 import {
   type DiagramDraft,
   type DiagramSpec,
@@ -612,6 +617,99 @@ test('stacks two paths into the same box even when one path has an extra step', 
     expect(ada.at[1] + ada.height).toBeLessThan(dario.at[1]);
     expect(Math.max(ada.at[0] + ada.width, dario.at[0] + dario.width)).toBeLessThan(bruno.at[0]);
   }
+});
+
+test('draws a fork with an extra connection between its branches', () => {
+  const spec = getBoard();
+  spec.nodes.push({ id: 'carla', label: 'Carla', shape: 'box' });
+  spec.links.push(
+    { id: 'branch', from: 'ada', to: 'carla', arrow: true },
+    { id: 'followup', from: 'bruno', to: 'carla', arrow: true }
+  );
+  spec.beats = [...spec.nodes, ...spec.links].map(({ id }) => ({ kind: 'reveal', target: id }));
+  for (const viewport of Object.values(diagramViewports)) {
+    const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1);
+    expect(frame.problems).toEqual([]);
+    expect(frame.surface.children.filter(node => node.data.diagramPart === 'arrow')).toHaveLength(
+      3
+    );
+    const placements = layoutWhiteboard(spec, viewport);
+    expect(placements.get('bruno')?.at[1]).not.toBe(placements.get('carla')?.at[1]);
+  }
+});
+
+test('keeps a visible caption clear of a connection that has yet to appear', () => {
+  const spec = getBoard();
+  spec.links[0].label = 'Delivery';
+  spec.links.push({ ...spec.links[0], id: 'later', label: 'Review' });
+  spec.beats.push({ kind: 'reveal', target: 'later' });
+  const early = renderDiagramFrame(spec, phone, spec.beats.length - 2, 1);
+  expect(early.surface.children.some(node => node.textContent === 'Delivery')).toBe(true);
+  expect(early.problems).toEqual([]);
+  const late = renderDiagramFrame(spec, phone, spec.beats.length - 1, 1);
+  expect(late.problems).toContain('label-placement');
+});
+
+test('reports an intersection only after both crossing arrows appear', () => {
+  const spec = getBoard();
+  spec.nodes.push(
+    { id: 'carla', label: 'Carla', shape: 'box' },
+    { id: 'dario', label: 'Dario', shape: 'box' }
+  );
+  spec.links.push({ id: 'review', from: 'carla', to: 'dario', arrow: true });
+  spec.beats = [...spec.nodes, ...spec.links].map(({ id }) => ({ kind: 'reveal', target: id }));
+  const viewport = diagramViewports.briefDesktop;
+  const placements = layoutWhiteboard(spec, viewport);
+  for (const [id, at] of [
+    ['ada', [25, 30]],
+    ['bruno', [235, 130]],
+    ['carla', [25, 130]],
+    ['dario', [235, 30]],
+  ] as const) {
+    const box = placements.get(id);
+    if (!box) throw new Error('Expected each endpoint');
+    Object.assign(box, { at, width: 75, height: 40, headingHeight: 40, scale: 1, iconSize: 0 });
+  }
+  const early = renderDiagramFrame(spec, viewport, 4, 1, {}, placements);
+  const late = renderDiagramFrame(spec, viewport, 5, 1, {}, placements);
+  expect(early.crossings).toBe(0);
+  expect(late.crossings).toBe(1);
+});
+
+test('routes around a box that is only in the way of the arrowhead', () => {
+  const from = { left: 10, top: 40, right: 40, bottom: 60 };
+  const to = { left: 130, top: 40, right: 160, bottom: 60 };
+  const blocker = { left: 123, top: 54, right: 125, bottom: 56 };
+  const stage = { left: 0, top: 0, right: 180, bottom: 100 };
+  const straight = connectorRoute(from, to, { stage, obstacles: [], existing: [], arrow: true });
+  if (!straight) throw new Error('Expected an unobstructed route');
+  expect(routeTouchesBox(straight, blocker, 2)).toBe(false);
+  expect(routeTouchesBox(connectorArrowhead(straight), blocker, 2)).toBe(true);
+  const detour = connectorRoute(from, to, {
+    stage,
+    obstacles: [blocker],
+    existing: [],
+    arrow: true,
+  });
+  if (!detour) throw new Error('Expected a clear route around the box');
+  expect(routeTouchesBox(detour, blocker, 2)).toBe(false);
+  expect(routeTouchesBox(connectorArrowhead(detour), blocker, 2)).toBe(false);
+  expect(connectorArrowhead(detour)[1]).toEqual([to.left, 50]);
+});
+
+test('draws a sketched connector with its endpoints anchored to the boxes', () => {
+  const spec = getBoard();
+  const viewport = diagramViewports.wideDesktop;
+  const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1);
+  const shaft = frame.surface.children.find(node => node.data.diagramPart === 'arrow');
+  if (!shaft) throw new Error('Expected the connector');
+  const [segment] = vectorPath(shaft).getParts();
+  const drifts = [0.25, 0.5, 0.75].map(fraction =>
+    Math.abs(segment.getPointAtLength(segment.length * fraction).y - segment.start.y)
+  );
+  expect(segment.end.y).toBeCloseTo(segment.start.y, 0);
+  expect(Math.max(...drifts)).toBeGreaterThan(0.01);
+  expect(frame.problems).toEqual([]);
 });
 
 test('draws a saved fork inside its common region', () => {

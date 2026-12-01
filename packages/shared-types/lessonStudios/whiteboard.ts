@@ -365,30 +365,31 @@ function paintNodes(
 
 function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
   const { paint, stageBounds, state, reserved, boxes, anchors, problems, routes } = frame;
-  const planned = links.map(link => {
-    const from = boxes.get(link.from);
-    const to = boxes.get(link.to);
-    if (!from || !to) return { link, path: undefined, obstacles: [] };
-    // A shared region may contain the whole connector. Its border must stay clear.
-    const otherBoxes = [...boxes.values()].filter(box => box !== from && box !== to);
-    const shared = otherBoxes.filter(box => stageContains(box, from) && stageContains(box, to));
-    const obstacles = otherBoxes.filter(box => !shared.includes(box));
-    const headers = reserved.filter(box => !stageContains(from, box) && !stageContains(to, box));
-    const path = connectorRoute(from, to, {
-      stage: intersectBounds(stageBounds, shared),
-      obstacles: [...obstacles, ...headers],
-      existing: routes,
-      arrow: link.arrow,
+  const planned = links
+    .filter(link => state.revealed.has(link.id))
+    .map(link => {
+      const from = boxes.get(link.from);
+      const to = boxes.get(link.to);
+      if (!from || !to) return { link, path: undefined, obstacles: [] };
+      // A shared region may contain the whole connector. Its border must stay clear.
+      const otherBoxes = [...boxes.values()].filter(box => box !== from && box !== to);
+      const shared = otherBoxes.filter(box => stageContains(box, from) && stageContains(box, to));
+      const obstacles = otherBoxes.filter(box => !shared.includes(box));
+      const headers = reserved.filter(box => !stageContains(from, box) && !stageContains(to, box));
+      const path = connectorRoute(from, to, {
+        stage: intersectBounds(stageBounds, shared),
+        obstacles: [...obstacles, ...headers],
+        existing: routes,
+        arrow: link.arrow,
+      });
+      if (path) routes.push(path);
+      return { link, path, obstacles };
     });
-    if (path) routes.push(path);
-    return { link, path, obstacles };
-  });
   const heads = new Map<Route, Route>();
   for (const { link, path } of planned) {
     if (path && link.arrow) heads.set(path, connectorArrowhead(path));
   }
   for (const { link, path, obstacles } of planned) {
-    if (!state.revealed.has(link.id)) continue;
     const area = path && midpointArea(path);
     if (!path || !area) {
       problems.add('connector-placement');

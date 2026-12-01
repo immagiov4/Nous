@@ -77,8 +77,13 @@ export function diagramInk(surface: VectorNode) {
     roughness: 1.12,
     strokeWidth: 1.5,
   });
-  // Match the exact polyline checked by the whiteboard router.
-  const connectorStroke = () => ({ ...stroke(accent), roughness: 0, disableMultiStroke: true });
+  // Anchor the tips and bound the jitter inside the clearance reserved by the router.
+  const connectorStroke = () => ({
+    ...stroke(accent),
+    maxRandomnessOffset: BOX_RANDOMNESS_OFFSET,
+    bowing: 0,
+    preserveVertices: true,
+  });
 
   function label(
     value: string,

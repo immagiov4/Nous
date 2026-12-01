@@ -222,11 +222,18 @@ export function connectorRoute(
     const sign = Math.sign(end[axis] - start[axis]);
     return [wingA, wingB].every(wing => sign * (end[axis] - wing[axis]) > 0) && clearsBoxes(head);
   };
-  let candidates = [tips, bend].filter(valid);
+  const primary = [tips, bend];
+  let candidates = primary.filter(valid);
   if (!candidates.length) {
-    const blockers = obstacles.filter(box => routeTouchesBox(tips, box, CONNECTOR_CLEARANCE));
-    if (blockers.length)
-      candidates = detourRoutes(tips, Boolean(horizontal), blockers).filter(valid);
+    candidates = primary.flatMap(route => {
+      const head = arrow ? connectorArrowhead(route) : undefined;
+      const blockers = obstacles.filter(
+        box =>
+          routeTouchesBox(route, box, CONNECTOR_CLEARANCE) ||
+          (head && routeTouchesBox(head, box, CONNECTOR_CLEARANCE))
+      );
+      return blockers.length ? detourRoutes(tips, Boolean(horizontal), blockers).filter(valid) : [];
+    });
   }
   const score = (route: ConnectorRoute) => ({
     route,

@@ -184,6 +184,18 @@ function rankForkGroups(prerequisites: Map<string, Set<string>>) {
 function forkColumns(spec: BoardRelations) {
   const forks = findForks(spec);
   if (!forks.length) return undefined;
+  const all = columnsForForks(spec, forks);
+  if (all.length > 1) return all;
+  // An edge between branches may also form a second fork with the opposite hub.
+  // Keep the first viable fork when the two sets of constraints cannot share a layout.
+  for (const fork of forks) {
+    const columns = columnsForForks(spec, [fork]);
+    if (columns.length > 1) return columns;
+  }
+  return [];
+}
+
+function columnsForForks(spec: BoardRelations, forks: string[][]) {
   // Rank whole sets of sibling branches so a shorter path can join a longer one at a fan-in.
   const groups = groupForkBranches(spec.nodes, forks);
   if (!groups) return [];
@@ -193,7 +205,7 @@ function forkColumns(spec: BoardRelations) {
     const to = groups.get(link.to);
     const predecessors = to && prerequisites.get(to);
     if (!from || !predecessors) return [];
-    predecessors.add(from);
+    if (from !== to) predecessors.add(from);
   }
   const ranks = rankForkGroups(prerequisites);
   if (!ranks) return [];

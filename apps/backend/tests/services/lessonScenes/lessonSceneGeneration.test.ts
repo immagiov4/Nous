@@ -173,13 +173,9 @@ const compactWhiteboard = () => ({
 
 test('repairs an unplaceable whiteboard fork and returns the catalog when it still cannot fit', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  const passage = 'Ada manda un modulo a Bruno e a Carla. Bruno rimanda il modulo ad Ada.';
+  const passage = whiteboardSource;
   const board = compactWhiteboard();
-  board.spec.relations = [
-    { from: 'ada', to: 'bruno', kind: 'arrow', label: undefined },
-    { from: 'ada', to: 'carla', kind: 'arrow', label: undefined },
-    { from: 'bruno', to: 'ada', kind: 'arrow', label: undefined },
-  ];
+  board.spec.entities[0].label = 'InternationalizationCompatibilityVerification';
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
     .mockResolvedValueOnce(board)
@@ -197,7 +193,7 @@ test('repairs an unplaceable whiteboard fork and returns the catalog when it sti
   ]);
   expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
     stage: 'geometry',
-    reason: expect.stringContaining('layout-unavailable'),
+    reason: expect.stringContaining('overlap'),
   });
 });
 
@@ -319,7 +315,7 @@ test.each([
       ['contains', 'a', 'b'],
       ['arrow', 'b', 'c'],
     ],
-    board: true,
+    board: 'geometry-repair',
   },
   {
     name: 'member linked across containment levels',
@@ -328,7 +324,7 @@ test.each([
       ['contains', 'b', 'c'],
       ['arrow', 'c', 'a'],
     ],
-    board: true,
+    board: 'geometry-repair',
   },
   {
     name: 'nested groups with distinct members',
@@ -362,6 +358,7 @@ test.each([
       case 'lesson_specialist_claim':
         return { studio: 'none' };
       case 'lesson_whiteboard_extraction':
+      case 'lesson_whiteboard_repair':
         return proposal;
       case 'lesson_whiteboard_source_review':
         return { supported: true, addsMeaning: true };
@@ -387,17 +384,25 @@ test.each([
     .finally(() => log.mockRestore());
   expect(outcome).toMatchObject({
     kind: 'scene',
-    scene: board
-      ? { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } }
-      : { type: 'stack', items: catalog.items.map(({ label, detail }) => ({ label, detail })) },
+    scene:
+      board === true
+        ? { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } }
+        : { type: 'stack', items: catalog.items.map(({ label, detail }) => ({ label, detail })) },
   });
   if (outcome.kind !== 'scene') throw new Error('Expected a published visual');
   expect(onValidatedScene).toHaveBeenCalledExactlyOnceWith(outcome.scene);
   expect(whiteboardRoles()).toEqual([
     'lesson_specialist_claim',
     'lesson_whiteboard_extraction',
-    board ? 'lesson_whiteboard_source_review' : 'lesson_scene',
+    ...(board === 'geometry-repair' ? ['lesson_whiteboard_repair'] : []),
+    board === true ? 'lesson_whiteboard_source_review' : 'lesson_scene',
   ]);
+  if (board === 'geometry-repair') {
+    expect(diagnostics).toContainEqual([
+      '[lesson-studio] diagram rejected',
+      expect.objectContaining({ stage: 'geometry', request: 'lesson_whiteboard_extraction' }),
+    ]);
+  }
   if (!board) {
     expect(diagnostics).toContainEqual([
       '[lesson-studio] diagram other',
