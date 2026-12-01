@@ -163,7 +163,12 @@ test('only releases the saved-audio checkpoint once while the same run is return
     created: false,
     audioCheckpoint: true as const,
   };
-  vi.mocked(prepareLessonPlayback).mockResolvedValueOnce(pending).mockResolvedValueOnce(pending);
+  let firstBlockRequests = 0;
+  vi.mocked(prepareLessonPlayback).mockImplementation(async ({ blockId }) =>
+    blockId === '0' && firstBlockRequests++ < 2
+      ? pending
+      : { block: blocks[Number(blockId)], voice: 'Kore', model: 'tts' }
+  );
   const { result } = renderHook(() => useLessonPlayback(target));
   await act(async () => result.current.play());
   const waits = vi
