@@ -93,6 +93,21 @@ test('late timing retains heard boundaries, updates future boundaries, and expli
   expect(owner.snapshot()).toEqual({ reason: 'seek', heardMs: 4000, retained: 0 });
 });
 
+test('recording-authoritative cues replace estimates that preceded the actual spoken word', () => {
+  const owner = createCaptionTiming(speech, { anchors: ['beta'], preferAlignedCues: true });
+  expect(owner.read(clock(4)).cueTimes).toEqual([4000]);
+  expect(owner.read(clock(4, [0, 5, 7, 9])).cueTimes).toEqual([5000]);
+});
+
+test('realigns a whiteboard window without moving other visual slots already presented', () => {
+  const [, beta] = narrationWords(speech);
+  const owner = createCaptionTiming(speech, {
+    visuals: [{ range: beta }, { range: beta, preferAlignedCues: true }],
+  });
+  expect(owner.read(clock(4)).spans.map(span => span?.startMs)).toEqual([4000, 4000]);
+  expect(owner.read(clock(4, [0, 5, 7, 9])).spans.map(span => span?.startMs)).toEqual([4000, 5000]);
+});
+
 test('remeasure preserves presented spans but recalculates upcoming words', () => {
   const owner = createCaptionTiming(speech, { anchors: ['beta', 'delta'] });
   owner.read(clock(6));

@@ -8,6 +8,7 @@ import { drawingPartsAt } from './whiteboardDrawingSpec';
 
 const MOVE_FRACTION = 0.8;
 const FOCUS_PULSE_DEPTH = 0.25;
+const MAX_WHITEBOARD_LEAD_IN_MS = 6_000;
 
 export function whiteboardMotionDuration(startMs: number, endMs: number) {
   return Math.min(MOVE.duration * 1_000, (endMs - startMs) * MOVE_FRACTION);
@@ -64,6 +65,14 @@ function hasVisiblePose(spec: DiagramSpec, index: number) {
     : whiteboardStateAt(spec, index).revealed.size > 0;
 }
 
+function validCueWindow(startMs: number, endMs: number, allowSharedOnset: boolean) {
+  return (
+    Number.isFinite(startMs) &&
+    startMs >= 0 &&
+    (endMs > startMs || (endMs === startMs && allowSharedOnset))
+  );
+}
+
 export function whiteboardHasDeadStage({
   spec,
   cues,
@@ -77,6 +86,7 @@ export function whiteboardHasDeadStage({
 }) {
   const firstMeaningfulMs = starts[0];
   const clipped = starts.length < cues.length;
+  const whiteboard = spec.kind === 'whiteboard';
   if (
     spec.beats.length !== cues.length ||
     starts.length > cues.length ||
@@ -85,17 +95,17 @@ export function whiteboardHasDeadStage({
     durationMs <= 0
   )
     return true;
-  if (firstMeaningfulMs === undefined) return !allowPartial;
-  // The player owns the lead-in of a clipped window. Validate its stage from the first cue.
-  const windowStart = clipped ? firstMeaningfulMs : 0;
+  const maxLeadInMs = whiteboard ? MAX_WHITEBOARD_LEAD_IN_MS : undefined;
+  if (firstMeaningfulMs === undefined)
+    return !allowPartial || durationMs > (maxLeadInMs ?? Infinity);
+  // Freeform drawings retain their existing clipped-window policy.
+  const windowStart = clipped && !whiteboard ? firstMeaningfulMs : 0;
+  const allowSharedOnset = allowPartial || whiteboard;
   const active: StudioActiveWindow[] = [];
   for (const [index, startMs] of starts.entries()) {
     const next = starts[index + 1] ?? durationMs;
     // Distinct words can share one recorded onset.
-    const simultaneousCues =
-      (allowPartial || spec.kind === 'whiteboard') && index + 1 < starts.length && next === startMs;
-    if (!Number.isFinite(startMs) || startMs < 0 || (next <= startMs && !simultaneousCues))
-      return true;
+    if (!validCueWindow(startMs, next, allowSharedOnset && index + 1 < starts.length)) return true;
     const cue = cues[index];
     if (cue.hold && !validHold(spec, index, cue)) return true;
     // Visible ink keeps explaining the passage after the movement settles.
@@ -106,5 +116,6 @@ export function whiteboardHasDeadStage({
     firstMeaningfulMs: active[0]?.startMs ?? Infinity,
     durationMs: durationMs - windowStart,
     active,
+    maxLeadInMs,
   });
 }

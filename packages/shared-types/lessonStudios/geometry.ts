@@ -1,9 +1,9 @@
 import * as z from 'zod';
 import {
-  cueTimes,
   studioCueOffset,
   studioCueStartsWord,
   studioNarrationDuration,
+  studioReaderCues,
 } from '../playback/lessonSceneAnimation';
 import { ProjectAssetRefSchema } from '../project/projectAssetRefSchema';
 import { AlgorithmDataSchema } from './algorithm';
@@ -96,7 +96,7 @@ function checkDiagramSpec(
     cue => !studioCueStartsWord(data.narration, studioCueOffset(data.narration, cue))
   );
   if (invalidCue) throw new Error('Each diagram cue must start on a spoken word.');
-  const lastCue = cueTimes(data.narration, data.studioCues).at(-1);
+  const lastCue = studioReaderCues(data).at(-1);
   if (lastCue !== undefined && lastCue >= studioNarrationDuration(data))
     throw new Error('Every diagram cue needs time to play.');
 }

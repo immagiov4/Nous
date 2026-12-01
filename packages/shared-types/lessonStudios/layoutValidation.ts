@@ -163,9 +163,15 @@ export function hasDeadStage(input: {
   firstMeaningfulMs: number;
   durationMs: number;
   active: readonly StudioActiveWindow[];
+  maxLeadInMs?: number;
 }) {
-  const { firstMeaningfulMs, durationMs, active } = input;
-  if (firstMeaningfulMs > FIRST_MEANINGFUL_ELEMENT_MS) return true;
+  const {
+    firstMeaningfulMs,
+    durationMs,
+    active,
+    maxLeadInMs = FIRST_MEANINGFUL_ELEMENT_MS,
+  } = input;
+  if (firstMeaningfulMs > maxLeadInMs) return true;
   let coveredUntil = firstMeaningfulMs;
   for (const { startMs, endMs } of [...active].sort((a, b) => a.startMs - b.startMs)) {
     if (startMs - coveredUntil > MAX_UNCOVERED_STAGE_MS) return true;
