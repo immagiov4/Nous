@@ -20,6 +20,7 @@ import {
   isPlayableDiagram,
 } from '@shared/lessonStudios/diagramSpec';
 import { findGeometryProblems, GeometryDataSchema } from '@shared/lessonStudios/geometry';
+import { vectorBounds } from '@shared/lessonStudios/vectorBounds';
 import { vectorPath } from '@shared/lessonStudios/vectorPath';
 import { descendants, type VectorNode } from '@shared/lessonStudios/vectorScene';
 import { midpointArea } from '@shared/lessonStudios/whiteboard';
@@ -79,6 +80,63 @@ const getBoard = () => {
   if (!plan) throw new Error('Expected the stated relationship to compile.');
   return plan.geometryStudio.spec;
 };
+
+test('keeps both ends and the caption of the active connector inside a moving phone camera', () => {
+  const spec = getBoard();
+  spec.layout = 'column';
+  spec.links[0].label = 'Invia';
+  const later = ['Conferma', 'Registrazione', 'Verifica', 'Chiusura', 'Ricezione', 'Partenza'];
+  later.forEach((label, index) => {
+    const id = `later-${index}`;
+    spec.nodes.push({ id, label, shape: 'box' });
+    spec.beats.push({ kind: 'reveal', target: id });
+  });
+  const viewport = diagramViewports.compactPhoneInline;
+  const cues = spec.beats.map((_, index) => index * 1000);
+  const drawing = buildDiagram(spec, viewport, cues, 9000);
+  expect(drawing.checks).toEqual([]);
+  expect(buildDiagram(spec, phone, cues, 9000).checks).toContain('camera-framing');
+  const origins = new Set<string>();
+  for (const seconds of [2, 2.25, 2.5, 2.75, 2.99]) {
+    drawing.seek(seconds);
+    const viewBox = String(drawing.surface.attrs.viewBox);
+    origins.add(viewBox);
+    const [left, top, width, height] = viewBox.split(' ').map(Number);
+    for (const name of ['Ada', 'Bruno', 'Invia']) {
+      const label = drawing.surface.children.find(node => node.textContent === name);
+      if (!label?.label) throw new Error(`Missing active label ${name}`);
+      const bounds = label.glyphs().bounds;
+      expect(label.attrs.visibility).not.toBe('hidden');
+      expect(label.label.size).toBeGreaterThanOrEqual(14);
+      expect(label.number('x') + bounds.left).toBeGreaterThanOrEqual(left);
+      expect(label.number('x') + bounds.right).toBeLessThanOrEqual(left + width);
+      expect(label.number('y') + bounds.top).toBeGreaterThanOrEqual(top);
+      expect(label.number('y') + bounds.bottom).toBeLessThanOrEqual(top + height);
+    }
+    const connector = drawing.surface.children.filter(node =>
+      ['arrow', 'arrowhead'].includes(node.data.diagramPart)
+    );
+    expect(connector.length).toBeGreaterThan(0);
+    for (const bounds of connector.flatMap(node => vectorBounds(node, false))) {
+      expect(bounds.left).toBeGreaterThanOrEqual(left);
+      expect(bounds.right).toBeLessThanOrEqual(left + width);
+      expect(bounds.top).toBeGreaterThanOrEqual(top);
+      expect(bounds.bottom).toBeLessThanOrEqual(top + height);
+    }
+  }
+  expect(origins.size).toBeGreaterThan(1);
+
+  const starts = cues.map((cue, index) => (index === 2 ? cues[1] : cue));
+  const timeline = { starts, durationMs: 9000 };
+  expect(drawing.checkCameraTimeline(timeline)).toBe(true);
+  drawing.seek(0.999, false, { timeline });
+  const before = drawing.surface.attrs.viewBox;
+  drawing.seek(1, false, { timeline });
+  expect(drawing.surface.attrs.viewBox).toBe(before);
+  expect(drawing.surface.children.some(node => node.textContent === 'Invia')).toBe(true);
+  const distant = cues.map((cue, index) => (index === 4 ? cues[3] : cue));
+  expect(drawing.checkCameraTimeline({ ...timeline, starts: distant })).toBe(false);
+});
 
 test('fills the available stage and pads a saved nested whiteboard', () => {
   const spec = getBoard();

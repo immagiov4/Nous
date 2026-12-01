@@ -1,12 +1,13 @@
 import { MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
-import { diagramViewports, renderDiagramFrame } from '@shared/lessonStudios/diagram';
+import {
+  diagramInspector,
+  diagramViewports,
+  wideWhiteboardViewports,
+} from '@shared/lessonStudios/diagram';
 import { type DiagramSpec, isPlayableDiagram } from '@shared/lessonStudios/diagramSpec';
 import { NEUTRAL_DIAGRAM_ICON } from '@shared/lessonStudios/geometryStudioSpec';
 import { WhiteboardDrawingSpecSchema } from '@shared/lessonStudios/whiteboardDrawingSpec';
-import {
-  layoutWhiteboard,
-  preferredWhiteboardLayout,
-} from '@shared/lessonStudios/whiteboardLayout';
+import { preferredWhiteboardLayout } from '@shared/lessonStudios/whiteboardLayout';
 import type { WhiteboardSpec } from '@shared/lessonStudios/whiteboardSpec';
 import { whiteboardHasDeadStage } from '@shared/lessonStudios/whiteboardTiming';
 import {
@@ -145,7 +146,7 @@ const compositeWhiteboardGuide = [
   'Use an existing form whenever it can convey the same point: flowchart for a simple flow, a two-way decision, a single fork or convergence, or a simple loop; guided path or stack for steps; tree for a hierarchy; comparison or matrix for attributes. This applies even when the branch or convergence shows a real relationship. Preserve specialist and image routing.',
 ].join(' ');
 
-const visualValueReviewGuide = `Judge addsMeaning independently of factual support. Identify the central teaching point and apply these criteria to the actual drawing. ${compositeWhiteboardGuide} Set addsMeaning to false if a sentence or an existing form communicates the same point equally well. Consider only relationships and group memberships actually visible in the drawing.`;
+const visualValueReviewGuide = `Judge addsMeaning independently of factual support. Identify the central teaching point and apply these criteria to the actual drawing. ${compositeWhiteboardGuide} Set addsMeaning to false if a sentence or an existing form communicates the same point equally well. Consider only relationships and group memberships actually visible in the drawing. For example, two records with separate lists of attributes and a bare association between their headings are still a comparison plus a sentence about the association. Nested attributes and more labels do not change that verdict when their membership does not explain the association.`;
 
 const visualValueGuide = `${compositeWhiteboardGuide} For a composite whiteboard, draw the necessary entities and relationships, up to ${MAX_COMPOSITE_BOARD_ENTITIES} entities including the group boxes. Use the shortest accurate labels and captions that make sense on a phone. Preserve distinct groups and cross-group flows when the teaching point needs them. Keep containment shallow where the extra boundary adds no meaning. On a layout repair, shorten captions, omit icons and remove incidental material while retaining each part of the mechanism. If the combined mechanism still cannot fit, use another route. Return route other: existing-form when a catalog visual works equally well, list-or-comparison for plain lists, steps or comparisons, no-visual-value when a sentence works equally well and no visual helps, and unsupported when useful structure cannot be drawn faithfully.`;
 
@@ -538,24 +539,6 @@ async function chooseDiagramIcons(input: DiagramRequest, spec: ProposedScene['sp
   return icons;
 }
 
-function readerChecks(spec: DiagramSpec) {
-  return Object.fromEntries(
-    Object.entries(diagramViewports).map(([name, viewport]) => {
-      const placements = spec.kind === 'whiteboard' ? layoutWhiteboard(spec, viewport) : undefined;
-      const poses = spec.beats.map((_, index) =>
-        renderDiagramFrame(spec, viewport, index, 1, {}, placements)
-      );
-      return [
-        name,
-        {
-          problems: [...new Set(poses.flatMap(pose => pose.problems))],
-          crossings: Math.max(...poses.map(pose => pose.crossings)),
-        },
-      ];
-    })
-  );
-}
-
 function layoutChoices(spec: DiagramSpec): DiagramSpec[] {
   if (spec.kind === 'drawing') return [spec];
   const preferred = preferredWhiteboardLayout(spec);
@@ -568,10 +551,32 @@ function checkCandidateLayout(
   candidate: DiagramSpec,
   studioCues: StudioNarrationCue[]
 ): Feedback | undefined {
-  const readers = readerChecks(candidate);
-  const first = Object.entries(readers).find(([, viewer]) => viewer.problems.length);
+  const composite =
+    input.requireWhiteboardValue === true &&
+    candidate.kind === 'whiteboard' &&
+    hasCrossGroupLink(candidate);
+  const required = composite ? wideWhiteboardViewports : diagramViewports;
+  const inspect = diagramInspector(
+    candidate,
+    studioReaderCues({
+      narration: input.narration,
+      geometryStudio: { id: 'diagram', spec: candidate },
+      studioCues,
+    }),
+    { allowCamera: composite }
+  );
+  const checked = Object.entries(required).map(([name, viewport]) => ({
+    name,
+    result: inspect(viewport),
+  }));
+  const first = checked.find(({ result }) => result.problems.length);
+  if (!first && composite) {
+    for (const [name, viewport] of Object.entries(diagramViewports)) {
+      if (!Object.hasOwn(required, name)) checked.push({ name, result: inspect(viewport) });
+    }
+  }
   diagramDiagnostic(input, first ? 'layout rejected' : 'layout checked', {
-    readers,
+    readers: Object.fromEntries(checked.map(({ name, result }) => [name, result])),
     layout: candidate.kind === 'whiteboard' ? candidate.layout : 'drawing',
     ...(!first &&
       candidate.kind === 'whiteboard' && {
@@ -579,7 +584,8 @@ function checkCandidateLayout(
         distinctAnchors: new Set(studioCues.map(cue => cue.anchor)).size,
       }),
   });
-  if (first) return { stage: 'geometry', field: first[0], reason: first[1].problems.join(', ') };
+  if (first)
+    return { stage: 'geometry', field: first.name, reason: first.result.problems.join(', ') };
 }
 
 function hasNestedGroups(parents: ReadonlyMap<string, string | undefined>): boolean {

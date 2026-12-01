@@ -108,6 +108,7 @@ export function buildAlgorithmLayout(
       cues,
       cuts: drawing.cuts,
       holds: [],
+      checkCameraTimeline: drawing.checkCameraTimeline,
       seek: (
         elapsedMs: number,
         reduced = false,
@@ -343,12 +344,13 @@ export function checkAlgorithmGeometry(
     return checkImageAnnotation(scene.geometryStudio.spec, studioReaderCues(scene), viewport);
   if (scene.type === 'geometry' && scene.geometryStudio.id === 'diagram') {
     const { spec } = scene.geometryStudio;
-    const checks = checkDiagram(spec, viewport);
+    const starts = studioReaderCues(scene);
+    const checks = checkDiagram(spec, viewport, starts);
     if (
       whiteboardHasDeadStage({
         spec,
         cues: scene.studioCues,
-        starts: studioReaderCues(scene),
+        starts,
         durationMs: automaticDuration(scene),
       })
     )

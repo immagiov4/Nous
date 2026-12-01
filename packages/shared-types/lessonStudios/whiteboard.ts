@@ -340,6 +340,7 @@ type WhiteboardFrame = {
   labelElements: Map<string, LayoutElement>;
   anchors: Map<string, LayoutBounds>;
   routes: Route[];
+  linkRoutes: Map<string, Route>;
   problems: Set<ReturnType<typeof checkStudioLayout>[number]>;
 };
 
@@ -410,19 +411,20 @@ function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
       continue;
     }
     paint.connector(path, link.arrow, state.active?.target === link.id);
+    frame.linkRoutes.set(link.id, path);
     anchors.set(link.id, area);
-    if (
-      link.label &&
-      !putCallout(paint, link.label, area, {
+    if (link.label) {
+      const caption = putCallout(paint, link.label, area, {
         available: stageBounds,
         reserved: [...reserved, ...obstacles, ...shared.flatMap(outline)],
         style: 'connection',
         routes,
         heads,
         ownRoute: path,
-      })
-    )
-      problems.add('label-placement');
+      });
+      if (caption) recordLabel(frame, link.id);
+      else problems.add('label-placement');
+    }
   }
   return heads;
 }
@@ -476,6 +478,44 @@ function paintFocus({ paint, state, labelElements, problems }: WhiteboardFrame) 
   else problems.add('label-placement');
 }
 
+function routeBounds(points: Route): LayoutBounds {
+  return {
+    left: Math.min(...points.map(([x]) => x)),
+    right: Math.max(...points.map(([x]) => x)),
+    top: Math.min(...points.map(([, y]) => y)),
+    bottom: Math.max(...points.map(([, y]) => y)),
+  };
+}
+
+function cameraLinkBounds(frame: WhiteboardFrame, link: WhiteboardSpec['links'][number]) {
+  const route = frame.linkRoutes.get(link.id);
+  if (!route) return [];
+  const bounds = [routeBounds(route), frame.labelElements.get(link.id)?.bounds];
+  if (link.arrow) bounds.push(routeBounds(connectorArrowhead(route)));
+  return bounds;
+}
+
+function cameraFocus(frame: WhiteboardFrame, spec: WhiteboardSpec) {
+  const { active } = frame.state;
+  if (!active) return [];
+  const note = spec.callouts.find(({ id }) => id === active.target);
+  const target = note?.target ?? active.target;
+  const link = spec.links.find(({ id }) => id === target);
+  const bounds = note ? [frame.anchors.get(note.id)] : [];
+  if (link) bounds.push(...cameraLinkBounds(frame, link));
+  for (const id of link ? [link.from, link.to] : [target]) {
+    const node = spec.nodes.find(candidate => candidate.id === id);
+    bounds.push(
+      node?.shape === 'region' ? frame.labelElements.get(id)?.bounds : frame.anchors.get(id)
+    );
+    for (let parent = node?.parent; parent; ) {
+      bounds.push(frame.labelElements.get(parent)?.bounds);
+      parent = spec.nodes.find(candidate => candidate.id === parent)?.parent;
+    }
+  }
+  return bounds.filter((box): box is LayoutBounds => box !== undefined);
+}
+
 export function renderWhiteboardFrame(
   spec: WhiteboardSpec,
   viewport: StudioViewport,
@@ -503,6 +543,7 @@ export function renderWhiteboardFrame(
     anchors: new Map(),
     problems: new Set(),
     routes: [],
+    linkRoutes: new Map(),
   };
   paintNodes(frame, placements, icons);
   const arrowheads = paintLinks(frame, spec.links);
@@ -532,5 +573,6 @@ export function renderWhiteboardFrame(
     pose: paint.pose,
     problems: [...frame.problems],
     crossings: countRouteCrossings(frame.routes),
+    cameraFocus: cameraFocus(frame, spec),
   };
 }

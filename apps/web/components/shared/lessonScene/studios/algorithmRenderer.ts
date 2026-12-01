@@ -145,7 +145,7 @@ export function algorithmRenderer(
     if (!diagramSpec) return true;
     const key = JSON.stringify(timeline ?? null);
     if (diagramTiming?.key === key) return diagramTiming.accepted;
-    const accepted =
+    const validTiming =
       !timeline ||
       !whiteboardHasDeadStage({
         ...timeline,
@@ -153,10 +153,11 @@ export function algorithmRenderer(
         cues: scene.studioCues,
         allowPartial,
       });
+    const accepted = validTiming && (layout?.checkCameraTimeline?.(timeline) ?? true);
     diagramTiming = { key, accepted };
     previousTime = undefined;
     if (accepted) setCatalogFallback(false);
-    else reportCatalogFallback('dead-stage');
+    else reportCatalogFallback(validTiming ? 'camera-framing' : 'dead-stage');
     return accepted;
   }
 

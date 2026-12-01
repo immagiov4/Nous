@@ -5,6 +5,7 @@ import { type DiagramSpec, isPlayableDiagram } from './diagramSpec';
 import type { StudioCheck } from './layoutValidation';
 import { VectorNode } from './vectorScene';
 import { renderWhiteboardFrame } from './whiteboard';
+import { planWhiteboardCamera, poseWhiteboardCamera } from './whiteboardCamera';
 import { renderWhiteboardDrawing } from './whiteboardDrawing';
 import { layoutWhiteboard } from './whiteboardLayout';
 import {
@@ -37,6 +38,16 @@ export const diagramViewports = {
   widePhone: { width: 350, height: 178 },
 } as const satisfies Record<string, StudioViewport>;
 
+export const wideWhiteboardViewports = {
+  desktopInline: readerStudioViewports.desktopInline,
+  desktop: readerStudioViewports.desktop,
+  desktopTall: readerStudioViewports.desktopTall,
+  desktopWide: readerStudioViewports.desktopWide,
+};
+const cameraCanvases = Object.values(wideWhiteboardViewports);
+const wideWidth = Math.min(...cameraCanvases.map(({ width }) => width));
+const wideHeight = Math.min(...cameraCanvases.map(({ height }) => height));
+
 export function diagramViewportChecks(spec: DiagramSpec) {
   return Object.fromEntries(
     Object.entries(diagramViewports).map(([name, viewport]) => [name, checkDiagram(spec, viewport)])
@@ -45,16 +56,68 @@ export function diagramViewportChecks(spec: DiagramSpec) {
 
 export function checkDiagram(
   spec: DiagramSpec,
-  viewport: StudioViewport = readerStudioViewports.desktop
+  viewport: StudioViewport = readerStudioViewports.desktop,
+  cues: readonly number[] = []
 ): StudioCheck[] {
   if (!isPlayableDiagram(spec)) return ['label-association'];
+  return prepareDiagram(spec, viewport, {}, cues).problems;
+}
+
+function prepareDiagram(
+  spec: DiagramSpec,
+  viewport: StudioViewport,
+  icons: DiagramIconNodes,
+  cues: readonly number[],
+  cameraCache: Map<StudioViewport, ReturnType<typeof renderWhiteboardFrame>[]> | null = new Map()
+) {
   const placements = spec.kind === 'whiteboard' ? layoutWhiteboard(spec, viewport) : undefined;
-  const problems = new Set<StudioCheck>();
-  for (const index of spec.beats.keys()) {
-    for (const problem of renderDiagramFrame(spec, viewport, index, 1, {}, placements).problems)
-      problems.add(problem);
+  const frames = spec.beats.map((_, index) =>
+    renderDiagramFrame(spec, viewport, index, 0, icons, placements)
+  );
+  const problems = [...new Set(frames.flatMap(frame => frame.problems))];
+  if (
+    !problems.length ||
+    spec.kind === 'drawing' ||
+    !cameraCache ||
+    (viewport.width >= wideWidth && viewport.height >= wideHeight)
+  )
+    return { frames, problems };
+  for (const canvas of cameraCanvases) {
+    if (canvas.width < viewport.width || canvas.height < viewport.height) continue;
+    let cameraFrames = cameraCache.get(canvas);
+    if (!cameraFrames) {
+      const compact = layoutWhiteboard(spec, canvas, { enlarge: false });
+      cameraFrames = spec.beats.map((_, index) =>
+        renderWhiteboardFrame(spec, canvas, index, 0, icons, compact)
+      );
+      cameraCache.set(canvas, cameraFrames);
+    }
+    if (cameraFrames.some(frame => frame.problems.some(problem => problem !== 'stage-coverage')))
+      continue;
+    const focus = cameraFrames.map(frame => frame.cameraFocus);
+    const stops = planWhiteboardCamera(focus, viewport, canvas, cues);
+    if (stops) return { frames: cameraFrames, problems: [], camera: { canvas, focus, stops } };
   }
-  return [...problems];
+  return { frames, problems: [...problems, 'camera-framing' as const] };
+}
+
+export function diagramInspector(
+  spec: DiagramSpec,
+  cues: readonly number[],
+  { allowCamera }: { allowCamera: boolean }
+) {
+  const cameraCache = allowCamera
+    ? new Map<StudioViewport, ReturnType<typeof renderWhiteboardFrame>[]>()
+    : null;
+  return (viewport: StudioViewport) => {
+    const { frames, problems, camera } = prepareDiagram(spec, viewport, {}, cues, cameraCache);
+    const boardPresentation = camera ? 'camera' : 'overview';
+    return {
+      problems,
+      crossings: Math.max(...frames.map(frame => frame.crossings)),
+      presentation: problems.length ? 'catalog' : boardPresentation,
+    };
+  };
 }
 
 function focusMarks(surface: VectorNode, spec: DiagramSpec, index: number) {
@@ -86,18 +149,35 @@ export function buildDiagram(
       surface,
       checks: [...checks],
       cuts,
+      checkCameraTimeline: () => true,
       seek: (_seconds: number, _reduced?: boolean) => {},
     };
   }
-  const placements = spec.kind === 'whiteboard' ? layoutWhiteboard(spec, viewport) : undefined;
-  const frames = spec.beats.map((_, index) => {
-    const frame = renderDiagramFrame(spec, viewport, index, 0, icons, placements);
-    for (const check of frame.problems) checks.add(check);
-    return frame;
-  });
+  const { frames, problems, camera } = prepareDiagram(spec, viewport, icons, cues);
+  if (camera) surface.data.whiteboardPresentation = 'camera';
   let previous: number | undefined;
   let pulsed: VectorNode[] = [];
   const readerTimeline = { starts: cues, durationMs };
+  let cameraTimeline: WhiteboardTimeline = readerTimeline;
+  let cameraStops = camera?.stops;
+  let cameraStart = 0;
+  function checkCameraTimeline(timeline: WhiteboardTimeline = readerTimeline) {
+    if (!camera) return true;
+    if (
+      timeline.starts !== cameraTimeline.starts ||
+      timeline.pastCueCount !== cameraTimeline.pastCueCount
+    ) {
+      cameraTimeline = timeline;
+      cameraStart = Math.max(0, (timeline.pastCueCount ?? 0) - 1);
+      cameraStops = planWhiteboardCamera(
+        camera.focus.slice(cameraStart, timeline.starts.length),
+        viewport,
+        camera.canvas,
+        timeline.starts.slice(cameraStart)
+      );
+    }
+    return cameraStops !== undefined;
+  }
   function pulseFocus(index: number, opacity = 1) {
     for (const node of pulsed) node.opacity = undefined;
     pulsed = opacity === 1 ? [] : focusMarks(frames[index].surface, spec, index);
@@ -111,6 +191,7 @@ export function buildDiagram(
       remind = true,
     }: { timeline?: WhiteboardTimeline; remind?: boolean } = {}
   ) {
+    if (!checkCameraTimeline(timeline)) return;
     const { starts, durationMs: end, pastCueCount = 0 } = timeline;
     const next = starts.findIndex(start => start / 1000 > seconds);
     const index = (next < 0 ? starts.length : next) - 1;
@@ -134,6 +215,16 @@ export function buildDiagram(
     const elapsedMs = seconds * 1000;
     const progress = motion > 0 ? Math.min(Math.max((elapsedMs - start) / motion, 0), 1) : 1;
     frame.pose(reduced || index < pastCueCount ? 1 : 1 - (1 - progress) ** 3);
+    const cameraStop = cameraStops?.[index - cameraStart];
+    if (cameraStop) {
+      const eased = progress ** 2 * (3 - 2 * progress);
+      poseWhiteboardCamera(
+        surface,
+        viewport,
+        cameraStop,
+        reduced || index < pastCueCount ? 1 : eased
+      );
+    }
     pulseFocus(
       index,
       remind && !reduced ? whiteboardFocusOpacity(elapsedMs, start + motion, nextStart) : 1
@@ -144,5 +235,5 @@ export function buildDiagram(
     }
   }
   seek(0);
-  return { surface, checks: [...checks], cuts, seek };
+  return { surface, checks: problems, cuts, seek, checkCameraTimeline };
 }
