@@ -11,16 +11,19 @@ export function validateStudioCues(
     narration,
     checkSpec,
     distinctTimes = false,
+    sharedCues = false,
   }: {
     beatCount: number;
     narration?: string;
     checkSpec: () => void;
     distinctTimes?: boolean;
+    sharedCues?: boolean;
   }
 ): string[] {
   const { studioCues, narration: storedNarration } = scene;
   if (beatCount !== studioCues.length) return ['Each studio beat needs one narration cue.'];
   if (
+    !sharedCues &&
     new Set(studioCues.map(cue => studioCueOffset(storedNarration, cue))).size !== studioCues.length
   )
     return ['Studio narration anchors must be unique and ordered.'];

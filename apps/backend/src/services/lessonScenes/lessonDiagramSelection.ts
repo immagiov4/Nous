@@ -9,7 +9,11 @@ import {
   type GeometryLessonScene,
   type LessonScene,
 } from '@shared/playback/lessonScene';
-import type { StudioNarrationCue } from '@shared/playback/lessonSceneAnimation';
+import {
+  type StudioNarrationCue,
+  studioCueOffset,
+  studioCueStartsWord,
+} from '@shared/playback/lessonSceneAnimation';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
 import { isRecord } from '../../utils/validation.js';
@@ -51,6 +55,7 @@ const compactBoard = z.strictObject({
         id: entityId,
         label,
         iconConcept: label.optional(),
+        anchor: z.string().min(1),
       })
     )
     .min(2)
@@ -62,6 +67,7 @@ const compactBoard = z.strictObject({
         to: entityId,
         kind: z.enum(['arrow', 'association', 'contains']),
         label: label.optional(),
+        anchor: z.string().min(1).optional(),
       })
     )
     .min(1)
@@ -102,6 +108,7 @@ const rootedPathGuide =
 const extractionDetails = [
   'For whiteboard give two to four short entity labels and one to three relations among them; code chooses the layout, order and timing. For example, replace a long noun phrase with a two-word label. Copy quantities, addresses, specific names and formulas accurately. List each displayed code or device identifier in identifiers. Keep every identifier complete and exact. Choose a short title without clipping a word. Labels may paraphrase or translate ordinary terms.',
   'Select arrow for stated direction, association for a nondirectional relationship, and contains from container to member. Captions are optional. On contains, use a caption only for a quantity attached to that membership, such as a duration. Choose a compact English iconConcept by meaning or omit it. If plane drawing is more helpful, use drawing for its geometry with illustrative grid coordinates. Show an example only if the passage states one.',
+  'For each whiteboard entity, use anchor to quote the exact words at its first spoken reference in narration, even if the spoken words differ from its label. Start on the first word of the reference. The quotation must occur exactly once in narration. If it repeats, extend it with following words to identify the first mention. If an entity is never specifically named, copy the anchor of the nearest named entity it belongs with. Never quote a general introduction to reveal a specific entity. For an arrow or association, quote the first spoken reference to the relationship or its caption. For containment, the layout shows membership and only a quantitative caption can have its own cue. If narration names that quantity, quote the words that state it. Omit a relation anchor only when there is no separate spoken reference for its connector or caption, so it appears with its participating entities.',
   'Leave photos, physical appearance, anatomy, geographic maps and artwork to images. If imageUnavailable is true, the image attempt already failed and you may draw a supported relationship without inventing appearance. Leave a plain list or attribute comparison to the catalog. Avoid inventing facts or values. If feedback is present, correct that issue in the new proposal; the earlier draft is discarded.',
 ].join(' ');
 
@@ -277,7 +284,7 @@ function firstInvalidIdentifier(
   }
 }
 
-function narrationCues(narration: string, count: number): StudioNarrationCue[] | undefined {
+function drawingNarrationCues(narration: string, count: number): StudioNarrationCue[] | undefined {
   const words = [...narration.matchAll(/\S+/gu)];
   if (words.length < count) return undefined;
   return Array.from({ length: count }, (_, index) => {
@@ -293,6 +300,81 @@ function narrationCues(narration: string, count: number): StudioNarrationCue[] |
     }
     return { anchor, occurrence };
   });
+}
+
+type CompactBoard = z.infer<typeof compactBoard>;
+
+function relationBeatId(index: number, kind: CompactBoard['relations'][number]['kind']) {
+  return kind === 'contains' ? `note_${index}` : `edge_${index}`;
+}
+
+type BoardTiming = { cue: StudioNarrationCue; offset: number };
+type BoardTimingResult = { timing: BoardTiming } | { feedback: Feedback };
+type NarratedDiagram = { spec: DiagramSpec; studioCues: StudioNarrationCue[] };
+
+function boardTiming(narration: string, anchor: string, field: string): BoardTimingResult {
+  const offset = studioCueOffset(narration, { anchor });
+  const firstToken = anchor.match(/^\S+/u)?.[0] ?? '';
+  if (!/[\p{L}\p{N}]/u.test(firstToken) || !studioCueStartsWord(narration, offset)) {
+    return {
+      feedback: {
+        stage: 'timing',
+        field,
+        reason: 'Quote a unique, exact narration reference beginning at a spoken word',
+      },
+    };
+  }
+  return { timing: { cue: { anchor, occurrence: 0 }, offset } };
+}
+
+function relationTiming(
+  relation: CompactBoard['relations'][number],
+  timings: ReadonlyMap<string, BoardTiming>,
+  narration: string,
+  field: string
+): BoardTimingResult {
+  const from = timings.get(relation.from);
+  const to = timings.get(relation.to);
+  if (!from || !to) throw new Error('Expected validated whiteboard endpoints');
+  const topic = from.offset > to.offset ? from : to;
+  if (!relation.anchor) return { timing: topic };
+  const mention = boardTiming(narration, relation.anchor, field);
+  if ('feedback' in mention || mention.timing.offset > topic.offset) return mention;
+  return { timing: topic };
+}
+
+function scheduleBoard(
+  spec: WhiteboardSpec,
+  proposal: CompactBoard,
+  narration: string
+): NarratedDiagram | { feedback: Feedback } {
+  const timings = new Map<string, BoardTiming>();
+  const targets = new Set(spec.beats.map(beat => beat.target));
+  for (const [index, entity] of proposal.entities.entries()) {
+    if (!targets.has(entity.id)) continue;
+    const result = boardTiming(narration, entity.anchor, `entities.${index}.anchor`);
+    if ('feedback' in result) return result;
+    timings.set(entity.id, result.timing);
+  }
+  for (const [index, relation] of proposal.relations.entries()) {
+    const id = relationBeatId(index, relation.kind);
+    if (!targets.has(id)) continue;
+    const result = relationTiming(relation, timings, narration, `relations.${index}.anchor`);
+    if ('feedback' in result) return result;
+    timings.set(id, result.timing);
+  }
+  const schedule = spec.beats.map(beat => {
+    const timing = timings.get(beat.target);
+    if (!timing) throw new Error('Expected a narration cue for each whiteboard beat');
+    return { beat, ...timing };
+  });
+  // The original order places connectors and callouts after their endpoints when cues coincide.
+  schedule.sort((a, b) => a.offset - b.offset);
+  const cuesByOffset = new Map(schedule.map(({ cue, offset }) => [offset, cue]));
+  return {
+    spec: { ...spec, beats: schedule.map(({ beat }) => beat) },
+    studioCues: schedule.map(({ offset, cue }) => cuesByOffset.get(offset) ?? cue),
+  };
 }
 
 function orderedNodes(nodes: WhiteboardSpec['nodes']) {
@@ -333,7 +415,7 @@ function compileBoard(
       ? []
       : [
           {
-            id: `edge_${index}`,
+            id: relationBeatId(index, edge.kind),
             from: edge.from,
             to: edge.to,
             arrow: edge.kind === 'arrow',
@@ -345,7 +427,7 @@ function compileBoard(
     relation.kind === 'contains' && relation.label && valuesIn(relation.label).length
       ? [
           {
-            id: `note_${index}`,
+            id: relationBeatId(index, relation.kind),
             target: relation.to,
             label: relation.label,
             style: 'callout' as const,
@@ -454,11 +536,11 @@ function hasBoardRelation(spec: WhiteboardSpec): boolean {
   return spec.nodes.filter(node => node.parent).length >= MIN_CONTAINMENT_RELATIONS;
 }
 
-async function compile(
+async function compileNarratedSpec(
   input: DiagramRequest,
   planned: ProposedScene,
   section: string
-): Promise<{ scene: GeometryLessonScene } | { feedback: Feedback }> {
+): Promise<NarratedDiagram | { feedback: Feedback }> {
   const { spec: proposed } = planned;
   const referenced =
     proposed.kind === 'whiteboard'
@@ -475,14 +557,32 @@ async function compile(
   if (invalid) return { feedback: invalid };
   const compiled = await compileSpec(input, proposalSpec);
   if ('feedback' in compiled) return compiled;
-  const { spec } = compiled;
-  if (!spec || !isPlayableDiagram(spec))
+  if (!compiled.spec || !isPlayableDiagram(compiled.spec))
     return { feedback: { stage: 'geometry', reason: 'Invalid IDs or containment' } };
-  if (spec.kind === 'whiteboard' && !hasBoardRelation(spec))
+  if (compiled.spec.kind === 'whiteboard' && !hasBoardRelation(compiled.spec))
     return { feedback: { stage: 'structure', reason: 'The board does not show a relation' } };
-  const studioCues = narrationCues(input.narration, spec.beats.length);
+  const timed =
+    compiled.spec.kind === 'whiteboard' && proposed.kind === 'whiteboard'
+      ? scheduleBoard(compiled.spec, proposed, input.narration)
+      : {
+          spec: compiled.spec,
+          studioCues: drawingNarrationCues(input.narration, compiled.spec.beats.length),
+        };
+  if ('feedback' in timed) return timed;
+  const { spec, studioCues } = timed;
   if (!studioCues)
     return { feedback: { stage: 'timing', reason: 'Too many visual changes for the narration' } };
+  return { spec, studioCues };
+}
+
+async function compile(
+  input: DiagramRequest,
+  planned: ProposedScene,
+  section: string
+): Promise<{ scene: GeometryLessonScene } | { feedback: Feedback }> {
+  const compiled = await compileNarratedSpec(input, planned, section);
+  if ('feedback' in compiled) return compiled;
+  const { spec, studioCues } = compiled;
   let failedLayout: Feedback | undefined;
   for (const candidate of layoutChoices(spec)) {
     const scene: GeometryLessonScene = {
@@ -510,6 +610,10 @@ async function compile(
     diagramDiagnostic(input, 'layout checked', {
       readers,
       layout: candidate.kind === 'whiteboard' ? candidate.layout : 'drawing',
+      ...(candidate.kind === 'whiteboard' && {
+        anchoredBeats: studioCues.length,
+        distinctAnchors: new Set(studioCues.map(cue => cue.anchor)).size,
+      }),
     });
     return { scene };
   }
@@ -628,6 +732,7 @@ async function extractLessonDiagram(
       system,
       {
         ...facts,
+        narration: input.narration,
         imageUnavailable,
         feedback,
         previous,

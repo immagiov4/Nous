@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createCanvas } from '@napi-rs/canvas';
 import { MAX_VISUAL_LESSON_CHARS } from '@shared/lesson/lessonGenerationPolicy';
+import { buildDiagram, diagramViewports } from '@shared/lessonStudios/diagram';
 import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import {
   HistoricalLessonSceneSchemas,
@@ -10,7 +11,11 @@ import {
   STACK_SCENE_MAX_STAGES_V29,
   STATIC_LESSON_SCENE_TYPES,
 } from '@shared/playback/lessonScene';
-import { studioReaderCues } from '@shared/playback/lessonSceneAnimation';
+import {
+  automaticDuration,
+  studioCueOffset,
+  studioReaderCues,
+} from '@shared/playback/lessonSceneAnimation';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const { chooseIconsMock, generateStructuredOutputMock } = vi.hoisted(() => ({
@@ -159,11 +164,113 @@ const compactWhiteboard = () => ({
     kind: 'whiteboard',
     title: 'Trasmissione',
     entities: [
-      { id: 'ada', label: 'Ada' },
-      { id: 'bruno', label: 'Bruno' },
+      { id: 'ada', label: 'Ada', anchor: 'Ada' },
+      { id: 'bruno', label: 'Bruno', anchor: 'Bruno' },
     ],
     relations: [{ from: 'ada', to: 'bruno', kind: 'arrow', label: 'Modulo' }],
   },
+});
+
+test('reveals whiteboard boxes at their first mention and shares the topic cue with the connector', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage =
+    'Per capire come si valuta un gioco in questo caso, guardiamo una (partita a tessere) che porta al (confronto delle mosse).';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({
+      route: 'diagram',
+      spec: {
+        kind: 'whiteboard',
+        title: 'Valutare una partita',
+        entities: [
+          { id: 'moves', label: 'Confronto delle mosse', anchor: 'confronto delle mosse' },
+          { id: 'game', label: 'Partita a tessere', anchor: 'partita a tessere' },
+        ],
+        relations: [{ from: 'game', to: 'moves', kind: 'arrow' }],
+      },
+    })
+    .mockResolvedValueOnce({ supported: true })
+    .mockResolvedValue(sceneDraft(passage));
+
+  const result = await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: passage,
+    studioNarration: passage,
+  });
+  if (
+    result?.kind !== 'scene' ||
+    result.scene.type !== 'geometry' ||
+    result.scene.geometryStudio.id !== 'diagram' ||
+    result.scene.geometryStudio.spec.kind !== 'whiteboard'
+  ) {
+    throw new Error('Expected the narrated passage to keep its whiteboard');
+  }
+  expect(result.scene.geometryStudio.spec.beats.map(beat => beat.target)).toEqual([
+    'game',
+    'moves',
+    'edge_0',
+  ]);
+  expect(result.scene.studioCues.map(cue => studioCueOffset(passage, cue))).toEqual([
+    passage.indexOf('partita a tessere'),
+    passage.indexOf('confronto delle mosse'),
+    passage.indexOf('confronto delle mosse'),
+  ]);
+  const starts = studioReaderCues(result.scene);
+  expect(starts[0]).toBeGreaterThan(2000);
+  expect(starts[0]).toBe(
+    studioReaderCues({ narration: passage, studioCues: [{ anchor: '(partita' }] })[0]
+  );
+  const diagram = buildDiagram(
+    result.scene.geometryStudio.spec,
+    diagramViewports.briefDesktop,
+    starts,
+    automaticDuration(result.scene)
+  );
+  diagram.seek((starts[0] - 1) / 1000, true);
+  expect(diagram.surface.attrs['aria-label']).toBe('Valutare una partita');
+  diagram.seek(starts[0] / 1000, true);
+  expect(diagram.surface.attrs['aria-label']).toBe('Valutare una partita. Partita a tessere');
+  diagram.seek(starts[1] / 1000, true);
+  expect(diagram.surface.attrs['aria-label']).toContain(
+    'Partita a tessere → Confronto delle mosse'
+  );
+});
+
+test.each([
+  'Bruno',
+  'ADA',
+  'da prepara',
+  '— Ada',
+])('repairs an ambiguous or inexact whiteboard quotation: %s', async anchor => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = `${whiteboardSource.replace('Ada prepara', '— Ada prepara')} Bruno riceve il modulo.`;
+  const bad = compactWhiteboard();
+  const fixed = compactWhiteboard();
+  bad.spec.entities[0].anchor = anchor;
+  bad.spec.entities[1].anchor = 'Bruno. Il modulo';
+  fixed.spec.entities[1].anchor = 'Bruno. Il modulo';
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(bad)
+    .mockResolvedValueOnce(fixed)
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(
+    generateLessonScene({ ...whiteboardInput, lessonMarkdown: passage, studioNarration: passage })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: {
+      studioCues: [
+        { anchor: 'Ada' },
+        { anchor: 'Bruno. Il modulo' },
+        { anchor: 'Bruno. Il modulo' },
+      ],
+    },
+  });
+  expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject({
+    stage: 'timing',
+    field: 'entities.0.anchor',
+  });
 });
 
 test('falls back to the catalog when a whiteboard contains just one nested item', async () => {
@@ -184,9 +291,9 @@ test('falls back to the catalog when a whiteboard contains just one nested item'
   expect(whiteboardRoles()).not.toContain('lesson_whiteboard_source_review');
 });
 
-test('sends two independent containment relations to source review', async () => {
+test('reveals a contained item before its container when it is mentioned first', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  const passage = 'Contenitori. La scatola contiene la chiave. Il cassetto contiene il libro.';
+  const passage = 'Contenitori. La chiave si trova nella scatola. Il cassetto contiene il libro.';
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
     .mockResolvedValueOnce({
@@ -195,10 +302,10 @@ test('sends two independent containment relations to source review', async () =>
         kind: 'whiteboard',
         title: 'Contenitori',
         entities: [
-          { id: 'box', label: 'Scatola' },
-          { id: 'key', label: 'Chiave' },
-          { id: 'drawer', label: 'Cassetto' },
-          { id: 'book', label: 'Libro' },
+          { id: 'box', label: 'Scatola', anchor: 'scatola' },
+          { id: 'key', label: 'Chiave', anchor: 'chiave' },
+          { id: 'drawer', label: 'Cassetto', anchor: 'cassetto' },
+          { id: 'book', label: 'Libro', anchor: 'libro' },
         ],
         relations: [
           { kind: 'contains', from: 'box', to: 'key' },
@@ -209,12 +316,29 @@ test('sends two independent containment relations to source review', async () =>
     .mockResolvedValueOnce({ supported: true })
     .mockResolvedValue(sceneDraft(passage));
 
-  await expect(
-    generateLessonScene({ ...whiteboardInput, lessonMarkdown: passage, studioNarration: passage })
-  ).resolves.toMatchObject({
-    kind: 'scene',
-    scene: { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } },
+  const result = await generateLessonScene({
+    ...whiteboardInput,
+    lessonMarkdown: passage,
+    studioNarration: passage,
   });
+  if (
+    result?.kind !== 'scene' ||
+    result.scene.type !== 'geometry' ||
+    result.scene.geometryStudio.id !== 'diagram'
+  ) {
+    throw new Error('Expected the narrated passage to keep its whiteboard');
+  }
+  const starts = studioReaderCues(result.scene);
+  const diagram = buildDiagram(
+    result.scene.geometryStudio.spec,
+    diagramViewports.briefDesktop,
+    starts,
+    automaticDuration(result.scene)
+  );
+  diagram.seek(starts[0] / 1000, true);
+  expect(diagram.surface.attrs['aria-label']).toBe('Contenitori. Chiave');
+  diagram.seek(starts[1] / 1000, true);
+  expect(diagram.surface.attrs['aria-label']).toContain('Scatola: Chiave');
   expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
 });
 
@@ -624,6 +748,8 @@ test('uses one normalised source for the prompt and a valid quantitative claim',
   const passage = whiteboardSource + '\r\nAda trasferisce 37\u00a0euro a Bruno.';
   const proposal = compactWhiteboard();
   proposal.spec.relations[0].label = '37 euro';
+  proposal.spec.entities[0].anchor = 'Ada prepara';
+  proposal.spec.entities[1].anchor = 'Bruno. Il modulo';
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none' })
     .mockResolvedValueOnce(proposal)
@@ -654,6 +780,8 @@ test('stages a grounded repair and attributes its model call to the same decisio
   first.spec.relations[0].label = '99 euro';
   const repaired = compactWhiteboard();
   repaired.spec.relations[0].label = '37 euro';
+  repaired.spec.entities[0].anchor = 'Ada prepara';
+  repaired.spec.entities[1].anchor = 'Bruno. Il modulo';
   const onValidatedScene = vi.fn();
   const attributions: ReturnType<typeof currentWorkflowAiCallAttribution>[] = [];
   const replies = [{ studio: 'none' }, first, repaired, { supported: true }];
@@ -782,12 +910,12 @@ test('keeps a sourced containment caption on the staged board', async () => {
       kind: 'whiteboard',
       title: 'Coda di revisione',
       entities: [
-        { id: 'queue', label: 'Coda' },
-        { id: 'request', label: 'Domanda' },
-        { id: 'form', label: 'Modulo' },
+        { id: 'queue', label: 'Coda', anchor: 'coda di revisione' },
+        { id: 'request', label: 'Domanda', anchor: 'domande' },
+        { id: 'form', label: 'Modulo', anchor: 'modulo' },
       ],
       relations: [
-        { kind: 'contains', from: 'queue', to: 'request', label: '3 giorni' },
+        { kind: 'contains', from: 'queue', to: 'request', label: '3 giorni', anchor: '3 giorni' },
         { kind: 'contains', from: 'queue', to: 'form' },
       ],
     },
@@ -806,6 +934,12 @@ test('keeps a sourced containment caption on the staged board', async () => {
   ).resolves.toMatchObject({
     kind: 'scene',
     scene: {
+      studioCues: [
+        { anchor: 'coda di revisione' },
+        { anchor: 'domande' },
+        { anchor: '3 giorni' },
+        { anchor: 'modulo' },
+      ],
       geometryStudio: {
         id: 'diagram',
         spec: { callouts: [{ target: 'request', label: '3 giorni' }] },
@@ -817,7 +951,7 @@ test('keeps a sourced containment caption on the staged board', async () => {
 test('repairs competing containment parents before any source review', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const draft = compactWhiteboard();
-  draft.spec.entities.push({ id: 'ufficio', label: 'Ufficio' });
+  draft.spec.entities.push({ id: 'ufficio', label: 'Ufficio', anchor: 'Ada' });
   draft.spec.relations = [
     { from: 'ada', to: 'bruno', kind: 'contains', label: 'Membro' },
     { from: 'ufficio', to: 'bruno', kind: 'contains', label: 'Membro' },
@@ -934,7 +1068,7 @@ test.each([
 test('draws the connected meaning without an unrelated entity', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const draft = compactWhiteboard();
-  draft.spec.entities.push({ id: 'unrelated', label: 'Voce estranea 75' });
+  draft.spec.entities.push({ id: 'unrelated', label: 'Voce estranea 75', anchor: 'Consegna' });
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none' })
     .mockResolvedValueOnce(draft)

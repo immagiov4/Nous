@@ -283,7 +283,9 @@ function humanDescription(spec: WhiteboardSpec, state: ReturnType<typeof whitebo
     .filter(node => revealed.has(node.id))
     .map(node => {
       const name = labels.get(node.id);
-      return node.parent ? `${labels.get(node.parent)}: ${name}` : name;
+      return node.parent && revealed.has(node.parent)
+        ? `${labels.get(node.parent)}: ${name}`
+        : name;
     });
   const links = spec.links
     .filter(link => revealed.has(link.id))

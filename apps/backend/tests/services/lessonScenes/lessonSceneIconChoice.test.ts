@@ -89,8 +89,13 @@ test('keeps a semantic whiteboard match when a retry for another card fails', as
             kind: 'whiteboard',
             title: 'Dipendenza di stampa',
             entities: [
-              { id: 'workstations', label: 'Postazioni B', iconConcept: workstationConcept },
-              { id: 'printers', label: 'Stampanti B', iconConcept: 'point' },
+              {
+                id: 'workstations',
+                label: 'Postazioni B',
+                iconConcept: workstationConcept,
+                anchor: 'postazioni B',
+              },
+              { id: 'printers', label: 'Stampanti B', iconConcept: 'point', anchor: 'stampanti B' },
             ],
             relations: [
               { kind: 'arrow', from: 'workstations', to: 'printers', label: 'stampano su' },

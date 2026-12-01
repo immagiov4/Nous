@@ -108,10 +108,13 @@ export function findGeometryProblems(scene: unknown, narration?: string): string
     geometryStudio.id === 'function-plot'
       ? geometryStudio.spec.keyframes
       : geometryStudio.spec.beats;
+  const sharedCues =
+    geometryStudio.id === DIAGRAM_STUDIO_ID && geometryStudio.spec.kind === 'whiteboard';
   return validateStudioCues(data, {
     beatCount: beats.length,
     narration,
-    distinctTimes: true,
+    distinctTimes: !sharedCues,
+    sharedCues,
     checkSpec() {
       if (geometryStudio.id === 'graph') checkGraphSpec(geometryStudio.spec);
       if (geometryStudio.id === DIAGRAM_STUDIO_ID) checkDiagramSpec(geometryStudio.spec, data);
