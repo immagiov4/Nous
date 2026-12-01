@@ -683,13 +683,19 @@ test('draws a connector across its group border while keeping the caption clear'
   ] as const) {
     const placement = placements.get(id);
     if (!placement) throw new Error(`Expected the ${id} box`);
-    Object.assign(placement, { at, width, height, headingHeight });
+    Object.assign(placement, { at, width, height, headingHeight, scale: 1, iconSize: 0 });
   }
   const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1, {}, placements);
+  expect(frame.problems).toEqual([]);
+  const arrow = frame.surface.children.find(node => node.data.diagramPart === 'arrow');
   const caption = frame.surface.children.find(node => node.textContent === 'Transfer');
-  if (!caption) throw new Error('Expected the caption for the cross-group connector');
+  if (!arrow || !caption) throw new Error('Expected the cross-group connector and its caption');
+  const arrowX = vectorPath(arrow)
+    .getParts()
+    .flatMap(part => [part.start.x, part.end.x]);
+  expect(Math.min(...arrowX)).toBeLessThan(128);
+  expect(Math.max(...arrowX)).toBeGreaterThan(128);
   const { left, right, top, bottom } = caption.glyphs().bounds;
-  expect(frame.surface.children.some(node => node.data.diagramPart === 'arrow')).toBe(true);
   expect(
     caption.number('x') + left >= 128 ||
       caption.number('x') + right <= 16 ||

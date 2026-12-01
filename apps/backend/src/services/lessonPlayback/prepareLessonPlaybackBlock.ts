@@ -268,6 +268,7 @@ const generateNarratedScene = async (
       signal,
     });
     signal.throwIfAborted();
+    allowTextFallback &&= !('preserveVisualOnRetry' in outcome);
     if (outcome.kind === 'scene') {
       if (sceneRetainsSourceMath(outcome.scene, sourceFormulas)) return { scene: outcome.scene };
       diagnostic = {
@@ -279,7 +280,6 @@ const generateNarratedScene = async (
     }
     if (outcome.kind === 'text') return textFallback;
     if (outcome.kind === 'unavailable') return {};
-    allowTextFallback &&= !outcome.preserveVisualOnRetry;
     retryFeedback = outcome.problems.join('\n');
     diagnostic = outcome.diagnostic ?? diagnostic;
   }
@@ -545,11 +545,11 @@ const generateSectionScene = async (
       sourceProvenance: input.lesson.sourceProvenance,
       signal: input.signal,
     });
+    allowTextFallback &&= !('preserveVisualOnRetry' in outcome);
     if (outcome.kind === 'scene' && sceneCoversSection(outcome.scene, section, listType))
       return { scene: outcome.scene };
     if (allowTextFallback && outcome.kind === 'text') return {};
     if (outcome.kind === 'invalid') {
-      allowTextFallback &&= !outcome.preserveVisualOnRetry;
       feedback = listRule + outcome.problems.join('\n');
       diagnostic = outcome.diagnostic ?? diagnostic;
     } else {

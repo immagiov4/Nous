@@ -473,6 +473,15 @@ test.each([
     board: false,
   },
   {
+    name: 'parent link repeated alongside an external link',
+    relations: [
+      ['contains', 'a', 'b'],
+      ['arrow', 'b', 'a'],
+      ['arrow', 'c', 'a'],
+    ],
+    board: 'geometry-repair',
+  },
+  {
     name: 'independent flat containers',
     relations: [
       ['contains', 'a', 'b'],
@@ -608,15 +617,27 @@ test.each([
   expect(whiteboardRoles()).toEqual([
     'lesson_specialist_claim',
     'lesson_whiteboard_extraction',
-    ...(board ? ['lesson_whiteboard_source_review'] : []),
+    ...(board === 'geometry-repair' ? ['lesson_whiteboard_repair'] : []),
+    ...(board === true || board === 'review-reject' ? ['lesson_whiteboard_source_review'] : []),
     ...(board !== true ? ['lesson_scene'] : []),
   ]);
+  if (board === 'geometry-repair') {
+    expect(diagnostics).toContainEqual([
+      '[lesson-studio] diagram rejected',
+      expect.objectContaining({ stage: 'geometry', request: 'lesson_whiteboard_extraction' }),
+    ]);
+  }
   if (board !== true) {
     expect(diagnostics).toContainEqual([
       '[lesson-studio] diagram other',
       {
         decisionId: expect.any(String),
-        reason: board === 'review-reject' ? 'no-visual-value' : 'existing-form',
+        reason:
+          board === 'review-reject'
+            ? 'no-visual-value'
+            : board === 'geometry-repair'
+              ? 'attempts-exhausted'
+              : 'existing-form',
         route: 'catalog',
       },
     ]);
@@ -1401,7 +1422,7 @@ test('repairs the recorded incomplete identifier in a title before display', asy
 test('keeps a sourced containment caption on the staged board', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage =
-    'La coda di revisione riceve le domande. La domanda resta in coda per 3 giorni. Il modulo allegato completa la domanda. Entrambi restano in coda fino alla decisione.';
+    'La coda di revisione riceve le domande. La domanda resta in coda per 3 giorni. Dall’esterno arriva il modulo che completa la domanda.';
   const draft = {
     route: 'diagram',
     spec: {
@@ -1414,21 +1435,21 @@ test('keeps a sourced containment caption on the staged board', async () => {
       ],
       relations: [
         { kind: 'contains', from: 'queue', to: 'request', label: '3 giorni', anchor: '3 giorni' },
-        { kind: 'contains', from: 'queue', to: 'form' },
-        { kind: 'arrow', from: 'form', to: 'request', label: 'completa' },
+        { kind: 'arrow', from: 'form', to: 'request' },
       ],
     },
   };
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none' })
     .mockResolvedValueOnce(draft)
-    .mockResolvedValueOnce({ supported: true });
+    .mockResolvedValueOnce({ supported: true, addsMeaning: true });
 
   await expect(
     generateLessonScene({
       ...whiteboardInput,
       lessonMarkdown: passage,
       studioNarration: passage,
+      requireWhiteboardValue: true,
     })
   ).resolves.toMatchObject({
     kind: 'scene',
@@ -7553,6 +7574,34 @@ test('preserves a catalog handoff across correction of a playback scene', async 
     allowedGeometryStudios: ['diagram'],
   });
   expect(result?.scene).toMatchObject({ type: 'flowchart' });
+  expect(result?.textOnlyRanges).toBeUndefined();
+});
+
+test('preserves a catalog handoff when playback rejects an incomplete spotlight', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const markdown = `${FORMULA_SPOTLIGHT_MARKDOWN} Anche $e=mc^2$ è una formula.`;
+  const sources = [{ type: 'markdown' as const, markdown }];
+  const [block] = segmentLessonPlayback(sources);
+  const catalogDraft = sceneDraft('La probabilità');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'existing-form' })
+    .mockResolvedValueOnce({ ...catalogDraft, ...formulaSpotlight })
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce({ route: 'other', reason: 'no-visual-value' })
+    .mockResolvedValueOnce(catalogDraft)
+    .mockResolvedValue({ plans: [{ chunk: 0, events: [], reason: 'Static' }] });
+
+  const result = await prepareQuantitativePlayback(block.speech, {
+    block,
+    lesson: { title: 'Formule', sources },
+    studioLanguage: 'Italiano',
+    supportsVisualSections: false,
+    requireWhiteboardValue: true,
+    allowedSceneTypes: ['concepts', 'formula-spotlight', 'geometry'],
+    allowedGeometryStudios: ['diagram'],
+  });
+  expect(result?.scene).toMatchObject({ type: 'concepts' });
   expect(result?.textOnlyRanges).toBeUndefined();
 });
 

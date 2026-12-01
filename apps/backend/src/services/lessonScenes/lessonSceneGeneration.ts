@@ -97,14 +97,14 @@ import {
  * replaces the search phrases with real Tabler icons.
  */
 
-export type LessonSceneOutcome =
+export type LessonSceneOutcome = (
   | { readonly kind: 'scene'; readonly scene: LessonScene }
   | {
       readonly kind: 'invalid';
       readonly problems: readonly string[];
       readonly diagnostic?: WorkflowErrorDiagnostic;
-      readonly preserveVisualOnRetry?: true;
-    };
+    }
+) & { readonly preserveVisualOnRetry?: true };
 
 export type GenerateLessonSceneInput = Omit<RenderResolvedLessonVisualInput, 'plan'> & {
   readonly models?: GlobalModelConfig;
@@ -2066,7 +2066,7 @@ export async function generateLessonScene(
     );
   const resolveResponse = async (response: unknown) => {
     const outcome = await resolveSceneResult(response, catalog, input, { request, resolveCatalog });
-    if (requiresVisual && outcome.kind === 'invalid')
+    if (requiresVisual && outcome.kind !== 'text')
       return { ...outcome, preserveVisualOnRetry: true as const };
     return outcome;
   };
