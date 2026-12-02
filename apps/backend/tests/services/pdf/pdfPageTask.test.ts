@@ -105,6 +105,50 @@ test('returns a safe failure for malformed PDF bytes from the real child', async
   ).rejects.toThrow('PDF page processing failed.');
 });
 
+test('preserves the original worker error until the child is reaped', async () => {
+  const child = Object.assign(new EventEmitter(), { send: vi.fn(), kill: vi.fn() });
+  const fork = vi
+    .spyOn(processes, 'fork')
+    .mockReturnValue(child as unknown as processes.ChildProcess);
+  const failure = new Error('Node executable unavailable');
+  try {
+    const pending = runPdfPageTask(
+      Buffer.alloc(0),
+      { kind: 'inspect', extracted },
+      new AbortController().signal
+    );
+    child.emit('error', failure);
+    child.emit('close', null);
+    await expect(pending).rejects.toBe(failure);
+  } finally {
+    fork.mockRestore();
+  }
+});
+
+test('kills and reaps a worker when its parent aborts during close', async () => {
+  const child = Object.assign(new EventEmitter(), { send: vi.fn(), kill: vi.fn() });
+  const fork = vi
+    .spyOn(processes, 'fork')
+    .mockReturnValue(child as unknown as processes.ChildProcess);
+  const parent = new AbortController();
+  const session = pdfTasks.createPdfPageSession(Buffer.alloc(0), parent.signal);
+  try {
+    const pending = runPdfPageTask(session, { kind: 'inspect', extracted }, parent.signal);
+    child.emit('message', { result: { pageCount: 0 } });
+    await pending;
+    const closing = session.close();
+    expect(child.send).toHaveBeenLastCalledWith({ close: true }, expect.any(Function));
+    parent.abort();
+    expect(child.kill).toHaveBeenCalledWith('SIGKILL');
+    child.emit('close', null);
+    await closing;
+  } finally {
+    child.emit('close', null);
+    await session.close();
+    fork.mockRestore();
+  }
+});
+
 test('does not start a child for an already cancelled operation', async () => {
   const reason = new Error('cancelled source');
   const fork = vi.spyOn(processes, 'fork');

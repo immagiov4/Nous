@@ -117,7 +117,10 @@ const readEntry = async (
 };
 
 export const isZipDirectory = (entry: Entry): boolean =>
-  entry.fileName.endsWith('/') || (entry.externalFileAttributes & 0x10) !== 0;
+  entry.fileName.endsWith('/') ||
+  (entry.externalFileAttributes & 0x10) !== 0 ||
+  (entry.versionMadeBy >>> 8 === 3 &&
+    ((entry.externalFileAttributes >>> 16) & 0o170000) === 0o040000);
 
 /** Shares directory validation and bounded reads between byte-backed and disk-backed ZIPs. */
 export const openSourceArchive = async (

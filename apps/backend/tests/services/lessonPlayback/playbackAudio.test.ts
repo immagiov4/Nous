@@ -56,8 +56,12 @@ const pcmWav = (channels = 1) => {
 
 const request = () => ({ text: 'Una frase.', voice: 'Kore', signal: new AbortController().signal });
 
-test('keeps already conforming MP3 frames byte for byte', async () => {
-  const bytes = buildConformingSpeechMp3();
+test.each([
+  'stream',
+  'single frame',
+])('keeps an already conforming MP3 %s byte for byte', async input => {
+  const mp3 = buildConformingSpeechMp3();
+  const bytes = input === 'single frame' ? mp3.slice(0, 192) : mp3;
   generateSpeech.mockResolvedValue({
     audioBuffer: bytes.buffer,
     contentType: 'audio/mpeg',
@@ -67,6 +71,35 @@ test('keeps already conforming MP3 frames byte for byte', async () => {
   const result = await preparePlaybackAudio(request());
   expect(result.bytes).toEqual(Buffer.from(bytes));
   expect(result.durationSeconds).toBe(mp3DurationSeconds(bytes));
+});
+
+test.each([
+  'default',
+  'worker',
+])('rejects an MP3 with valid headers and corrupt Layer III payloads (%s)', async mode => {
+  const bytes = Buffer.from(buildConformingSpeechMp3());
+  for (let offset = 0; offset < bytes.length; offset += 192 + ((bytes[offset + 2] >>> 1) & 1)) {
+    bytes.fill(0xff, offset + 4, offset + 13);
+  }
+  expect(mp3DurationSeconds(bytes)).toBeGreaterThan(0);
+  const actual = await vi.importActual<typeof childProcesses>('node:child_process');
+  const spawn = vi.spyOn(childProcesses, 'spawn');
+  if (mode === 'worker') {
+    spawn.mockImplementation((...params) =>
+      actual.spawn(
+        params[0] === 'ffmpeg' ? 'nous-test-missing-ffmpeg' : params[0],
+        params[1],
+        params[2]
+      )
+    );
+  }
+  try {
+    await expect(
+      encodeSpeechAudio({ audioBuffer: Uint8Array.from(bytes).buffer, contentType: 'audio/mpeg' })
+    ).rejects.toThrow();
+  } finally {
+    spawn.mockRestore();
+  }
 });
 
 test('encodes on a responsive event loop when ffmpeg is unavailable', async () => {

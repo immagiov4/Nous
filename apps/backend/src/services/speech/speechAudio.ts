@@ -28,31 +28,32 @@ const readSpeechWav = (wav: Buffer) => {
   if (!channels || !sampleRate || pcmBytes % blockAlign !== 0) {
     throw new Error('Invalid TTS PCM sample layout.');
   }
-  return { sampleRate, durationSeconds: pcmBytes / blockAlign / sampleRate };
+  return { sampleRate, durationSeconds: pcmBytes / blockAlign / sampleRate, conformingFrames: 0 };
 };
 
-const isRawMonoSpeechMp3 = (
+const countRawMonoSpeechMp3Frames = (
   bytes: Buffer,
   first: number,
   version: number,
   sampleRate: number
-): boolean => {
+): number => {
   const frameSamples = version === 3 ? 1152 : 576;
   const frameBytes = Math.floor((frameSamples * MP3_BITRATE_KBPS * 125) / sampleRate);
   const bitrateIndex = version === 3 ? 5 : 8;
   const headerMask = 0xfffefcc0; // Sync, MPEG version/layer, bitrate, sample rate and channel mode.
   const expected = (first & 0xfffe0c00) | (bitrateIndex << 12) | (3 << 6);
-  if ((first & headerMask) !== expected) return false;
+  if ((first & headerMask) !== expected) return 0;
   const sideInfoEnd = 4 + ((first >>> 16) & 1 ? 0 : 2) + (version === 3 ? 17 : 9);
-  if (['Info', 'Xing'].includes(bytes.toString('ascii', sideInfoEnd, sideInfoEnd + 4)))
-    return false;
+  if (['Info', 'Xing'].includes(bytes.toString('ascii', sideInfoEnd, sideInfoEnd + 4))) return 0;
   let offset = 0;
+  let frameCount = 0;
   while (offset + 4 <= bytes.length) {
     const header = bytes.readUInt32BE(offset);
-    if ((header & headerMask) !== expected) return false;
+    if ((header & headerMask) !== expected) return 0;
     offset += frameBytes + ((header >>> 9) & 1);
+    frameCount += 1;
   }
-  return offset === bytes.length;
+  return offset === bytes.length ? frameCount : 0;
 };
 
 const readSpeechMp3 = (bytes: Buffer) => {
@@ -68,7 +69,7 @@ const readSpeechMp3 = (bytes: Buffer) => {
   return {
     sampleRate,
     durationSeconds,
-    conforming: !tagged && isRawMonoSpeechMp3(bytes, first, version, sampleRate),
+    conformingFrames: tagged ? 0 : countRawMonoSpeechMp3Frames(bytes, first, version, sampleRate),
   };
 };
 
@@ -132,22 +133,12 @@ export const encodeSpeechAudio = async (
     return { bytes, durationSeconds };
   };
 
-  if ('conforming' in metadata && metadata.conforming) return track('passthrough', input);
-
+  const { conformingFrames } = metadata;
+  const passthrough = conformingFrames > 0;
   const format = wav ? 'wav' : 'mp3';
-  try {
-    const encoded = await runEncoder(
-      'ffmpeg',
-      [
-        '-v',
-        'error',
-        '-xerror',
-        '-err_detect',
-        'explode',
-        '-f',
-        format,
-        '-i',
-        'pipe:0',
+  const ffmpegOutput = passthrough
+    ? ['-f', 'null', 'pipe:1']
+    : [
         '-c:a',
         'libmp3lame',
         '-ar',
@@ -163,27 +154,46 @@ export const encodeSpeechAudio = async (
         '-f',
         'mp3',
         'pipe:1',
-      ],
-      input,
-      signal
-    );
-    return track('ffmpeg', encoded);
-  } catch (error) {
-    signal?.throwIfAborted();
-    if (!isMissingExecutable(error)) throw error;
+      ];
+  // The FFmpeg MP3 demuxer needs two frames to probe. mpg123 can validate a single frame.
+  if (conformingFrames !== 1) {
+    try {
+      const encoded = await runEncoder(
+        'ffmpeg',
+        [
+          '-v',
+          'error',
+          '-xerror',
+          '-err_detect',
+          'explode',
+          '-f',
+          format,
+          '-i',
+          'pipe:0',
+          ...ffmpegOutput,
+        ],
+        input,
+        signal
+      );
+      return passthrough ? track('passthrough', input) : track('ffmpeg', encoded);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (!isMissingExecutable(error)) throw error;
+    }
   }
 
   const encoded = await runEncoder(
     process.execPath,
     [
       fileURLToPath(new URL('./speechAudioEncoder.mjs', import.meta.url)),
-      format,
+      passthrough ? 'verify-mp3' : format,
       String(MP3_MONO_CHANNELS),
       String(MP3_BITRATE_KBPS),
       String(PCM_WAV_HEADER_BYTES),
+      String(metadata.sampleRate),
     ],
     input,
     signal
   );
-  return track('worker', encoded);
+  return passthrough ? track('passthrough', input) : track('worker', encoded);
 };

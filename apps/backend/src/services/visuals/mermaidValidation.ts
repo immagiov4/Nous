@@ -7,13 +7,17 @@ interface Caller {
   resolve: (result: ParseResult) => void;
   reject: (error: unknown) => void;
 }
-type Batch = Map<string, Set<Caller>>;
+interface Batch {
+  inputs: Map<string, Set<Caller>>;
+  reuseHits: number;
+}
+const newBatch = (): Batch => ({ inputs: new Map(), reuseHits: 0 });
 
-let queued: Batch = new Map();
+let queued = newBatch();
 let active: Batch | undefined;
 let flushScheduled = false;
-let spawnCount = 0;
-let reuseHits = 0;
+let totalSpawnCount = 0;
+let totalReuseHits = 0;
 
 const runMermaidValidation = (
   codes: readonly string[],
@@ -66,42 +70,49 @@ const runMermaidValidation = (
 let activeController: AbortController | undefined;
 
 const scheduleBatch = () => {
-  if (active || flushScheduled || !queued.size) return;
+  if (active || flushScheduled || !queued.inputs.size) return;
   flushScheduled = true;
   queueMicrotask(() => {
     flushScheduled = false;
     const batch = queued;
-    if (!batch.size) return;
-    queued = new Map();
+    if (!batch.inputs.size) return;
+    queued = newBatch();
     active = batch;
     const controller = new AbortController();
     activeController = controller;
-    const codes = [...batch.keys()];
+    const codes = [...batch.inputs.keys()];
     const started = performance.now();
-    spawnCount += 1;
+    totalSpawnCount += 1;
     const finish = () => {
       active = undefined;
       activeController = undefined;
       console.info('[Nous][Mermaid] Validation batch', {
-        spawnCount,
+        totalSpawnCount,
         inputCount: codes.length,
-        reuseHits,
+        totalReuseHits,
+        batchReuseHits: batch.reuseHits,
         durationMs: Math.round(performance.now() - started),
       });
-      scheduleBatch();
     };
     void runMermaidValidation(codes, controller).then(
       results => {
         finish();
         for (const [index, code] of codes.entries()) {
-          for (const caller of batch.get(code) ?? []) caller.resolve(results[index]);
+          for (const caller of batch.inputs.get(code) ?? []) caller.resolve(results[index]);
         }
+        scheduleBatch();
       },
       error => {
         finish();
-        for (const callers of batch.values()) {
+        // Let rejected callers withdraw their queued inputs before the next child starts.
+        flushScheduled = true;
+        for (const callers of batch.inputs.values()) {
           for (const caller of callers) caller.reject(error);
         }
+        setImmediate(() => {
+          flushScheduled = false;
+          scheduleBatch();
+        });
       }
     );
   });
@@ -109,12 +120,14 @@ const scheduleBatch = () => {
 
 const requestParse = async (code: string, signal: AbortSignal): Promise<ParseResult> => {
   signal.throwIfAborted();
-  const running = active?.get(code);
+  const running = active?.inputs.get(code);
   const batch = running && !activeController?.signal.aborted && active ? active : queued;
-  const existing = batch.get(code);
+  const existing = batch.inputs.get(code);
   const callers = existing ?? new Set<Caller>();
-  if (existing) reuseHits += 1;
-  else batch.set(code, callers);
+  if (existing) {
+    totalReuseHits += 1;
+    batch.reuseHits += 1;
+  } else batch.inputs.set(code, callers);
   return new Promise((resolve, reject) => {
     const removeAbortListener = () => signal.removeEventListener('abort', abort);
     const caller: Caller = {
@@ -130,8 +143,8 @@ const requestParse = async (code: string, signal: AbortSignal): Promise<ParseRes
     const abort = () => {
       callers.delete(caller);
       caller.reject(signal.reason);
-      if (batch === queued && !callers.size) batch.delete(code);
-      if (batch === active && [...batch.values()].every(group => !group.size)) {
+      if (batch === queued && !callers.size) batch.inputs.delete(code);
+      if (batch === active && [...batch.inputs.values()].every(group => !group.size)) {
         activeController?.abort();
       }
     };
@@ -160,9 +173,15 @@ export const classifyMermaidInputs = async (
   signal: AbortSignal
 ): Promise<boolean[]> => {
   signal.throwIfAborted();
-  // Each lookup removes its own listener without stacking listeners on the caller's signal.
-  const parsed = await Promise.all(
-    codes.map(code => requestParse(code, AbortSignal.any([signal])))
-  );
-  return parsed.map(result => result === true);
+  const pending = new AbortController();
+  // Each lookup removes its own listener without stacking listeners on either signal.
+  try {
+    const parsed = await Promise.all(
+      codes.map(code => requestParse(code, AbortSignal.any([signal, pending.signal])))
+    );
+    return parsed.map(result => result === true);
+  } catch (error) {
+    pending.abort(error);
+    throw error;
+  }
 };

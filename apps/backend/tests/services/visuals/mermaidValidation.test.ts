@@ -51,6 +51,31 @@ beforeEach(() => {
   vi.mocked(execFile).mockClear();
 });
 
+test('drops queued work for a failed classification while still running shared work', async () => {
+  const { signal } = new AbortController();
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const sharedCode = 'flowchart TD\nA-->B';
+  try {
+    const active = isParseableMermaid(classDiagram, signal);
+    const rejectedActive = expect(active).rejects.toThrow('Mermaid validation process failed.');
+    await Promise.resolve();
+    const worker = vi.mocked(execFile).mock.results[0].value;
+    const failed = classifyMermaidInputs([classDiagram, 'graph TD\nB-->C', sharedCode], signal);
+    const rejected = expect(failed).rejects.toThrow('Mermaid validation process failed.');
+    const sibling = isParseableMermaid(sharedCode, signal);
+    worker.kill('SIGKILL');
+    await Promise.all([rejectedActive, rejected]);
+    await expect(sibling).resolves.toBe(true);
+    expect(execFile).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenLastCalledWith(
+      '[Nous][Mermaid] Validation batch',
+      expect.objectContaining({ inputCount: 1 })
+    );
+  } finally {
+    log.mockRestore();
+  }
+});
+
 test('keeps the parser DOM out of the server process', async () => {
   const serverWindow = globalThis.window;
   await expect(isParseableMermaid(classDiagram, new AbortController().signal)).resolves.toBe(true);

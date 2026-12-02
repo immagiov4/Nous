@@ -685,10 +685,15 @@ test('preserves text and binary entries when the archive stays on disk', async (
   });
 });
 
-test('preserves an explicitly marked directory without a trailing slash', async () => {
+test.each(['DOS', 'Unix'])('preserves a %s directory without a trailing slash', async platform => {
   const zip = Buffer.from(await createArchive([{ path: 'chapter', content: '', type: 'file' }]));
   const centralHeader = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
-  zip.writeUInt32LE(0x10, centralHeader + 38);
+  if (platform === 'Unix') {
+    zip.writeUInt8(3, centralHeader + 5);
+    zip.writeUInt32LE(0o040755 * 0x10000, centralHeader + 38);
+  } else {
+    zip.writeUInt32LE(0x10, centralHeader + 38);
+  }
   const expected = [{ kind: 'directory', path: 'chapter', explicit: true }];
   await expect(indexSourceArchive(zip, GENEROUS_LIMITS)).resolves.toMatchObject({
     entries: expected,

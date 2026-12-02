@@ -823,13 +823,14 @@ test('shares the collection context pool across files, reports job progress and 
   };
   const config = await getResolvedGlobalModelConfig();
   const released = vi.spyOn(console, 'info').mockImplementation(() => {});
-  const first = await preparePdfTextExtraction(scannedBytes, textLayer(''), {
-    context,
-    config,
-    documentName: 'a.pdf',
-  });
-  let second: Awaited<ReturnType<typeof preparePdfTextExtraction>> | undefined;
+  let first: Awaited<ReturnType<typeof preparePdfTextExtraction>> | undefined;
+  let second: typeof first;
   try {
+    first = await preparePdfTextExtraction(scannedBytes, textLayer(''), {
+      context,
+      config,
+      documentName: 'a.pdf',
+    });
     expect(released).toHaveBeenCalledWith('[Nous][PDF] Document page worker released', {
       sourceHash: 'synthetic',
       spawnCount: 1,
@@ -860,8 +861,8 @@ test('shares the collection context pool across files, reports job progress and 
     );
   } finally {
     firstResponse.resolve({ output: recordedPage, usage: {} });
-    await Promise.allSettled([first.completion, ...(second ? [second.completion] : [])]);
     released.mockRestore();
+    await Promise.allSettled([first?.completion, second?.completion]);
     await context.pdfTranscriptionPool?.close();
   }
 });

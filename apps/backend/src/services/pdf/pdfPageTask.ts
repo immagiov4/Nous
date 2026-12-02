@@ -16,6 +16,7 @@ type PageResponse = { result?: PageResult; error?: boolean };
 
 interface PdfPageWorker {
   child: ChildProcess;
+  readonly failure: Error | undefined;
   closed: Promise<void>;
   send: (message: object) => void;
 }
@@ -35,13 +36,22 @@ const startWorker = (onClose: () => void): PdfPageWorker => {
       resolve();
     });
   });
-  child.on('error', () => child.kill('SIGKILL'));
+  let failure: Error | undefined;
+  const fail = (error: Error) => {
+    if (failure) return;
+    failure = error;
+    child.kill('SIGKILL');
+  };
+  child.on('error', fail);
   return {
     child,
     closed,
+    get failure() {
+      return failure;
+    },
     send: message =>
       child.send(message, error => {
-        if (error) child.kill('SIGKILL');
+        if (error) fail(error);
       }),
   };
 };
@@ -87,14 +97,14 @@ export const createPdfPageSession = (bytes: Buffer, parentSignal?: AbortSignal):
         current.send({ ...(firstTask ? { bytes: bytes.toString('base64') } : {}), task });
         if (signal.aborted) kill();
         const response = await Promise.race([promise, current.closed.then(() => undefined)]);
-        if (signal.aborted || !response?.result || response.error) {
+        if (signal.aborted || current.failure || !response?.result || response.error) {
           if (response || signal.aborted) kill();
           await current.closed;
           if (signal.aborted)
             throw signal.reason instanceof Error
               ? signal.reason
               : new Error('PDF page processing cancelled.', { cause: signal.reason });
-          throw new Error('PDF page processing failed.');
+          throw current.failure ?? new Error('PDF page processing failed.');
         }
         return response.result;
       } finally {
@@ -104,14 +114,17 @@ export const createPdfPageSession = (bytes: Buffer, parentSignal?: AbortSignal):
       }
     },
     async close() {
-      if (!closed) {
-        closed = true;
-        bytes = Buffer.alloc(0);
+      try {
+        if (!closed) {
+          closed = true;
+          bytes = Buffer.alloc(0);
+          if (inFlight || parentSignal?.aborted) abort();
+          else worker?.send({ close: true });
+        }
+        await worker?.closed;
+      } finally {
         parentSignal?.removeEventListener('abort', abort);
-        if (inFlight || parentSignal?.aborted) abort();
-        else worker?.send({ close: true });
       }
-      await worker?.closed;
     },
   };
 };

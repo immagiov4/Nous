@@ -4,13 +4,8 @@ import { inspectPdfTextPages, PDF_PAGE_LOAD_OPTIONS } from './pdfPageProcessing.
 let parser;
 // The parent sends the document once and owns task deadlines, including SIGKILL on timeout.
 process.on('message', async ({ bytes, task, close }) => {
-  if (close) {
-    try {
-      await parser?.destroy();
-    } finally {
-      process.exit(0);
-    }
-  }
+  // The process owns the parser and the OS releases its resources on exit.
+  if (close) process.exit(0);
 
   let response;
   try {
