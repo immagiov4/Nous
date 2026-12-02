@@ -44,7 +44,10 @@ export const isLibraryAssistantToolName = (value: string): value is LibraryAssis
 export interface LibraryAssistantDataSource {
   attachedContextRefs: LibraryContextRef[];
   folders: LibraryFolder[];
-  loadProjectsById: (ids: ProjectId[]) => Promise<ProjectSnapshot[]>;
+  loadProjectsById: (
+    ids: ProjectId[],
+    view?: import('../projects/repository/projectRepository.ts').ProjectBatchReadView
+  ) => Promise<ProjectSnapshot[]>;
   projects: SavedProjectMeta[];
   scopeSummary?: LibraryScopeSummary;
   tree: LibraryTree;
@@ -166,10 +169,11 @@ const resolveRequestedProjectIds = ({
 };
 
 const loadSnapshotsById = async (
-  loadProjectsById: (ids: ProjectId[]) => Promise<ProjectSnapshot[]>,
-  ids: ProjectId[]
+  loadProjectsById: LibraryAssistantDataSource['loadProjectsById'],
+  ids: ProjectId[],
+  view?: 'outline'
 ) => {
-  const snapshots = await loadProjectsById(ids);
+  const snapshots = await (view ? loadProjectsById(ids, view) : loadProjectsById(ids));
   return new Map(snapshots.map(snapshot => [snapshot.id, snapshot]));
 };
 
@@ -220,7 +224,11 @@ const executeProjectOverviewTool = async (
   }
 
   const projectMetaById = new Map(dataSource.projects.map(project => [project.id, project]));
-  const snapshotsById = await loadSnapshotsById(dataSource.loadProjectsById, resolvedProjectIds);
+  const snapshotsById = await loadSnapshotsById(
+    dataSource.loadProjectsById,
+    resolvedProjectIds,
+    'outline'
+  );
 
   return {
     output: {
@@ -267,7 +275,11 @@ const executeProjectStructureTool = async (
   }
 
   const projectMetaById = new Map(dataSource.projects.map(project => [project.id, project]));
-  const snapshotsById = await loadSnapshotsById(dataSource.loadProjectsById, resolvedProjectIds);
+  const snapshotsById = await loadSnapshotsById(
+    dataSource.loadProjectsById,
+    resolvedProjectIds,
+    'outline'
+  );
 
   return {
     output: {

@@ -231,7 +231,7 @@ it('keeps accounts and projects separate across stories and cleans up when prove
   const { save } = productImporter();
   const deleteProject = vi
     .spyOn(PostgresProjectStore.prototype, 'deleteProject')
-    .mockResolvedValue();
+    .mockResolvedValue(null);
   const seeded = { ...story, requires: { course: 'fixture:course-one' } };
   const [first, second] = await withFixtureRun(() =>
     Promise.all([prepare(seeded, 'desktop', status), prepare(seeded, 'mobile', status)])

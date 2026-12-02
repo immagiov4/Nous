@@ -3,6 +3,7 @@ import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import { ensureProjectCover } from '../../services/projects/assets/courseCover.ts';
 import {
   getProjectStorageErrorDiagnostic,
+  type ProjectBatchReadView,
   ProjectStorageError,
 } from '../../services/projects/repository/projectRepository.ts';
 import { getCourseSourceDescriptors } from '../../services/projects/sources/courseSources.ts';
@@ -23,6 +24,7 @@ export interface SourceLibraryItem {
   projectId: string;
   projectTitle: string;
   requiresPrimarySourceLoad: boolean;
+  sourceIdToLoad?: string;
 }
 
 export const useFavoriteProjectIds = (
@@ -133,7 +135,7 @@ export const useSourceLibrary = ({
   projects,
 }: {
   enabled: boolean;
-  loadProjectsById: (ids: string[]) => Promise<ProjectSnapshot[]>;
+  loadProjectsById: (ids: string[], view?: ProjectBatchReadView) => Promise<ProjectSnapshot[]>;
   projects: SavedProjectMeta[];
 }) => {
   const [items, setItems] = useState<SourceLibraryItem[]>([]);
@@ -161,7 +163,8 @@ export const useSourceLibrary = ({
         const projectById = new Map(projects.map(project => [project.id, project]));
         for (let index = 0; index < projectIds.length; index += SOURCE_LIBRARY_BATCH_SIZE) {
           const snapshots = await loadProjectsById(
-            projectIds.slice(index, index + SOURCE_LIBRARY_BATCH_SIZE)
+            projectIds.slice(index, index + SOURCE_LIBRARY_BATCH_SIZE),
+            'sources'
           );
           if (!isCurrent) return;
           for (const snapshot of snapshots) {
@@ -184,26 +187,23 @@ export const useSourceLibrary = ({
             }
 
             const descriptors = buildFallbackDescriptor(snapshot);
-            const pdfSource = snapshot.source?.kind === 'pdf' ? snapshot.source : null;
-            const primarySourceId = pdfSource?.file.sourceId || '';
+            const source = snapshot.source;
+            const primarySourceId = source?.ref?.id || source?.file.sourceId || descriptors[0]?.id;
             for (const descriptor of descriptors) {
-              const isPrimaryPdfSource =
-                Boolean(pdfSource) &&
-                (descriptor.id === primarySourceId || descriptors[0]?.id === descriptor.id);
-              const isAvailable = Boolean(
-                descriptor.file.data || (isPrimaryPdfSource && pdfSource?.ref)
-              );
+              const isPrimary = descriptor.id === primarySourceId;
+              const ref = descriptor.ref ?? (isPrimary ? source?.ref : undefined);
+              const isAvailable = Boolean(descriptor.file.data || ref);
               if (!isAvailable) {
                 continue;
               }
-              const requiresPrimarySourceLoad = isPrimaryPdfSource && !descriptor.file.data;
               collectedItems.push({
                 file: descriptor.file,
                 id: `${snapshot.id}:${descriptor.id}`,
                 kind: descriptor.kind,
                 projectId: snapshot.id,
                 projectTitle,
-                requiresPrimarySourceLoad,
+                requiresPrimarySourceLoad: isPrimary && !descriptor.file.data,
+                ...(!isPrimary && !descriptor.file.data && ref && { sourceIdToLoad: ref.id }),
               });
             }
           }
@@ -249,13 +249,18 @@ export const useSourceLibrary = ({
 
 export const resolveSourceLibraryItemFile = async (
   item: SourceLibraryItem,
-  loadProjectSource: (projectId: string) => Promise<FileData | null>
-) =>
-  item.file.data
+  loadProjectSource: (projectId: string) => Promise<FileData | null>,
+  loadProjectSourceById?: (projectId: string, sourceId: string) => Promise<FileData | null>
+) => {
+  if (!item.file.data && item.sourceIdToLoad && loadProjectSourceById) {
+    return loadProjectSourceById(item.projectId, item.sourceIdToLoad);
+  }
+  return item.file.data
     ? item.file
     : item.requiresPrimarySourceLoad
       ? loadProjectSource(item.projectId)
       : null;
+};
 
 export const decodeSourceText = (file: FileData): string => {
   if (!file.data) return '';

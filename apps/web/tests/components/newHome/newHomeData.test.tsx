@@ -2,6 +2,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
+import { normalizeStoredProject } from '../../../services/projects/repository/projectSnapshot.ts';
 import type { SavedProjectMeta } from '../../../types.ts';
 
 const ensureProjectCoverMock = vi.hoisted(() => vi.fn());
@@ -10,9 +11,12 @@ vi.mock('../../../services/projects/assets/courseCover.ts', () => ({
   ensureProjectCover: ensureProjectCoverMock,
 }));
 
-const { useCourseCoverImages, useFavoriteProjectIds, useSourceLibrary } = await import(
-  '../../../components/newHome/newHomeData.ts'
-);
+const {
+  resolveSourceLibraryItemFile,
+  useCourseCoverImages,
+  useFavoriteProjectIds,
+  useSourceLibrary,
+} = await import('../../../components/newHome/newHomeData.ts');
 
 const buildProject = (index: number): SavedProjectMeta => ({
   id: `project-${index}`,
@@ -440,6 +444,55 @@ describe('new home source library', () => {
       }),
     ]);
     expect(result.current.items[0]?.file.name).toBe('src.zip');
+  });
+
+  test('opens inline and detached files from normalized source projections', async () => {
+    const projects = [buildProject(1), buildProject(2)];
+    const legacy = { data: 'bGVnYWN5', mimeType: 'text/plain', name: 'Legacy.txt' };
+    const detached = {
+      data: '',
+      mimeType: 'application/pdf',
+      name: 'Notes.pdf',
+      sourceId: 'notes',
+    };
+    const ref = {
+      byteSize: 5,
+      hash: 'a'.repeat(64),
+      id: detached.sourceId,
+      mimeType: detached.mimeType,
+      name: detached.name,
+      objectPath: 'sources/notes.pdf',
+    };
+    const loadProjectsById = vi.fn(async () => [
+      normalizeStoredProject({
+        id: projects[0].id,
+        source: { kind: 'document', file: legacy },
+      }),
+      normalizeStoredProject({
+        id: projects[1].id,
+        source: { kind: 'pdf', file: detached, ref },
+      }),
+    ]);
+    const { result } = renderHook(() =>
+      useSourceLibrary({ enabled: true, loadProjectsById, projects })
+    );
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    expect(loadProjectsById).toHaveBeenCalledWith(
+      projects.map(project => project.id),
+      'sources'
+    );
+
+    const downloaded = { ...detached, data: 'bm90ZXM=' };
+    const loadSource = vi.fn(async () => downloaded);
+    const [inlineItem, detachedItem] = result.current.items;
+    await expect(resolveSourceLibraryItemFile(inlineItem, loadSource)).resolves.toMatchObject(
+      legacy
+    );
+    expect(loadSource).not.toHaveBeenCalled();
+    await expect(resolveSourceLibraryItemFile(detachedItem, loadSource)).resolves.toEqual(
+      downloaded
+    );
+    expect(loadSource).toHaveBeenCalledWith(projects[1].id);
   });
 
   test('omits source descriptors whose original file is unavailable', async () => {

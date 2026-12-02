@@ -478,6 +478,7 @@ export const LibraryScreenContainer = ({
         libraryTree={projectLibrary.libraryTree}
         loadProjectCover={projectLibrary.loadStoredProjectCover}
         loadProjectSource={projectLibrary.loadStoredProjectSource}
+        loadProjectSourceById={projectLibrary.loadStoredProjectSourceById}
         loadProjectsById={projectLibrary.loadProjectsById}
         onCreateFolder={projectLibrary.createFolder}
         onConfirmDeleteFolder={folderName =>

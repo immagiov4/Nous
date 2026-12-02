@@ -14,7 +14,8 @@ const CORRELATION_ID = '123e4567-e89b-12d3-a456-426614174000';
 
 const createScriptedSql = (...responses: unknown[][]): { remaining: () => number; sql: Sql } => {
   const transaction = Object.assign(
-    async (_strings: TemplateStringsArray, ..._values: unknown[]) => {
+    async (strings: TemplateStringsArray, ..._values: unknown[]) => {
+      if (/^(exists \(|undo\.status )/u.test(strings[0].trimStart())) return strings;
       const response = responses.shift();
       if (!response) throw new Error('Unexpected workflow undo recovery query.');
       return response;
@@ -40,14 +41,17 @@ const expiredUndo = (attemptNumber: number) => ({
 
 describe('workflow undo recovery', () => {
   test('requeues exhausted undo work on startup without erasing its persisted failure', async () => {
-    const database = createScriptedSql([
-      {
-        cleanup_status: 'pending',
-        run_id: '00000000-0000-0000-0000-000000000001',
-        run_status: 'failed',
-        workflow_id: 'lesson-generation',
-      },
-    ]);
+    const database = createScriptedSql(
+      [
+        {
+          cleanup_status: 'pending',
+          run_id: '00000000-0000-0000-0000-000000000001',
+          run_status: 'failed',
+          workflow_id: 'lesson-generation',
+        },
+      ],
+      []
+    );
     const logEvents: WorkflowLogEvent[] = [];
 
     await expect(

@@ -84,6 +84,8 @@ export interface ProjectSaveResult {
   snapshot: ProjectSnapshot;
 }
 
+export type ProjectBatchReadView = 'sources' | 'outline';
+
 export interface ProjectSnapshotWithRevision {
   revision: number;
   snapshot: ProjectSnapshot;
@@ -125,7 +127,7 @@ export interface ProjectRepository {
   loadProjectSource: (id: ProjectId) => Promise<FileData | null>;
   loadProjectSourceById: (id: ProjectId, sourceId: string) => Promise<FileData | null>;
   loadProjectSources: (id: ProjectId) => Promise<StoredProjectSourceFile[]>;
-  loadProjectsById: (ids: ProjectId[]) => Promise<ProjectSnapshot[]>;
+  loadProjectsById: (ids: ProjectId[], view?: ProjectBatchReadView) => Promise<ProjectSnapshot[]>;
   moveFolder: (
     folderId: string,
     parentFolderId: string | null,

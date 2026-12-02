@@ -42,6 +42,7 @@ export interface WorkflowPublishedEventState {
 }
 
 export interface WorkflowPublicRunState {
+  readonly persistBlockCompleted?: boolean;
   readonly nodes: readonly WorkflowNodeRunState[];
   readonly publishedEvents: readonly WorkflowPublishedEventState[];
   readonly run: WorkflowRunLifecycleState;
@@ -49,6 +50,7 @@ export interface WorkflowPublicRunState {
 }
 
 export interface WorkflowRunState {
+  readonly persistBlockCompleted?: boolean;
   readonly events: readonly WorkflowDurableEventState[];
   readonly nodes: readonly WorkflowNodeRunState[];
   readonly run: WorkflowRunLifecycleState;
@@ -107,7 +109,7 @@ const compareWaits = (left: WorkflowSignalWaitState, right: WorkflowSignalWaitSt
 interface CreateWorkflowRunStateInput {
   readonly events: readonly WorkflowDurableEventState[];
   readonly nodes: readonly WorkflowNodeRunState[];
-  readonly run: WorkflowRun;
+  readonly run: WorkflowRunLifecycleState;
   readonly waits: readonly WorkflowSignalWaitState[];
 }
 
@@ -116,7 +118,7 @@ interface CreateWorkflowPublicRunStateInput {
   readonly state: WorkflowRunState;
 }
 
-const createRunLifecycleState = (run: WorkflowRun): WorkflowRunLifecycleState => ({
+const createRunLifecycleState = (run: WorkflowRunLifecycleState): WorkflowRunLifecycleState => ({
   cancellationRequested: run.cancellationRequested,
   cleanupStatus: run.cleanupStatus,
   ...(run.completedAt ? { completedAt: run.completedAt } : {}),

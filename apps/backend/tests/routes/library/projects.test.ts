@@ -155,6 +155,42 @@ describe('/api/projects', () => {
     }
   });
 
+  test('preserves accepted diagnostic drafts when workflow cleanup requests it', async () => {
+    const diagnosticStore = new InMemoryProjectStore(
+      (userId, projectId) => userId === 'owner' && projectId === 'accepted'
+    );
+    await diagnosticStore.saveProject('owner', createSnapshot('accepted', 'Accepted'));
+    await diagnosticStore.saveProject('owner', createSnapshot('draft', 'Draft'));
+    const options = { preserveAcceptedDiagnostics: true };
+
+    await expect(diagnosticStore.deleteProject('owner', 'accepted', options)).resolves.toBeNull();
+    await expect(diagnosticStore.deleteProject('owner', 'draft', options)).resolves.toEqual(
+      expect.any(Number)
+    );
+    await expect(diagnosticStore.loadProject('owner', 'accepted')).resolves.toMatchObject({
+      id: 'accepted',
+    });
+  });
+
+  test.each([
+    ['sources', 'sources'],
+    ['outline', 'outline'],
+    ['unknown', undefined],
+    [undefined, undefined],
+  ] as const)('loads the requested project view for the signed-in owner (%s)', async (view, expected) => {
+    process.env.LOCAL_USER_ID = 'projection-owner';
+    const ids = ['project-b', 'project-a'];
+    const rows = ids.map(id => createSnapshot(id, id));
+    const load = vi.spyOn(store, 'loadProjectsById').mockResolvedValue(rows);
+    const response = await request(createApp())
+      .post('/api/projects/projects/by-id')
+      .send({ ids, view });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ success: true, projects: rows });
+    expect(load).toHaveBeenCalledExactlyOnceWith('projection-owner', ids, expected);
+  });
+
   test.each([
     ['SOURCE_PREPARATION_CANCELLED', 409, new SourcePreparationCancelledError()],
     ['SOURCE_PREPARATION_UNUSABLE', 422, new SourcePreparationUnusableError([])],

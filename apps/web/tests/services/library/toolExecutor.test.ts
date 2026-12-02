@@ -239,6 +239,7 @@ describe('executeLibraryAssistantTool', () => {
     });
 
     expect(result.outputError).toBeUndefined();
+    expect(loadProjectsById).toHaveBeenLastCalledWith(['project-1', 'project-2'], 'outline');
     expect(result.output).toMatchObject({
       projects: [
         expect.objectContaining({ id: 'project-1', title: 'TypeScript Base' }),
@@ -261,6 +262,7 @@ describe('executeLibraryAssistantTool', () => {
     });
 
     expect(result.outputError).toBeUndefined();
+    expect(loadProjectsById).toHaveBeenLastCalledWith(['project-1', 'project-2'], 'outline');
     expect(result.output).toMatchObject({
       projects: [
         expect.objectContaining({ id: 'project-1', title: 'TypeScript Base' }),

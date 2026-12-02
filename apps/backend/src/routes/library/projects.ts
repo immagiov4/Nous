@@ -670,8 +670,10 @@ router.get('/covers/regenerate', (req: Request, res: Response) => {
 
 router.post('/projects/by-id', async (req: Request, res: Response) => {
   try {
-    const ids = readStringArray(getBodyRecord(req.body).ids);
-    const projects = await getProjectStore().loadProjectsById(getCurrentUser(req).id, ids);
+    const body = getBodyRecord(req.body);
+    const ids = readStringArray(body.ids);
+    const view = body.view === 'sources' || body.view === 'outline' ? body.view : undefined;
+    const projects = await getProjectStore().loadProjectsById(getCurrentUser(req).id, ids, view);
     res.json({ success: true, projects });
   } catch (error) {
     sendErrorResponse(res, 500, error, 'Failed to load projects');
@@ -1039,16 +1041,13 @@ router.delete('/projects/:id', async (req: Request, res: Response) => {
   try {
     const userId = getCurrentUser(req).id;
     const projectId = getRouteParam(req.params.id);
-    const existingMeta = (await getProjectStore().listProjects(userId)).find(
-      project => project.id === projectId
-    );
     await cancelProjectSourcePreparation(userId, projectId);
-    await getProjectStore().deleteProject(userId, projectId);
-    if (existingMeta?.revision) {
+    const revision = await getProjectStore().deleteProject(userId, projectId);
+    if (typeof revision === 'number') {
       const event: ProjectRevisionEvent = {
         deleted: true,
         projectId,
-        revision: existingMeta.revision + 1,
+        revision: revision + 1,
       };
       publishProjectRevision(userId, event);
     }

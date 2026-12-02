@@ -121,3 +121,8 @@ sequenceDiagram
 Sources: [apps/web/tests/scripts/productionDeployment.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/scripts/productionDeployment.test.ts), [apps/backend/tests/routes/course/courseWorkflows.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/courseWorkflows.test.ts)
 
 The Backend API Routes architecture ensures that expensive AI operations are handled asynchronously via workflows while providing a consistent, secure, and observable interface for the frontend application.
+
+### Smaller library and playback reads
+
+- `POST /api/projects/projects/by-id` accepts `view: "sources"` for source files and their references or `view: "outline"` for course overview and structure. Results follow the requested ID order. Omit the view to receive full snapshots.
+- `GET /api/workflows/runs/:runId?view=playback-status` returns the authorized run lifecycle and `persistBlockCompleted`. Omit the view for the full state with waits and published events. Use the response's `Content-Length` to compare the JSON body sizes.

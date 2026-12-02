@@ -639,12 +639,15 @@ export class HttpProjectRepository implements ProjectRepository {
     return response.sources || [];
   }
 
-  async loadProjectsById(ids: ProjectId[]): Promise<ProjectSnapshot[]> {
+  async loadProjectsById(
+    ids: ProjectId[],
+    view?: import('./projectRepository.ts').ProjectBatchReadView
+  ): Promise<ProjectSnapshot[]> {
     const response = await this.request<{ projects?: ProjectSnapshot[] }>(
       '/api/projects/projects/by-id',
       {
         method: 'POST',
-        body: JSON.stringify({ ids }),
+        body: JSON.stringify({ ids, view }),
       }
     );
     return (response.projects || []).map(normalizeStoredProject);

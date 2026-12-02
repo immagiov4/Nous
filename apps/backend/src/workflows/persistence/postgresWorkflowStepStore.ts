@@ -28,8 +28,8 @@ import { lockOwnedWorkflowClaim } from './postgresWorkflowOwnership.js';
 import {
   asPostgresJson,
   insertWorkflowAiUsage,
+  matchesWorkflowDefinition,
   toIsoString,
-  toPostgresDefinitionBoundaryArrays,
 } from './postgresWorkflowPersistence.js';
 
 interface ClaimCandidateRow {
@@ -185,6 +185,39 @@ const cancelExpiredWorkflowStep = async (
   };
 };
 
+const stepClaimEligibility = (
+  sql: Sql | TransactionSql,
+  definitions: readonly WorkflowDefinitionBoundary[],
+  skipVisuals: boolean
+) => sql`
+  node.status in ('queued', 'retrying')
+  and node.available_at <= clock_timestamp()
+  and node.attempt_count < node.max_attempts
+  and run.status in ('queued', 'running')
+  and not run.cancellation_requested
+  and not (
+    ${skipVisuals} and run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID} and (
+      node.node_definition_id = 'prepare-visuals'
+      or (node.node_definition_id = 'prepare-synchronized-block'
+        and node.input->>'visualOnly' is not distinct from 'true')
+    )
+  )
+  and ${matchesWorkflowDefinition(sql, definitions)}
+`;
+
+const stepRecoveryEligibility = (
+  sql: Sql | TransactionSql,
+  definitions: readonly WorkflowDefinitionBoundary[]
+) => sql`
+  node.status = 'running'
+  and node.lease_expires_at <= clock_timestamp()
+  and (
+    run.status in ('queued', 'running')
+    or (run.cancellation_requested and run.status in ('cancelled', 'failed', 'expired'))
+  )
+  and ${matchesWorkflowDefinition(sql, definitions)}
+`;
+
 export class PostgresWorkflowStepStore {
   constructor(
     private readonly sql: Sql,
@@ -242,12 +275,21 @@ export class PostgresWorkflowStepStore {
     if (!input.workerId.trim()) throw new Error('workerId is required.');
     if (input.supportedDefinitions.length === 0) return null;
 
+    if (this.enforceCurrentDefinitions) {
+      const [candidate] = await this.sql`
+        select 1 from public.workflow_node_runs node
+        join public.workflow_runs run on run.id = node.run_id
+        where ${stepClaimEligibility(this.sql, input.supportedDefinitions, input.playbackPreparation === 'skip-visuals')}
+        limit 1
+      `;
+      if (!candidate) return null;
+    }
+
     const claim = await this.sql.begin(async sql => {
       const authorizedDefinitions = this.enforceCurrentDefinitions
         ? await lockAuthorizedWorkflowDefinitions(sql, input.supportedDefinitions)
         : input.supportedDefinitions;
       if (authorizedDefinitions.length === 0) return null;
-      const supportedDefinitions = toPostgresDefinitionBoundaryArrays(authorizedDefinitions);
       const candidates = await sql<ClaimCandidateRow[]>`
         select
           node.run_id,
@@ -272,11 +314,6 @@ export class PostgresWorkflowStepStore {
         join public.workflow_runs run on run.id = node.run_id
         cross join lateral (
           select
-            run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID} and (
-              node.node_definition_id = 'prepare-visuals'
-              or (node.node_definition_id = 'prepare-synchronized-block'
-                and node.input->>'visualOnly' is not distinct from 'true')
-            ) as optional_visual,
             run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID}
               and node.node_definition_id in ('prepare-block', 'prepare-synchronized-block', 'persist-block')
               and run.input->>'visualOnly' is distinct from 'true' as narration
@@ -290,23 +327,7 @@ export class PostgresWorkflowStepStore {
           order by attempt.attempt_number desc
           limit 1
         ) corrective_attempt on true
-        where node.status in ('queued', 'retrying')
-          and node.available_at <= clock_timestamp()
-          and node.attempt_count < node.max_attempts
-          and run.status in ('queued', 'running')
-          and not run.cancellation_requested
-          and not (${input.playbackPreparation === 'skip-visuals'} and playback.optional_visual)
-          and exists (
-            select 1
-            from unnest(
-              ${sql.array(supportedDefinitions.workflowIds)}::text[],
-              ${sql.array(supportedDefinitions.definitionHashes)}::text[],
-              ${sql.array(supportedDefinitions.definitionHashVersions)}::integer[]
-            ) as supported(workflow_id, definition_hash, definition_hash_version)
-            where supported.workflow_id = run.workflow_id
-              and supported.definition_hash = run.definition_hash
-              and supported.definition_hash_version = run.definition_hash_version
-          )
+        where ${stepClaimEligibility(sql, authorizedDefinitions, input.playbackPreparation === 'skip-visuals')}
         order by (${input.playbackPreparation === 'narration-first'} and playback.narration) desc,
           node.available_at, node.created_at, node.run_id, node.node_instance_id
         for update of node skip locked
@@ -558,12 +579,20 @@ export class PostgresWorkflowStepStore {
     supportedDefinitions: readonly WorkflowDefinitionBoundary[];
   }): Promise<ExpiredStepRecoveryResult | null> {
     if (input.supportedDefinitions.length === 0) return null;
+    if (this.enforceCurrentDefinitions) {
+      const [candidate] = await this.sql`
+        select 1 from public.workflow_node_runs node
+        join public.workflow_runs run on run.id = node.run_id
+        where ${stepRecoveryEligibility(this.sql, input.supportedDefinitions)}
+        limit 1
+      `;
+      if (!candidate) return null;
+    }
     const recovery = await this.sql.begin(async (sql: TransactionSql) => {
       const authorizedDefinitions = this.enforceCurrentDefinitions
         ? await lockAuthorizedWorkflowDefinitions(sql, input.supportedDefinitions)
         : input.supportedDefinitions;
       if (authorizedDefinitions.length === 0) return null;
-      const supportedDefinitions = toPostgresDefinitionBoundaryArrays(authorizedDefinitions);
       const candidates = await sql<ExpiredStepRow[]>`
         select
           node.run_id,
@@ -581,23 +610,7 @@ export class PostgresWorkflowStepStore {
           run.step_policies_version
         from public.workflow_node_runs node
         join public.workflow_runs run on run.id = node.run_id
-        where node.status = 'running'
-          and node.lease_expires_at <= clock_timestamp()
-          and (
-            run.status in ('queued', 'running')
-            or (run.cancellation_requested and run.status in ('cancelled', 'failed', 'expired'))
-          )
-          and exists (
-            select 1
-            from unnest(
-              ${sql.array(supportedDefinitions.workflowIds)}::text[],
-              ${sql.array(supportedDefinitions.definitionHashes)}::text[],
-              ${sql.array(supportedDefinitions.definitionHashVersions)}::integer[]
-            ) as supported(workflow_id, definition_hash, definition_hash_version)
-            where supported.workflow_id = run.workflow_id
-              and supported.definition_hash = run.definition_hash
-              and supported.definition_hash_version = run.definition_hash_version
-          )
+        where ${stepRecoveryEligibility(sql, authorizedDefinitions)}
         order by node.lease_expires_at, node.run_id, node.node_instance_id
         for update of node skip locked
         limit 1

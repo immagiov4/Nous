@@ -116,8 +116,12 @@ export interface WorkflowRuntimeRegistry extends WorkflowDefinitionResolver {
 
 export interface WorkflowRuntimeWorkerInput<Services> {
   assetCleanup: WorkflowRuntimeAssetCleanup;
+  cleanupSource?(input: { leaseMs: number; workerId: string }): Promise<boolean>;
   deliverNotification(claim: WorkflowOutboxClaim, signal: AbortSignal): Promise<void>;
   logger?: WorkflowLogger;
+  onReconciliation?(counts: { wakes: number; emptyChecks: number; deadlineReads: number }): void;
+  readNextWake?(loop: WorkflowRuntimeLoop, since: Date): Promise<number | null>;
+  runWithWorkerQueryCount?(drain: () => Promise<void>): Promise<void>;
   onLoopError(error: WorkflowRuntimeLoopError): void;
   pollIntervalMs: number;
   publishTransientEvent?: WorkflowTransientEventPublisher;
@@ -182,7 +186,12 @@ class WorkflowRuntimeWorker<Services> {
   private active = false;
   private readonly loopStates = createLoopStates();
   private signalStepProgress: (() => void) | undefined;
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private reconciliationTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly deadlineTimers = new Map<WorkflowRuntimeLoop, ReturnType<typeof setTimeout>>();
+  private supportedDefinitions: readonly WorkflowDefinitionBoundary[] = [];
+  private wakes = 0;
+  private emptyChecks = 0;
+  private deadlineReads = 0;
   private startPromise: Promise<void> | null = null;
   private stopPromise: Promise<void> | null = null;
   private subscription: WorkflowRuntimeWakeSubscription | null = null;
@@ -219,16 +228,25 @@ class WorkflowRuntimeWorker<Services> {
   }
 
   private async startInternal(): Promise<void> {
+    this.supportedDefinitions = this.input.registry.listRegisteredBoundaries();
     await this.input.reconcileUnavailableDefinitions();
     await this.input.store.undo.requeueFailed({
-      supportedDefinitions: this.input.registry.listRegisteredBoundaries(),
+      supportedDefinitions: this.supportedDefinitions,
     });
     const subscription = await this.input.wakeSource.subscribe(
       bindModelExchangeCapture(wake => this.wake(wake))
     );
     this.subscription = subscription;
     this.active = true;
-    this.pollTimer = setInterval(() => this.wake('all'), this.input.pollIntervalMs);
+    this.reconciliationTimer = setInterval(() => {
+      this.input.onReconciliation?.({
+        deadlineReads: this.deadlineReads,
+        emptyChecks: this.emptyChecks,
+        wakes: this.wakes,
+      });
+      this.deadlineReads = this.emptyChecks = this.wakes = 0;
+      this.wake('all');
+    }, DEFAULT_WORKFLOW_LEASE_MS);
     this.wake('all');
   }
 
@@ -243,8 +261,10 @@ class WorkflowRuntimeWorker<Services> {
     if (!this.active && !this.subscription) return;
 
     this.active = false;
-    if (this.pollTimer) clearInterval(this.pollTimer);
-    this.pollTimer = null;
+    if (this.reconciliationTimer) clearInterval(this.reconciliationTimer);
+    this.reconciliationTimer = null;
+    for (const timer of this.deadlineTimers.values()) clearTimeout(timer);
+    this.deadlineTimers.clear();
     const subscription = this.subscription;
     const drains = RUNTIME_LOOPS.flatMap(loop => {
       const running = this.loopStates[loop].running;
@@ -266,6 +286,7 @@ class WorkflowRuntimeWorker<Services> {
 
   private wake(wake: WorkflowRuntimeWake): void {
     if (!this.active) return;
+    this.wakes++;
     if (wake === 'all') {
       for (const loop of RUNTIME_LOOPS) this.requestDrain(loop);
       return;
@@ -281,7 +302,8 @@ class WorkflowRuntimeWorker<Services> {
       return;
     }
 
-    const running = this.drain(loop, state).finally(() => {
+    const drain = () => this.drain(loop, state);
+    const running = (this.input.runWithWorkerQueryCount?.(drain) ?? drain()).finally(() => {
       if (state.running === running) state.running = null;
       if (this.active && state.pending) this.requestDrain(loop);
     });
@@ -291,9 +313,14 @@ class WorkflowRuntimeWorker<Services> {
   private async drain(loop: WorkflowRuntimeLoop, state: RuntimeLoopState): Promise<void> {
     do {
       state.pending = false;
+      const started = new Date();
       try {
         while (this.active && (await this.runOnce(loop))) {
           // PostgreSQL owns eligibility; drain until its atomic claim returns null.
+        }
+        if (this.active) {
+          this.emptyChecks++;
+          await this.scheduleDeadline(loop, started);
         }
       } catch (error) {
         state.pending = false;
@@ -301,6 +328,28 @@ class WorkflowRuntimeWorker<Services> {
         return;
       }
     } while (this.active && state.pending);
+  }
+
+  private async scheduleDeadline(loop: WorkflowRuntimeLoop, since: Date): Promise<void> {
+    if (!this.input.readNextWake) return;
+    this.deadlineReads++;
+    const delay = await this.input.readNextWake(loop, since);
+    if (!this.active) return;
+    const previous = this.deadlineTimers.get(loop);
+    if (previous) clearTimeout(previous);
+    this.deadlineTimers.delete(loop);
+    // The reconciliation timer checks longer deadlines before they fall due.
+    if (delay === null || delay >= DEFAULT_WORKFLOW_LEASE_MS) return;
+    this.deadlineTimers.set(
+      loop,
+      setTimeout(
+        () => {
+          this.deadlineTimers.delete(loop);
+          this.wake(loop);
+        },
+        Math.max(0, Math.ceil(delay))
+      )
+    );
   }
 
   private async runOnce(loop: WorkflowRuntimeLoop): Promise<boolean> {
@@ -318,7 +367,7 @@ class WorkflowRuntimeWorker<Services> {
       case 'undo-recovery':
         return (
           (await this.input.store.undo.recoverNextExpired({
-            supportedDefinitions: this.input.registry.listRegisteredBoundaries(),
+            supportedDefinitions: this.supportedDefinitions,
           })) !== null
         );
       case 'wait-expiry':
@@ -329,19 +378,31 @@ class WorkflowRuntimeWorker<Services> {
   }
 
   private async runAssetCleanup(): Promise<boolean> {
+    const sourceProcessed = await this.input.cleanupSource?.({
+      leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+      workerId: this.input.workerId,
+    });
     if ((await this.input.assetCleanup.queueNextTerminalRunAssets()) > 0) return true;
     const claim = await this.input.assetCleanup.claimNextCleanup({
       leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
       workerId: this.input.workerId,
     });
-    if (claim) return (await this.input.assetCleanup.cleanup(claim)).status === 'deleted';
+    if (claim) {
+      return (
+        (await this.input.assetCleanup.cleanup(claim)).status === 'deleted' ||
+        sourceProcessed === true
+      );
+    }
 
     const deletionClaim = await this.input.assetCleanup.claimNextQueuedObject({
       leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
       workerId: this.input.workerId,
     });
-    if (!deletionClaim) return false;
-    return (await this.input.assetCleanup.cleanupQueuedObject(deletionClaim)) === 'deleted';
+    if (!deletionClaim) return sourceProcessed ?? false;
+    return (
+      (await this.input.assetCleanup.cleanupQueuedObject(deletionClaim)) === 'deleted' ||
+      sourceProcessed === true
+    );
   }
 
   private async runNotification(): Promise<boolean> {
@@ -460,11 +521,12 @@ class WorkflowRuntimeWorker<Services> {
   private async runStepBatch(): Promise<boolean> {
     const failures: unknown[] = [];
     const runningSteps = new Set<Promise<void>>();
-    const supportedDefinitions = this.input.registry.listRegisteredBoundaries();
+    const supportedDefinitions = this.supportedDefinitions;
     let claimedAny = false;
 
     while (this.active) {
       this.loopStates.step.pending = false;
+      const claimStarted = new Date();
       while (
         this.active &&
         runningSteps.size < this.input.stepConcurrency &&
@@ -496,7 +558,7 @@ class WorkflowRuntimeWorker<Services> {
         throw failures[0];
       }
       if (runningSteps.size === 0) return claimedAny;
-      await this.waitForStepProgress(runningSteps); // NOSONAR: Wait for a wake or a free slot before claiming again.
+      await this.waitForStepProgress(runningSteps, claimStarted, failures); // NOSONAR: Wait for a wake or a free slot before claiming again.
     }
 
     await Promise.all(runningSteps);
@@ -504,9 +566,19 @@ class WorkflowRuntimeWorker<Services> {
     return claimedAny;
   }
 
-  private waitForStepProgress(runningSteps: ReadonlySet<Promise<void>>): Promise<void> {
+  private async waitForStepProgress(
+    runningSteps: ReadonlySet<Promise<void>>,
+    since: Date,
+    failures: readonly unknown[]
+  ): Promise<void> {
     const hasCapacity = () => runningSteps.size < this.input.stepConcurrency;
-    if (hasCapacity() && this.loopStates.step.pending) return Promise.resolve();
+    if (hasCapacity()) {
+      await this.scheduleDeadline('step', since).catch(error =>
+        this.reportLoopError('step', error)
+      );
+    }
+    if (!this.active || runningSteps.size === 0 || failures.length > 0) return;
+    if (hasCapacity() && this.loopStates.step.pending) return;
     return new Promise(resolve => {
       this.signalStepProgress = () => {
         // A wake can refill spare capacity even while an earlier step is still running.
@@ -521,7 +593,7 @@ class WorkflowRuntimeWorker<Services> {
     const result = await this.input.store.steps.recoverNextExpired({
       resolveDefinition: (workflowId, definitionHash, definitionHashVersion) =>
         this.resolveRegisteredDefinition(workflowId, definitionHash, definitionHashVersion),
-      supportedDefinitions: this.input.registry.listRegisteredBoundaries(),
+      supportedDefinitions: this.supportedDefinitions,
     });
     if (!result) return false;
     if (!result.transientEvents || !result.workflowId) return true;
@@ -536,7 +608,7 @@ class WorkflowRuntimeWorker<Services> {
   private async runUndo(): Promise<boolean> {
     const claim = await this.input.store.undo.claimNext({
       leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
-      supportedDefinitions: this.input.registry.listRegisteredBoundaries(),
+      supportedDefinitions: this.supportedDefinitions,
       workerId: this.input.workerId,
     });
     if (!claim) return false;
