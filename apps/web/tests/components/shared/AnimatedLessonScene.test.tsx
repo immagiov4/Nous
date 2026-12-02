@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { LessonSceneSchema } from '@shared/playback/lessonScene';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   guidedPathScene,
@@ -8,6 +8,7 @@ import {
 } from '../../../../backend/tests/helpers/animatedLessonScenes';
 import { LessonSceneVisual } from '../../../components/shared/lessonScene/LessonSceneVisual';
 import { setRenderingLocaleOverride } from '../../../i18n/uiMessages';
+import { createDeferred } from '../../helpers/deferred';
 
 const loadStudioFont = vi.hoisted(() => vi.fn(async () => new Uint8Array()));
 vi.mock('../../../components/shared/lessonScene/studios/algorithmRenderer.ts', () => ({
@@ -71,9 +72,15 @@ test('retries the studio font when another studio opens after a failed request',
     const first = render(<LessonSceneVisual scene={scene} />);
     await screen.findByRole('alert');
     first.unmount();
-    render(<LessonSceneVisual scene={{ ...scene, title: 'Next sort' }} />);
+    const font = createDeferred<Uint8Array<ArrayBuffer>>();
+    loadStudioFont.mockReturnValueOnce(font.promise);
+    const { container } = render(<LessonSceneVisual scene={{ ...scene, title: 'Next sort' }} />);
+    await waitFor(() => expect(loadStudioFont).toHaveBeenCalledTimes(2));
+    expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+
+    await act(async () => font.resolve(new Uint8Array()));
     expect(await screen.findByText('Drawn studio')).toBeVisible();
-    expect(loadStudioFont).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeInTheDocument();
   } finally {
     report.mockRestore();
   }

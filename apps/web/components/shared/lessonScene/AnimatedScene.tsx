@@ -168,7 +168,7 @@ const StudioAnimatedScene = lazy(async () => {
           mounted = false;
         };
       }, [font]);
-      if (font === 'loading') return null;
+      if (font === 'loading') return <div aria-busy="true" />;
       if (font !== 'ready') throw font.error;
       return <AnimatedSceneContent {...props} createStudio={createStudio} />;
     },

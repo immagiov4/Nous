@@ -2,6 +2,7 @@ import fontUrl from '@shared/lessonStudios/InterVariable.woff2?url';
 
 let bytes: Uint8Array<ArrayBuffer> | undefined;
 let loading: Promise<Uint8Array<ArrayBuffer>> | undefined;
+let previousLoadFailed = false;
 
 export function isStudioInterFontLoaded() {
   return bytes !== undefined;
@@ -9,15 +10,22 @@ export function isStudioInterFontLoaded() {
 
 // Studio entry waits for the asset before synchronous layout and glyph shaping begin.
 export function loadStudioInterFont() {
+  const initialCache = process.env.NODE_ENV === 'production' ? 'force-cache' : 'default';
   loading ??= fetch(fontUrl, {
-    cache: process.env.NODE_ENV === 'production' ? 'force-cache' : 'default',
+    cache: previousLoadFailed ? 'reload' : initialCache,
   })
     .then(async response => {
       if (!response.ok) throw new Error(`Studio font load failed (${response.status})`);
-      bytes = new Uint8Array(await response.arrayBuffer());
+      const font = new Uint8Array(await response.arrayBuffer());
+      const [w, o, f, two] = font;
+      if (w !== 0x77 || o !== 0x4f || f !== 0x46 || two !== 0x32) {
+        throw new Error('Studio font response does not have a WOFF2 signature');
+      }
+      bytes = font;
       return bytes;
     })
     .catch((error: unknown) => {
+      previousLoadFailed = true;
       loading = undefined;
       throw error;
     });
