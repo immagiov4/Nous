@@ -347,7 +347,10 @@ function orthogonalDetour(
   from: LayoutBounds,
   to: LayoutBounds,
   { stage, obstacles, arrow }: RouteSpace,
-  occupied: readonly ConnectorRoute[] = []
+  {
+    occupied = [],
+    avoidCrossings = false,
+  }: { occupied?: readonly ConnectorRoute[]; avoidCrossings?: boolean } = {}
 ): ConnectorRoute | undefined {
   const clearance = CONNECTOR_CLEARANCE;
   const offset = 2 * clearance;
@@ -358,6 +361,21 @@ function orthogonalDetour(
   const clearRoute = (route: ConnectorRoute, blocked: readonly LayoutBounds[]) =>
     route.every(inside) && blocked.every(box => !routeTouchesBox(route, box, clearance));
   const { horizontal, vertical } = occupiedTracks(occupied);
+  const occupiedSegments = avoidCrossings
+    ? occupied.flatMap(route =>
+        route.slice(1).map((end, index) => ({
+          start: route[index],
+          along: direction(route[index], end),
+        }))
+      )
+    : [];
+  const crossesOccupied = (start: Point, end: Point) => {
+    if (!occupiedSegments.length) return false;
+    const along = direction(start, end);
+    return occupiedSegments.some(segment =>
+      segmentIntersection(start, along, segment.start, segment.along)
+    );
+  };
   const freeSegment = ([x, y]: Point, [nextX, nextY]: Point) => {
     const tracks = y === nextY ? horizontal.get(y) : vertical.get(x);
     const [a, b] = y === nextY ? [x, nextX] : [y, nextY];
@@ -371,6 +389,7 @@ function orthogonalDetour(
     return spreadPorts(box, offset).filter(
       ({ tip, outside }) =>
         freeSegment(tip, outside) &&
+        !crossesOccupied(tip, outside) &&
         occupied.every(
           route => !samePoint(tip, route[0]) && !samePoint(tip, route[route.length - 1])
         )
@@ -410,7 +429,10 @@ function orthogonalDetour(
     indexed(starts),
     indexed(ends),
     [xs, ys],
-    (a, b) => freeSegment(a, b) && blockers.every(box => !crossesLabel(a, b, box, clearance))
+    (a, b) =>
+      freeSegment(a, b) &&
+      !crossesOccupied(a, b) &&
+      blockers.every(box => !crossesLabel(a, b, box, clearance))
   );
   if (!route) return undefined;
   const whole = simplifyOrthogonalRoute(route);
@@ -477,6 +499,22 @@ function routesOnAxis(
   });
 }
 
+function primaryConnectorRoutes(
+  from: LayoutBounds,
+  to: LayoutBounds,
+  space: RouteSpace,
+  allowOrthogonalDetour: boolean
+) {
+  const horizontal = horizontalTips(from, to);
+  const across = horizontal ? routesOnAxis(horizontal, true, space) : [];
+  if (across.length) return across;
+  const vertical = horizontalTips(transpose(from), transpose(to));
+  const down = vertical ? routesOnAxis(flipTips(vertical), false, space) : [];
+  if (down.length) return down;
+  const detour = allowOrthogonalDetour && orthogonalDetour(from, to, space);
+  return detour ? [detour] : [];
+}
+
 export function connectorRoute(
   from: LayoutBounds,
   to: LayoutBounds,
@@ -491,17 +529,8 @@ export function connectorRoute(
     allowOrthogonalDetour?: boolean;
   }
 ): ConnectorRoute | undefined {
-  const horizontal = horizontalTips(from, to);
-  let candidates = horizontal ? routesOnAxis(horizontal, true, space) : [];
-  if (!candidates.length) {
-    const vertical = horizontalTips(transpose(from), transpose(to));
-    if (vertical) candidates = routesOnAxis(flipTips(vertical), false, space);
-  }
-  if (!candidates.length) {
-    const detour = allowOrthogonalDetour && orthogonalDetour(from, to, space);
-    if (!detour) return;
-    candidates = [detour];
-  }
+  const candidates = primaryConnectorRoutes(from, to, space, allowOrthogonalDetour);
+  if (!candidates.length) return;
   const score = (route: ConnectorRoute) => ({
     route,
     overlap: allowOrthogonalDetour
@@ -536,9 +565,13 @@ export function connectorRoute(
   const nudged = nudgedRoutes(from, to, space)
     .map(score)
     .reduce((best, option) => (compare(option, best) < 0 ? option : best), best);
+  if (nudged.crossings > best.crossings) {
+    const clear = orthogonalDetour(from, to, space, { occupied: existing, avoidCrossings: true });
+    if (clear && compare(score(clear), nudged) < 0) return clear;
+  }
   if (nudged.overlap <= INTERSECTION_EPSILON && !nudged.headCrossings && !nudged.sharedPorts)
     return nudged.route;
-  const detour = orthogonalDetour(from, to, space, existing);
+  const detour = orthogonalDetour(from, to, space, { occupied: existing });
   if (detour && compare(score(detour), nudged) < 0) return detour;
   return nudged.route;
 }

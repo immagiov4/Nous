@@ -761,6 +761,32 @@ test('aligns groups in adjacent rows by the links between their children', () =>
   expect(frame.crossings).toBe(0);
 });
 
+test('preserves row order when the other link skips a row', () => {
+  const spec: WhiteboardSpec = {
+    kind: 'whiteboard',
+    title: 'Three rows',
+    layout: 'two-sides',
+    nodes: ['Alpha', 'B', 'Gamma', 'Delta Long', 'Epsilon', 'Zeta Long'].map(label => ({
+      id: label[0].toLowerCase(),
+      label,
+      shape: 'box',
+    })),
+    links: [
+      { id: 'to-first', from: 'd', to: 'a', arrow: true },
+      { id: 'across-rows', from: 'b', to: 'e', arrow: true },
+      { id: 'middle-row', from: 'g', to: 'd', arrow: true },
+    ],
+    callouts: [],
+    beats: [],
+  };
+  spec.beats = [...spec.nodes, ...spec.links].map(({ id }) => ({ kind: 'reveal', target: id }));
+  const placements = layoutWhiteboard(spec, { width: 320, height: 176 });
+  const first = placements.get('a');
+  const second = placements.get('b');
+  if (!first || !second) throw new Error('Expected both boxes in the first row');
+  expect(first.at[0]).toBeLessThan(second.at[0]);
+});
+
 test('keeps an arrow in place when a link listed before it is revealed later', () => {
   const spec = getBoard();
   spec.links.push({ id: 'return', from: 'bruno', to: 'ada', arrow: true });
@@ -1094,6 +1120,34 @@ test('separates incoming arrowheads without crossing their wings', () => {
   if (!second) throw new Error('Expected the second arrow');
   expect(second.at(-1)).not.toEqual(first.at(-1));
   expect(countRouteCrossings([head, connectorArrowhead(second)])).toBe(0);
+});
+
+test('takes a free corridor when shifting a shared approach would cross another arrow', () => {
+  const firstBox = { left: 150, top: 60, right: 180, bottom: 90 };
+  const secondBox = { left: 210, top: 20, right: 240, bottom: 50 };
+  const target = { left: 10, top: 140, right: 40, bottom: 170 };
+  const blocker = { left: 110, top: 100, right: 140, bottom: 130 };
+  const options = {
+    stage: { left: 0, top: 0, right: 320, bottom: 185 },
+    arrow: true,
+    allowOrthogonalDetour: true,
+  };
+  const first = connectorRoute(firstBox, target, {
+    ...options,
+    obstacles: [secondBox, blocker],
+    existing: [],
+  });
+  if (!first) throw new Error('Expected the first arrow');
+  const second = connectorRoute(secondBox, target, {
+    ...options,
+    obstacles: [firstBox, blocker],
+    existing: [first],
+    existingArrowheads: [connectorArrowhead(first)],
+  });
+  if (!second) throw new Error('Expected the second arrow');
+  expect(second.at(-1)).not.toEqual(first.at(-1));
+  expect(countRouteCrossings([first, second])).toBe(0);
+  expect([firstBox, blocker].some(box => routeTouchesBox(second, box, 0))).toBe(false);
 });
 
 test('routes around a box that is only in the way of the arrowhead', () => {

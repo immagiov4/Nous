@@ -89,7 +89,7 @@ function orderLayer(
     const rank = positions.get(node.node.id)?.rank ?? 0;
     const linked = (neighbours.get(node.node.id) ?? []).flatMap(id => {
       const position = positions.get(id);
-      return position && (rank - position.rank) * direction > 0 ? [position.slot] : [];
+      return position && (rank - position.rank) * direction === 1 ? [position.slot] : [];
     });
     return linked.length ? [{ node, slot, barycenter: sum(linked) / linked.length }] : [];
   });
