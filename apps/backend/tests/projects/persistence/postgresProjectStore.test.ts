@@ -1658,7 +1658,8 @@ describe('PostgresProjectStore', () => {
         const statement = strings.join('?');
         if (statement.includes('for update') && statement.includes('from public.project_source'))
           return refs.map(ref => ({ object_path: ref.objectPath }));
-        if (statement.includes('insert into public.project_source_deletions')) queued.push(values[0]);
+        if (statement.includes('insert into public.project_source_deletions'))
+          queued.push(values[0]);
         if (statement.includes('returning meta, revision'))
           return [{ meta: PROJECT_META, revision: 2 }];
         return [];
