@@ -173,6 +173,53 @@ const undoClaim: WorkflowUndoClaim = {
 };
 
 describe('PostgreSQL workflow observability', () => {
+  const supportedDefinitions = [
+    { definitionHash: 'a'.repeat(64), definitionHashVersion: 1, workflowId: 'lesson-generation' },
+  ];
+  const claimInput = { leaseMs: 60_000, supportedDefinitions, workerId: 'worker-1' };
+  const authorityProbes = [
+    [
+      'step claim',
+      (sql: Sql) => new PostgresWorkflowStepStore(sql, undefined, true).claimNext(claimInput),
+    ],
+    [
+      'step recovery',
+      (sql: Sql) =>
+        new PostgresWorkflowStepStore(sql, undefined, true).recoverNextExpired({
+          resolveDefinition: () => null,
+          supportedDefinitions,
+        }),
+    ],
+    [
+      'undo claim',
+      (sql: Sql) => new PostgresWorkflowUndoStore(sql, undefined, true).claimNext(claimInput),
+    ],
+    [
+      'undo recovery',
+      (sql: Sql) =>
+        new PostgresWorkflowUndoStore(sql, undefined, true).recoverNextExpired({
+          supportedDefinitions,
+        }),
+    ],
+  ] as const;
+
+  test.each(
+    authorityProbes
+  )('%s opens the authority transaction only for a candidate', async (_operation, claim) => {
+    const empty = createScriptedSql([]);
+    const emptyTransaction = vi.spyOn(empty.sql, 'begin');
+    await expect(claim(empty.sql)).resolves.toBeNull();
+    expect(empty.remaining()).toBe(0);
+    expect(emptyTransaction).not.toHaveBeenCalled();
+
+    // Work exists, but the replica no longer has authority to claim it.
+    const stale = createScriptedSql([{ '?column?': 1 }], []);
+    const authorityTransaction = vi.spyOn(stale.sql, 'begin');
+    await expect(claim(stale.sql)).resolves.toBeNull();
+    expect(stale.remaining()).toBe(0);
+    expect(authorityTransaction).toHaveBeenCalledOnce();
+  });
+
   afterEach(() => vi.unstubAllEnvs());
 
   test('logs run creation and deduplication only after their transactions commit', async () => {

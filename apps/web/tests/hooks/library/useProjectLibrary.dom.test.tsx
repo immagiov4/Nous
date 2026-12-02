@@ -750,6 +750,45 @@ describe('useProjectLibrary', () => {
     });
   });
 
+  test('preserves cached title and extensions across projected project reads', async () => {
+    const full = buildSnapshot('draft', {
+      title: 'Saved course',
+      source: null,
+      learningPlan: null,
+      extensions: { integration: 'existing' },
+    });
+    const projection = { ...full, title: undefined, extensions: undefined };
+    repositoryMocks.loadProjectsById
+      .mockResolvedValueOnce([full])
+      .mockResolvedValueOnce([projection]);
+    repositoryMocks.saveProject.mockImplementation(async snapshot => ({
+      meta: { ...buildMeta('draft', full.lastOpenedAt), hasSourceFile: false },
+      snapshot,
+    }));
+    const { result } = renderHook(() =>
+      useProjectLibrary({
+        domainState: createEmptyWorkspaceDomainState(),
+        hydrateSnapshot: vi.fn(),
+      })
+    );
+    await waitFor(() => expect(result.current.isLibraryLoading).toBe(false));
+    await act(async () => {
+      await result.current.loadProjectsById(['draft']);
+      await expect(result.current.loadProjectsById(['draft'], 'sources')).resolves.toEqual([
+        projection,
+      ]);
+    });
+    expect(repositoryMocks.loadProjectsById).toHaveBeenLastCalledWith(['draft'], 'sources');
+    act(() => result.current.setCurrentProjectId('draft'));
+    await act(async () => {
+      await result.current.saveCurrentProject();
+    });
+    expect(repositoryMocks.saveProject.mock.calls.at(-1)?.[0]).toMatchObject({
+      title: full.title,
+      extensions: full.extensions,
+    });
+  });
+
   test.each(
     [true, false].flatMap(withExtensions =>
       (['legacy', 'archive'] as const).map(kind => ({ withExtensions, kind }))

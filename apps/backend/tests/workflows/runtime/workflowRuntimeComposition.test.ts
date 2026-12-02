@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 
 import type { ProjectAssetReader } from '../../../src/projects/assets/projectAssetReader.js';
+import { PostgresProjectSourceDeletionQueue } from '../../../src/projects/sources/projectSourceDeletionQueue.js';
 import { ARTIFACT_DRAFT_WORKFLOW_ID } from '../../../src/workflows/artifacts/artifactDraftWorkflow.js';
 import type { CourseGenerationApi } from '../../../src/workflows/course/generation/courseGenerationApi.js';
 import { COURSE_GENERATION_WORKFLOW_ID } from '../../../src/workflows/course/generation/courseGenerationWorkflow.js';
@@ -10,6 +11,7 @@ import { WorkflowSignalError } from '../../../src/workflows/diagnostics/workflow
 import { subscribeToWorkflowTransientEvents } from '../../../src/workflows/diagnostics/workflowObservability.js';
 import { LESSON_GENERATION_WORKFLOW_ID } from '../../../src/workflows/lesson/lessonGenerationStart.js';
 import type { WorkflowOutboxClaim } from '../../../src/workflows/persistence/postgresWorkflowOutboxStore.js';
+import { PostgresWorkflowStore } from '../../../src/workflows/persistence/postgresWorkflowStore.js';
 import type { WorkflowRunState } from '../../../src/workflows/persistence/workflowReadModel.js';
 import { COURSE_PROJECT_REVISION_EVENT } from '../../../src/workflows/runtime/projectRevisionNotifications.js';
 import {
@@ -19,6 +21,7 @@ import {
   WORKFLOW_SET_VERSION,
   type WorkflowRuntimeCompositionStore,
 } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
+import * as workflowRuntimeWorker from '../../../src/workflows/runtime/workflowRuntimeWorker.js';
 import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
 import { hashPreProviderPostprocessingWorkflowManifest } from '../../../src/workflows/shared/validation.js';
 import { PostgresWorkflowDefinitionReconciliationStore } from '../../../src/workflows/shared/workflowDefinitionReconciler.js';
@@ -67,6 +70,70 @@ const createStore = (): WorkflowRuntimeCompositionStore => ({
 });
 
 describe('workflow runtime production composition', () => {
+  test('wires persisted deadlines and source cleanup to the production worker and reports retry age', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://unused@127.0.0.1:1/nous-test');
+    const buildWorker = vi.spyOn(workflowRuntimeWorker, 'createWorkflowRuntimeWorker');
+    const cleanup = vi
+      .spyOn(PostgresProjectSourceDeletionQueue.prototype, 'cleanupNext')
+      .mockResolvedValue(true);
+    const deadline = vi
+      .spyOn(PostgresWorkflowStore.prototype, 'readNextWake')
+      .mockResolvedValue(135);
+    const retryReadFailure = new Error('retry age unavailable');
+    const retryAge = vi
+      .spyOn(PostgresWorkflowStore.prototype, 'readOldestSourceDeletionRetryAge')
+      .mockResolvedValueOnce(1342)
+      .mockRejectedValueOnce(retryReadFailure);
+    const takeCount = vi
+      .spyOn(PostgresWorkflowStore.prototype, 'takeWorkerQueryCount')
+      .mockReturnValue(3);
+    const countDrain = vi.spyOn(PostgresWorkflowStore.prototype, 'runWithWorkerQueryCount');
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let runtime: ReturnType<typeof createWorkflowRuntimeComposition> | undefined;
+    try {
+      runtime = createWorkflowRuntimeComposition({
+        registry: productionRegistry,
+        projectAssetStorage: { delete: vi.fn(), download: vi.fn(), upload: vi.fn() },
+      });
+      const callbacks = buildWorker.mock.calls[0]?.[0];
+      if (!callbacks) throw new Error('The production runtime did not create its worker.');
+      const claim = { leaseMs: 60_000, workerId: 'worker-1' };
+      await expect(callbacks.cleanupSource?.(claim)).resolves.toBe(true);
+      expect(cleanup).toHaveBeenCalledExactlyOnceWith(claim);
+
+      const since = new Date('2026-07-29T10:00:00.000Z');
+      await expect(callbacks.readNextWake?.('asset-cleanup', since)).resolves.toBe(135);
+      expect(deadline).toHaveBeenCalledExactlyOnceWith('asset-cleanup', since);
+      const drain = vi.fn(async () => undefined);
+      await callbacks.runWithWorkerQueryCount?.(drain);
+      expect(countDrain).toHaveBeenCalledExactlyOnceWith(drain);
+      expect(drain).toHaveBeenCalledOnce();
+
+      const counts = { deadlineReads: 1, emptyChecks: 2, wakes: 1 };
+      callbacks.onReconciliation?.(counts);
+      await vi.waitFor(() =>
+        expect(info).toHaveBeenCalledWith('[Workflow] Worker activity per minute.', {
+          ...counts,
+          queries: 3,
+          oldestEligibleSourceRetryAgeMs: 1342,
+        })
+      );
+      callbacks.onReconciliation?.(counts);
+      await vi.waitFor(() =>
+        expect(warn).toHaveBeenCalledWith('[Workflow] Could not read source deletion retry age.', {
+          error: retryReadFailure,
+        })
+      );
+      expect(retryAge).toHaveBeenCalledTimes(2);
+      expect(takeCount).toHaveBeenCalledTimes(2);
+    } finally {
+      await runtime?.close();
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+    }
+  });
+
   test('a production release check verifies the complete registry without activating it', async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://unused@127.0.0.1:1/nous-test');
     const activate = vi

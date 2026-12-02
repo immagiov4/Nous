@@ -177,6 +177,35 @@ const createPostgresProjectStore = (
 
 describe('PostgresProjectStore', () => {
   test.each([
+    ['sources', /'source', case/u],
+    ['outline', /'learningPlan', snapshot/u],
+  ] as const)('reads %s in requested order without loading full snapshots', async (view, selection) => {
+    const ids = ['project-b', 'project-a', 'project-b'];
+    const snapshots = ids.map(id => ({ id, version: '4.1' }));
+    const queryProjection = vi.fn(async (_query: string, _values: unknown[]) =>
+      snapshots.map(snapshot => ({ snapshot }))
+    );
+    const sql = Object.assign(
+      vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => {
+        const statement = strings.join('?');
+        if (statement.includes('with ordinality as requested'))
+          return queryProjection(statement, values);
+        return statement;
+      }),
+      { begin: vi.fn(), json: vi.fn() }
+    );
+    const store = createPostgresProjectStore(sql);
+
+    await expect(store.loadProjectsById('owner', [], view)).resolves.toEqual([]);
+    expect(sql).not.toHaveBeenCalled();
+    await expect(store.loadProjectsById('owner', ids, view)).resolves.toEqual(snapshots);
+    expect(queryProjection).toHaveBeenCalledExactlyOnceWith(
+      expect.not.stringContaining('document_index'),
+      [expect.stringMatching(selection), ids, 'owner']
+    );
+  });
+
+  test.each([
     { legacyIndex: { entries: [{ kind: 'directory' as const, path: 'src' }] }, shape: 'version' },
     { legacyIndex: undefined, shape: 'index object' },
     { legacyIndex: null, shape: 'JSON null index' },
