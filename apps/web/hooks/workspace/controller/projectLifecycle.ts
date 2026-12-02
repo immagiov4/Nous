@@ -93,17 +93,9 @@ const waitWithTimeout = async <T>(
   }
 };
 
-const REATTACH_SOURCE_WORKFLOWS_TO_INVALIDATE = [
-  'openProject',
-  'importProject',
-  'assessment',
-  'generatePlan',
-  'generateExercise',
-  'evaluateExercise',
-  'loadSection',
-  'createLesson',
-  'completeSection',
-] as const;
+const REATTACH_SOURCE_WORKFLOWS_TO_INVALIDATE = WORKSPACE_WORKFLOW_IDS.filter(
+  workflowId => workflowId !== 'attachSource'
+);
 const PROJECT_SWITCH_WORKFLOWS_TO_INVALIDATE = WORKSPACE_WORKFLOW_IDS.filter(
   workflowId => workflowId !== 'openProject'
 );

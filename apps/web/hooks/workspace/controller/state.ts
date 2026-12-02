@@ -3,9 +3,10 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import type { DiagnosticAdapter } from '../../../components/library/diagnostic/diagnosticFlow.ts';
 import { pushNousDebugTrace } from '../../../services/core/debugTrace.ts';
 import {
+  applyWorkflowEvent,
   createWorkspaceWorkflowState,
   invalidateWorkspaceWorkflows,
-  type WorkspaceWorkflowId,
+  type WorkspaceWorkflowEvent,
   type WorkspaceWorkflowState,
 } from '../../../services/workspace/workflow.ts';
 import { AppState, type Message, type UserProfile } from '../../../types.ts';
@@ -63,6 +64,14 @@ export const useWorkspaceControllerState = () => {
     setWorkflowState(nextState);
   };
 
+  const dispatchWorkflowEvent = (event: WorkspaceWorkflowEvent) => {
+    const currentState = workflowStateRef.current;
+    const nextState = applyWorkflowEvent(currentState, event);
+    if (nextState === currentState) return false;
+    commitWorkflowState(nextState);
+    return true;
+  };
+
   const setScreenState = (nextScreenState: AppState) => {
     screenStateRef.current = nextScreenState;
     setScreenStateValue(nextScreenState);
@@ -82,45 +91,16 @@ export const useWorkspaceControllerState = () => {
         nextOpenSectionRequestIdRef.current += 1;
         return nextOpenSectionRequestIdRef.current;
       },
-      beginWorkflow: (workflowId: WorkspaceWorkflowId, message?: string) => {
-        const currentState = workflowStateRef.current;
-        const nextRequestId = currentState[workflowId].requestId + 1;
-        const nextState = {
-          ...currentState,
-          [workflowId]: {
-            status: 'pending' as const,
-            message,
-            reasoning: undefined,
-            progress: undefined,
-            sourcePreparation: undefined,
-            error: undefined,
-            requestId: nextRequestId,
-          },
-        };
-        commitWorkflowState(nextState);
-        pushNousDebugTrace('workflow:begin', { message, requestId: nextRequestId, workflowId });
-        return nextRequestId;
+      beginWorkflow: (workflowId, message?: string) => {
+        dispatchWorkflowEvent({ type: 'begin', workflowId, message });
+        const { requestId } = workflowStateRef.current[workflowId];
+        pushNousDebugTrace('workflow:begin', { message, requestId, workflowId });
+        return requestId;
       },
-      failWorkflow: (workflowId: WorkspaceWorkflowId, requestId: number, errorMessage: string) => {
-        const currentState = workflowStateRef.current;
-        if (currentState[workflowId].requestId !== requestId) {
-          return;
+      failWorkflow: (workflowId, requestId, errorMessage) => {
+        if (dispatchWorkflowEvent({ type: 'fail', workflowId, requestId, error: errorMessage })) {
+          pushNousDebugTrace('workflow:fail', { errorMessage, requestId, workflowId });
         }
-
-        const nextState = {
-          ...currentState,
-          [workflowId]: {
-            ...currentState[workflowId],
-            status: 'failed' as const,
-            error: errorMessage,
-            message: undefined,
-            reasoning: undefined,
-            progress: undefined,
-            sourcePreparation: undefined,
-          },
-        };
-        commitWorkflowState(nextState);
-        pushNousDebugTrace('workflow:fail', { errorMessage, requestId, workflowId });
       },
       finishGeneration: (projectId, token) => {
         const activeGeneration = generationByProjectRef.current.get(projectId);
@@ -156,7 +136,7 @@ export const useWorkspaceControllerState = () => {
       isLessonGenerationActive: projectId =>
         generationByProjectRef.current.get(projectId)?.kind === 'lesson',
       isOpenSectionRequestCurrent: requestId => nextOpenSectionRequestIdRef.current === requestId,
-      isWorkflowCurrent: (workflowId: WorkspaceWorkflowId, requestId: number) =>
+      isWorkflowCurrent: (workflowId, requestId) =>
         workflowStateRef.current[workflowId].requestId === requestId,
       reattachLessonGeneration: (projectId, sectionId) => {
         const activeGeneration = generationByProjectRef.current.get(projectId);
@@ -254,82 +234,28 @@ export const useWorkspaceControllerState = () => {
         message,
         sourcePreparation?: SourcePreparationProgress
       ) => {
-        const currentState = workflowStateRef.current;
         if (
-          currentState[workflowId].requestId !== requestId ||
-          (sourcePreparation && currentState[workflowId].status !== 'pending')
-        ) {
-          return;
-        }
-
-        const nextState = {
-          ...currentState,
-          [workflowId]: {
-            ...currentState[workflowId],
+          dispatchWorkflowEvent({
+            type: 'message',
+            workflowId,
+            requestId,
             message,
             sourcePreparation,
-          },
-        };
-        commitWorkflowState(nextState);
-        pushNousDebugTrace('workflow:message', { message, requestId, workflowId });
-      },
-      setWorkflowReasoning: (
-        workflowId: WorkspaceWorkflowId,
-        requestId: number,
-        reasoning: string
-      ) => {
-        const currentState = workflowStateRef.current;
-        if (currentState[workflowId].requestId !== requestId) {
-          return;
+          })
+        ) {
+          pushNousDebugTrace('workflow:message', { message, requestId, workflowId });
         }
-
-        const nextState = {
-          ...currentState,
-          [workflowId]: {
-            ...currentState[workflowId],
-            reasoning,
-          },
-        };
-        commitWorkflowState(nextState);
+      },
+      setWorkflowReasoning: (workflowId, requestId, reasoning) => {
+        dispatchWorkflowEvent({ type: 'reasoning', workflowId, requestId, reasoning });
       },
       setWorkflowProgress: (workflowId, requestId, progress) => {
-        const currentState = workflowStateRef.current;
-        if (
-          currentState[workflowId].requestId !== requestId ||
-          currentState[workflowId].status !== 'pending'
-        ) {
-          return;
-        }
-
-        const nextState = {
-          ...currentState,
-          [workflowId]: {
-            ...currentState[workflowId],
-            progress,
-          },
-        };
-        commitWorkflowState(nextState);
+        dispatchWorkflowEvent({ type: 'progress', workflowId, requestId, progress });
       },
-      succeedWorkflow: (workflowId: WorkspaceWorkflowId, requestId: number, message?: string) => {
-        const currentState = workflowStateRef.current;
-        if (currentState[workflowId].requestId !== requestId) {
-          return;
+      succeedWorkflow: (workflowId, requestId, message?: string) => {
+        if (dispatchWorkflowEvent({ type: 'succeed', workflowId, requestId, message })) {
+          pushNousDebugTrace('workflow:succeed', { message, requestId, workflowId });
         }
-
-        const nextState = {
-          ...currentState,
-          [workflowId]: {
-            ...currentState[workflowId],
-            status: 'succeeded' as const,
-            error: undefined,
-            message,
-            reasoning: undefined,
-            progress: undefined,
-            sourcePreparation: undefined,
-          },
-        };
-        commitWorkflowState(nextState);
-        pushNousDebugTrace('workflow:succeed', { message, requestId, workflowId });
       },
       tryBeginGeneration: (projectId, kind) => {
         if (generationByProjectRef.current.has(projectId)) {
