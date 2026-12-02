@@ -49,7 +49,11 @@ import {
   toWorkflowErrorDiagnostic,
   type WorkflowErrorDiagnostic,
 } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
-import { runWithWorkflowAiCallAttribution } from '../../workflows/shared/modelExchanges.js';
+import {
+  currentWorkflowAiCallAttribution,
+  runWithWorkflowAiCallAttribution,
+  type WorkflowAiCallAttribution,
+} from '../../workflows/shared/modelExchanges.js';
 import type { LessonSourceProvenance } from '../lesson-generation/lessonPrimarySourceContext.js';
 import { CodexAppServerError } from '../providers/codexAppServer.js';
 import {
@@ -1844,8 +1848,8 @@ async function recoverStudioCatalog(
   const allowedFallback = fallback && types.includes(fallback) ? fallback : undefined;
   const catalogs = allowedFallback && types.length > 1 ? [[allowedFallback], types] : [types];
   const onValidatedScene = input.onValidatedScene;
-  for (const [index, allowedSceneTypes] of catalogs.entries()) {
-    if (!allowedSceneTypes.length) continue;
+  let catalogTimeout: unknown;
+  for (const [index, allowedSceneTypes] of catalogs.filter(catalog => catalog.length).entries()) {
     const role = index === 0 ? 'catalog-fallback' : 'catalog-repair';
     const outcome = await runWithWorkflowAiCallAttribution({ decisionId, role }, () =>
       generateLessonScene({
@@ -1855,9 +1859,10 @@ async function recoverStudioCatalog(
         studioNarration: undefined,
         onValidatedScene: undefined,
       })
-    ).catch(() => {
+    ).catch(error => {
       input.signal.throwIfAborted();
-      console.info('[lesson-studio] catalog request failed', { decisionId, role });
+      if (sceneRequestTimeoutCause(error)) catalogTimeout = error;
+      else console.info('[lesson-studio] catalog request failed', { decisionId, role });
       return undefined;
     });
     if (outcome?.kind === 'scene') {
@@ -1867,25 +1872,20 @@ async function recoverStudioCatalog(
     if (outcome?.kind === 'text') return outcome;
   }
 
-  return retainAuthoredCatalogScene(input, decisionId, phrases);
-}
-
-function retainAuthoredCatalogScene(
-  input: GenerateLessonSceneInput,
-  decisionId: string,
-  phrases: readonly string[],
-  fallbackNarration?: string
-) {
-  const scene = authoredCatalogScene(input, phrases, fallbackNarration);
+  if (catalogTimeout) {
+    if (input.allowTextFallback) return { kind: 'text' };
+    throw catalogTimeout;
+  }
+  const scene = authoredCatalogScene(input, phrases);
   console.info('[lesson-studio] authored catalog scene retained', { decisionId });
   input.onValidatedScene?.(scene);
   return { kind: 'scene' as const, scene };
 }
 
-function isSceneRequestTimeout(error: unknown): boolean {
-  return error instanceof CodexAppServerError
-    ? error.code === 'timeout'
-    : error instanceof Error && error.name === 'TimeoutError';
+function sceneRequestTimeoutCause(error: unknown) {
+  if (error instanceof CodexAppServerError) return error.code === 'timeout' ? 'codex' : undefined;
+  if (error instanceof Error && error.name === 'TimeoutError') return 'transport';
+  return undefined;
 }
 
 function studioFallbackReason(parsed: boolean, gateFailed: boolean) {
@@ -2070,22 +2070,24 @@ export async function generateLessonScene(
       return { ...outcome, preserveVisualOnRetry: true as const };
     return outcome;
   };
-  return (
-    offered
-      ? runWithWorkflowAiCallAttribution(
-          {
-            decisionId: offered.decisionId,
-            role: studio ? 'studio-selection' : 'catalog-fallback',
-          },
-          request
-        )
-      : request()
-  ).then(resolveResponse, error => {
+  const decisionId = offered?.decisionId ?? diagram?.decisionId;
+  const role = studio ? 'studio-selection' : 'catalog-fallback';
+  const attribution: WorkflowAiCallAttribution | undefined = decisionId
+    ? { decisionId, role }
+    : currentWorkflowAiCallAttribution();
+  const startedAt = performance.now();
+  const response = attribution ? runWithWorkflowAiCallAttribution(attribution, request) : request();
+  return response.then(resolveResponse, error => {
     input.signal.throwIfAborted();
-    if (isWhiteboardHandoff && catalog.types.includes('concepts') && isSceneRequestTimeout(error)) {
-      const narration = input.studioNarration ?? '';
-      const phrases = offered?.phrases ?? segmentStudioPhrases(narration);
-      return retainAuthoredCatalogScene(input, diagram.decisionId, phrases, narration);
+    const cause = !studio && sceneRequestTimeoutCause(error);
+    if (cause) {
+      console.info('[lesson-studio] catalog request timed out', {
+        ...attribution,
+        cause,
+        durationMs: Math.round(performance.now() - startedAt),
+      });
+      if (isWhiteboardHandoff && catalogInput.allowTextFallback) return { kind: 'text' };
+      throw error;
     }
     if (!studio && !isInvalidLessonVisualStructuredOutput(error)) throw error;
     if (studio && !isInvalidLessonVisualStructuredOutput(error))

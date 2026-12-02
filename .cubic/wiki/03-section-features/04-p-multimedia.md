@@ -185,6 +185,8 @@ Saved text-only boards and single-card boards with a callout keep their previous
 
 The lesson scene response schema exposes the selectable forms for the workflow version. A completed playback block records `scene.conceptLayout` for an explicit list layout. Scene generation diagnostics distinguish schema rejection from invalid content.
 
+On a catalog timeout, `[lesson-studio] catalog request timed out` records the cause (`transport` or `codex`), the request duration in milliseconds, and the decision ID and role when the request belongs to a studio decision. The reader can continue with narration and any existing source visual when the passage allows a text-only result.
+
 When the workflow enables whiteboard value review, a box-and-link board shows meaningful group membership alongside relationships that cross those boundaries. A spatial drawing qualifies when position or geometry explains the teaching point. The review compares the actual drawing with an equivalent sentence and the available forms. The catalog handles simple flows, forks and convergences with a flowchart, hierarchies with trees, ordered steps with a guided path or numbered cards, and attribute comparisons with a comparison or matrix.
 
 The decision ID connects the specialist claim, image fallback, proposal, review and catalog handoff. The `repeated-label` stage identifies the entity field that needs a distinct label before factual review. The `layout checked` and `layout rejected` events record the attempted layout and geometry results by viewport. They identify whether each measured stage can show the full board, use the cue camera, or needs the catalog. In playback, the browser's studio fallback diagnostic gives the actual viewport and reason if a board cannot run there.
