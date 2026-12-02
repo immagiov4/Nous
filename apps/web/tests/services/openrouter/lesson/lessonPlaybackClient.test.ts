@@ -69,7 +69,7 @@ test('playback listeners share one connection and stop it after the last listene
     unsubscribe[0]();
     expect(stop).not.toHaveBeenCalled();
   } finally {
-    unsubscribe.forEach(unsubscribe => unsubscribe());
+    for (const stopListening of unsubscribe) stopListening();
   }
   expect(stop).toHaveBeenCalledOnce();
 });
@@ -200,16 +200,20 @@ test('an optional visual still propagates a polling permission failure', async (
 test('plays the saved block while alignment is still queued', async () => {
   const saved = await completed().json();
   saved.state.run.status = 'running';
-  saved.state.nodes = [
-    { definitionId: 'persist-block', status: 'completed' },
-    { definitionId: 'queue-alignment', status: 'queued' },
-  ];
-  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(saved)));
+  fetchMock.mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        success: true,
+        state: { run: saved.state.run, persistBlockCompleted: true },
+      })
+    )
+  );
   const signal = new AbortController().signal;
   const waiting = waitForLessonPlayback('run', 'project', signal);
   const elapsed = vi.advanceTimersByTimeAsync(0).then(() => 'waiting for alignment');
   await expect(Promise.race([waiting.then(() => 'saved'), elapsed])).resolves.toBe('saved');
   expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(new URL(fetchMock.mock.calls[0]?.[0]).searchParams.get('view')).toBe('playback-status');
 });
 
 test('a joined preparation can wait for the block key to be released', async () => {

@@ -121,11 +121,13 @@ Sources: [apps/backend/src/projects/projectSourceStorage.ts](https://github.com/
 
 The system maintains data hygiene through a deletion queue. When a project is deleted or a source is replaced, the metadata is removed transactionally, and the object paths are added to `public.project_asset_deletions` or `public.project_source_deletions`.
 
-A worker claims these paths using advisory locks to perform the actual deletion from Supabase Storage without blocking user-facing requests.
+The workflow worker claims queued source objects in attempt-count and creation order. It holds the same advisory lock as source uploads, checks all source references, and deletes unreferenced objects from the `project-sources` bucket. A failed deletion stays queued until the lease expires, so newer objects can proceed. A missing object counts as deleted. Library reads leave the queue to the worker.
 
 Sources: [apps/backend/src/projects/postgresProjectStore.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/src/projects/postgresProjectStore.ts), [apps/backend/tests/projects/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
 
 ## Observability
+
+The backend worker activity log reports how long the oldest eligible source retry has been queued. Read the queue's `attempt_count`, `cleanup_lease_expires_at` and `last_error` to distinguish a waiting retry from an object that has never been attempted.
 
 For an authorized asset download, the response's `Server-Timing` header reports `asset-read` for the complete reader call and `asset-storage` for the object read and integrity check. Compare these with the browser Network panel to distinguish an object-store delay from the rest of the request. Failed reads retain the elapsed time and error type in the backend log.
 

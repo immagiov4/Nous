@@ -582,7 +582,8 @@ export class InMemoryProjectStore implements ProjectStore {
     return clone(record.meta);
   }
 
-  async deleteProject(userId: string, id: ProjectId): Promise<void> {
+  async deleteProject(userId: string, id: ProjectId): Promise<number | null> {
+    const revision = this.getProjects(userId).get(id)?.meta.revision ?? null;
     this.getProjects(userId).delete(id);
     this.getSources(userId).delete(id);
     this.getSourceSets(userId).delete(id);
@@ -590,6 +591,7 @@ export class InMemoryProjectStore implements ProjectStore {
     this.getSourceArchiveIndexes(userId).delete(id);
     this.getCovers(userId).delete(id);
     this.getPlacements(userId).delete(id);
+    return revision;
   }
 
   async importProject(

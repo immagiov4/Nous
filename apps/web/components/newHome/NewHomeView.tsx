@@ -114,6 +114,10 @@ interface NewHomeViewProps {
   readonly libraryTree: LibraryTree;
   readonly loadProjectCover: (projectId: string) => Promise<FileData | null>;
   readonly loadProjectSource: (projectId: string) => Promise<FileData | null>;
+  readonly loadProjectSourceById?: (
+    projectId: string,
+    sourceId: string
+  ) => Promise<FileData | null>;
   readonly loadProjectsById: (ids: string[]) => Promise<ProjectSnapshot[]>;
   readonly onCreateFolder: (args: {
     name: string;
@@ -1832,12 +1836,14 @@ const SourceLibraryPage = ({
   isLoading,
   items,
   loadProjectSource,
+  loadProjectSourceById,
 }: {
   isDarkMode: boolean;
   isLoading: boolean;
   hasLoadError: boolean;
   items: SourceLibraryItem[];
   loadProjectSource: (projectId: string) => Promise<FileData | null>;
+  loadProjectSourceById?: (projectId: string, sourceId: string) => Promise<FileData | null>;
 }) => {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<SourceFilter>('all');
@@ -1977,7 +1983,11 @@ const SourceLibraryPage = ({
                           aria-busy={isOpening}
                           onClick={() => {
                             setOpeningItemId(item.id);
-                            void resolveSourceLibraryItemFile(item, loadProjectSource)
+                            void resolveSourceLibraryItemFile(
+                              item,
+                              loadProjectSource,
+                              loadProjectSourceById
+                            )
                               .then(file => {
                                 if (file) setViewer({ file, item });
                               })
@@ -2040,6 +2050,7 @@ export const NewHomeView = ({
   libraryTree,
   loadProjectCover,
   loadProjectSource,
+  loadProjectSourceById,
   loadProjectsById,
   onCreateFolder,
   onConfirmDeleteFolder,
@@ -2164,6 +2175,7 @@ export const NewHomeView = ({
               isLoading={sourceLibrary.isLoading}
               items={sourceLibrary.items}
               loadProjectSource={loadProjectSource}
+              loadProjectSourceById={loadProjectSourceById}
             />
           ) : (
             <HomePage

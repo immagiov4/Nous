@@ -116,7 +116,7 @@ beforeEach(async () => {
   vi.spyOn(PostgresProjectStore.prototype, 'listProjects').mockResolvedValue([
     { id: imported.id },
   ] as Awaited<ReturnType<PostgresProjectStore['listProjects']>>);
-  vi.spyOn(PostgresProjectStore.prototype, 'deleteProject').mockResolvedValue();
+  vi.spyOn(PostgresProjectStore.prototype, 'deleteProject').mockResolvedValue(null);
   vi.spyOn(PostgresProjectStore.prototype, 'close').mockResolvedValue();
   fetcher = vi.fn(async (url: string) => {
     if (url.includes('/token?')) return Response.json({ access_token: 'authenticated-token' });
@@ -679,7 +679,7 @@ it.each([
     job = { ...job, status: 'failed', errorCode: 'lesson_factual_support_failed' };
     vi.mocked(PostgresProjectStore.prototype.deleteProject).mockImplementation(() => {
       entered.resolve();
-      return late.promise;
+      return late.promise.then(() => null);
     });
   }
   let final: FreshnessEvidence | undefined;

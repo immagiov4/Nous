@@ -576,7 +576,9 @@ describe.skipIf(!shouldRun || !databaseUrl)('PostgresProjectAssetStore integrati
       })
     );
 
-    await expect(projectStore.deleteProject(userId, deletionProjectId)).resolves.toBeUndefined();
+    await expect(projectStore.deleteProject(userId, deletionProjectId)).resolves.toEqual(
+      expect.any(Number)
+    );
 
     expect(await sql`select id from public.projects where id = ${deletionProjectId}`).toEqual([]);
     expect(await sql`select id, project_id from public.workflow_runs where id = ${runId}`).toEqual([

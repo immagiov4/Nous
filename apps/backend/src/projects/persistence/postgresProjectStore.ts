@@ -56,6 +56,10 @@ import {
   restoreStoredPreparedPdfText,
 } from '../sources/projectSource.js';
 import {
+  getProjectSourceLockKey,
+  queueProjectSourceDeletions,
+} from '../sources/projectSourceDeletionQueue.js';
+import {
   type ProjectSourceDiskFile,
   ProjectSourceStorageError,
   SupabaseProjectSourceStorage,
@@ -340,11 +344,8 @@ interface MovedSiblingParentMismatchCount {
 
 const createFolderId = (): string => createEntityId('folder');
 const ZIP_SOURCE_MIME_TYPES = new Set(['application/x-zip-compressed', 'application/zip']);
-const SOURCE_DELETION_DRAIN_LIMIT = 100;
 const SOURCE_UPLOAD_MAX_CONCURRENCY = 4;
 const SOURCE_UPLOAD_MAX_IN_FLIGHT_BYTES = 64_000_000;
-const SOURCE_ENTRY_PATH_SEGMENT = '/entries/';
-const SOURCE_ORIGINAL_PATH_SUFFIX = '/original';
 const SOURCE_PREPARATION_TMP_PREFIX = 'nous-source-archive-';
 const PROJECT_IMPORT_DIAGNOSTIC_RETENTION_DAYS = 30;
 const PROJECT_IMPORT_DIAGNOSTIC_LIST_LIMIT = 200;
@@ -396,7 +397,6 @@ export class PostgresProjectStore implements ProjectStore {
   private readonly projectAssetDeletions: ProjectAssetDeletionQueue;
   private readonly projectAssetImporter: PostgresProjectAssetImporter;
   private readonly sql: PostgresSql;
-  private sourceDeletionDrainPromise: Promise<void> | undefined;
   private sourceStorage: ProjectSourceObjectStorage | undefined;
 
   constructor(
@@ -437,12 +437,10 @@ export class PostgresProjectStore implements ProjectStore {
   }
 
   async listProjects(userId: string): Promise<SavedProjectMeta[]> {
-    this.startQueuedSourceDeletionDrain();
     return this.listProjectsWithClient(this.sql, userId);
   }
 
   async listLibraryExportProjects(userId: string): Promise<LibraryExportSnapshot['projects']> {
-    this.startQueuedSourceDeletionDrain();
     return this.listLibraryExportProjectsWithClient(this.sql, userId);
   }
 
@@ -483,7 +481,6 @@ export class PostgresProjectStore implements ProjectStore {
   }
 
   async readLibraryExportSnapshot(userId: string): Promise<LibraryExportSnapshot> {
-    this.startQueuedSourceDeletionDrain();
     await this.ensureAllProjectPlacements(userId);
     return this.sql.begin('isolation level repeatable read read only', async sql => ({
       folders: await this.listFoldersWithClient(sql, userId),
@@ -923,8 +920,13 @@ export class PostgresProjectStore implements ProjectStore {
     `;
   }
 
-  async loadProjectsById(userId: string, ids: ProjectId[]): Promise<ProjectSnapshot[]> {
+  async loadProjectsById(
+    userId: string,
+    ids: ProjectId[],
+    view?: 'sources' | 'outline'
+  ): Promise<ProjectSnapshot[]> {
     if (ids.length === 0) return [];
+    if (view) return this.loadProjectProjections(userId, ids, view);
 
     const rows = await this.sql<ProjectSnapshotByIdRow[]>`
       select id, snapshot, document_index
@@ -953,6 +955,57 @@ export class PostgresProjectStore implements ProjectStore {
     return ids.flatMap(id => {
       const snapshot = snapshotsById.get(id);
       return snapshot ? [snapshot] : [];
+    });
+  }
+
+  private loadProjectProjections(
+    userId: string,
+    ids: ProjectId[],
+    view: 'sources' | 'outline'
+  ): Promise<ProjectSnapshot[]> {
+    const sql = this.sql;
+    const selection =
+      view === 'sources'
+        ? sql`jsonb_build_object('source', case when jsonb_typeof(snapshot->'source') = 'object'
+          then jsonb_strip_nulls(jsonb_build_object(
+            'kind', snapshot#>'{source,kind}',
+            'name', snapshot#>'{source,name}',
+            'file', snapshot#>'{source,file}',
+            'ref', snapshot#>'{source,ref}',
+            'index', jsonb_build_object('entries', '[]'::jsonb),
+            'sources', (
+              select jsonb_agg(
+                descriptor - 'documentIndex' - 'preparedPdfText' order by position
+              )
+              from jsonb_array_elements(case
+                when jsonb_typeof(snapshot#>'{source,sources}') = 'array'
+                then snapshot#>'{source,sources}' else '[]'::jsonb end
+              ) with ordinality as descriptors(descriptor, position)
+            )
+          )) else null end)`
+        : sql`jsonb_build_object(
+          'activeSectionId', snapshot->'activeSectionId',
+          'learningPlan', snapshot->'learningPlan'
+        )`;
+    return this.queryProject(async connection => {
+      const rows = await connection<Array<{ snapshot: ProjectSnapshot }>>`
+        select jsonb_strip_nulls(jsonb_build_object(
+          'id', stored.id,
+          'version', snapshot->'version',
+          'state', coalesce(snapshot->'state', '"LIBRARY"'::jsonb),
+          'isLearnMode', snapshot->'isLearnMode',
+          'sourceKind', coalesce(snapshot->'sourceKind', projects.meta->'sourceKind'),
+          'createdAt', snapshot->'createdAt',
+          'updatedAt', snapshot->'updatedAt',
+          'lastOpenedAt', snapshot->'lastOpenedAt'
+        )) || ${selection} as snapshot
+        from unnest(${ids}::text[]) with ordinality as requested(id, position)
+        join public.project_snapshots stored on stored.id = requested.id
+        join public.projects on projects.id = stored.id and projects.user_id = stored.user_id
+        where stored.user_id = ${userId}
+        order by requested.position
+      `;
+      return rows.map(row => row.snapshot);
     });
   }
 
@@ -1134,7 +1187,6 @@ export class PostgresProjectStore implements ProjectStore {
     }
     const uploadedObjectPaths: string[] = [];
     const lockedObjectPaths: string[] = [];
-    let replacedObjectPaths: string[] = [];
     let sourceUploadSql: postgres.ReservedSql | undefined;
     let savedMeta: SavedProjectMeta | undefined;
     let saveError: unknown;
@@ -1201,7 +1253,6 @@ export class PostgresProjectStore implements ProjectStore {
           previousSnapshot ?? existingSnapshot,
           new Set(sourcePreparation ? sourceFiles?.files.map(file => file.id) : [])
         );
-        let sourceObjectPaths: string[] = [];
         const meta = await commitProjectRevision(sql, {
           expectedRevision,
           isNewProject: !existingMeta,
@@ -1213,12 +1264,7 @@ export class PostgresProjectStore implements ProjectStore {
           userId,
           writeAttachments: async () => {
             if (sourceWrite) {
-              sourceObjectPaths = await this.writePreparedProjectSource(
-                sql,
-                userId,
-                snapshot.id,
-                sourceWrite.prepared
-              );
+              await this.writePreparedProjectSource(sql, userId, snapshot.id, sourceWrite.prepared);
             }
             await publishImportedProjectAssets(sql as postgres.TransactionSql, {
               assets: importedAssets,
@@ -1233,7 +1279,6 @@ export class PostgresProjectStore implements ProjectStore {
         await this.ensurePlacementWithClient(sql, userId, snapshot.id);
         return {
           meta,
-          replacedObjectPaths: sourceObjectPaths,
           snapshot: snapshotToPersist,
         };
       };
@@ -1246,7 +1291,6 @@ export class PostgresProjectStore implements ProjectStore {
         : await this.withMeasuredConnection(sql =>
             this.runReservedTransaction(sql, persistProject, sourcePreparation?.signal)
           );
-      replacedObjectPaths = transactionResult.replacedObjectPaths;
       savedMeta = transactionResult.meta;
       snapshot = transactionResult.snapshot;
     } catch (error) {
@@ -1275,16 +1319,12 @@ export class PostgresProjectStore implements ProjectStore {
     }
     if (saveError) {
       if (uploadedObjectPaths.length > 0) {
-        await this.deleteUploadedSourcesAfterFailure(this.getSourceStorage(), uploadedObjectPaths);
+        await this.queueUncommittedSources(uploadedObjectPaths);
       }
       throw saveError;
     }
     if (!savedMeta) {
       throw new Error('Saved project metadata is missing.');
-    }
-
-    for (const replacedObjectPath of replacedObjectPaths) {
-      await this.deleteQueuedSourceObject(replacedObjectPath);
     }
 
     return {
@@ -1367,11 +1407,10 @@ export class PostgresProjectStore implements ProjectStore {
     userId: string,
     id: ProjectId,
     options?: { preserveAcceptedDiagnostics: boolean }
-  ): Promise<void> {
-    let objectPaths: string[] = [];
-    await this.sql.begin(async sql => {
-      await sql`
-        select id
+  ): Promise<number | null> {
+    return this.sql.begin(async sql => {
+      const [project] = await sql<Array<{ revision: number | string }>>`
+        select revision
         from public.projects
         where user_id = ${userId} and id = ${id}
         for update
@@ -1380,7 +1419,7 @@ export class PostgresProjectStore implements ProjectStore {
         options?.preserveAcceptedDiagnostics &&
         (await hasAcceptedDiagnosticSubmission(sql, userId, id))
       )
-        return;
+        return null;
       await sql`
         select id
         from public.project_snapshots
@@ -1405,20 +1444,13 @@ export class PostgresProjectStore implements ProjectStore {
         where user_id = ${userId} and project_id = ${id} and object_path is not null
         for update
       `;
-      objectPaths = [
+      const objectPaths = [
         ...new Set(
           [...sourceRows, ...sourceFileRows, ...sourceEntryRows].map(row => row.object_path)
         ),
       ];
       await this.projectAssetDeletions.queueProjectAssets(sql, { projectId: id, userId });
-      await sql`
-        insert into public.project_source_deletions (object_path, created_at)
-        select queued.object_path, now()
-        from jsonb_to_recordset(
-          ${sql.json(toPostgresJson(objectPaths.map(object_path => ({ object_path }))))}
-        ) as queued(object_path text)
-        on conflict (object_path) do nothing
-      `;
+      await queueProjectSourceDeletions(sql, objectPaths);
       await sql`
         delete from public.project_covers
         where user_id = ${userId} and project_id = ${id}
@@ -1431,11 +1463,8 @@ export class PostgresProjectStore implements ProjectStore {
         delete from public.projects
         where user_id = ${userId} and id = ${id}
       `;
+      return project ? Number(project.revision) : null;
     });
-
-    for (const objectPath of objectPaths) {
-      await this.deleteQueuedSourceObject(objectPath);
-    }
   }
 
   async importProject(
@@ -2341,7 +2370,7 @@ export class PostgresProjectStore implements ProjectStore {
     userId: string,
     projectId: string,
     prepared: PreparedProjectSource
-  ): Promise<string[]> {
+  ): Promise<void> {
     const existingPrimaryRows = await measureRequestPhase(
       'query',
       () => sql<ProjectSourceObjectPathRow[]>`
@@ -2557,20 +2586,7 @@ export class PostgresProjectStore implements ProjectStore {
         )
       ),
     ].filter(path => !newObjectPathSet.has(path));
-    if (replacedObjectPaths.length > 0) {
-      await measureRequestPhase(
-        'query',
-        () => sql`
-        insert into public.project_source_deletions (object_path, created_at)
-        select queued.object_path, now()
-        from jsonb_to_recordset(
-          ${sql.json(toPostgresJson(replacedObjectPaths.map(object_path => ({ object_path }))))}
-        ) as queued(object_path text)
-        on conflict (object_path) do nothing
-      `
-      );
-    }
-    return replacedObjectPaths;
+    await queueProjectSourceDeletions(sql, replacedObjectPaths);
   }
 
   private async prepareStoredProjectSource(
@@ -2709,7 +2725,7 @@ export class PostgresProjectStore implements ProjectStore {
     let inFlightBytes = 0;
     let uploadFailure: unknown;
     const sourceLockKeys = [
-      ...new Set(prepared.objects.map(object => this.getProjectSourceLockKey(object.path))),
+      ...new Set(prepared.objects.map(object => getProjectSourceLockKey(object.path))),
     ].sort(compareLockKeysByCodeUnit);
     await this.lockProjectSourceObjectPathsSession(sql, sourceLockKeys);
     lockedObjectPaths.push(...sourceLockKeys);
@@ -2931,161 +2947,11 @@ export class PostgresProjectStore implements ProjectStore {
     }
   }
 
-  private async deleteUploadedSourcesAfterFailure(
-    storage: ProjectSourceObjectStorage,
-    objectPaths: readonly string[]
-  ): Promise<void> {
+  private async queueUncommittedSources(objectPaths: readonly string[]): Promise<void> {
     try {
-      await this.sql.begin(async sql => {
-        await this.lockProjectSourceObjectPaths(sql, objectPaths);
-        for (const objectPath of objectPaths) {
-          try {
-            if (await this.isProjectSourceObjectReferenced(sql, objectPath)) {
-              continue;
-            }
-            await storage.delete(objectPath);
-          } catch (error) {
-            await measureRequestPhase(
-              'query',
-              () => sql`
-              insert into public.project_source_deletions (object_path, created_at)
-              values (${objectPath}, now())
-              on conflict (object_path) do nothing
-            `
-            );
-            console.warn('[Projects] Failed to clean up an uncommitted source object.', {
-              code: error instanceof ProjectSourceStorageError ? error.code : 'unknown',
-              objectPath,
-            });
-          }
-        }
-      });
+      await this.sql.begin(sql => queueProjectSourceDeletions(sql, objectPaths));
     } catch (error) {
-      console.warn('[Projects] Failed to lock uncommitted source objects for cleanup.', {
-        code: error instanceof ProjectSourceStorageError ? error.code : 'unknown',
-      });
-    }
-  }
-
-  private async lockProjectSourceObjectPaths(
-    sql: postgres.TransactionSql,
-    objectPaths: readonly string[]
-  ): Promise<void> {
-    const orderedLockKeys = [
-      ...new Set(objectPaths.map(objectPath => this.getProjectSourceLockKey(objectPath))),
-    ].sort(compareLockKeysByCodeUnit);
-    if (orderedLockKeys.length === 0) {
-      return;
-    }
-    await measureRequestPhase(
-      'query',
-      () => sql`
-      select pg_advisory_xact_lock(hashtextextended(locked.lock_key, 0))
-      from (
-        select source.lock_key
-        from jsonb_to_recordset(
-          ${sql.json(toPostgresJson(orderedLockKeys.map(lock_key => ({ lock_key }))))}
-        ) as source(lock_key text)
-        order by source.lock_key
-      ) as locked
-    `
-    );
-  }
-
-  private getProjectSourceLockKey(objectPath: string): string {
-    const entrySegmentIndex = objectPath.indexOf(SOURCE_ENTRY_PATH_SEGMENT);
-    if (entrySegmentIndex >= 0) {
-      return objectPath.slice(0, entrySegmentIndex);
-    }
-    return objectPath.endsWith(SOURCE_ORIGINAL_PATH_SUFFIX)
-      ? objectPath.slice(0, -SOURCE_ORIGINAL_PATH_SUFFIX.length)
-      : objectPath;
-  }
-
-  private async drainQueuedSourceDeletions(): Promise<void> {
-    let rows: ProjectSourceObjectPathRow[];
-    try {
-      rows = await this.queryProject(
-        sql => sql<ProjectSourceObjectPathRow[]>`
-        select object_path
-        from public.project_source_deletions
-        order by created_at, object_path
-        limit ${SOURCE_DELETION_DRAIN_LIMIT}
-      `
-      );
-    } catch (error) {
-      console.warn('[Projects] Failed to read queued source deletions.', {
-        code: error instanceof ProjectSourceStorageError ? error.code : 'unknown',
-      });
-      return;
-    }
-
-    for (const row of rows) {
-      await this.deleteQueuedSourceObject(row.object_path);
-    }
-  }
-
-  private startQueuedSourceDeletionDrain(): void {
-    if (this.sourceDeletionDrainPromise) {
-      return;
-    }
-    this.sourceDeletionDrainPromise = this.drainQueuedSourceDeletions().finally(() => {
-      this.sourceDeletionDrainPromise = undefined;
-    });
-  }
-
-  private async isProjectSourceObjectReferenced(
-    sql: PostgresMutationSql,
-    objectPath: string
-  ): Promise<boolean> {
-    const rows = await measureRequestPhase(
-      'query',
-      () => sql<Array<{ found: number }>>`
-      select 1 as found
-      from (
-        select object_path from public.project_sources
-        union all
-        select object_path from public.project_source_files
-        union all
-        select object_path
-        from public.project_source_entries
-        where object_path is not null
-      ) as referenced_source
-      where referenced_source.object_path = ${objectPath}
-      limit 1
-    `
-    );
-    return Boolean(rows[0]);
-  }
-
-  private async deleteQueuedSourceObject(objectPath: string): Promise<void> {
-    try {
-      await this.sql.begin(async sql => {
-        await this.lockProjectSourceObjectPaths(sql, [objectPath]);
-        if (await this.isProjectSourceObjectReferenced(sql, objectPath)) {
-          await measureRequestPhase(
-            'query',
-            () => sql`
-            delete from public.project_source_deletions
-            where object_path = ${objectPath}
-          `
-          );
-          return;
-        }
-        await this.getSourceStorage().delete(objectPath);
-        await measureRequestPhase(
-          'query',
-          () => sql`
-          delete from public.project_source_deletions
-          where object_path = ${objectPath}
-        `
-        );
-      });
-    } catch (error) {
-      console.warn('[Projects] Source object deletion remains queued.', {
-        code: error instanceof ProjectSourceStorageError ? error.code : 'unknown',
-        objectPath,
-      });
+      console.warn('[Projects] Failed to queue uncommitted source objects for cleanup.', { error });
     }
   }
 

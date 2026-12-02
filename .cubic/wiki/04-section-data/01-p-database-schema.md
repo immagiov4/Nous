@@ -65,7 +65,7 @@ The `public.project_sources` table stores metadata for primary project materials
 
 *   **Integrity**: Sources are referenced by SHA-256 hashes.
 *   **Storage Path**: Object paths follow a conventional structure: `users/{uid}/projects/{pid}/{source_id}/{hash}/original`.
-*   **Deletions**: A specialized `public.project_source_deletions` table queues storage objects for removal when their database metadata is deleted, ensuring eventual consistency between the DB and Storage.
+*   **Deletions**: `public.project_source_deletions` records removed source paths, claim leases, fencing tokens, attempt counts, and the last deletion error. Claims use the index on `(attempt_count, created_at, object_path)`. The `project_assets` index on `(user_id, project_id)` supports project deletion, and the partial index on staged workflow assets supports terminal-run cleanup.
 
 Sources: [apps/backend/tests/integration/supabaseLocal.integration.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/integration/supabaseLocal.integration.test.ts), [apps/backend/tests/projects/postgresProjectStore.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/projects/postgresProjectStore.test.ts)
 

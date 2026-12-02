@@ -1022,7 +1022,7 @@ describe('PostgresProjectStore', () => {
     expect(JSON.stringify(transactionValues[snapshotStatementIndex])).not.toContain('c2Vjb25k');
   });
 
-  test('deletes every newly uploaded source when the atomic project transaction rolls back', async () => {
+  test('queues every newly uploaded source when the atomic project transaction rolls back', async () => {
     const transactionStatements: string[] = [];
     const transactionSql = Object.assign(
       vi.fn((strings: TemplateStringsArray) => {
@@ -1065,162 +1065,31 @@ describe('PostgresProjectStore', () => {
       'snapshot write failed'
     );
 
-    expect(storage.delete).toHaveBeenCalledTimes(2);
+    expect(storage.delete).not.toHaveBeenCalled();
+    expect(transactionSql.json).toHaveBeenCalledWith([
+      { object_path: storage.upload.mock.calls[0]?.[0] },
+      { object_path: storage.upload.mock.calls[1]?.[0] },
+    ]);
     expect(sqlClient.begin).toHaveBeenCalledTimes(2);
     expect(
-      transactionStatements.some(
-        statement =>
-          statement.includes('insert into public.project_source_deletions') &&
-          statement.includes('values')
+      transactionStatements.some(statement =>
+        statement.includes('insert into public.project_source_deletions')
       )
     ).toBe(true);
   });
 
-  test('does not delete a rolled-back upload that a concurrent transaction adopted', async () => {
-    const adoptedPath = buildProjectSourceObjectPath(
-      'user-1',
-      PROJECT_META.id,
-      'source-first',
-      createHash('sha256').update('first').digest('hex')
-    );
-    const transactionSql = Object.assign(
-      vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => {
-        const statement = strings.join('?');
-        if (statement.includes('insert into public.project_snapshots')) {
-          throw new Error('snapshot write failed');
-        }
-        if (statement.includes('referenced_source') && values.includes(adoptedPath)) {
-          return Promise.resolve([{ found: 1 }]);
-        }
-        return Promise.resolve(
-          statement.includes('returning meta, revision')
-            ? [{ meta: PROJECT_META, revision: 1 }]
-            : []
-        );
-      }),
-      { json: vi.fn((value: unknown) => value) }
-    );
-    const sqlClient = Object.assign(
-      vi.fn(async () => []),
-      {
-        begin: vi.fn(async (operation: (sql: typeof transactionSql) => Promise<unknown>) =>
-          operation(transactionSql)
-        ),
-        json: vi.fn((value: unknown) => value),
+  test('lists projects without querying the deletion queue or deleting storage objects', async () => {
+    const sql = vi.fn(async (strings: TemplateStringsArray) => {
+      if (strings.join('').includes('project_source_deletions')) {
+        throw new Error('library reads must not drain the source deletion queue');
       }
-    );
-    const storage = {
-      delete: vi.fn(async () => undefined),
-      download: vi.fn(),
-      upload: vi.fn(async () => undefined),
-    };
-    const store = createPostgresProjectStore(sqlClient, storage);
-
-    await expect(store.saveProject('user-1', createMultiSourceSnapshot())).rejects.toThrow(
-      'snapshot write failed'
-    );
-
-    expect(storage.delete).toHaveBeenCalledTimes(1);
-    expect(storage.delete).not.toHaveBeenCalledWith(adoptedPath);
-  });
-
-  test('retries queued source deletion during the next library read', async () => {
-    const queuedPath = 'users/user-1/projects/project/source/hash/original';
-    let deletionAttempts = 0;
-    const transactionSql = Object.assign(
-      vi.fn(() => Promise.resolve([])),
-      { json: vi.fn((value: unknown) => value) }
-    );
-    const sqlClient = Object.assign(
-      vi.fn((strings: TemplateStringsArray) => {
-        const statement = strings.join('?');
-        if (statement.includes('from public.project_source_deletions')) {
-          return Promise.resolve([{ object_path: queuedPath }]);
-        }
-        return Promise.resolve([]);
-      }),
-      {
-        begin: vi.fn(async (operation: (sql: typeof transactionSql) => Promise<unknown>) =>
-          operation(transactionSql)
-        ),
-        json: vi.fn((value: unknown) => value),
-      }
-    );
-    const storage = {
-      delete: vi.fn(async () => {
-        deletionAttempts += 1;
-        if (deletionAttempts === 1) {
-          throw new ProjectSourceStorageError('delete-failed', 503);
-        }
-      }),
-      download: vi.fn(),
-      upload: vi.fn(),
-    };
-    const store = createPostgresProjectStore(sqlClient, storage);
-
-    await store.listProjects('user-1');
-    await vi.waitFor(() => expect(storage.delete).toHaveBeenCalledTimes(1));
-    await vi.waitFor(async () => {
-      await store.listProjects('user-1');
-      expect(storage.delete).toHaveBeenCalledTimes(2);
+      return [];
     });
-
-    expect(
-      transactionSql.mock.calls.some(([strings]) =>
-        (strings as TemplateStringsArray)
-          .join('?')
-          .includes('delete from public.project_source_deletions')
-      )
-    ).toBe(true);
-  });
-
-  test('returns the library while queued source deletion remains pending', async () => {
-    const queuedPath = 'users/user-1/projects/project/source/hash/original';
-    let finishDeletion!: () => void;
-    const pendingDeletion = new Promise<void>(resolve => {
-      finishDeletion = resolve;
-    });
-    const transactionSql = Object.assign(
-      vi.fn(() => Promise.resolve([])),
-      {
-        json: vi.fn((value: unknown) => value),
-      }
-    );
-    const sqlClient = Object.assign(
-      vi.fn((strings: TemplateStringsArray) => {
-        const statement = strings.join('?');
-        if (statement.includes('from public.project_source_deletions')) {
-          return Promise.resolve([{ object_path: queuedPath }]);
-        }
-        return Promise.resolve([]);
-      }),
-      {
-        begin: vi.fn(async (operation: (sql: typeof transactionSql) => Promise<unknown>) =>
-          operation(transactionSql)
-        ),
-        json: vi.fn((value: unknown) => value),
-      }
-    );
-    const storage = {
-      delete: vi.fn(() => pendingDeletion),
-      download: vi.fn(),
-      upload: vi.fn(),
-    };
-    const store = createPostgresProjectStore(sqlClient, storage);
-
+    const storage = { delete: vi.fn(), upload: vi.fn(), download: vi.fn() };
+    const store = createPostgresProjectStore(sql, storage);
     await expect(store.listProjects('user-1')).resolves.toEqual([]);
-    await vi.waitFor(() => expect(storage.delete).toHaveBeenCalledOnce());
-
-    finishDeletion();
-    await vi.waitFor(() =>
-      expect(
-        transactionSql.mock.calls.some(([strings]) =>
-          (strings as TemplateStringsArray)
-            .join('?')
-            .includes('delete from public.project_source_deletions')
-        )
-      ).toBe(true)
-    );
+    expect(sql).toHaveBeenCalledOnce();
+    expect(storage.delete).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -1476,7 +1345,7 @@ describe('PostgresProjectStore', () => {
     expect(transactionStatements.every(statement => !/\bdata\b/u.test(statement))).toBe(true);
   });
 
-  test('removes a newly uploaded object when its metadata transaction fails', async () => {
+  test('queues a newly uploaded object when its metadata transaction fails', async () => {
     const transactionSql = Object.assign(
       vi.fn((strings: TemplateStringsArray) => {
         if (strings.join('?').includes('insert into public.project_snapshots')) {
@@ -1516,9 +1385,10 @@ describe('PostgresProjectStore', () => {
 
     const hash = createHash('sha256').update('source transaction').digest('hex');
     const refId = `source-${hash.slice(0, 24)}`;
-    expect(storage.delete).toHaveBeenCalledWith(
-      buildProjectSourceObjectPath('user-1', PROJECT_META.id, refId, hash)
-    );
+    expect(storage.delete).not.toHaveBeenCalled();
+    expect(transactionSql.json).toHaveBeenCalledWith([
+      { object_path: buildProjectSourceObjectPath('user-1', PROJECT_META.id, refId, hash) },
+    ]);
   });
 
   test('stores duplicate-named course sources as distinct immutable objects and metadata rows', async () => {
@@ -1672,7 +1542,7 @@ describe('PostgresProjectStore', () => {
     expect(storage.download).toHaveBeenCalledTimes(1);
   });
 
-  test('queues and removes replaced primary and secondary source objects', async () => {
+  test('queues replaced primary and secondary sources without calling storage', async () => {
     const transactionSql = Object.assign(
       vi.fn((strings: TemplateStringsArray) => {
         const statement = strings.join('?');
@@ -1752,8 +1622,7 @@ describe('PostgresProjectStore', () => {
     ];
     await store.saveProject('user-1', snapshot);
 
-    expect(storage.delete).toHaveBeenCalledWith('storage/old-primary');
-    expect(storage.delete).toHaveBeenCalledWith('storage/old-secondary');
+    expect(storage.delete).not.toHaveBeenCalled();
   });
 
   test('does not queue retained sources for cleanup during a partial binary reattach', async () => {
@@ -1894,7 +1763,7 @@ describe('PostgresProjectStore', () => {
     }
   });
 
-  test('cancellation during source publication removes uncommitted originals and never creates a project', async () => {
+  test('cancellation queues uncommitted originals and never creates a project', async () => {
     const controller = new AbortController();
     const transactionSql = Object.assign(
       vi.fn(async (strings: TemplateStringsArray) =>
@@ -1934,7 +1803,7 @@ describe('PostgresProjectStore', () => {
       )
     ).toBe(false);
     expect(storage.upload).toHaveBeenCalledTimes(1);
-    expect(storage.delete).toHaveBeenCalledTimes(1);
+    expect(storage.delete).not.toHaveBeenCalled();
   });
 
   test('loads source bytes from object storage and verifies persisted integrity metadata', async () => {
@@ -3002,6 +2871,10 @@ describe('PostgresProjectStore', () => {
     const transactionSql = Object.assign(
       vi.fn((strings: TemplateStringsArray) => {
         transactionStatements.push(strings.join('?'));
+        if (strings.join('').includes('select revision')) return Promise.resolve([{ revision: 3 }]);
+        if (strings.join('').includes('from public.project_sources')) {
+          return Promise.resolve([{ object_path: 'source/object/path' }]);
+        }
         return Promise.resolve([]);
       }),
       { json: vi.fn((value: unknown) => value) }
@@ -3024,7 +2897,8 @@ describe('PostgresProjectStore', () => {
     };
     const store = createPostgresProjectStore(sqlClient, storage, projectAssetDeletions);
 
-    await store.deleteProject('user-1', PROJECT_META.id);
+    await expect(store.deleteProject('user-1', PROJECT_META.id)).resolves.toBe(3);
+    expect(storage.delete).not.toHaveBeenCalled();
 
     expect(sqlClient.begin).toHaveBeenCalledTimes(1);
     expect(transactionStatements[0]).toContain('for update');

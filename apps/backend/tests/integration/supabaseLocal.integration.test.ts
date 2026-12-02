@@ -8,8 +8,10 @@ import { createApp } from '../../src/index.js';
 import { PostgresProjectStore } from '../../src/projects/persistence/postgresProjectStore.js';
 import { setProjectStoreForTesting } from '../../src/projects/persistence/projectStore.js';
 import type { ProjectSnapshot } from '../../src/projects/persistence/types.js';
+import { PostgresProjectSourceDeletionQueue } from '../../src/projects/sources/projectSourceDeletionQueue.js';
 import { setFeedbackServiceForTesting } from '../../src/services/feedback/feedbackService.js';
 import { PostgresFeedbackStore } from '../../src/services/feedback/feedbackStore.js';
+import { DEFAULT_WORKFLOW_LEASE_MS } from '../../src/workflows/runtime/workflowStepRunner.js';
 import { signSupabaseJwt } from '../helpers/auth.js';
 
 const RUN_LOCAL_SUPABASE_TESTS = process.env.RUN_SUPABASE_LOCAL_TESTS === '1';
@@ -530,6 +532,21 @@ describeLocalSupabase('Supabase local integration', () => {
       .delete(`/api/projects/projects/${projectId}`)
       .set('Authorization', `Bearer ${accessToken}`);
     expect(deleteResponse.status).toBe(200);
+
+    const queued = await sql<Array<{ object_path: string }>>`
+      select object_path from public.project_source_deletions
+      where object_path = any(${sourceFileRows.map(row => row.object_path)}::text[])
+    `;
+    expect(queued).toHaveLength(sourceFileRows.length);
+    const deletionQueue = new PostgresProjectSourceDeletionQueue(sql);
+    while (
+      await deletionQueue.cleanupNext({
+        leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+        workerId: 'supabase-contract-source-cleanup',
+      })
+    ) {
+      // The HTTP response has settled. Drain the durable queue against real storage.
+    }
 
     for (const row of sourceFileRows) {
       const deletedStorageResponse = await fetch(

@@ -994,12 +994,27 @@ const createProductionWorker = (
       cleanupQueuedObject: claim => store.projectAssetDeletions.cleanupQueuedObject(claim),
       queueNextTerminalRunAssets: () => store.projectAssets.queueNextTerminalRunAssets(),
     },
+    cleanupSource: input => store.projectSourceDeletions.cleanupNext(input),
     deliverNotification: createRuntimeProjectRevisionNotificationDelivery(
       store.projectRevisionInbox.deliver
     ),
     onLoopError: error => console.error('[Workflow] Runtime loop failed.', error),
+    onReconciliation: counts => {
+      const queries = store.takeWorkerQueryCount();
+      void store.readOldestSourceDeletionRetryAge().then(
+        age =>
+          console.info('[Workflow] Worker activity per minute.', {
+            ...counts,
+            queries,
+            oldestEligibleSourceRetryAgeMs: age,
+          }),
+        error => console.warn('[Workflow] Could not read source deletion retry age.', { error })
+      );
+    },
     pollIntervalMs: readPollInterval(),
     publishTransientEvent,
+    readNextWake: (loop, since) => store.readNextWake(loop, since),
+    runWithWorkerQueryCount: drain => store.runWithWorkerQueryCount(drain),
     reconcileUnavailableDefinitions: () =>
       reconcileUnavailableWorkflowDefinitions({
         registry,

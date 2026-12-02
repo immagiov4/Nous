@@ -1675,10 +1675,13 @@ export const useProjectLibrary = ({
   );
 
   const loadProjectsById = useCallback(
-    async (ids: string[]) => {
-      const projects = await projectRepositoryRef.current.loadProjectsById(ids);
-      for (const project of projects) {
-        rememberProjectMetadata(project);
+    async (
+      ids: string[],
+      view?: import('../../services/projects/repository/projectRepository.ts').ProjectBatchReadView
+    ) => {
+      const projects = await projectRepositoryRef.current.loadProjectsById(ids, view);
+      if (!view) {
+        for (const project of projects) rememberProjectMetadata(project);
       }
       return projects;
     },

@@ -199,7 +199,7 @@ export class PostgresWorkflowUndoStore {
         : input.supportedDefinitions;
       if (authorizedDefinitions.length === 0) return [];
       const supportedDefinitions = toPostgresDefinitionBoundaryArrays(authorizedDefinitions);
-      return sql<RequeuedUndoRunRow[]>`
+      const requeued = await sql<RequeuedUndoRunRow[]>`
       with failed_undo as (
         select undo.run_id, undo.node_instance_id
         from public.workflow_undo_runs undo
@@ -250,6 +250,8 @@ export class PostgresWorkflowUndoStore {
         'pending'::text as cleanup_status
       from reopened_runs
       `;
+      if (requeued.length > 0) await sql`select pg_notify('workflow_undo_ready', '')`;
+      return requeued;
     });
     for (const run of runs) {
       emitWorkflowLog(this.logger, {
@@ -273,6 +275,15 @@ export class PostgresWorkflowUndoStore {
     assertPositiveInteger(input.leaseMs, 'leaseMs');
     if (!input.workerId.trim()) throw new Error('workerId is required.');
     if (input.supportedDefinitions.length === 0) return null;
+
+    if (this.enforceCurrentDefinitions) {
+      const [candidate] = await this.sql`
+        select 1 from public.workflow_undo_runs
+        where status in ('queued', 'retrying') and available_at <= clock_timestamp()
+        limit 1
+      `;
+      if (!candidate) return null;
+    }
 
     const claim = await this.sql.begin(async sql => {
       const authorizedDefinitions = this.enforceCurrentDefinitions
@@ -611,6 +622,14 @@ export class PostgresWorkflowUndoStore {
     supportedDefinitions: readonly WorkflowDefinitionBoundary[];
   }): Promise<ExpiredUndoRecoveryResult | null> {
     if (input.supportedDefinitions.length === 0) return null;
+    if (this.enforceCurrentDefinitions) {
+      const [candidate] = await this.sql`
+        select 1 from public.workflow_undo_runs
+        where status = 'running' and lease_expires_at <= clock_timestamp()
+        limit 1
+      `;
+      if (!candidate) return null;
+    }
     const recovered = await this.sql.begin(async sql => {
       const authorizedDefinitions = this.enforceCurrentDefinitions
         ? await lockAuthorizedWorkflowDefinitions(sql, input.supportedDefinitions)

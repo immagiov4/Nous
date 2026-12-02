@@ -196,6 +196,7 @@ export const failWorkflowRun = async (
     returning 1
   `;
   if (rows.length !== 1) throw new Error(`Workflow run ${runId} could not be failed.`);
+  await sql`select pg_notify('workflow_cleanup', ${runId})`;
 };
 
 const updateRunFromPlan = async (

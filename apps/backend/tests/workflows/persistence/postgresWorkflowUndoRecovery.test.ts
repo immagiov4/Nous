@@ -40,14 +40,17 @@ const expiredUndo = (attemptNumber: number) => ({
 
 describe('workflow undo recovery', () => {
   test('requeues exhausted undo work on startup without erasing its persisted failure', async () => {
-    const database = createScriptedSql([
-      {
-        cleanup_status: 'pending',
-        run_id: '00000000-0000-0000-0000-000000000001',
-        run_status: 'failed',
-        workflow_id: 'lesson-generation',
-      },
-    ]);
+    const database = createScriptedSql(
+      [
+        {
+          cleanup_status: 'pending',
+          run_id: '00000000-0000-0000-0000-000000000001',
+          run_status: 'failed',
+          workflow_id: 'lesson-generation',
+        },
+      ],
+      []
+    );
     const logEvents: WorkflowLogEvent[] = [];
 
     await expect(
