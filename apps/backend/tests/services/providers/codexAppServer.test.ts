@@ -129,6 +129,71 @@ describe('Codex app-server protocol client', () => {
     delete process.env.CODEX_APP_SERVER_ENABLED;
   });
 
+  test.each([
+    'separate chunks',
+    'one chunk',
+  ] as const)('pauses dedicated Codex output from %s until the downstream writer drains', async chunks => {
+    const started = Promise.withResolvers<void>();
+    const first = Promise.withResolvers<void>();
+    const drain = Promise.withResolvers<void>();
+    const deltas: string[] = [];
+    const process = new FakeCodexProcess(message => {
+      if (message.method === 'initialize') respond(process, message, {});
+      if (message.method === 'account/read') {
+        respond(process, message, { account: { type: 'chatgpt', email: 'test@example.com' } });
+      }
+      if (message.method === 'thread/start')
+        respond(process, message, { thread: { id: 'thread' } });
+      if (message.method === 'turn/start') {
+        respond(process, message, { turn: { id: 'turn' } });
+        started.resolve();
+      }
+    });
+    const spawn = stubCodexSpawn(process);
+    let outputDrain: Promise<void> | undefined;
+    const completion = runCodexAppServerTurn({
+      developerInstructions: '',
+      input: [{ type: 'text', text: 'Hello' }],
+      model: 'gpt-6.2-sol',
+      reasoningEffort: 'low',
+      readOutputDrain: () => outputDrain,
+      onTextDelta: delta => {
+        deltas.push(delta);
+        if (deltas.length === 1) {
+          outputDrain = drain.promise;
+          first.resolve();
+        }
+      },
+    });
+    const makeDelta = (delta: string) => ({
+      method: 'item/agentMessage/delta',
+      params: { threadId: 'thread', delta },
+    });
+    try {
+      await started.promise;
+      if (chunks === 'one chunk') {
+        const lines = ['First', ' second'].map(delta => JSON.stringify(makeDelta(delta)));
+        process.stdout.write(`${lines.join('\n')}\n`);
+      } else {
+        process.send(makeDelta('First'));
+      }
+      await first.promise;
+      if (chunks === 'separate chunks') process.send(makeDelta(' second'));
+      await new Promise(resolve => setImmediate(resolve));
+      expect(deltas).toEqual(['First']);
+    } finally {
+      outputDrain = undefined;
+      drain.resolve();
+      process.send({
+        method: 'turn/completed',
+        params: { threadId: 'thread', turn: { id: 'turn', status: 'completed' } },
+      });
+      await completion;
+      spawn.mockRestore();
+    }
+    expect(deltas).toEqual(['First', ' second']);
+  });
+
   test('tags requests after process exit with their own RPC methods', async () => {
     const process = new FakeCodexProcess(() => undefined);
     const client = new CodexJsonRpcClient(process);

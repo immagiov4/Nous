@@ -27,6 +27,16 @@ describe('account routes', () => {
       preferences.delete(userId);
     }),
     readUsage: vi.fn(async () => []),
+    readUsageSummary: vi.fn(async () => ({
+      recordedCalls: 1,
+      tokens: 120,
+      missingTokenCalls: 0,
+      reportedCostUsd: null,
+      estimatedCostUsd: null,
+      missingCostCalls: 1,
+      hasCostEstimateCandidates: true,
+      ratesCheckedAt: null,
+    })),
   };
   const loadPrices = vi.fn<(signal: AbortSignal) => Promise<ModelPrice[]>>(async () => []);
   const app = express()
@@ -84,13 +94,14 @@ describe('account routes', () => {
   };
 
   test('returns recorded totals without consulting prices and estimates only when requested', async () => {
-    vi.mocked(store.readUsage).mockResolvedValueOnce([unpricedGroup]);
     const recorded = await request(app).get('/account/usage').set('authorization', auth('user-a'));
     expect(recorded.body).toMatchObject({
       tokens: 120,
       estimatedCostUsd: null,
       missingCostCalls: 1,
     });
+    expect(store.readUsageSummary).toHaveBeenCalledWith('user-a');
+    expect(store.readUsage).not.toHaveBeenCalled();
     expect(loadPrices).not.toHaveBeenCalled();
     vi.mocked(store.readUsage).mockResolvedValueOnce([
       unpricedGroup,

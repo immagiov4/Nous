@@ -8,6 +8,7 @@ import {
   AccountSetupStatusSchema,
   type FinishAccountSetup,
 } from '@shared/account/accountSetup.js';
+import type { AccountUsageSummary } from '@shared/account/accountUsage.js';
 import postgres, { type Sql } from 'postgres';
 import { getAuthMode, LOCAL_AUTH_MODE } from '../auth/currentUser.js';
 import type { AccountUsageGroup } from './accountUsage.js';
@@ -16,6 +17,7 @@ export interface AccountStore {
   readSetupStatus(userId: string): Promise<AccountSetupStatus>;
   finishSetup(userId: string, result: FinishAccountSetup): Promise<void>;
   readUsage(userId: string): Promise<AccountUsageGroup[]>;
+  readUsageSummary(userId: string): Promise<AccountUsageSummary>;
   readPreferences(userId: string): Promise<AccountPreferences>;
   savePreferences(userId: string, preferences: AccountPreferences): Promise<AccountPreferences>;
   clearPreferences(userId: string): Promise<void>;
@@ -60,6 +62,7 @@ export class PostgresAccountStore implements AccountStore {
         usage.input_tokens as "inputTokens", usage.output_tokens as "outputTokens",
         usage.cache_read_tokens as "cacheReadTokens", usage.cache_write_tokens as "cacheWriteTokens",
         sum(usage.provider_cost)::double precision as "reportedCostUsd",
+        (sum(sum(usage.provider_cost)) over ())::double precision as "totalReportedCostUsd",
         count(*)::integer as calls
       from public.workflow_ai_usage usage
       join public.workflow_runs run on run.id = usage.run_id
@@ -68,6 +71,29 @@ export class PostgresAccountStore implements AccountStore {
         usage.cache_read_tokens, usage.cache_write_tokens, (usage.provider_cost is null)
       order by usage.provider, usage.model, min(usage.created_at)
     `;
+  }
+
+  async readUsageSummary(userId: string): Promise<AccountUsageSummary> {
+    const [summary] = await this.sql<AccountUsageSummary[]>`
+      select
+        count(*)::double precision as "recordedCalls",
+        sum(coalesce(usage.input_tokens, 0)::bigint + coalesce(usage.output_tokens, 0))
+          filter (where usage.input_tokens is not null or usage.output_tokens is not null)
+          ::double precision as tokens,
+        count(*) filter (where usage.input_tokens is null or usage.output_tokens is null)
+          ::double precision as "missingTokenCalls",
+        sum(usage.provider_cost)::double precision as "reportedCostUsd",
+        null as "estimatedCostUsd",
+        count(*) filter (where usage.provider_cost is null)::double precision as "missingCostCalls",
+        coalesce(bool_or(usage.provider = 'openrouter' and usage.provider_cost is null
+          and usage.input_tokens is not null and usage.output_tokens is not null), false)
+          as "hasCostEstimateCandidates",
+        null as "ratesCheckedAt"
+      from public.workflow_ai_usage usage
+      join public.workflow_runs run on run.id = usage.run_id
+      where run.user_id = ${userId}
+    `;
+    return summary;
   }
 
   async readPreferences(userId: string): Promise<AccountPreferences> {

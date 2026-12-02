@@ -60,30 +60,73 @@ export const buildPdfPageTextLayout = (
   return { text: combinedText, pages: normalizedPages };
 };
 
+/** Find the first item in the matching suffix of an ordered array. */
+export const findFirstSortedIndex = <T>(
+  items: readonly T[],
+  matches: (item: T) => boolean
+): number => {
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const middle = low + Math.floor((high - low) / 2);
+    if (matches(items[middle])) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+};
+
+/** Reuse the non-empty page layout for all the chunks in a document. */
+export const createChunkPageSpanResolver = (pageLayout: PdfPageTextLayout | null | undefined) => {
+  const pages =
+    pageLayout?.pages
+      .filter(page => page.endOffset > page.startOffset)
+      .sort((left, right) => left.startOffset - right.startOffset) ?? [];
+  return (
+    startOffset: number,
+    endOffset: number
+  ): { startPage: number; endPage: number } | null => {
+    if (!pages.length) return null;
+    const normalizedEndOffset = Math.max(startOffset + 1, endOffset);
+    const first = findFirstSortedIndex(pages, page => page.endOffset > startOffset);
+    const afterLast = findFirstSortedIndex(pages, page => page.startOffset >= normalizedEndOffset);
+    if (first < afterLast && !Number.isNaN(normalizedEndOffset)) {
+      return { startPage: pages[first].pageNumber, endPage: pages[afterLast - 1].pageNumber };
+    }
+
+    const midpoint = (startOffset + normalizedEndOffset) / 2;
+    if (!Number.isFinite(midpoint)) {
+      return { startPage: pages[0].pageNumber, endPage: pages[0].pageNumber };
+    }
+    const right = findFirstSortedIndex(pages, page => page.endOffset >= midpoint);
+    const leftPage = pages[right - 1];
+    const rightPage = pages[right];
+    // The earlier page wins ties in the gap between pages.
+    const closest =
+      !rightPage ||
+      (leftPage &&
+        getPageDistanceFromOffset(leftPage, midpoint) <=
+          getPageDistanceFromOffset(rightPage, midpoint))
+        ? leftPage
+        : rightPage;
+    return { startPage: closest.pageNumber, endPage: closest.pageNumber };
+  };
+};
+
 export const resolveChunkPageSpanFromLayout = (
   startOffset: number,
   endOffset: number,
   pageLayout: PdfPageTextLayout | null | undefined
 ): { startPage: number; endPage: number } | null => {
-  if (!pageLayout || pageLayout.pages.length === 0) return null;
-  const pagesWithText = pageLayout.pages.filter(page => page.endOffset > page.startOffset);
-  if (pagesWithText.length === 0) return null;
   const normalizedEndOffset = Math.max(startOffset + 1, endOffset);
-  const overlappingPages = pagesWithText.filter(
-    page => page.startOffset < normalizedEndOffset && page.endOffset > startOffset
-  );
-  if (overlappingPages.length > 0) {
-    const pageNumbers = overlappingPages.map(page => page.pageNumber);
-    return {
-      startPage: Math.min(...pageNumbers),
-      endPage: Math.max(...pageNumbers),
-    };
-  }
+  const pages = pageLayout?.pages.filter(page => page.endOffset > page.startOffset) ?? [];
+  const pageNumbers = pages
+    .filter(page => page.startOffset < normalizedEndOffset && page.endOffset > startOffset)
+    .map(page => page.pageNumber);
+  if (pageNumbers.length)
+    return { startPage: Math.min(...pageNumbers), endPage: Math.max(...pageNumbers) };
   const midpoint = (startOffset + normalizedEndOffset) / 2;
-  const closestPage = pagesWithText
-    .map(page => ({ page, distance: getPageDistanceFromOffset(page, midpoint) }))
-    .sort((left, right) => left.distance - right.distance)[0]?.page;
-  return closestPage
-    ? { startPage: closestPage.pageNumber, endPage: closestPage.pageNumber }
-    : null;
+  const distance = (page: PdfPageLayoutEntry) => getPageDistanceFromOffset(page, midpoint);
+  pages.sort((left, right) => distance(left) - distance(right));
+  const [closest] = pages;
+  return closest ? { startPage: closest.pageNumber, endPage: closest.pageNumber } : null;
 };

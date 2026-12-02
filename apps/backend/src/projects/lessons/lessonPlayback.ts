@@ -13,7 +13,6 @@ import {
 
 import { canonicalJson } from '../../workflows/shared/schemaFingerprint.js';
 import type { LearningPlanNodeSnapshot, ProjectSnapshot } from '../persistence/types.js';
-import { findProjectLessonSection } from './projectLesson.js';
 
 export const lessonPlaybackContent = (
   section: LearningPlanNodeSnapshot
@@ -134,9 +133,22 @@ export const reconcileLessonPlayback = (
   previous: ProjectSnapshot | null,
   playbackWrite = false
 ): void => {
+  const plan = snapshot.learningPlan;
+  if (!plan) return;
+  const previousPlan = previous?.learningPlan;
+  const previousById = new Map<string, LearningPlanNodeSnapshot>();
+  // The first eligible module lesson takes precedence over a top-level lesson with the same ID.
+  for (const section of [
+    ...(previousPlan?.modules ?? []).flatMap(module => module.children ?? []),
+    ...(previousPlan?.sections ?? []),
+  ]) {
+    if (section.id && section.kind !== 'exercise' && !previousById.has(section.id)) {
+      previousById.set(section.id, section);
+    }
+  }
   const reconcile = (section: LearningPlanNodeSnapshot): LearningPlanNodeSnapshot => {
     if (section.kind === 'exercise' || !section.id) return section;
-    const before = previous && findProjectLessonSection(previous, section.id);
+    const before = previousById.get(section.id);
     if (!section.playback && !before?.playback) return section;
     const key = buildLessonPlaybackKey(section);
     let playback = section.playback;
@@ -149,8 +161,6 @@ export const reconcileLessonPlayback = (
     const { playback: _previousPlayback, ...rest } = section;
     return playback ? { ...rest, playback } : rest;
   };
-  const plan = snapshot.learningPlan;
-  if (!plan) return;
   snapshot.learningPlan = {
     ...plan,
     ...(plan.sections ? { sections: plan.sections.map(reconcile) } : {}),

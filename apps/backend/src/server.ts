@@ -164,6 +164,8 @@ export async function startBackend(
         closeLibraryExports: libraryExportApi.close,
         closeCodex: closeManagedCodexAccountClient,
         closeHttpServer: () => closeHttpServer(server),
+        closeProjectRevisionStreams: () =>
+          app.closeProjectRevisionStreams(() => server.closeIdleConnections()),
         closeWorkflow: workflowRuntime.close,
         stopFeedback: stopFeedbackOutboxWorker,
       });

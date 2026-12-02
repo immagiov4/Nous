@@ -30,6 +30,24 @@ import {
 } from '../../helpers/lessonPlayback.js';
 
 describe('playback persistence and assets', () => {
+  test('uses the first eligible module lesson ahead of later module and top-level duplicates', () => {
+    const lesson = playbackSection();
+    const { playback: _playback, ...incoming } = lesson;
+    const stored = { ...incoming, playback: preparedPlayback(incoming) };
+    const other = { ...incoming, content: 'Unrelated content', contentBlocks: [] };
+    const previous = playbackProject(other);
+    previous.learningPlan = {
+      ...previous.learningPlan,
+      modules: [
+        { id: 'm1', children: [{ ...other, kind: 'exercise' }, stored] },
+        { id: 'm2', children: [other] },
+      ],
+    };
+    const snapshot = playbackProject(incoming);
+    reconcileLessonPlayback(snapshot, previous);
+    expect(snapshot.learningPlan?.sections?.[0].playback).toEqual(stored.playback);
+  });
+
   test('keeps complete studio narration and its visual when the shared block reaches the TTS limit', () => {
     const scene = (input: number[]) =>
       planStudioScene({
