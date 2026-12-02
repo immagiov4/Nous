@@ -50,7 +50,10 @@ const wideWidth = Math.min(...wideCanvases.map(({ width }) => width));
 const wideHeight = Math.min(...wideCanvases.map(({ height }) => height));
 
 type PreparedDiagram = {
-  frames: Pick<ReturnType<typeof renderDiagramFrame>, 'surface' | 'problems' | 'crossings' | 'pose'>[];
+  frames: Pick<
+    ReturnType<typeof renderDiagramFrame>,
+    'surface' | 'problems' | 'crossings' | 'pose'
+  >[];
   problems: StudioCheck[];
   transform?:
     | { kind: 'overview-fit'; viewBox: string }
