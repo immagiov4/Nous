@@ -278,7 +278,17 @@ test('releases playback with a diagram if optional warmup misses its deadline', 
       finishDrawing = resolve;
     }).then(() => ({ diagramType: 'flowchart', svg: '<svg />' }))
   );
-  render(<ColdLessonPlayer {...props} autoPlay={false} />);
+  const diagramSource = 'Una frase.\n\n```mermaid\nflowchart LR\nA --> B\n```';
+  render(
+    <ColdLessonPlayer
+      {...props}
+      autoPlay={false}
+      content={{
+        ...content,
+        sectionContentBlocks: [{ type: 'markdown', markdown: diagramSource }],
+      }}
+    />
+  );
   const prepare = vi.mocked(useLessonPlayback).mock.calls.at(-1)?.[0].prepareVisuals;
   if (!prepare) throw new Error('Playback must prepare its visual inputs');
   const ready = vi.fn();
@@ -1435,7 +1445,7 @@ test('prepares authored and stored playback diagrams once before narration, incl
   vi.mocked(mermaid.render).mockClear();
   await prepare(richBlocks, signal);
   const drawings = vi.mocked(mermaid.render).mock.calls.map(call => call[1]);
-  expect(drawings).toHaveLength(14); // 3 engine probes and 11 actual diagrams.
+  expect(drawings).toHaveLength(11);
   for (const label of [
     'Prepared',
     'Structural',
@@ -1455,7 +1465,7 @@ test('prepares authored and stored playback diagrams once before narration, incl
   );
   await expect(prepare(richBlocks, signal)).resolves.toBeUndefined();
   expect(fail).not.toHaveBeenCalled();
-  expect(mermaid.render).toHaveBeenCalledTimes(14);
+  expect(mermaid.render).toHaveBeenCalledTimes(11);
 });
 
 test.each([

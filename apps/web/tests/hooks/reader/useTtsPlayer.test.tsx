@@ -142,8 +142,12 @@ describe('useTtsPlayer', () => {
       await act(async () => vi.advanceTimersByTimeAsync(10_000));
       expect(openRouterMocks.checkTTSStatus).toHaveBeenCalledTimes(2);
       expect(vi.getTimerCount()).toBe(0);
+      const newStatus = createDeferred<{ isReady: boolean; isRunning: boolean }>();
+      openRouterMocks.checkTTSStatus.mockReturnValueOnce(newStatus.promise);
       rerender({ readerActive: true });
-      await act(async () => vi.advanceTimersByTimeAsync(0));
+      expect(result.current.ttsConnected).toBe(false);
+      await act(async () => newStatus.resolve({ isReady: true, isRunning: true }));
+      expect(result.current.ttsConnected).toBe(true);
       expect(openRouterMocks.checkTTSStatus).toHaveBeenCalledTimes(3);
       expect(openRouterMocks.getTTSVoices).toHaveBeenCalledOnce();
       expect(openRouterMocks.getTTSModels).toHaveBeenCalledOnce();

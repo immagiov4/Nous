@@ -1112,6 +1112,7 @@ export const useTtsPlayer = ({
     return () => {
       isActive = false;
       clearInterval(interval);
+      setTtsConnected(false);
     };
   }, [handleVoiceChange, readerActive, setTrackedAudioState]);
 
