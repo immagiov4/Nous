@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { buildPdfTextIndex } from '@shared/pdf/pdfTextIndex';
-import { buildPdfPageTextLayout, resolveChunkPageSpanFromLayout } from '@shared/pdf/pdfTextLayout';
+import {
+  buildPdfPageTextLayout,
+  createChunkPageSpanResolver,
+  resolveChunkPageSpanFromLayout,
+} from '@shared/pdf/pdfTextLayout';
 import { test } from 'vitest';
 import { resolveLessonContextChunks } from '../../../services/openrouter/documentIndex/index.ts';
 import type { PdfTextIndex } from '../../../types.ts';
@@ -95,4 +99,5 @@ test('preserves exact start and end pages for a caller-supplied layout in revers
     ],
   };
   assert.deepEqual(resolveChunkPageSpanFromLayout(0, 4, layout), { startPage: 1, endPage: 2 });
+  assert.deepEqual(createChunkPageSpanResolver(layout)(0, 4), { startPage: 1, endPage: 2 });
 });

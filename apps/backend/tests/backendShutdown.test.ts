@@ -5,7 +5,10 @@ import { createApp } from '../src/index.js';
 
 describe('closeBackendResources', () => {
   test('ends project revision streams while closing the HTTP listener', async () => {
-    vi.stubEnv('AUTH_MODE', 'local');
+    vi.stubEnv('AUTH_MODE', 'local-bypass');
+    vi.stubEnv('LOCAL_AUTH_BYPASS', 'true');
+    vi.stubEnv('LOCAL_DEV_PROFILE', 'true');
+    vi.stubEnv('NODE_ENV', 'development');
     const intervals = vi.spyOn(globalThis, 'setInterval');
     const clearInterval = vi.spyOn(globalThis, 'clearInterval');
     const app = createApp();

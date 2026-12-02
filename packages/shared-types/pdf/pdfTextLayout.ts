@@ -77,7 +77,10 @@ export const findFirstSortedIndex = <T>(
 
 /** Reuse the non-empty page layout for all the chunks in a document. */
 export const createChunkPageSpanResolver = (pageLayout: PdfPageTextLayout | null | undefined) => {
-  const pages = pageLayout?.pages.filter(page => page.endOffset > page.startOffset) ?? [];
+  const pages =
+    pageLayout?.pages
+      .filter(page => page.endOffset > page.startOffset)
+      .sort((left, right) => left.startOffset - right.startOffset) ?? [];
   return (
     startOffset: number,
     endOffset: number

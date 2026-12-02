@@ -129,7 +129,10 @@ describe('Codex app-server protocol client', () => {
     delete process.env.CODEX_APP_SERVER_ENABLED;
   });
 
-  test('pauses dedicated Codex output until the downstream writer drains', async () => {
+  test.each([
+    'separate chunks',
+    'one chunk',
+  ] as const)('pauses dedicated Codex output from %s until the downstream writer drains', async chunks => {
     const started = Promise.withResolvers<void>();
     const first = Promise.withResolvers<void>();
     const drain = Promise.withResolvers<void>();
@@ -162,16 +165,20 @@ describe('Codex app-server protocol client', () => {
         }
       },
     });
-    const sendDelta = (delta: string) =>
-      process.send({
-        method: 'item/agentMessage/delta',
-        params: { threadId: 'thread', delta },
-      });
+    const makeDelta = (delta: string) => ({
+      method: 'item/agentMessage/delta',
+      params: { threadId: 'thread', delta },
+    });
     try {
       await started.promise;
-      sendDelta('First');
+      if (chunks === 'one chunk') {
+        const lines = ['First', ' second'].map(delta => JSON.stringify(makeDelta(delta)));
+        process.stdout.write(`${lines.join('\n')}\n`);
+      } else {
+        process.send(makeDelta('First'));
+      }
       await first.promise;
-      sendDelta(' second');
+      if (chunks === 'separate chunks') process.send(makeDelta(' second'));
       await new Promise(resolve => setImmediate(resolve));
       expect(deltas).toEqual(['First']);
     } finally {
