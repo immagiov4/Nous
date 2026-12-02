@@ -58,6 +58,7 @@ vi.mock('../../../components/workspace/playback/LessonPlaybackStage.tsx', () => 
 }));
 vi.mock('../../../services/openrouter/speech/sttClient.ts', () => ({
   requestSpeechTranscription: vi.fn(),
+  MAX_STT_AUDIO_BYTES: 12 * 1024 * 1024,
 }));
 vi.mock('../../../components/workspace/shell/ContextAnswerPanel.tsx', () => ({
   default: (
@@ -227,6 +228,7 @@ beforeEach(() => {
   vi.mocked(requestSpeechTranscription).mockReset().mockResolvedValue('Perché funziona?');
   playback = {
     lessonKey: 'old',
+    readRetainedPcm: () => ({ bufferCount: 0, seconds: 0 }),
     blocks,
     recording: undefined,
     seekRevision: 0,

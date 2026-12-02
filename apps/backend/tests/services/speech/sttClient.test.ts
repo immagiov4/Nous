@@ -115,6 +115,38 @@ describe('OpenRouter STT client', () => {
     ).rejects.toThrow('Il servizio STT non ha completato la richiesta. Riprova tra poco.');
   });
 
+  test.each([400, 401, 402, 403, 413, 422])('does not retry HTTP %i', async status => {
+    const fetchMock = vi.fn(async () => new Response(null, { status }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(sttClient.transcribeAudio({ data: 'YWJj', format: 'webm' })).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('caller abort reaches the active provider request and prevents another attempt', async () => {
+    const controller = new AbortController();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchMock = vi.fn(
+      (_url: string, { signal }: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const transcribing = sttClient.transcribeAudio(
+      { data: 'YWJj', format: 'webm' },
+      controller.signal
+    );
+    controller.abort();
+    await expect(transcribing).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.lastCall?.[1].signal?.aborted).toBe(true);
+    expect(warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ failureClass: 'aborted' })
+    );
+  });
+
   test('uses progressive timeouts and the stable fallback only for the third attempt', async () => {
     const timeoutMock = vi
       .spyOn(AbortSignal, 'timeout')

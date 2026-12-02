@@ -1,4 +1,4 @@
-import { type Request, type Response, Router } from 'express';
+import { type Request, type RequestHandler, type Response, Router, raw } from 'express';
 
 import {
   type SttAudioFormat,
@@ -6,58 +6,67 @@ import {
   sttClient,
 } from '../../services/speech/sttClient.js';
 
+import { isRecord } from '../../utils/validation.js';
+
 const router = Router();
 const MAX_STT_AUDIO_BYTES = 12 * 1024 * 1024;
-const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+export const parseSttAudio: RequestHandler = raw({
+  type: 'application/octet-stream',
+  limit: MAX_STT_AUDIO_BYTES,
+});
+const NON_BASE64_CHARACTER = /[^A-Za-z0-9+/]/u;
 const LANGUAGE_CODE_PATTERN = /^[a-z]{2}$/;
 const supportedFormats = new Set<string>(SUPPORTED_STT_AUDIO_FORMATS);
 
-const isValidBase64 = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  value.length > 0 &&
-  value.length % 4 === 0 &&
-  BASE64_PATTERN.test(value);
+function base64Padding(data: string) {
+  if (data.endsWith('==')) return 2;
+  return data.endsWith('=') ? 1 : 0;
+}
 
 const isSupportedFormat = (value: unknown): value is SttAudioFormat =>
   typeof value === 'string' && supportedFormats.has(value);
 
+function parseTranscriptionRequest(req: Request) {
+  const body: unknown = req.body;
+  const rawAudio = Buffer.isBuffer(body) ? body : undefined;
+  const legacy = isRecord(body) ? body : {};
+  const { format, language } = rawAudio ? req.query : legacy;
+  const data = typeof legacy.data === 'string' ? legacy.data : '';
+
+  const padding = base64Padding(data);
+  const bytes = Math.floor((data.length * 3) / 4) - padding;
+  if (bytes > MAX_STT_AUDIO_BYTES) return { status: 413, error: 'Registrazione troppo lunga.' };
+
+  const validBase64 =
+    bytes > 0 &&
+    data.length % 4 === 0 &&
+    !NON_BASE64_CHARACTER.test(padding ? data.slice(0, -padding) : data);
+  if (rawAudio ? rawAudio.length === 0 : !validBase64)
+    return { status: 400, error: 'Audio non valido.' };
+
+  if (!isSupportedFormat(format)) return { status: 400, error: 'Formato audio non supportato.' };
+
+  if (
+    language !== undefined &&
+    (typeof language !== 'string' || !LANGUAGE_CODE_PATTERN.test(language))
+  )
+    return { status: 400, error: 'Codice lingua non valido.' };
+
+  return { request: { data: rawAudio?.toString('base64') ?? data, format, language } };
+}
+
 router.post('/', async (req: Request, res: Response) => {
-  const { data, format, language } = req.body;
+  const input = parseTranscriptionRequest(req);
+  if (!input.request) return res.status(input.status).json({ success: false, error: input.error });
 
-  if (!isValidBase64(data)) {
-    return res.status(400).json({
-      success: false,
-      error: 'Audio non valido.',
-    });
-  }
-
-  if (!isSupportedFormat(format)) {
-    return res.status(400).json({
-      success: false,
-      error: 'Formato audio non supportato.',
-    });
-  }
-
-  if (language !== undefined && !LANGUAGE_CODE_PATTERN.test(language)) {
-    return res.status(400).json({
-      success: false,
-      error: 'Codice lingua non valido.',
-    });
-  }
-
-  if (Buffer.byteLength(data, 'base64') > MAX_STT_AUDIO_BYTES) {
-    return res.status(413).json({
-      success: false,
-      error: 'Registrazione troppo lunga.',
-    });
-  }
+  const controller = new AbortController();
+  const abortOnDisconnect = () => controller.abort();
+  res.once('close', abortOnDisconnect);
 
   try {
-    const transcription = await sttClient.transcribeAudio({
-      data,
-      format,
-      language,
-    });
+    if (res.destroyed) controller.abort();
+    const transcription = await sttClient.transcribeAudio(input.request, controller.signal);
+    if (controller.signal.aborted) return;
 
     if (transcription.generationId) {
       res.set('X-Generation-Id', transcription.generationId);
@@ -68,12 +77,14 @@ router.post('/', async (req: Request, res: Response) => {
       text: transcription.text,
       usage: transcription.usage,
     });
-  } catch (error) {
-    console.error('[STT Route] Error:', error);
+  } catch {
+    if (controller.signal.aborted) return;
     return res.status(502).json({
       success: false,
       error: 'Trascrizione non riuscita.',
     });
+  } finally {
+    res.off('close', abortOnDisconnect);
   }
 });
 

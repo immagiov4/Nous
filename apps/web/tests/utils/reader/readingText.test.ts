@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { buildReadableTextElements } from '../../../utils/reader/readingText.ts';
 
 describe('buildReadableTextElements', () => {
@@ -56,6 +56,22 @@ describe('buildReadableTextElements', () => {
     expect(buildReadableTextElements(container).map(item => item.text)).toEqual([
       'Usa il comando fetch per continuare.',
     ]);
+  });
+
+  test('reads ordinary prose without cloning and strips ignored descendants where present', () => {
+    const container = document.createElement('div');
+    container.innerHTML =
+      '<p>Plain <em>text</em>.</p><p>Keep this<svg><text>Ignore this</text></svg>.</p>';
+    const [plain, mixed] = container.querySelectorAll('p');
+    const plainClone = vi.spyOn(plain, 'cloneNode');
+    const mixedClone = vi.spyOn(mixed, 'cloneNode');
+
+    expect(buildReadableTextElements(container).map(item => item.text)).toEqual([
+      'Plain text.',
+      'Keep this.',
+    ]);
+    expect(plainClone).not.toHaveBeenCalled();
+    expect(mixedClone).toHaveBeenCalledOnce();
   });
 
   test('falls back to textContent when a browser returns empty innerText for a detached clone', () => {

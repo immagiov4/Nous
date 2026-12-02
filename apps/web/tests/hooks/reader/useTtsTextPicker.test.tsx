@@ -32,18 +32,16 @@ test('highlights the hovered reading part and selects its TTS chunk without chan
   vi.spyOn(paragraphs[0] as HTMLElement, 'getBoundingClientRect').mockReturnValue(
     createRect(80, 40)
   );
-  vi.spyOn(paragraphs[1] as HTMLElement, 'getBoundingClientRect').mockReturnValue(
-    createRect(140, 60)
-  );
+  const readRect = vi
+    .spyOn(paragraphs[1] as HTMLElement, 'getBoundingClientRect')
+    .mockReturnValue(createRect(140, 60));
   const onSelectChunk = vi.fn();
-
-  const { result } = renderHook(() =>
-    useTtsTextPicker({
-      chunkTexts: ['Prima parte della lezione.', 'Seconda parte con un esempio.'],
-      contentRef: { current: container } as RefObject<HTMLDivElement | null>,
-      onSelectChunk,
-    })
-  );
+  const options = {
+    chunkTexts: ['Prima parte della lezione.', 'Seconda parte con un esempio.'],
+    contentRef: { current: container } as RefObject<HTMLDivElement | null>,
+    onSelectChunk,
+  };
+  const { result } = renderHook(() => useTtsTextPicker(options));
 
   act(() => {
     result.current.setIsActive(true);
@@ -65,6 +63,7 @@ test('highlights the hovered reading part and selects its TTS chunk without chan
     );
   });
 
+  expect(readRect).toHaveBeenCalledTimes(1);
   expect(onSelectChunk).toHaveBeenCalledWith(1);
   expect(result.current.isActive).toBe(false);
   expect(container.textContent).toContain('Seconda parte con un esempio.');

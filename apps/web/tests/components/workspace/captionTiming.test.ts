@@ -228,3 +228,25 @@ test.each([0.5, 1, 2])('keeps a 600 ms perceived lead at playback rate %s', rate
   const current = clock(4, [0, 2, 4, 6]);
   expect(owner.fill(current, 4, rate)[2]).toBeCloseTo(0.3 * rate);
 });
+
+test('direct word mapping preserves estimated spans and selects the last word at a shared onset', () => {
+  const baseline = clock(0);
+  const runs = [
+    { start: 0, width: 100 },
+    { start: 100, width: 0 },
+    { start: 100, width: 200 },
+    { start: 300, width: 100 },
+  ];
+  const current = { ...baseline, runs };
+  const owner = createCaptionTiming(speech, { words: current.speechRanges });
+  expect(owner.read(current).spans).toEqual([
+    { startMs: 2000, endMs: 4000 },
+    { startMs: 4000, endMs: 4000 },
+    { startMs: 4000, endMs: 8000 },
+    { startMs: 8000, endMs: 10000 },
+  ]);
+  owner.fill(current, 4);
+  expect(owner.spokenWord()).toBe(2);
+  owner.fill({ ...current, seekRevision: 1 }, 3.9);
+  expect(owner.spokenWord()).toBe(0);
+});

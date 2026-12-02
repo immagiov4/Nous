@@ -52,6 +52,15 @@ describe('protected backend API routes', () => {
     }
   });
 
+  test('rejects raw STT uploads before the size-limited parser runs', async () => {
+    const response = await request(createApp())
+      .post('/api/stt?format=webm')
+      .type('application/octet-stream')
+      .send(Buffer.alloc(12 * 1024 * 1024 + 1));
+    expect(response.status).toBe(401);
+    expect(response.body).toEqual({ success: false, error: 'Accesso richiesto.' });
+  });
+
   test('keeps health/status public for deployment probes', async () => {
     const app = createApp();
 

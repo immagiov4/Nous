@@ -144,7 +144,8 @@ export function visualWindowAtTime(
       )
   );
   for (const cue of visibleCues) {
-    const window = presented.get(cue.owner)!;
+    const window = presented.get(cue.owner);
+    if (!window) throw new Error('Spoken cue requires a visual window');
     if (cue.start >= windows[cue.position].end && cue.end > window.end)
       presented.set(cue.owner, { ...window, end: cue.end });
   }
@@ -276,6 +277,47 @@ export function visualSpeechRange(
   return span && span.speech.end > span.speech.start ? span.speech : undefined;
 }
 
+function firstCaptionWordAfter(
+  ranges: readonly PlaybackRange[],
+  offset: number,
+  edge: 'start' | 'end'
+) {
+  let low = 0;
+  let high = ranges.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const word = ranges[middle];
+    if (edge === 'start' ? word.start < offset : word.end <= offset) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function captionBoundaryWord(
+  ranges: readonly PlaybackRange[],
+  offset: number,
+  end: boolean,
+  wordIndex?: number
+) {
+  if (end) {
+    if (
+      wordIndex !== undefined &&
+      ranges[wordIndex].start < offset &&
+      (ranges[wordIndex + 1]?.start ?? Infinity) >= offset
+    )
+      return wordIndex;
+    return Math.max(0, firstCaptionWordAfter(ranges, offset, 'start') - 1);
+  }
+  if (
+    wordIndex !== undefined &&
+    ranges[wordIndex].end > offset &&
+    (ranges[wordIndex - 1]?.end ?? -Infinity) <= offset
+  )
+    return wordIndex;
+  const index = firstCaptionWordAfter(ranges, offset, 'end');
+  return index < ranges.length ? index : -1;
+}
+
 /** Project a saved narration range onto acoustic onsets or the voice estimate, preserving repeated occurrences. */
 export function captionRangeSpan({
   range,
@@ -287,6 +329,7 @@ export function captionRangeSpan({
   duration,
   aligned,
   startOffset = 0,
+  wordIndex,
 }: {
   range: PlaybackRange;
   speech: string;
@@ -297,23 +340,23 @@ export function captionRangeSpan({
   duration: number;
   aligned?: ReturnType<typeof alignedWordTimes>;
   startOffset?: number;
+  wordIndex?: number;
 }) {
   if (aligned) {
     const span = alignedRangeTime(aligned, range);
     return { startMs: span.start * 1000, endMs: span.end * 1000 };
   }
   const bodyStart = speechRanges[0]?.start ?? speech.length;
-  const heading = narrationWords(speech.slice(0, bodyStart));
+  let heading: ReturnType<typeof narrationWords> | undefined;
   const boundary = (offset: number, end: boolean) => {
-    if (offset <= bodyStart && heading.length) {
-      const index = end
-        ? heading.filter(word => word.start < offset).length
-        : heading.findIndex(word => word.end > offset);
-      return startOffset * (index < 0 ? 1 : index / heading.length);
+    if (offset <= bodyStart) {
+      heading ??= narrationWords(speech.slice(0, bodyStart));
+      if (heading.length) {
+        const index = firstCaptionWordAfter(heading, offset, end ? 'start' : 'end');
+        return startOffset * (index / heading.length);
+      }
     }
-    const index = end
-      ? speechRanges.reduce((last, word, index) => (word.start < offset ? index : last), 0)
-      : speechRanges.findIndex(word => word.end > offset);
+    const index = captionBoundaryWord(speechRanges, offset, end, wordIndex);
     const run = runs[index];
     if (!run) throw new Error('Visual narration range must cover caption words');
     return startOffset + ((run.start + (end ? run.width : 0)) / (width + feather)) * duration;
@@ -428,21 +471,9 @@ export function captionMotionEvents({
   aligned?: ReturnType<typeof alignedWordTimes>;
   startOffset?: number;
 }): TimedMotionEvent[] {
-  const times = captionAnchorTimes({
-    anchors: events.map(event => event.quote),
-    speech,
-    speechRanges,
-    runs,
-    width,
-    feather,
-    duration,
-    aligned,
-    startOffset,
-  });
-  const timed = events.map((event, index) => {
+  const timed = events.map(event => {
     const offset = speech.indexOf(event.quote);
     if (offset < 0) throw new Error('Motion quotation must exist in speech');
-    const atMs = times[index];
     const span = captionRangeSpan({
       range: { start: offset, end: offset + event.quote.length },
       speech,
@@ -459,7 +490,7 @@ export function captionMotionEvents({
       event.effect === 'reveal'
         ? REVEAL_DURATION_MS
         : Math.max(MOTION_TIMING.holdMs, spokenDurationMs);
-    return { ...event, atMs, durationMs };
+    return { ...event, atMs: span.startMs, durationMs };
   });
   return timed.map(event => ({
     ...event,
@@ -599,21 +630,28 @@ export function revealProcessSteps(
   scrollport.scrollTo({ top: destination, behavior: animate ? 'smooth' : 'instant' });
 }
 
-function motionUpdate(event: TimedMotionEvent, eventTime: number, reduced: boolean) {
-  if (event.effect === 'reveal') {
-    return {
-      opacity: reduced ? 1 : smooth((eventTime - event.atMs + event.durationMs) / event.durationMs),
-    };
+type MotionStates = Map<string, { opacity: number; emphasis: number }>;
+
+function applyMotionEvent(
+  states: MotionStates,
+  event: TimedMotionEvent,
+  time: number,
+  reduced: boolean,
+  focusDelayMs: number
+) {
+  const eventTime = time - (event.effect === 'focus' ? focusDelayMs : 0);
+  const rise = motionRiseMs(event);
+  // Finish the enter fade at the voice cue, then hold and exit on its heard clock.
+  if (eventTime < event.atMs - (reduced ? 0 : rise)) return;
+  const strength = reduced ? 1 : smooth((eventTime - event.atMs + rise) / rise);
+  const end = event.atMs + focusDurationMs(event);
+  const emphasis = reduced ? 1 : strength * smooth((end - eventTime) / rise);
+  for (const target of event.targets) {
+    const state = states.get(target);
+    if (!state) throw new Error(`Motion target is unavailable: ${target}`);
+    if (event.effect === 'reveal') state.opacity = strength;
+    if (event.effect === 'focus' && eventTime < end) state.emphasis = emphasis;
   }
-  const focusDuration = focusDurationMs(event);
-  if (!(event.effect === 'focus' && eventTime < event.atMs + focusDuration)) return {};
-  const transition = motionRiseMs(event);
-  return {
-    emphasis: reduced
-      ? 1
-      : smooth((eventTime - event.atMs + transition) / transition) *
-        smooth((event.atMs + focusDuration - eventTime) / transition),
-  };
 }
 
 /** Each frame is derived from time, including backward seeks (motion-player.mjs). */
@@ -624,21 +662,16 @@ export function motionStates(
   reduced: boolean,
   focusDelayMs: number
 ) {
-  const revealed = new Set(
-    events.filter(event => event.effect === 'reveal').flatMap(event => event.targets)
-  );
-  const states = new Map(ids.map(id => [id, { opacity: revealed.has(id) ? 0 : 1, emphasis: 0 }]));
-  for (const event of events) {
-    const eventTime = time - (event.effect === 'focus' ? focusDelayMs : 0);
-    // Finish the original enter fade at the voice cue; keep the focus hold and exit on that cue.
-    if (eventTime < event.atMs - (reduced ? 0 : motionRiseMs(event))) continue;
-    const update = motionUpdate(event, eventTime, reduced);
+  const states: MotionStates = new Map();
+  for (const id of ids) states.set(id, { opacity: 1, emphasis: 0 });
+  events.forEach(event => {
+    if (event.effect !== 'reveal') return;
     for (const target of event.targets) {
       const state = states.get(target);
-      if (!state) throw new Error(`Motion target is unavailable: ${target}`);
-      Object.assign(state, update);
+      if (state) state.opacity = 0;
     }
-  }
+  });
+  for (const event of events) applyMotionEvent(states, event, time, reduced, focusDelayMs);
   return states;
 }
 
@@ -687,10 +720,12 @@ export function sceneElements(host: HTMLElement, scene: LessonScene) {
   }
   const chartItems = host.querySelectorAll<HTMLElement | SVGElement>('[data-playback-item]');
   if (chartItems.length) {
-    for (const element of chartItems) {
+    chartItems.forEach(element => {
       const id = `item:${element.dataset.playbackItem}`;
-      elements.set(id, [...(elements.get(id) ?? []), element]);
-    }
+      const matching = elements.get(id);
+      if (matching) matching.push(element);
+      else elements.set(id, [element]);
+    });
     return elements;
   }
   if (scene.type === 'matrix' || scene.type === 'heatmap' || scene.type === 'security')

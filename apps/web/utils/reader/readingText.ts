@@ -61,12 +61,13 @@ export interface ReadableTextElement {
 }
 
 const extractReadableElementText = (element: HTMLElement): string => {
+  const ignoredDescendants = `pre, .katex, .katex-display, script, style, ${READER_NON_SPEECH_SELECTOR}`;
+  if (!element.querySelector(ignoredDescendants))
+    return collapseWhitespace(element.textContent ?? '');
   const clone = element.cloneNode(true) as HTMLElement;
-  clone
-    .querySelectorAll(`pre, .katex, .katex-display, script, style, ${READER_NON_SPEECH_SELECTOR}`)
-    .forEach(node => {
-      node.remove();
-    });
+  clone.querySelectorAll(ignoredDescendants).forEach(node => {
+    node.remove();
+  });
 
   return collapseWhitespace(clone.innerText || clone.textContent || '');
 };
@@ -86,6 +87,16 @@ export const buildReadableTextElements = (container: HTMLElement): ReadableTextE
     })
     .filter(item => item.text.length > 0);
 };
+
+function firstVisibleIndex(sourceIndexes: readonly number[], sourceOffset: number, low = 0) {
+  let high = sourceIndexes.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (sourceIndexes[middle] < sourceOffset) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
 
 /** Map speech-source ranges to the rendered prose used by the text picker, including entities. */
 export const projectReadableSpeech = (
@@ -117,14 +128,9 @@ export const projectReadableSpeech = (
             return block.speech.slice(span.speech.start, span.speech.end);
           const projection = projections[span.sourceBlockIndex];
           if (!projection) throw new Error('Speech text must have a Markdown source.');
-          const start = projection.sourceIndexes.findIndex(
-            index => index >= span.source.start && index < span.source.end
-          );
-          if (start < 0) return '';
-          const end = projection.sourceIndexes.findIndex(
-            (sourceIndex, visibleIndex) => visibleIndex >= start && sourceIndex >= span.source.end
-          );
-          return projection.text.slice(start, end < 0 ? undefined : end);
+          const start = firstVisibleIndex(projection.sourceIndexes, span.source.start);
+          const end = firstVisibleIndex(projection.sourceIndexes, span.source.end, start);
+          return projection.text.slice(start, end);
         })
         .join('')
     )

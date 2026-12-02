@@ -2,7 +2,7 @@
 
 import '@testing-library/jest-dom/vitest';
 
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -11,11 +11,14 @@ const requestSpeechTranscriptionMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../services/openrouter/speech/sttClient.ts', () => ({
   requestSpeechTranscription: requestSpeechTranscriptionMock,
+  MAX_STT_AUDIO_BYTES: 12 * 1024 * 1024,
 }));
 
 const { default: SpeechInputButton } = await import(
   '../../../components/shared/SpeechInputButton.tsx'
 );
+
+const { useSpeechInput } = await import('../../../hooks/useSpeechInput.ts');
 
 class FakeMediaRecorder {
   static isTypeSupported = vi.fn((mimeType: string) => mimeType.startsWith('audio/webm'));
@@ -92,7 +95,12 @@ describe('SpeechInputButton', () => {
     await user.click(screen.getByRole('button', { name: 'Ferma e trascrivi' }));
 
     await waitFor(() => {
-      expect(requestSpeechTranscriptionMock).toHaveBeenCalledWith(expect.any(Blob), 'webm', 'it');
+      expect(requestSpeechTranscriptionMock).toHaveBeenCalledWith(
+        expect.any(Blob),
+        'webm',
+        'it',
+        expect.any(AbortSignal)
+      );
       expect(onTranscription).toHaveBeenCalledWith('Testo dettato.');
     });
     expect(stopTrack).toHaveBeenCalledTimes(1);
@@ -126,6 +134,42 @@ describe('SpeechInputButton', () => {
       expect(onTranscription).toHaveBeenCalledWith('Testo recuperato.');
     });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test.each(['reset', 'unmount'] as const)('aborts in-flight dictation on %s', async action => {
+    const onTranscription = vi.fn();
+    const { result, unmount } = renderHook(() => useSpeechInput({ onTranscription }));
+    requestSpeechTranscriptionMock.mockImplementation(
+      (_blob, _format, _language, signal: AbortSignal) =>
+        new Promise((_resolve, reject) =>
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+        )
+    );
+
+    await act(async () => result.current.startRecording());
+    act(() => result.current.stopRecording());
+    const signal = requestSpeechTranscriptionMock.mock.lastCall?.[3];
+    expect(signal.aborted).toBe(false);
+    await act(async () => {
+      if (action === 'reset') result.current.reset();
+      else unmount();
+    });
+    expect(signal.aborted).toBe(true);
+    expect(onTranscription).not.toHaveBeenCalled();
+    if (action === 'reset') expect(result.current.speechInputError).toBeNull();
+  });
+
+  test('dismissing a failed transcription discards the retry recording', async () => {
+    requestSpeechTranscriptionMock.mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useSpeechInput({ onTranscription: vi.fn() }));
+    await act(async () => result.current.startRecording());
+    await act(async () => result.current.stopRecording());
+    expect(result.current.speechInputError?.retryAvailable).toBe(true);
+    act(() => {
+      result.current.dismissError();
+      result.current.retryFailedTranscription();
+    });
+    expect(requestSpeechTranscriptionMock).toHaveBeenCalledTimes(1);
   });
 
   test('shows a useful error when microphone permission is denied', async () => {
