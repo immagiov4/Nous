@@ -1,4 +1,4 @@
-import { recordRequestTiming } from '../../workflows/diagnostics/requestObservability.js';
+import { recordRequestTiming } from '../../utils/requestObservability.js';
 // Builds metadata objects for persisted project records.
 
 import {

@@ -47,6 +47,13 @@ import {
   type WorkflowOutboxAdmin,
 } from './routes/workflow/workflowOutboxAdmin.js';
 import { createWorkflowRouter } from './routes/workflow/workflows.js';
+import {
+  createCorrelationId,
+  getCorrelationId,
+  getRequestTimings,
+  recordRequestTiming,
+  runWithCorrelationId,
+} from './utils/requestObservability.js';
 import { sanitizeDiagnosticText } from './utils/sanitizeDiagnosticText.js';
 import { timestampIso } from './utils/time.js';
 import {
@@ -61,13 +68,6 @@ import {
   type CourseInterviewApi,
   unavailableCourseInterviewApi,
 } from './workflows/course/interview/courseInterviewApi.js';
-import {
-  createCorrelationId,
-  getCorrelationId,
-  getRequestTimings,
-  recordRequestTiming,
-  runWithCorrelationId,
-} from './workflows/diagnostics/requestObservability.js';
 import { toWorkflowErrorDiagnostic } from './workflows/diagnostics/workflowErrorDiagnostics.js';
 import {
   consoleWorkflowLogger,

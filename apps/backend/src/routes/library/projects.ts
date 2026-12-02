@@ -115,6 +115,7 @@ import {
   startOrResumeCourseCoverRegeneration,
 } from '../../services/visuals/courseCoverRegeneration.js';
 import { sendErrorResponse } from '../../utils/httpResponses.js';
+import { getCorrelationId } from '../../utils/requestObservability.js';
 import { timestampIso } from '../../utils/time.js';
 import {
   isRecord,
@@ -122,7 +123,6 @@ import {
   readOptionalString,
   readStringArray,
 } from '../../utils/validation.js';
-import { getCorrelationId } from '../../workflows/diagnostics/requestObservability.js';
 
 const router = Router();
 

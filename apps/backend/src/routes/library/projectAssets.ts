@@ -6,7 +6,7 @@ import {
   type ProjectAssetReader,
   ProjectAssetReaderUnavailableError,
 } from '../../projects/assets/projectAssetReader.js';
-import { getRequestTimings } from '../../workflows/diagnostics/requestObservability.js';
+import { getRequestTimings } from '../../utils/requestObservability.js';
 
 const getRouteParam = (value: string | string[] | undefined): string =>
   Array.isArray(value) ? value[0] || '' : value || '';

@@ -25,9 +25,9 @@ import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
 import type { SourceArchivePdfWarningReason } from '@shared/source/sourceArchiveWarnings';
 import postgres from 'postgres';
 import { createEntityId } from '../../utils/ids.js';
+import { measureRequestPhase } from '../../utils/requestObservability.js';
 import { timestampIso } from '../../utils/time.js';
 import { isRecord } from '../../utils/validation.js';
-import { measureRequestPhase } from '../../workflows/diagnostics/requestObservability.js';
 import { hasAcceptedDiagnosticSubmission } from '../../workflows/persistence/postgresDiagnosticSnapshotStore.js';
 import {
   PostgresProjectAssetDeletionQueue,

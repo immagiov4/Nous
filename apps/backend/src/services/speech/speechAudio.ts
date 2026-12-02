@@ -1,7 +1,7 @@
 import { Mp3Encoder } from '@breezystack/lamejs';
 import { MPEGDecoder } from 'mpg123-decoder';
 import type { GeneratedSpeechAudio } from '../../types/index.js';
-import { mp3DurationSeconds } from '../lessonPlayback/playbackMp3.js';
+import { mp3DurationSeconds } from '../../utils/mp3Duration.js';
 
 const MP3_BITRATE_KBPS = 64;
 const MP3_MONO_CHANNELS = 1;
