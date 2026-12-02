@@ -206,9 +206,10 @@ Dispatch route in T3 Code:
   project with a worktree workspace strategy; a full-send or full-stop request authorizes them.
 - Record each task ID or thread link in the ledger at dispatch.
 
-1. Group overlapping issues by subsystem before creating tasks. Use `gpt-6.1-sol` on the standard (`default`) service tier for all tasks; never pick
-   another model (such as `gpt-6-astra`) or the fast/priority tier, and never let a task spawn
-   sub-agents, unless the user explicitly authorizes it. Reasoning effort:
+1. Group overlapping issues by subsystem before creating tasks. Follow [Task Model Selection](../../../PROJECT_RULES.md#task-model-selection).
+   Verify the latest available `sol` with `orchestrator_capabilities` and use the standard (`default`) service tier.
+   Get explicit user authorization before choosing a different model (including `astra`), using the `priority` tier,
+   or allowing a task to spawn sub-agents. Reasoning effort:
    `low` reasoning for simple, bounded work such as a small UI change expected to take about
    5-10 minutes; `medium` for normal work; `high` for difficult or high-impact work.
    The user's "Light" level maps to `low`. Keep `high` as the maximum unless the user explicitly

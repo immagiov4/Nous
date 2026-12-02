@@ -45,7 +45,6 @@
         "evidence": ".geppetto/hook-events.jsonl",
         "status": "baseline/treatment comparison pending; not an activation threshold"
       },
-      "model": "gpt-6.1-sol",
       "reasoningEffort": "medium"
     }
   },

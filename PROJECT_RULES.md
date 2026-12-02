@@ -73,8 +73,8 @@ Core Philosophy → Context Before Code → Simplicity → Naming → Single Sou
 
 Use the execution model deliberately:
 
-- Default to the current mid-tier model (currently `gpt-6.1-sol`) for implementation, exploration, review, and documentation unless the user explicitly requests otherwise.
-- Use a large, more expensive model (currently `gpt-6-astra`) only when the user explicitly requests it or agrees after being told explicitly. Never escalate silently.
+- For implementation, exploration, review, and documentation, use the latest mid-tier `sol` model available in the active provider's catalog unless the user explicitly requests otherwise. Verify the available model with `orchestrator_capabilities` when selecting it.
+- If the user explicitly requests a large model or explicitly agrees to use one, select the latest available `astra` model from the same catalog.
 - Apply reasoning guidance by the tier of the model actually used, not its name; model lineups change:
   - Mid-tier models: `low` for simple bounded work, such as a small UI change expected to take about 5-10 minutes; `medium` for normal work; `high` for difficult or high-impact work, the maximum unless explicitly authorized otherwise.
   - Large models: `low` for simple bounded work, such as a small UI change expected to take about 5-10 minutes; `medium` for normal work; `high` for difficult or high-impact work, the maximum unless explicitly authorized otherwise.
