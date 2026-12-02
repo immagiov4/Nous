@@ -4,8 +4,7 @@ import { timestampIso } from '../../../utils/time.ts';
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';
 import { type FileData, fileToDataUrl, getBackendUrl, isPdfFile } from '../transport/shared.ts';
 
-const PDF_TEXT_PARSE_CACHE = new Map<string, Promise<PdfAssetSession>>();
-const PDF_ASSET_CACHE_VERSION = 'resolution-metadata-v3';
+const PDF_TEXT_PARSE_CACHE = new WeakMap<FileData, Promise<PdfAssetSession>>();
 
 interface BackendPdfTextResponse {
   success: boolean;
@@ -78,9 +77,6 @@ export const validatePdfTextSource = async (
 
   return report;
 };
-
-const getPdfCacheKey = (file: FileData): string =>
-  `${PDF_ASSET_CACHE_VERSION}:${file.name}:${file.data.length}:${file.data.slice(0, 96)}:all-pages`;
 
 const extractPdfTextViaBackend = async (file: FileData): Promise<PdfAssetSession> => {
   const response = await fetchWithSupabaseAuth(`${getBackendUrl()}/api/pdf/extract-text`, {
@@ -159,17 +155,16 @@ export const getPdfTextSession = async (file: FileData): Promise<PdfAssetSession
     return null;
   }
 
-  const cacheKey = getPdfCacheKey(file);
-  const cached = PDF_TEXT_PARSE_CACHE.get(cacheKey);
+  const cached = PDF_TEXT_PARSE_CACHE.get(file);
   if (cached !== undefined) {
     return cached;
   }
 
   const nextPromise = extractPdfTextViaBackend(file).catch(error => {
-    PDF_TEXT_PARSE_CACHE.delete(cacheKey);
+    PDF_TEXT_PARSE_CACHE.delete(file);
     throw error;
   });
 
-  PDF_TEXT_PARSE_CACHE.set(cacheKey, nextPromise);
+  PDF_TEXT_PARSE_CACHE.set(file, nextPromise);
   return nextPromise;
 };

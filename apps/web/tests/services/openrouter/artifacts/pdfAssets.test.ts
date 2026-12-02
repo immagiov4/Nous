@@ -90,3 +90,27 @@ test('failed PDF text extraction can be retried and empty text fails admission',
   });
   assert.equal(fetchMock.mock.calls.length, 2);
 });
+
+test('identical PDF bytes get outline IDs for their own source', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        success: true,
+        text: 'Circuiti elettrici',
+        pages: [],
+        pageCount: 1,
+        outline: [{ title: 'Circuiti', page: 1, children: [] }],
+        outlineOrigin: 'native',
+      }),
+    }))
+  );
+  const first = { ...pdfFile, name: 'duplicates.pdf', sourceId: 'first' };
+  const second = { ...first, sourceId: 'second' };
+  const sessions = await Promise.all([getPdfTextSession(first), getPdfTextSession(second)]);
+  assert.deepEqual(
+    sessions.map(session => session?.outline?.[0]?.id),
+    ['first:outline:pdf-1', 'second:outline:pdf-1']
+  );
+});

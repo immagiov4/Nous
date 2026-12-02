@@ -38,7 +38,7 @@ import { createProjectAssetRouter } from './routes/library/projectAssets.js';
 import projectsRouter, { createProjectRevisionStream } from './routes/library/projects.js';
 import imagesRouter from './routes/media/images.js';
 import pdfRouter from './routes/media/pdf.js';
-import sttRouter from './routes/media/stt.js';
+import sttRouter, { parseSttAudio } from './routes/media/stt.js';
 import ttsRouter from './routes/media/tts.js';
 import voicesRouter from './routes/media/voices.js';
 import youtubeRouter from './routes/media/youtube.js';
@@ -349,7 +349,13 @@ export const createApp = (options: CreateAppOptions = {}) => {
   app.use('/api/tts', resolveCurrentUser, parseJson, ttsRouter);
   app.use('/api/auth', resolveCurrentUserForPasswordSetup, parseJson, authRouter);
   app.use('/api/account', resolveCurrentUser, parseJson, createAccountRouter());
-  app.use('/api/stt', resolveCurrentUser, express.json({ limit: STT_JSON_BODY_LIMIT }), sttRouter);
+  app.use(
+    '/api/stt',
+    resolveCurrentUser,
+    parseSttAudio,
+    express.json({ limit: STT_JSON_BODY_LIMIT }),
+    sttRouter
+  );
   app.use('/api/images', resolveCurrentUser, parseJson, imagesRouter);
   app.use('/api/voices', parseJson, voicesRouter);
   app.use('/api/status', parseJson, statusRouter);

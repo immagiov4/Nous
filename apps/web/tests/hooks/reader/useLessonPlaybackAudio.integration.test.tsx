@@ -164,38 +164,35 @@ function player() {
       projectId,
       sectionId: 'lesson',
       voice: 'Kore',
-      speed: 1,
+      speed: 1.5,
       initialBlocks: blocks,
     })
   );
 }
 
-test('constructs without audio side effects and loads the real factory through the worklet URL', async () => {
+test('loads the real worklet through the bundled URL only when playback needs pitch correction', async () => {
   const audio = new LessonPlaybackAudio();
   expect(contexts).toHaveLength(0);
   expect(vi.isMockFunction(SignalsmithStretch)).toBe(false);
   expect(SignalsmithStretch.moduleUrl).toBe(workletUrl);
-  const ready = audio.ready();
-  expect(audio.ready()).toBe(ready);
-  await ready;
-  expect(contexts[0].audioWorklet.addModule).toHaveBeenCalledExactlyOnceWith(workletUrl);
-  expect(nodes[0].connect).not.toHaveBeenCalled();
+  const unlocking = audio.unlock();
+  expect(contexts[0].resume).toHaveBeenCalledExactlyOnceWith();
+  await unlocking;
   expect(await audio.decode(new Uint8Array([1]))).toBe(buffer);
-  audio.close();
-});
+  expect(contexts[0].audioWorklet.addModule).not.toHaveBeenCalled();
 
-test('unlocks the context during the gesture while the module is still loading', async () => {
   let complete = () => {};
   moduleLoad = new Promise<void>(resolve => {
     complete = resolve;
   });
-  const audio = new LessonPlaybackAudio();
-  const unlocking = audio.unlock();
-  expect(contexts[0].resume).toHaveBeenCalledExactlyOnceWith();
+  const start = audio.start([{ index: 0, buffer }], 0, 1.5, new AbortController().signal);
+  await waitFor(() =>
+    expect(contexts[0].audioWorklet.addModule).toHaveBeenCalledExactlyOnceWith(workletUrl)
+  );
   expect(nodes).toHaveLength(0);
   complete();
-  await unlocking;
-  expect(nodes).toHaveLength(1);
+  await start;
+  expect(nodes[0].connect).toHaveBeenCalled();
   audio.close();
 });
 
@@ -227,9 +224,9 @@ test.each([
   assert(node);
   expect(context).not.toBe(failedContext);
   if (failedContext) expect(failedContext.close).toHaveBeenCalled();
-  context.currentTime = 2;
+  context.currentTime = 128 / context.sampleRate + 2 / 1.5;
   act(() => node.port.onmessage({ data: ['time', 2] }));
-  expect(result.current.time).toBe(2);
+  expect(result.current.time).toBeCloseTo(2);
   unmount();
 });
 
@@ -312,8 +309,8 @@ test.each([
   fireEvent.click(screen.getByRole('button', { name: 'Start lesson' }));
   await waitFor(() => expect(screen.getByTestId('transport')).toHaveTextContent('true:0'));
   contexts[0].currentTime = 2;
-  act(() => nodes[0].port.onmessage({ data: ['time', 2] }));
-  expect(screen.getByTestId('transport')).toHaveTextContent('true:2');
+  expect(nodes).toHaveLength(0);
+  await waitFor(() => expect(screen.getByTestId('transport')).toHaveTextContent('true:2'));
   expect(container.querySelector('.captions')).toHaveTextContent('A local audio sample.');
   unmount();
 });

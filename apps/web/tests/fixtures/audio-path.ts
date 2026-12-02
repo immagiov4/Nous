@@ -111,9 +111,8 @@ export async function renderProcessed(options: {
     for (const { change, suspended } of suspensions) {
       await suspended;
       const before = audio.position?.time ?? 0;
-      if (change.speed !== undefined) audio.changeSpeed(change.speed);
-      // Drain actual worklet RPCs while the render clock is suspended.
-      await audio.append([]);
+      // A lazy worklet can load while native playback remains available.
+      if (change.speed !== undefined) await audio.changeSpeed(change.speed);
       if (change.speed !== undefined)
         clock.push({
           before,

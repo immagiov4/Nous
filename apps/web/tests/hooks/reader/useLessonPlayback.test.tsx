@@ -110,6 +110,9 @@ class FakePlaybackAudio {
     const last = this.recordings.at(-1)?.index ?? -1;
     this.recordings.push(...recordings.filter(recording => recording.index > last));
   });
+  evictBefore(index: number) {
+    this.recordings = this.recordings.filter(recording => recording.index >= index);
+  }
   changeSpeed = vi.fn();
   moveTo(index: number, time = 0) {
     const recording = this.recordings.find(recording => recording.index === index);
@@ -1292,13 +1295,10 @@ test('a ready next passage reaches the stream while a farther passage is pending
   );
   const { result } = renderHook(() => useLessonPlayback({ ...target, initialBlocks: long }));
   await act(async () => result.current.play());
-  await waitFor(() =>
-    expect(
-      audio.append.mock.calls.some(
-        ([recordings]) => recordings.map(recording => recording.index).join(',') === '0,1'
-      )
-    ).toBe(true)
-  );
+  await waitFor(() => expect(audio.recordings.map(recording => recording.index)).toEqual([0, 1]));
+  expect(
+    audio.append.mock.calls.flatMap(([batch]) => batch.map(recording => recording.index))
+  ).not.toContain(0);
   expect(result.current.playing).toBe(true);
   await act(async () => pending.resolve({ block: long[2], voice: 'Kore', model: 'tts' }));
 });
@@ -2003,4 +2003,73 @@ test.each([
     act(() => audio.moveTo(0, 2.1));
     expect(timing.fill(seekClock)[0]).toBeCloseTo(2.3 / 5);
   }
+});
+
+test('retains the previous passage and downloads an evicted passage again when seeking back', async () => {
+  const { result } = renderHook(() => useLessonPlayback(target));
+  await act(async () => result.current.play());
+  await waitFor(() =>
+    expect(audio.recordings.map(recording => recording.index)).toEqual([0, 1, 2])
+  );
+  const firstBuffer = audio.recordings[0].buffer;
+
+  act(() => audio.moveTo(2));
+  expect(audio.recordings.map(recording => recording.index)).toEqual([1, 2]);
+  expect(result.current.readRetainedPcm()).toEqual({ bufferCount: 2, seconds: 20 });
+  expect(performance.getEntriesByName('nous.playback.passage').at(-1)).toMatchObject({
+    detail: { retainedPcmBufferCount: 2, retainedPcmSeconds: 20 },
+  });
+
+  await act(async () => result.current.seek(0));
+  await waitFor(() => expect(audio.recordings[0]?.index).toBe(0));
+  expect(audio.recordings[0].buffer).not.toBe(firstBuffer);
+  expect(
+    vi.mocked(prepareLessonPlayback).mock.calls.filter(([target]) => target.blockId === '0')
+  ).toHaveLength(2);
+});
+
+test('switching voice releases decoded recordings from the former voice', async () => {
+  const { result, rerender } = renderHook(({ voice }) => useLessonPlayback({ ...target, voice }), {
+    initialProps: { voice: 'Kore' },
+  });
+  await act(async () => result.current.play());
+  await waitFor(() => expect(result.current.readRetainedPcm().bufferCount).toBe(3));
+  const firstVoiceBuffer = audio.recordings[0].buffer;
+
+  rerender({ voice: 'Zephyr' });
+  await waitFor(() => expect(audio.recordings[0].buffer).not.toBe(firstVoiceBuffer));
+  await waitFor(() =>
+    expect(result.current.readRetainedPcm()).toEqual({ bufferCount: 3, seconds: 30 })
+  );
+
+  rerender({ voice: 'Kore' });
+  await waitFor(() =>
+    expect(
+      vi
+        .mocked(prepareLessonPlayback)
+        .mock.calls.filter(([target]) => target.blockId === '0' && target.voice === 'Kore')
+    ).toHaveLength(2)
+  );
+});
+
+test('a replaced lesson drops the decoded cache when preparation reports 409', async () => {
+  const invalidated = deferred<void>();
+  vi.mocked(getLessonPlayback)
+    .mockResolvedValueOnce({ lessonKey: 'old', blocks })
+    .mockResolvedValue({ lessonKey: 'replacement', blocks });
+  vi.mocked(prepareLessonPlayback).mockImplementation(async ({ lessonKey, blockId }) => {
+    if (lessonKey === 'old' && blockId === '2') {
+      await invalidated.promise;
+      throw new LessonPlaybackRequestError(409);
+    }
+    return { block: blocks[Number(blockId)], voice: 'Kore', model: 'tts' };
+  });
+  const { result } = renderHook(() => useLessonPlayback(target));
+  await act(async () => result.current.play());
+  await waitFor(() => expect(result.current.readRetainedPcm().bufferCount).toBe(2));
+
+  await act(async () => invalidated.resolve(undefined));
+  await waitFor(() => expect(result.current.lessonKey).toBe('replacement'));
+  expect(result.current.readRetainedPcm()).toEqual({ bufferCount: 0, seconds: 0 });
+  expect(result.current.playing).toBe(false);
 });
