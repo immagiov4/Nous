@@ -415,7 +415,7 @@ export const createLessonVisualWorkflows = <
       if (!config.visual.review.enabled || input.reviewRound >= config.visual.review.maxRounds) {
         return finishRepeat(input);
       }
-      const review = inspectLessonVisualForReview({ visual: input.draft });
+      const review = await inspectLessonVisualForReview({ visual: input.draft });
       if (!review) return finishRepeat(input);
       const revision = await services.reviseArtifact({
         ...visualServiceInput(config, input.input, signal),

@@ -1,4 +1,3 @@
-import { loadImage } from '@napi-rs/canvas';
 import {
   COMMONS_USER_AGENT,
   type CommonsImageCandidate,
@@ -8,6 +7,7 @@ import { MAX_GENERATED_IMAGE_BYTES } from '../visuals/imageClient.js';
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const JPEG = Buffer.from([0xff, 0xd8, 0xff]);
+let canvasModule: Promise<typeof import('@napi-rs/canvas')> | undefined;
 
 function rasterMime(bytes: Buffer): 'image/png' | 'image/jpeg' | 'image/webp' | undefined {
   if (bytes.subarray(0, PNG.length).equals(PNG)) return 'image/png';
@@ -59,6 +59,19 @@ export async function inspectCommonsRaster(
   thumbnail: Awaited<ReturnType<typeof fetchCommonsThumbnail>>,
   signal: AbortSignal
 ) {
+  const started = performance.now();
+  canvasModule ??= import('@napi-rs/canvas')
+    .then(canvas => {
+      console.info('[lesson-scenes] Commons raster decoder loaded.', {
+        durationMs: performance.now() - started,
+      });
+      return canvas;
+    })
+    .catch(error => {
+      canvasModule = undefined;
+      throw error;
+    });
+  const { loadImage } = await canvasModule;
   const { width, height } = await loadImage(thumbnail.bytes);
   signal.throwIfAborted();
   if (!width || !height) throw new Error('Commons raster has no dimensions');

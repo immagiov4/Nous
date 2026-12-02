@@ -1,5 +1,3 @@
-import { Resvg } from '@resvg/resvg-js';
-
 const SVG_PREVIEW_WIDTH = 680;
 const TEXT_HEIGHT = 18;
 
@@ -155,8 +153,23 @@ export const lintLessonSvg = (svgCode: string): string[] => {
   return issues;
 };
 
-const renderLessonSvgPreview = (svgCode: string): string => {
+let svgRendererModule: Promise<typeof import('@resvg/resvg-js')> | undefined;
+
+const renderLessonSvgPreview = async (svgCode: string): Promise<string> => {
   readViewBox(svgCode);
+  const started = performance.now();
+  svgRendererModule ??= import('@resvg/resvg-js')
+    .then(renderer => {
+      console.info('[lesson-visuals] SVG preview renderer loaded.', {
+        durationMs: performance.now() - started,
+      });
+      return renderer;
+    })
+    .catch(error => {
+      svgRendererModule = undefined;
+      throw error;
+    });
+  const { Resvg } = await svgRendererModule;
   const png = new Resvg(svgCode, {
     background: '#ffffff',
     fitTo: { mode: 'width', value: SVG_PREVIEW_WIDTH },
@@ -171,17 +184,17 @@ export interface LessonVisualReviewRequest {
   preview?: string;
 }
 
-export const inspectLessonVisualForReview = ({
+export const inspectLessonVisualForReview = async ({
   lintSvg = lintLessonSvg,
   renderSvgPreview = renderLessonSvgPreview,
   visual,
 }: {
   lintSvg?: (svgCode: string) => string[];
-  renderSvgPreview?: (svgCode: string) => string;
+  renderSvgPreview?: (svgCode: string) => Promise<string> | string;
   visual: ReviewableLessonVisual;
-}): LessonVisualReviewRequest | null => {
+}): Promise<LessonVisualReviewRequest | null> => {
   if (visual.kind === 'html') return { issues: [] };
   if (visual.kind !== 'svg') return null;
   const issues = lintSvg(visual.code);
-  return issues.length > 0 ? { issues, preview: renderSvgPreview(visual.code) } : null;
+  return issues.length > 0 ? { issues, preview: await renderSvgPreview(visual.code) } : null;
 };

@@ -5,14 +5,45 @@ import {
   lintLessonSvg,
 } from '../../../src/services/visuals/lessonGenerationVisualReview.js';
 
-test('an SVG with overlapping labels requests review with a rendered preview', () => {
+const rendererLoaded = vi.hoisted(() => vi.fn());
+vi.mock('@resvg/resvg-js', async importOriginal => {
+  rendererLoaded();
+  return importOriginal();
+});
+
+test('loads the native renderer only for SVG previews and retries a failed import', async () => {
+  expect(rendererLoaded).not.toHaveBeenCalled();
+  await expect(
+    inspectLessonVisualForReview({
+      visual: { code: '<svg viewBox="0 0 680 200"></svg>', kind: 'svg' },
+    })
+  ).resolves.toBeNull();
+  expect(rendererLoaded).not.toHaveBeenCalled();
+  const review = () =>
+    inspectLessonVisualForReview({
+      visual: {
+        code: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 200"><text x="100" y="100">Primo</text><text x="100" y="100">Secondo</text></svg>',
+        kind: 'svg',
+      },
+    });
+  const error = new Error('Resvg import failed');
+  rendererLoaded.mockImplementationOnce(() => {
+    throw error;
+  });
+  await expect(review()).rejects.toMatchObject({ cause: error });
+  expect(rendererLoaded).toHaveBeenCalledOnce();
+  vi.doUnmock('@resvg/resvg-js');
+  expect((await review())?.preview).toMatch(/^data:image\/png;base64,iVBORw0KGgo/u);
+});
+
+test('an SVG with overlapping labels requests review with a rendered preview', async () => {
   const original = {
     code: '<svg viewBox="0 0 680 200"><text x="100" y="100">Primo</text><text x="100" y="100">Secondo</text></svg>',
     kind: 'svg' as const,
   };
 
-  const result = inspectLessonVisualForReview({
-    renderSvgPreview: () => 'data:image/png;base64,cHJldmlldw==',
+  const result = await inspectLessonVisualForReview({
+    renderSvgPreview: async () => 'data:image/png;base64,cHJldmlldw==',
     visual: original,
   });
 
@@ -22,10 +53,10 @@ test('an SVG with overlapping labels requests review with a rendered preview', (
   });
 });
 
-test('a structurally sound SVG skips review while HTML requests one pass', () => {
+test('a structurally sound SVG skips review while HTML requests one pass', async () => {
   const renderSvgPreview = vi.fn();
   expect(
-    inspectLessonVisualForReview({
+    await inspectLessonVisualForReview({
       renderSvgPreview,
       visual: {
         code: '<svg viewBox="0 0 680 200"><text x="100" y="100">Etichetta</text></svg>',
@@ -36,12 +67,12 @@ test('a structurally sound SVG skips review while HTML requests one pass', () =>
   expect(renderSvgPreview).not.toHaveBeenCalled();
 
   expect(
-    inspectLessonVisualForReview({
+    await inspectLessonVisualForReview({
       visual: { code: '<style></style><div></div><script></script>', kind: 'html' },
     })
   ).toEqual({ issues: [] });
   expect(
-    inspectLessonVisualForReview({
+    await inspectLessonVisualForReview({
       visual: { code: 'classDiagram\nA <|-- B', kind: 'mermaid' },
     })
   ).toBeNull();
