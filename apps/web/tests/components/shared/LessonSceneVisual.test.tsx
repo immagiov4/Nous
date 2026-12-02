@@ -20,10 +20,45 @@ import { SceneText } from '../../../components/shared/lessonScene/SceneText.tsx'
 import { ImageAnnotationCredit } from '../../../components/shared/lessonScene/studios/ImageAnnotationCredit.tsx';
 
 import { sceneElements } from '../../../components/workspace/playback/stageMotion.ts';
+import * as sceneIconNodes from '../../../utils/visuals/sceneIconNodes.ts';
 
 beforeAll(async () => {
   // Load the mocked asset before measuring the component's asynchronous render.
   await import('@tabler-icon-nodes');
+});
+
+test('loads paths when an icon first appears in the scene', async () => {
+  const load = vi.spyOn(sceneIconNodes, 'loadSceneIconNodes');
+  const scene = LessonSceneSchema.parse({
+    type: 'concepts',
+    title: 'Topic',
+    body: '',
+    note: '',
+    quote: '',
+    groups: [],
+    items: [],
+  });
+  try {
+    const { container, rerender } = render(<LessonSceneVisual scene={scene} />);
+    expect(load).not.toHaveBeenCalled();
+    rerender(
+      <LessonSceneVisual
+        scene={{
+          ...scene,
+          items: [{ label: 'Lesson', detail: 'Details', icon: 'school' }],
+        }}
+      />
+    );
+    await waitFor(() =>
+      expect(container.querySelector('svg[data-icon="school"] path')).toHaveAttribute(
+        'd',
+        'M22 9l-10 -4'
+      )
+    );
+    expect(load).toHaveBeenCalledOnce();
+  } finally {
+    load.mockRestore();
+  }
 });
 
 test('a tap expands the full Commons credit with the work and licence links', () => {

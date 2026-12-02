@@ -11,7 +11,7 @@ import { useContext } from 'react';
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';
 import type { ReadSceneAnimationFrame } from './AnimatedScene.tsx';
 import { type SceneRenderContext, treeSharesTitle } from './lessonSceneRendering.tsx';
-import { SceneIcon, SceneIconProvider, ScenePrototypeContext } from './SceneIcon.tsx';
+import { SceneIcon, ScenePrototypeContext } from './SceneIcon.tsx';
 import { SceneText } from './SceneText.tsx';
 import { SCENE_RENDERERS } from './sceneRenderers.tsx';
 import './lessonScene.css';
@@ -80,7 +80,7 @@ export const LessonSceneVisual = ({
       data-nous-speech="ignore"
       inert={variant === 'thumbnail'}
     >
-      <SceneIconProvider prototype={variant === 'bare' || isAnimatedLessonScene(scene)}>
+      <ScenePrototypeContext.Provider value={variant === 'bare' || isAnimatedLessonScene(scene)}>
         <article
           className={`scene type-${scene.type}${isAnimatedLessonScene(scene) ? ' interaction-card' : ''}${isQuickLessonScene(scene) ? ' quick-scene' : ''}`}
         >
@@ -127,7 +127,7 @@ export const LessonSceneVisual = ({
             </aside>
           ) : null}
         </article>
-      </SceneIconProvider>
+      </ScenePrototypeContext.Provider>
     </figure>
   );
 };

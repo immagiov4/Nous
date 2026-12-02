@@ -22,6 +22,8 @@ import './geometryStudio.css';
 import './musicStudio.css';
 import './space3dStudio.css';
 
+export { loadStudioInterFont } from '@shared/lessonStudios/studioTypography';
+
 function mappedTime(elapsedMs: number, source: number[], target: number[]): number {
   const index = source.findIndex(time => time > elapsedMs);
   if (index < 0) return target[target.length - 1];

@@ -253,51 +253,19 @@ beforeEach(() => {
   save.mockResolvedValue({ saved: true, merged: false, annotationId: 'annotation' });
 });
 
-test('gets the playback diagram engines ready before starting a text-only first passage', async () => {
+test('prepares prose without drawing Mermaid probes', async () => {
   vi.resetModules();
   const { default: ColdLessonPlayer } = await import(
     '../../../components/workspace/playback/LessonPlayer.tsx'
   );
-  vi.useFakeTimers();
-  const report = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  let finishDrawing = () => {};
-  vi.mocked(mermaid.render)
-    .mockImplementationOnce(() =>
-      new Promise<void>(resolve => {
-        finishDrawing = resolve;
-      }).then(() => ({ diagramType: 'flowchart', svg: '<svg />' }))
-    )
-    .mockRejectedValueOnce(new Error('Sequence sample failed'));
   render(<ColdLessonPlayer {...props} autoPlay={false} />);
   const prepare = vi.mocked(useLessonPlayback).mock.calls.at(-1)?.[0].prepareVisuals;
   if (!prepare) throw new Error('Playback must prepare its visual inputs');
-  const ready = vi.fn();
-  const startup = prepare(blocks, new AbortController().signal).then(ready);
-
-  try {
-    await vi.waitFor(() => expect(mermaid.render).toHaveBeenCalled());
-    expect(ready).not.toHaveBeenCalled();
-    finishDrawing();
-    await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce());
-  } finally {
-    finishDrawing();
-    await vi.runOnlyPendingTimersAsync();
-    await startup;
-    vi.useRealTimers();
-    report.mockRestore();
-  }
-  expect(vi.mocked(mermaid.render).mock.calls.map(([, code]) => code)).toEqual([
-    expect.stringMatching(/^flowchart\b/),
-    expect.stringMatching(/^sequenceDiagram\b/),
-    expect.stringMatching(/^journey\b/),
-  ]);
-  expect(ready).toHaveBeenCalledOnce();
+  await prepare(blocks, new AbortController().signal);
+  expect(mermaid.render).not.toHaveBeenCalled();
 });
 
-test.each([
-  'text only',
-  'with a diagram',
-] as const)('releases playback %s if the optional diagram warmup misses its deadline', async kind => {
+test('releases playback with a diagram if optional warmup misses its deadline', async () => {
   vi.resetModules();
   const { default: ColdLessonPlayer } = await import(
     '../../../components/workspace/playback/LessonPlayer.tsx'
@@ -314,10 +282,9 @@ test.each([
   const prepare = vi.mocked(useLessonPlayback).mock.calls.at(-1)?.[0].prepareVisuals;
   if (!prepare) throw new Error('Playback must prepare its visual inputs');
   const ready = vi.fn();
-  const prepared: readonly LessonPlaybackBlock[] =
-    kind === 'text only'
-      ? blocks
-      : [{ ...blocks[0], visuals: [{ kind: 'mermaid', code: 'sequenceDiagram\nA->>B: Pass' }] }];
+  const prepared: readonly LessonPlaybackBlock[] = [
+    { ...blocks[0], visuals: [{ kind: 'mermaid', code: 'sequenceDiagram\nA->>B: Pass' }] },
+  ];
   const startup = prepare(prepared, new AbortController().signal).then(ready);
 
   try {
@@ -1392,6 +1359,10 @@ test('preserves the stage for preparation updates and remounts it for a new less
 });
 
 test('prepares authored and stored playback diagrams once before narration, including both orientations', async () => {
+  vi.resetModules();
+  const { default: ColdLessonPlayer } = await import(
+    '../../../components/workspace/playback/LessonPlayer.tsx'
+  );
   const scene = (label: string): LessonScene => ({
     type: 'flowchart',
     title: label,
@@ -1456,7 +1427,7 @@ test('prepares authored and stored playback diagrams once before narration, incl
   };
   Object.assign(document.fonts, { load: vi.fn(async () => []) });
   vi.mocked(mermaid.render).mockClear();
-  render(<LessonPlayer {...props} content={richContent} autoPlay={false} />);
+  render(<ColdLessonPlayer {...props} content={richContent} autoPlay={false} />);
   const prepare = vi.mocked(useLessonPlayback).mock.calls.at(-1)?.[0].prepareVisuals;
   if (!prepare) throw new Error('Playback must prepare its visual inputs');
   const signal = new AbortController().signal;
@@ -1464,7 +1435,7 @@ test('prepares authored and stored playback diagrams once before narration, incl
   vi.mocked(mermaid.render).mockClear();
   await prepare(richBlocks, signal);
   const drawings = vi.mocked(mermaid.render).mock.calls.map(call => call[1]);
-  expect(drawings).toHaveLength(11);
+  expect(drawings).toHaveLength(14); // 3 engine probes and 11 actual diagrams.
   for (const label of [
     'Prepared',
     'Structural',
@@ -1484,7 +1455,7 @@ test('prepares authored and stored playback diagrams once before narration, incl
   );
   await expect(prepare(richBlocks, signal)).resolves.toBeUndefined();
   expect(fail).not.toHaveBeenCalled();
-  expect(mermaid.render).toHaveBeenCalledTimes(11);
+  expect(mermaid.render).toHaveBeenCalledTimes(14);
 });
 
 test.each([

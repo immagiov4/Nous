@@ -3858,6 +3858,7 @@ describe('useProjectLibrary', () => {
       const session = renderHook(() => {
         const { domain, library, reader } = useAnnotationSaveSession();
         const controller = useWorkspaceController({
+          controllerState: useWorkspaceControllerState(),
           domain,
           openRouter: provider,
           projectLibrary: library,
@@ -4009,6 +4010,7 @@ describe('useProjectLibrary', () => {
     const session = renderHook(() => {
       const { domain, library } = useAnnotationSaveSession();
       const controller = useWorkspaceController({
+        controllerState: useWorkspaceControllerState(),
         domain,
         openRouter: provider,
         projectLibrary: library,
@@ -4112,6 +4114,7 @@ describe('useProjectLibrary', () => {
     const session = renderHook(() => {
       const { domain, library } = useAnnotationSaveSession();
       const controller = useWorkspaceController({
+        controllerState: useWorkspaceControllerState(),
         domain,
         openRouter: provider,
         projectLibrary: library,

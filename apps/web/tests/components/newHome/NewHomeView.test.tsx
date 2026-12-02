@@ -101,6 +101,57 @@ const mockPhoneViewport = (isPhoneViewport: boolean) => {
 };
 
 describe('NewHomeView library interactions', () => {
+  test('keeps course order and reuses grouping when a cover arrives', async () => {
+    const projects = Array.from({ length: 8 }, (_, index) => ({
+      ...project,
+      id: `grouped-${index}`,
+      title: `Grouped course ${index}`,
+    }));
+    const placements = Object.fromEntries(
+      projects.map(course => [
+        course.id,
+        {
+          ...tree.placementByProjectId[project.id],
+          projectId: course.id,
+        },
+      ])
+    );
+    const readPlacement = vi.fn((id: string) => placements[id]);
+    const placementByProjectId = new Proxy(placements, {
+      get: (target, key) =>
+        typeof key === 'string' ? readPlacement(key) : Reflect.get(target, key),
+    });
+    const home = render(
+      <NewHomeView
+        chatProps={chatProps}
+        isDarkMode={false}
+        isExportingProject={false}
+        isLibraryLoading={false}
+        libraryFolders={[folder]}
+        libraryTree={{ ...tree, placementByProjectId }}
+        loadProjectCover={vi.fn(async () => null)}
+        loadProjectSource={vi.fn(async () => null)}
+        loadProjectsById={vi.fn(async () => [])}
+        onCreateFolder={vi.fn(async () => {})}
+        onOpenProject={vi.fn()}
+        onToggleDarkMode={vi.fn()}
+        openingProjectId={null}
+        projects={projects}
+        saveProjectCover={vi.fn(async () => {})}
+      />
+    );
+    expect(readPlacement).toHaveBeenCalledTimes(projects.length);
+    await act(async () => {});
+    expect(readPlacement).toHaveBeenCalledTimes(projects.length);
+    const courses = home.container.querySelector<HTMLElement>('#courses');
+    if (!courses) throw new Error('Missing course list');
+    expect(
+      within(courses)
+        .getAllByRole('button', { name: /^Grouped course \d$/u })
+        .map(button => button.textContent)
+    ).toEqual(projects.map(course => course.title));
+  });
+
   beforeEach(() => {
     // A developer .env.local can enable Supabase auth, which mounts the account menu.
     vi.stubEnv('VITE_AUTH_MODE', 'local-bypass');

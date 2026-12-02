@@ -142,7 +142,10 @@ type AnimatedSceneProps = {
 };
 
 const StudioAnimatedScene = lazy(async () => {
-  const { algorithmRenderer: createStudio } = await import('./studios/algorithmRenderer.ts');
+  const { algorithmRenderer: createStudio, loadStudioInterFont } = await import(
+    './studios/algorithmRenderer.ts'
+  );
+  await loadStudioInterFont();
   return {
     default: (props: AnimatedSceneProps) => (
       <AnimatedSceneContent {...props} createStudio={createStudio} />

@@ -66,6 +66,7 @@ const waitForTtsRetry = (
   });
 
 interface UseTtsPlayerParams {
+  readerActive?: boolean;
   projectId?: string | null;
   contentBlocks?: readonly PlaybackContentBlock[];
   activeSectionId: string | null;
@@ -139,6 +140,7 @@ const createIdlePlaybackRun = (): PlaybackRun => ({
 });
 
 export const useTtsPlayer = ({
+  readerActive = true,
   projectId,
   contentBlocks,
   activeSectionId,
@@ -181,6 +183,7 @@ export const useTtsPlayer = ({
   const [playerCurrentTime, setPlayerCurrentTime] = useState(0);
   const [playerDuration, setPlayerDuration] = useState(0);
   const [ttsConnected, setTtsConnected] = useState(false);
+  const loadedTtsCatalogs = useRef({ models: false, voices: false });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const audioStateRef = useRef(audioState);
@@ -195,7 +198,6 @@ export const useTtsPlayer = ({
   const playbackRunIdRef = useRef(0);
   const playRequestIdRef = useRef(0);
   const generatedObjectUrlsRef = useRef<Set<string>>(new Set());
-  const ttsCheckIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const playbackRunRef = useRef<PlaybackRun>(createIdlePlaybackRun());
   const pausedTimeRef = useRef(0);
   const sourceIdentity = useMemo(
@@ -1032,13 +1034,12 @@ export const useTtsPlayer = ({
   }, [audioState]);
 
   useEffect(() => {
+    if (!readerActive) return;
     let isActive = true;
-    let hasLoadedTtsModels = false;
-    let hasLoadedTtsVoices = false;
     let isLoadingTtsVoices = false;
 
     const refreshTtsVoices = async () => {
-      if (hasLoadedTtsVoices || isLoadingTtsVoices) {
+      if (loadedTtsCatalogs.current.voices || isLoadingTtsVoices) {
         return;
       }
 
@@ -1049,7 +1050,7 @@ export const useTtsPlayer = ({
           return;
         }
 
-        hasLoadedTtsVoices = voices !== null;
+        loadedTtsCatalogs.current.voices = voices !== null;
         const voiceOptions = voices ?? DEFAULT_VOICE_OPTIONS;
         if (voiceOptions.length === 0) {
           return;
@@ -1069,7 +1070,7 @@ export const useTtsPlayer = ({
     };
 
     const refreshTtsModels = async () => {
-      if (hasLoadedTtsModels) {
+      if (loadedTtsCatalogs.current.models) {
         return;
       }
 
@@ -1078,7 +1079,7 @@ export const useTtsPlayer = ({
         return;
       }
 
-      hasLoadedTtsModels = true;
+      loadedTtsCatalogs.current.models = true;
       setAvailableModels(modelCatalog.models);
       if (!audioStateRef.current.currentModel) {
         setTrackedAudioState(previousState => ({
@@ -1106,18 +1107,18 @@ export const useTtsPlayer = ({
     };
 
     void refreshTtsState();
-    ttsCheckIntervalRef.current = setInterval(refreshTtsState, 10000);
+    const interval = setInterval(refreshTtsState, 10000);
 
     return () => {
       isActive = false;
-      if (ttsCheckIntervalRef.current) {
-        clearInterval(ttsCheckIntervalRef.current);
-      }
+      clearInterval(interval);
     };
-  }, [handleVoiceChange, setTrackedAudioState]);
+  }, [handleVoiceChange, readerActive, setTrackedAudioState]);
 
+  const hasAudio = audioState.audioElement !== null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: this polling loop intentionally uses refs to read fresh playback state without recreating the interval on every render.
   useEffect(() => {
+    if (!hasAudio) return;
     const interval = globalThis.setInterval(() => {
       const currentState = audioStateRef.current;
       const run = playbackRunRef.current;
@@ -1271,7 +1272,7 @@ export const useTtsPlayer = ({
     return () => {
       clearInterval(interval);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the interval intentionally reads fresh state from refs; recreating it on every callback change would interrupt crossfades.
+  }, [hasAudio]); // eslint-disable-line react-hooks/exhaustive-deps -- the interval intentionally reads fresh state from refs; recreating it on every callback change would interrupt crossfades.
 
   useEffect(
     () => () => {

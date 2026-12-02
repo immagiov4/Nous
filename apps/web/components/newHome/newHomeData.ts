@@ -81,6 +81,7 @@ export const useCourseCoverImages = ({
 
     let nextProjectIndex = 0;
     const processNextProject = async (): Promise<void> => {
+      if (!isCurrent) return;
       const projectId = projectIds[nextProjectIndex];
       nextProjectIndex += 1;
       if (!projectId) return;

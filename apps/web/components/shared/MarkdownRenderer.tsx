@@ -63,6 +63,7 @@ import ResolvedPdfImage from './ResolvedPdfImage.tsx';
 import SurfaceErrorBoundary from './SurfaceErrorBoundary.tsx';
 
 export interface MarkdownRendererProps {
+  readonly cacheNormalization?: boolean;
   readonly onImageUnavailable?: (imageId: string) => void;
   readonly content: string;
   readonly className?: string;
@@ -368,17 +369,20 @@ const buildMarkdownComponents = (
 type MarkdownComponents = ReturnType<typeof buildMarkdownComponents>;
 
 interface MarkdownPartProps {
+  readonly cacheNormalization: boolean;
   readonly components: MarkdownComponents;
   readonly content: string;
 }
 
-const MarkdownPart = memo(({ components, content }: MarkdownPartProps) => (
+const MarkdownPart = memo(({ cacheNormalization, components, content }: MarkdownPartProps) => (
   <ReactMarkdown
     remarkPlugins={MARKDOWN_REMARK_PLUGINS}
     rehypePlugins={MARKDOWN_REHYPE_PLUGINS}
     components={components}
   >
-    {getNormalizedMarkdownForRendering(content)}
+    {cacheNormalization
+      ? getNormalizedMarkdownForRendering(content)
+      : normalizeMarkdownForRendering(content)}
   </ReactMarkdown>
 ));
 
@@ -419,6 +423,7 @@ const PdfImageFigure = memo(
 PdfImageFigure.displayName = 'PdfImageFigure';
 
 const MarkdownRenderer = ({
+  cacheNormalization = true,
   onImageUnavailable,
   content,
   className = '',
@@ -622,7 +627,12 @@ const MarkdownRenderer = ({
 
       {contentParts.map(part =>
         part.type === 'markdown' ? (
-          <MarkdownPart key={part.key} content={part.content} components={markdownComponents} />
+          <MarkdownPart
+            key={part.key}
+            content={part.content}
+            components={markdownComponents}
+            cacheNormalization={cacheNormalization}
+          />
         ) : part.type === 'image' ? (
           <PdfImageFigure
             onImageUnavailable={onImageUnavailable}

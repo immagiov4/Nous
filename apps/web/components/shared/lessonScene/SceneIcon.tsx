@@ -1,45 +1,10 @@
 import { createContext, createElement, useContext, useEffect, useState } from 'react';
-import {
-  type IconNodes,
-  loadSceneIconNodes,
-  readSceneIconNodes,
-} from '../../../utils/visuals/sceneIconNodes.ts';
+import { loadSceneIconNodes, readSceneIconNodes } from '../../../utils/visuals/sceneIconNodes.ts';
 
 // Shown when a stored icon name is missing from the installed Tabler version.
 const FALLBACK_ICON = 'point';
 
-const IconNodesContext = createContext<IconNodes | null>(null);
 export const ScenePrototypeContext = createContext(false);
-
-/** Loads the Tabler outline path data once, lazily, for every icon of a scene. */
-export const SceneIconProvider = ({
-  children,
-  prototype = false,
-}: {
-  readonly children: React.ReactNode;
-  readonly prototype?: boolean;
-}) => {
-  const [nodes, setNodes] = useState<IconNodes | null>(readSceneIconNodes);
-  useEffect(() => {
-    let active = true;
-    loadSceneIconNodes()
-      .then(loaded => {
-        if (active) setNodes(loaded);
-      })
-      .catch(error => {
-        // Icons are decorative: the scene text stays complete without them.
-        console.error('Lesson scene icons could not be loaded.', error);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  return (
-    <ScenePrototypeContext.Provider value={prototype}>
-      <IconNodesContext.Provider value={nodes}>{children}</IconNodesContext.Provider>
-    </ScenePrototypeContext.Provider>
-  );
-};
 
 const toReactAttributes = (attributes: Record<string, string>): Record<string, string> =>
   Object.fromEntries(
@@ -57,7 +22,20 @@ export const SceneIcon = ({
   readonly className?: string;
   readonly name: string;
 }) => {
-  const nodes = useContext(IconNodesContext);
+  const [nodes, setNodes] = useState(readSceneIconNodes);
+  useEffect(() => {
+    if (nodes) return;
+    let active = true;
+    void loadSceneIconNodes().then(
+      loaded => {
+        if (active) setNodes(loaded);
+      },
+      () => {}
+    );
+    return () => {
+      active = false;
+    };
+  }, [nodes]);
   const masked = useContext(ScenePrototypeContext);
   // Stored names come from imported data, so only the catalog's own entries are looked up.
   const shapes = (nodes && Object.hasOwn(nodes, name) ? nodes[name] : nodes?.[FALLBACK_ICON]) ?? [];

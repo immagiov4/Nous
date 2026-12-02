@@ -112,7 +112,13 @@ const StreamingMarkdownRenderer = ({
     [clearPendingFlush]
   );
 
-  return <MarkdownRenderer {...markdownProps} content={committedContent} />;
+  return (
+    <MarkdownRenderer
+      {...markdownProps}
+      content={committedContent}
+      cacheNormalization={!isStreaming && committedContent === content}
+    />
+  );
 };
 
 export default memo(StreamingMarkdownRenderer);

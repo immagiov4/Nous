@@ -34,6 +34,26 @@ describe('new home course covers', () => {
     ensureProjectCoverMock.mockReset();
   });
 
+  test('stops starting queued covers after Home unmounts', async () => {
+    let finishCover!: (url: string) => void;
+    const pending = new Promise<string>(resolve => {
+      finishCover = resolve;
+    });
+    ensureProjectCoverMock.mockReturnValue(pending);
+    const projects = Array.from({ length: 8 }, (_, index) => buildProject(index));
+    const { unmount } = renderHook(() =>
+      useCourseCoverImages({
+        projects,
+        loadProjectCover: vi.fn(),
+        saveProjectCover: vi.fn(),
+      })
+    );
+    expect(ensureProjectCoverMock).toHaveBeenCalledTimes(3);
+    unmount();
+    await act(async () => finishCover('data:image/webp;base64,cover'));
+    expect(ensureProjectCoverMock).toHaveBeenCalledTimes(3);
+  });
+
   test('queues a cover for every course, including courses beyond the first twelve', async () => {
     const projects = Array.from({ length: 14 }, (_, index) => buildProject(index));
     const loadProjectCover = vi.fn();
