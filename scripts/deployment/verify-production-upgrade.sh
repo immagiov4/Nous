@@ -20,6 +20,8 @@ stop_backend() {
   fi
 }
 trap 'stop_backend; git worktree remove --force "$previous"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 (cd "$previous" && bun install --frozen-lockfile --ignore-scripts)
 # This is the last check against this stack. Reset using the old release's migrations,
@@ -41,7 +43,7 @@ start_and_check_backend() {
     return 1
   fi
   echo "Starting backend $commit"
-  (cd "$checkout" && export NOUS_RELEASE_COMMIT="$commit" && exec timeout -s KILL 100s bun apps/backend/src/server.ts) &
+  (cd "$checkout" && export NOUS_RELEASE_COMMIT="$commit" && exec bun apps/backend/src/server.ts) &
   backend_pid=$!
   while kill -0 "$backend_pid" 2>/dev/null; do
     if health=$(curl --fail --silent --max-time 5 "http://$BACKEND_HOST:$BACKEND_PORT/health"); then
@@ -61,7 +63,10 @@ start_and_check_backend() {
     fi
     sleep 1
   done
-  echo "::error::Backend $commit exited before HTTP readiness. See startup output above."
+  local exit_status=0
+  wait "$backend_pid" || exit_status=$?
+  backend_pid=
+  echo "::error::Backend $commit exited before HTTP readiness (status $exit_status). See startup output above."
   return 1
 }
 
