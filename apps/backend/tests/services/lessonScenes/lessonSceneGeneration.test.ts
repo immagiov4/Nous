@@ -708,6 +708,28 @@ test('keeps a specialised passage out of the whiteboard even when its engine is 
   expect(whiteboardRoles()).toEqual(['lesson_specialist_claim', 'lesson_scene']);
 });
 
+test('links a catalog timeout to the specialist claim when only the diagram studio is enabled', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const timeout = new DOMException('The operation timed out.', 'TimeoutError');
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'function-plot' })
+    .mockRejectedValueOnce(timeout);
+  try {
+    await expect(generateLessonScene(whiteboardInput)).rejects.toBe(timeout);
+    const claim = log.mock.calls.find(
+      ([event]) => event === '[lesson-studio] diagram specialist claim'
+    );
+    expect(claim?.[1].decisionId).toBeTypeOf('string');
+    expect(log).toHaveBeenCalledWith(
+      '[lesson-studio] catalog request timed out',
+      expect.objectContaining({ decisionId: claim?.[1].decisionId, role: 'catalog-fallback' })
+    );
+  } finally {
+    log.mockRestore();
+  }
+});
+
 test('sends a straight path drawn as a segment to source review', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage = 'Percorso. Un corridoio diritto collega le due stanze.';
@@ -1324,45 +1346,70 @@ test('keeps the narration when there is nothing to sketch and text alone is allo
 
 test.each([
   {
-    name: 'transport',
     timeout: new DOMException('The operation timed out.', 'TimeoutError'),
-    narration: whiteboardSource,
+    cause: 'transport',
+    reason: 'unsupported',
   },
   {
-    name: 'Codex with short narration',
     timeout: new CodexAppServerError('Turn start timed out.', 'timeout'),
-    narration: 'Ada invia moduli.',
+    cause: 'codex',
+    reason: 'unsupported',
   },
   {
-    name: 'transport with oversized identifiers',
     timeout: new DOMException('The operation timed out.', 'TimeoutError'),
-    narration: `${'a'.repeat(650)} respinge ${'b'.repeat(650)} accetta.`,
+    cause: 'transport',
+    reason: 'existing-form',
   },
-])('recovers an authored catalog scene when the whiteboard hands off and the request times out ($name)', async ({
+])('prepares narration without a source-text card after a $cause catalog timeout ($reason)', async ({
   timeout,
-  narration,
+  cause,
+  reason,
 }) => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  const onValidatedScene = vi.fn();
+  const narration = '! Memory access. Ø Two instructions share the same memory.';
+  let catalogDecisionId: string | undefined;
   generateStructuredOutputMock
     .mockResolvedValueOnce({ studio: 'none', imageFit: false })
-    .mockResolvedValueOnce({ route: 'other', reason: 'unsupported' })
-    .mockRejectedValueOnce(timeout);
+    .mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(9_000);
+      return { route: 'other', reason };
+    })
+    .mockImplementationOnce(async () => {
+      catalogDecisionId = currentWorkflowAiCallAttribution()?.decisionId;
+      vi.advanceTimersByTime(300_000);
+      throw timeout;
+    })
+    .mockResolvedValue({ plans: [{ chunk: 0, events: [], reason: 'Static' }] });
 
-  const outcome = await generateLessonScene({
-    ...whiteboardInput,
-    lessonMarkdown: narration,
-    studioNarration: narration,
-    sectionTitle: '',
-    sectionDescription: '',
-    requireWhiteboardValue: true,
-    onValidatedScene,
-  });
-  expect(outcome).toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
-  if (outcome.kind !== 'scene' || outcome.scene.type !== 'concepts')
-    throw new Error('Expected the authored catalog scene.');
-  expect(outcome.scene.items.every(item => narration.includes(item.label))).toBe(true);
-  expect(onValidatedScene).toHaveBeenCalledExactlyOnceWith(outcome.scene);
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  vi.useFakeTimers({ toFake: ['performance'] });
+  try {
+    const prepared = await prepareQuantitativePlayback(narration, {
+      allowedGeometryStudios: whiteboardInput.allowedGeometryStudios,
+      allowedSceneTypes: whiteboardInput.allowedSceneTypes,
+      studioLanguage: 'English',
+      requireWhiteboardValue: true,
+    });
+    expect(prepared.scene).toBeUndefined();
+    expect(prepared.textOnlyRanges).toEqual(
+      reason === 'unsupported' ? [{ start: 0, end: narration.length }] : undefined
+    );
+    expect(whiteboardRoles()).toEqual([
+      'lesson_specialist_claim',
+      'lesson_whiteboard_extraction',
+      'lesson_scene',
+    ]);
+    expect(catalogDecisionId).toBeTypeOf('string');
+    expect(log).toHaveBeenCalledWith('[lesson-studio] catalog request timed out', {
+      decisionId: catalogDecisionId,
+      role: 'catalog-fallback',
+      cause,
+      durationMs: 300_000,
+    });
+  } finally {
+    vi.useRealTimers();
+    log.mockRestore();
+  }
 });
 
 test('returns an invalid draft for correction when the whiteboard hands off to the catalog', async () => {
@@ -2698,6 +2745,22 @@ test('a rejected plane and unusable catalog responses leave a renderable scene',
     { decisionId: calls[0]?.decisionId, role: 'catalog-fallback' },
     { decisionId: calls[0]?.decisionId, role: 'catalog-repair' },
   ]);
+});
+
+test('a studio fallback on a contract requiring a visual never replaces a timed-out catalog with source text', async () => {
+  const timeout = new DOMException('The operation timed out.', 'TimeoutError');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce(circleDraft)
+    .mockResolvedValueOnce(null)
+    .mockRejectedValue(timeout);
+
+  await expect(
+    generateLessonScene({
+      ...italianStudioInput('! Il cerchio unitario ha raggio uno. Ø Osserva il centro.'),
+      allowedSceneTypes: ['geometry', 'concepts', 'beforeafter'],
+    })
+  ).rejects.toBe(timeout);
+  expect(whiteboardRoles()).toContain('lesson_scene');
 });
 
 test('catalog responses cannot carry a geometry studio payload', async () => {
@@ -4377,19 +4440,27 @@ test.each([
   }
 });
 
-test('preserves the ordinary catalog choice when the studio and its restricted replacement fail', async () => {
+test.each([
+  'invalid',
+  'timeout',
+])('preserves the ordinary catalog choice after a restricted request fails (%s)', async failure => {
   const narration = 'Prima la ricerca trova il valore. Poi la ricerca non trova il valore.';
   generateStructuredOutputMock
     .mockResolvedValueOnce({ type: 'algorithm', studio: 'array-algorithm', spec: {} })
-    .mockResolvedValueOnce(null)
-    .mockResolvedValueOnce({ type: 'beforeafter' })
-    .mockResolvedValueOnce(sceneDraft(narration));
+    .mockResolvedValueOnce(null);
+  if (failure === 'timeout')
+    generateStructuredOutputMock.mockRejectedValueOnce(
+      new DOMException('Timed out.', 'TimeoutError')
+    );
+  else generateStructuredOutputMock.mockResolvedValueOnce({ type: 'beforeafter' });
+  generateStructuredOutputMock.mockResolvedValueOnce(sceneDraft(narration));
 
   expect(
     await generateLessonScene({
       ...studioRequest,
       lessonMarkdown: narration,
       studioNarration: narration,
+      allowTextFallback: true,
     })
   ).toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
   expect(generateStructuredOutputMock.mock.calls.map(([request]) => request.output.name)).toEqual([
