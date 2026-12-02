@@ -11,6 +11,42 @@ vi.mock('node:child_process', { spy: true });
 
 const classDiagram = 'classDiagram\nclass Animal';
 
+test('shares one child across concurrent requests while an aborted caller gets its own reason', async () => {
+  const controller = new AbortController();
+  const { signal } = new AbortController();
+  const strict = isParseableMermaid(classDiagram, signal);
+  const classified = classifyMermaidInputs(['unknownDiagram', classDiagram, classDiagram], signal);
+  const cancelled = isParseableMermaid(classDiagram, controller.signal);
+  const reason = new Error('cancelled diagram');
+  controller.abort(reason);
+  await expect(cancelled).rejects.toBe(reason);
+  await expect(Promise.all([strict, classified])).resolves.toEqual([true, [false, true, true]]);
+  expect(execFile).toHaveBeenCalledOnce();
+});
+
+test('joins identical active work and drains distinct queued inputs together after close', async () => {
+  const { signal } = new AbortController();
+  const first = isParseableMermaid(classDiagram, signal);
+  await Promise.resolve();
+  expect(execFile).toHaveBeenCalledOnce();
+
+  const same = classifyMermaidInputs([classDiagram, classDiagram], signal);
+  const queued = classifyMermaidInputs(['sequenceDiagram\nA->>B: Ping', 'unknownDiagram'], signal);
+  const controller = new AbortController();
+  const cancelled = isParseableMermaid('graph TD\nA --> B', controller.signal);
+  const reason = new Error('left queued validation');
+  controller.abort(reason);
+  await expect(cancelled).rejects.toBe(reason);
+  expect(execFile).toHaveBeenCalledOnce();
+
+  await expect(Promise.all([first, same, queued])).resolves.toEqual([
+    true,
+    [true, true],
+    [true, false],
+  ]);
+  expect(execFile).toHaveBeenCalledTimes(2);
+});
+
 beforeEach(() => {
   vi.mocked(execFile).mockClear();
 });

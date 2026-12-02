@@ -7,7 +7,10 @@ import { expect, test, vi } from 'vitest';
 
 vi.mock('node:child_process', { spy: true });
 
-import { runPdfPageTask } from '../../../src/services/pdf/pdfPageTask.js';
+import * as pdfTasks from '../../../src/services/pdf/pdfPageTask.js';
+import { buildPdfPageFixture } from '../../fixtures/pdfText.js';
+
+const { runPdfPageTask } = pdfTasks;
 
 const extracted = {
   text: '',
@@ -18,6 +21,79 @@ const extracted = {
   outline: [],
   outlineOrigin: 'none' as const,
 };
+
+test('reuses one Node child for inspection and multiple renders', async () => {
+  const bytes = buildPdfPageFixture(['0 0 40 40 re f', '5 5 10 10 re f']);
+  const fork = vi.spyOn(processes, 'fork');
+  const signal = AbortSignal.timeout(15000);
+  const session = pdfTasks.createPdfPageSession(bytes, signal);
+  try {
+    await expect(
+      runPdfPageTask(session, { kind: 'inspect', extracted }, signal)
+    ).resolves.toMatchObject({
+      pageCount: 2,
+    });
+    for (const pageNumber of [1, 2]) {
+      const width = 120 * pageNumber;
+      await expect(
+        runPdfPageTask(session, { kind: 'render', pageNumber, width }, signal)
+      ).resolves.toMatchObject({
+        width,
+        dataUrl: expect.stringMatching(/^data:image\/png;base64,/),
+      });
+    }
+    expect(fork).toHaveBeenCalledOnce();
+  } finally {
+    await session.close();
+    fork.mockRestore();
+  }
+});
+
+test('reaps a timed-out child, then recovers on the next page until the parent aborts', async () => {
+  const actual = await vi.importActual<typeof processes>('node:child_process');
+  const children: processes.ChildProcess[] = [];
+  const fork = vi
+    .spyOn(processes, 'fork')
+    .mockImplementation((...args: Parameters<typeof processes.fork>) => {
+      const child = actual.fork(...args);
+      children.push(child);
+      return child;
+    });
+  const parent = new AbortController();
+  const session = pdfTasks.createPdfPageSession(
+    buildPdfPageFixture(['0 0 40 40 re f', '5 5 10 10 re f']),
+    parent.signal
+  );
+  const firstPage = { kind: 'render', pageNumber: 1, width: 120 } as const;
+  const secondPage = { ...firstPage, pageNumber: 2 };
+  const reap = (child: processes.ChildProcess) =>
+    child.exitCode !== null || child.signalCode !== null;
+  try {
+    await runPdfPageTask(session, { kind: 'inspect', extracted }, AbortSignal.timeout(15000));
+    const deadline = new AbortController();
+    const expired = new Error('page deadline');
+    const stalled = runPdfPageTask(session, firstPage, deadline.signal);
+    deadline.abort(expired);
+    await expect(stalled).rejects.toBe(expired);
+    expect(reap(children[0])).toBe(true);
+    await expect(
+      runPdfPageTask(session, secondPage, AbortSignal.timeout(15000))
+    ).resolves.toMatchObject({ width: 120 });
+    expect(children).toHaveLength(2);
+    const cancelled = new Error('document cancelled');
+    const pending = runPdfPageTask(session, secondPage, AbortSignal.timeout(15000));
+    parent.abort(cancelled);
+    await expect(pending).rejects.toBe(cancelled);
+    expect(reap(children[1])).toBe(true);
+    await expect(runPdfPageTask(session, firstPage, AbortSignal.timeout(15000))).rejects.toBe(
+      cancelled
+    );
+    expect(children).toHaveLength(2);
+  } finally {
+    await session.close();
+    fork.mockRestore();
+  }
+});
 
 test('returns a safe failure for malformed PDF bytes from the real child', async () => {
   await expect(
