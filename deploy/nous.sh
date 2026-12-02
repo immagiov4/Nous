@@ -166,7 +166,7 @@ sha256_file() {
   fi
 }
 
-source_storage_tool() {
+project_storage_tool() {
   compose --profile tools run --rm -T --user "$(id -u):$(id -g)" source-storage-tools "$@"
 }
 
@@ -311,11 +311,11 @@ case "$COMMAND" in
       'pg_dump "$DATABASE_URL" --format=custom --exclude-schema=storage' > "$DATABASE_PART"
     compose --profile tools run --rm -T db-tools pg_restore --list < "$DATABASE_PART" >/dev/null
     DATABASE_SHA256=$(sha256_file "$DATABASE_PART")
-    source_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
+    project_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
       backup "/backups/$(basename "$STORAGE_WORK_DIRECTORY")/artifact" "$DATABASE_SHA256"
     tar -C "$STORAGE_DIRECTORY" -cf "$STORAGE_PART" .
     tar -xf "$STORAGE_PART" -C "$VERIFY_DIRECTORY"
-    source_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
+    project_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
       verify "/backups/$(basename "$VERIFY_DIRECTORY")" "$DATABASE_SHA256"
 
     mv "$STORAGE_PART" "$STORAGE_BACKUP_PATH"
@@ -334,12 +334,12 @@ case "$COMMAND" in
     fi
     if [ ! -f "$BACKUP_PATH" ] || [ ! -f "$STORAGE_BACKUP_PATH" ] ||
       [ "${CONFIRM_RESTORE:-}" != "nous-reader" ]; then
-      echo "Set CONFIRM_RESTORE=nous-reader and pass the matching dump and project-sources archive." >&2
+      echo "Set CONFIRM_RESTORE=nous-reader and pass the matching dump and project Storage archive." >&2
       exit 1
     fi
     umask 077
     mkdir -p "$ROOT/deploy/backups"
-    RESTORE_DIRECTORY=$(mktemp -d "$ROOT/deploy/backups/.restore-project-sources.XXXXXX")
+    RESTORE_DIRECTORY=$(mktemp -d "$ROOT/deploy/backups/.restore-project-storage.XXXXXX")
     cleanup_restore() {
       rm -rf "$RESTORE_DIRECTORY"
     }
@@ -348,19 +348,19 @@ case "$COMMAND" in
     compose --profile tools run --rm -T db-tools pg_restore --list < "$BACKUP_PATH" >/dev/null
     DATABASE_SHA256=$(sha256_file "$BACKUP_PATH")
     tar -xf "$STORAGE_BACKUP_PATH" -C "$RESTORE_DIRECTORY"
-    source_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
+    project_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
       verify "/backups/$(basename "$RESTORE_DIRECTORY")" "$DATABASE_SHA256"
     compose --profile tools run --rm -T db-tools sh -c \
       'pg_restore --dbname="$DATABASE_URL" --clean --if-exists --no-owner --exit-on-error --single-transaction' \
       < "$BACKUP_PATH"
-    source_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
+    project_storage_tool bun run scripts/evidence/project-source-storage-artifact.ts \
       restore "/backups/$(basename "$RESTORE_DIRECTORY")" "$DATABASE_SHA256"
 
     cleanup_restore
     trap - 0 1 2 15
     ;;
   *)
-    echo "Usage: sh deploy/nous.sh config|setup|up|status|logs [service]|redeploy|smoke|contract|codex-login|down|admin|backup|restore <dump> <project-sources.tar>" >&2
+    echo "Usage: sh deploy/nous.sh config|setup|up|status|logs [service]|redeploy|smoke|contract|codex-login|down|admin|backup|restore <dump> <storage-archive.tar>" >&2
     exit 1
     ;;
 esac

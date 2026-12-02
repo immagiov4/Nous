@@ -10,6 +10,7 @@ max_rows = 1000
 [db]
 port = 54322
 shadow_port = 54320
+# Keep existing local volumes on 15. The disposable CI job sets the deployment major.
 major_version = 15
 
 [auth]

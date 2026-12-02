@@ -463,7 +463,7 @@ With `SUPABASE_MAGIC_LINK_TEST_EMAIL` configured, `bun run test:supabase-local` 
 
 ## Backup, restore, and proof
 
-Create the paired custom-format Postgres and private project-source Storage backups:
+Create the paired custom-format PostgreSQL dump and private project Storage archive:
 
 ```bash
 sh deploy/nous.sh backup
@@ -474,14 +474,14 @@ The command writes two adjacent files under ignored `deploy/backups/`:
 - `nous-<UTC timestamp>.dump`
 - `nous-<UTC timestamp>.project-sources.tar`
 
-The dump intentionally excludes the Supabase-owned `storage` schema; Storage metadata is not the object payload and must not be restored as application data. The separate archive contains one manifest entry for every distinct `object_path` referenced by `project_sources`, `project_source_files`, and file rows in `project_source_entries`, and no unreferenced payloads. Each entry records its expected SHA-256 and byte size. Downloads are streamed to temporary files, verified, packed, extracted once, and verified again before the two final files are published. The manifest also records the dump SHA-256, so an archive from another backup cannot be paired accidentally. A corrupt, incomplete, changed, or mismatched object fails the command. These integrity checks are not a restore proof. Run the command while application writes are quiesced so the database dump and the immediately derived Storage manifest describe the same application state.
+The dump excludes the Supabase-owned `storage` schema. The `nous-project-storage-v2` manifest identifies each object by bucket and path and records its SHA-256 and byte size. It covers the files referenced by `project_sources`, `project_source_files`, and file rows in `project_source_entries`, plus active `project_assets` and staged assets whose upload has a Storage record. A staged row can exist before its upload. Downloads are streamed to temporary files and checked before packing. The command then extracts the archive and verifies it again, including its link to the dump SHA-256, before publishing the two files. Pause application writes during backup so the dump and Storage manifest describe the same state.
 
 For the required restore proof, use a disposable database or protected staging project:
 
 ```bash
 cp .env.production .env.restore-proof
 # point DATABASE_URL, SUPABASE_URL, and SUPABASE_SERVICE_ROLE_KEY at the same
-# disposable target, provisioned with the private project-sources bucket
+# disposable target with the private project-sources and project-assets buckets
 CONFIRM_RESTORE=nous-reader NOUS_ENV_FILE=.env.restore-proof \
   sh deploy/nous.sh restore \
     deploy/backups/<backup>.dump \
@@ -500,11 +500,13 @@ deploy/nous.ps1 restore `
   deploy/backups/<backup>.project-sources.tar
 ```
 
-Restore parses the dump and fully verifies the Storage archive before changing the database. It then restores the database in one transaction and compares its complete project-source reference set with the manifest before uploading any object. Existing objects are accepted only when their streamed SHA-256 and byte size match; missing objects are uploaded with overwrite disabled and read back for verification. A mismatch, missing payload, extra payload, changed DB reference, failed upload, or failed read-back stops the restore. The command never overwrites a different existing object and never reconstructs an object from legacy concatenated source text.
+Restore parses the dump and verifies the archive before changing the database. After restoring PostgreSQL in one transaction, it checks that the manifest covers all source and active asset references and that every archived staged asset matches a restored row. Existing and newly uploaded objects must match the recorded size and streamed SHA-256. Asset uploads preserve the database media type so the reader can load restored images and audio. Uploads disable overwrites. A mismatch, missing payload, extra payload, failed upload, or failed read-back stops the restore.
+
+Both manifest versions use the same archive suffix. Verification and restore report partial coverage for `nous-project-sources-v1` because those archives recover course sources only. Backup, verification, and restore print the manifest format, object counts and bytes per covered bucket, and the total byte count. Transfer and digest errors identify the affected bucket and path.
 
 If the object phase fails after the database transaction succeeds, treat the target as an incomplete restore: keep it unavailable, correct the Storage/configuration fault, and rerun the same restore pair. The idempotent object rules safely accept bytes already restored by the first attempt.
 
-Record the UTC date, source deployment, both file checksums, target database and Supabase identifiers, restore exit status, `smoke`, and `contract` results in the operator's incident/backup log. Store both backup files together off-host. Never prove restoration against the only production database or its `project-sources` bucket.
+Record the UTC date, source deployment, both file checksums, target database and Supabase identifiers, restore exit status, `smoke`, and `contract` results in the operator's incident/backup log. Store both backup files together off-host. Run the restore proof against a disposable database and its private buckets.
 
 Repository mechanism proof on 2026-07-11: a Postgres 17 custom-format dump was parsed, restored into a separate disposable Postgres 17 instance, and its sentinel row was selected. This verifies the documented archive/restore mechanism, not any operator's current production data.
 
