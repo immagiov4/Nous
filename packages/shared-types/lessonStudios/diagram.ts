@@ -88,27 +88,50 @@ function whiteboardFrames(
   return fits(column) ? column : preferred;
 }
 
+function measureWhiteboardOverview(
+  spec: Extract<DiagramSpec, { kind: 'whiteboard' }>,
+  reference: StudioViewport,
+  icons: DiagramIconNodes
+) {
+  const frames = whiteboardFrames(spec, reference, icons, { enlarge: true, progress: 1 });
+  if (frames.some(frame => frame.problems.length)) return null;
+  const pad = MIN_TEXT_GAP_PX;
+  const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  for (const { surface } of frames) {
+    for (const { left, top, right, bottom } of surface.children.flatMap(node =>
+      vectorBounds(node, false)
+    )) {
+      bounds.left = Math.min(bounds.left, left - pad);
+      bounds.top = Math.min(bounds.top, top - pad);
+      bounds.right = Math.max(bounds.right, right + pad);
+      bounds.bottom = Math.max(bounds.bottom, bottom + pad);
+    }
+  }
+  return { frames, bounds };
+}
+
+function whiteboardReferences() {
+  return {
+    overview: new Map<StudioViewport, ReturnType<typeof measureWhiteboardOverview>>(),
+    camera: new Map<StudioViewport, ReturnType<typeof whiteboardFrames>>(),
+  };
+}
+
 function fitWhiteboardOverview(
   spec: Extract<DiagramSpec, { kind: 'whiteboard' }>,
   viewport: StudioViewport,
-  icons: DiagramIconNodes
+  icons: DiagramIconNodes,
+  references: ReturnType<typeof whiteboardReferences>['overview']
 ): PreparedDiagram | undefined {
   for (const reference of wideCanvases) {
     if (reference.width === viewport.width && reference.height === viewport.height) continue;
-    const frames = whiteboardFrames(spec, reference, icons, { enlarge: true, progress: 1 });
-    if (frames.some(frame => frame.problems.length)) continue;
-    const pad = MIN_TEXT_GAP_PX;
-    const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
-    for (const { surface } of frames) {
-      for (const { left, top, right, bottom } of surface.children.flatMap(node =>
-        vectorBounds(node, false)
-      )) {
-        bounds.left = Math.min(bounds.left, left - pad);
-        bounds.top = Math.min(bounds.top, top - pad);
-        bounds.right = Math.max(bounds.right, right + pad);
-        bounds.bottom = Math.max(bounds.bottom, bottom + pad);
-      }
+    let overview = references.get(reference);
+    if (overview === undefined) {
+      overview = measureWhiteboardOverview(spec, reference, icons);
+      references.set(reference, overview);
     }
+    if (!overview) continue;
+    const { frames, bounds } = overview;
     const { left, top, right, bottom } = bounds;
     const scale = Math.min(viewport.width / (right - left), viewport.height / (bottom - top));
     if (!Number.isFinite(scale) || scale < 1) continue;
@@ -140,22 +163,24 @@ function prepareDiagram(
   viewport: StudioViewport,
   icons: DiagramIconNodes,
   cues: readonly number[],
-  cameraCache: Map<StudioViewport, ReturnType<typeof renderWhiteboardFrame>[]> | null = new Map()
+  references: ReturnType<typeof whiteboardReferences> | null = whiteboardReferences()
 ): PreparedDiagram {
   const frames =
     spec.kind === 'whiteboard'
       ? whiteboardFrames(spec, viewport, icons, { enlarge: true, progress: 0 })
       : spec.beats.map((_, index) => renderWhiteboardDrawing(spec, viewport, index, 0, icons));
   const problems = [...new Set(frames.flatMap(frame => frame.problems))];
-  if (!problems.length || spec.kind === 'drawing' || !cameraCache) return { frames, problems };
-  if (viewport.width >= wideWidth && viewport.height >= wideHeight)
-    return fitWhiteboardOverview(spec, viewport, icons) ?? { frames, problems };
+  if (!problems.length || spec.kind === 'drawing' || !references) return { frames, problems };
+  if (viewport.width >= wideWidth && viewport.height >= wideHeight) {
+    const overview = fitWhiteboardOverview(spec, viewport, icons, references.overview);
+    return overview ?? { frames, problems };
+  }
   for (const canvas of wideCanvases) {
     if (canvas.width < viewport.width || canvas.height < viewport.height) continue;
-    let cameraFrames = cameraCache.get(canvas);
+    let cameraFrames = references.camera.get(canvas);
     if (!cameraFrames) {
       cameraFrames = whiteboardFrames(spec, canvas, icons, { enlarge: false, progress: 0 });
-      cameraCache.set(canvas, cameraFrames);
+      references.camera.set(canvas, cameraFrames);
     }
     if (cameraFrames.some(frame => frame.problems.some(problem => problem !== 'stage-coverage')))
       continue;
@@ -177,11 +202,9 @@ export function diagramInspector(
   cues: readonly number[],
   { allowCamera }: { allowCamera: boolean }
 ) {
-  const cameraCache = allowCamera
-    ? new Map<StudioViewport, ReturnType<typeof renderWhiteboardFrame>[]>()
-    : null;
+  const references = allowCamera ? whiteboardReferences() : null;
   return (viewport: StudioViewport) => {
-    const { frames, problems, transform } = prepareDiagram(spec, viewport, {}, cues, cameraCache);
+    const { frames, problems, transform } = prepareDiagram(spec, viewport, {}, cues, references);
     const boardPresentation = transform?.kind === 'camera' ? 'camera' : 'overview';
     return {
       problems,
