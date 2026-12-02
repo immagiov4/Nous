@@ -1,6 +1,7 @@
 import { checkAlgorithmGeometry } from '@shared/lessonStudios/algorithmLayout';
 import {
   buildDiagram,
+  diagramInspector,
   diagramViewportChecks,
   diagramViewports,
   renderDiagramFrame,
@@ -24,11 +25,11 @@ import { MIN_TEXT_GAP_PX } from '@shared/lessonStudios/layoutValidation';
 import { boxDistance, vectorBounds } from '@shared/lessonStudios/vectorBounds';
 import { vectorPath } from '@shared/lessonStudios/vectorPath';
 import { descendants, type VectorNode } from '@shared/lessonStudios/vectorScene';
-import { midpointArea } from '@shared/lessonStudios/whiteboard';
+import * as whiteboard from '@shared/lessonStudios/whiteboard';
 import { type DiagramPlacement, layoutWhiteboard } from '@shared/lessonStudios/whiteboardLayout';
 import type { WhiteboardSpec } from '@shared/lessonStudios/whiteboardSpec';
 import { automaticDuration, studioReaderCues } from '@shared/playback/lessonSceneAnimation';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 const cite = (value: string, quote: string = value) => ({
   source: 'section' as const,
@@ -575,12 +576,12 @@ test('accepts timely cues and a short settling interval', () => {
 });
 
 test('leaves the connector caption without an anchor when its route is empty', () => {
-  expect(midpointArea([])).toBeUndefined();
+  expect(whiteboard.midpointArea([])).toBeUndefined();
 });
 
 test('anchors a connector caption at the midpoint of the longest segment', () => {
   expect(
-    midpointArea([
+    whiteboard.midpointArea([
       [0, 0],
       [2, 0],
       [2, 8],
@@ -908,6 +909,24 @@ test('preserves a checked cross-group route when the widest stage cannot pack it
     expect(right).toBeLessThanOrEqual(left + width);
     expect(y).toBeGreaterThanOrEqual(top);
     expect(bottom).toBeLessThanOrEqual(top + height);
+  }
+});
+
+test('reuses the checked overview when a whiteboard cannot fit two wide reader sizes', () => {
+  const spec = getBoard();
+  spec.nodes[0].label = 'W'.repeat(48);
+  const cues = spec.beats.map((_, index) => index * 1000);
+  const inspect = diagramInspector(spec, cues, { allowCamera: true });
+  const render = vi.spyOn(whiteboard, 'renderWhiteboardFrame');
+  try {
+    expect(inspect(diagramViewports.desktopInline).presentation).toBe('catalog');
+    expect(inspect(diagramViewports.desktop).presentation).toBe('catalog');
+    const widestReferenceFrames = render.mock.calls.filter(
+      ([, canvas, , progress]) => canvas === diagramViewports.desktopWide && progress === 1
+    );
+    expect(widestReferenceFrames).toHaveLength(spec.beats.length);
+  } finally {
+    render.mockRestore();
   }
 });
 
