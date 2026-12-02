@@ -1,4 +1,4 @@
-ARG BUN_VERSION=1.3.13
+ARG BUN_VERSION=1.4.0
 ARG CODEX_VERSION=0.169.0
 ARG NODE_VERSION=22.23.2
 FROM node:${NODE_VERSION}-bookworm-slim AS node-runtime
@@ -19,6 +19,14 @@ COPY package.json bun.lock ./
 COPY apps/backend/package.json apps/backend/package.json
 COPY patches patches
 RUN bun install --frozen-lockfile
+
+FROM oven/bun:${BUN_VERSION}-slim AS backend-dependencies
+WORKDIR /app
+COPY package.json bun.lock ./
+COPY apps/backend/package.json apps/backend/package.json
+COPY patches patches
+# Shared types resolve their dependencies from /app/node_modules.
+RUN bun install --filter nous-backend --production --frozen-lockfile --linker hoisted
 
 FROM dependencies AS web-build
 COPY apps/web apps/web
@@ -67,11 +75,11 @@ ENV NODE_ENV=production \
 COPY --from=alignment-build /opt/aeneas /opt/aeneas
 COPY --from=alignment-build /usr/local/ /usr/local/
 COPY THIRD_PARTY_NOTICES.md /app/THIRD_PARTY_NOTICES.md
-COPY --from=dependencies --chown=bun:bun /app/node_modules node_modules
+COPY --from=backend-dependencies --chown=bun:bun /app/node_modules node_modules
 COPY --chown=bun:bun apps/backend/package.json apps/backend/package.json
 COPY --chown=bun:bun apps/backend/src apps/backend/src
 COPY --chown=bun:bun apps/backend/tsconfig.json apps/backend/tsconfig.json
-COPY --chown=bun:bun packages packages
+COPY --chown=bun:bun packages/shared-types packages/shared-types
 COPY --chown=bun:bun config/server.config.json config/server.config.json
 ARG NOUS_RELEASE_COMMIT
 ENV NOUS_RELEASE_COMMIT=$NOUS_RELEASE_COMMIT

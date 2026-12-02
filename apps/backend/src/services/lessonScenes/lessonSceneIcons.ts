@@ -30,15 +30,16 @@ interface IconIndex {
   readonly vectors: readonly Float32Array[];
 }
 
-const require = createRequire(import.meta.url);
-// The package exports only its SVG files, so its metadata is read from the package directory.
-const TABLER_PACKAGE_DIRECTORY = path.resolve(
-  path.dirname(require.resolve('@tabler/icons/outline/point.svg')),
-  '..',
-  '..'
-);
-const readTablerPackageFile = (name: string): Promise<string> =>
-  readFile(path.join(TABLER_PACKAGE_DIRECTORY, name), 'utf8');
+let tablerPackageDirectory: string | undefined;
+const readTablerPackageFile = (name: string): Promise<string> => {
+  // The package exports only its SVG files, so its metadata is read from the package directory.
+  tablerPackageDirectory ??= path.resolve(
+    path.dirname(createRequire(import.meta.url).resolve('@tabler/icons/outline/point.svg')),
+    '..',
+    '..'
+  );
+  return readFile(path.join(tablerPackageDirectory, name), 'utf8');
+};
 const EMBEDDING_BATCH_SIZE = 100;
 // Approved per-batch limit (issue #242 review): a stalled request must not hold every later scene.
 const EMBEDDING_REQUEST_TIMEOUT_MS = 30_000;
@@ -205,10 +206,20 @@ const buildIndex = async (model: string): Promise<IconIndex> => {
 export const loadIconIndex = (model: string): Promise<IconIndex> => {
   const existing = indexPromises.get(model);
   if (existing) return existing;
-  const promise = buildIndex(model).catch(error => {
-    indexPromises.delete(model);
-    throw error;
-  });
+  const started = performance.now();
+  const promise = buildIndex(model)
+    .then(index => {
+      console.info('[lesson-scenes] Icon index initialized.', {
+        model,
+        iconCount: index.icons.length,
+        durationMs: performance.now() - started,
+      });
+      return index;
+    })
+    .catch(error => {
+      indexPromises.delete(model);
+      throw error;
+    });
   indexPromises.set(model, promise);
   return promise;
 };
@@ -220,10 +231,44 @@ const dot = (first: Float32Array, second: Float32Array): number => {
   return sum;
 };
 
+interface ScoredIconRow {
+  row: number;
+  score: number;
+}
+
+const bestIconRows = (vectors: IconIndex['vectors'], query: Float32Array, limit: number) => {
+  const best: ScoredIconRow[] = [];
+  for (const [row, vector] of vectors.entries()) {
+    const score = dot(vector, query);
+    if (Number.isNaN(score)) {
+      // Preserve the stable sort's treatment of old indexes containing non-numeric scores.
+      return vectors
+        .map((candidate, candidateRow) => ({ row: candidateRow, score: dot(candidate, query) }))
+        .sort((first, second) => second.score - first.score)
+        .slice(0, limit);
+    }
+    // Insert after equal scores so ties keep their original catalog order.
+    const position = best.findIndex(candidate => candidate.score < score);
+    if (position === -1) {
+      if (best.length < limit) best.push({ row, score });
+    } else {
+      best.splice(position, 0, { row, score });
+      if (best.length > limit) best.pop();
+    }
+  }
+  return best;
+};
+
 /** The `count` icons whose embeddings are nearest to the query vector, best first. */
-export const nearestIcons = (index: IconIndex, query: Float32Array, count: number): TablerIcon[] =>
-  index.vectors
-    .map((vector, row) => ({ row, score: dot(vector, query) }))
-    .sort((first, second) => second.score - first.score)
-    .slice(0, count)
-    .flatMap(({ row }) => (index.icons[row] ? [index.icons[row]] : []));
+export const nearestIcons = (
+  index: IconIndex,
+  query: Float32Array,
+  count: number
+): TablerIcon[] => {
+  const end = Math.trunc(count) || 0;
+  const limit = end < 0 ? Math.max(index.vectors.length + end, 0) : end;
+  if (limit === 0) return [];
+  return bestIconRows(index.vectors, query, limit).flatMap(({ row }) =>
+    index.icons[row] ? [index.icons[row]] : []
+  );
+};

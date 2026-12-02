@@ -1,7 +1,7 @@
 // Extracts rendered PDF page images for backend processing.
 
 import { sanitizePartialPages } from '@shared/pdf/sanitizePartialPages';
-import { PDFParse } from 'pdf-parse';
+import type { PDFParse } from 'pdf-parse';
 import { buildSha256HexDigest } from '../../utils/hash.js';
 import { decodePdfDataUrl } from '../../utils/pdfDataUrl.js';
 import { normalizeLineEndings } from '../../utils/text.js';
@@ -768,6 +768,8 @@ export const extractPdfImages = async (
 ): Promise<PdfImageExtractionResult> => {
   signal?.throwIfAborted();
   const pdfBuffer = decodePdfDataUrl(pdfDataUrl);
+  const { PDFParse } = await import('pdf-parse');
+  signal?.throwIfAborted();
   const parser = new PDFParse({ data: pdfBuffer });
   const abortExtraction = () => {
     void parser.destroy().catch(() => undefined);
