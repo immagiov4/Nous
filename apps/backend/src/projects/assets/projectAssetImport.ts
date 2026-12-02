@@ -6,7 +6,7 @@ import {
   remapProjectAssetReferences,
 } from '@shared/project/projectBackupAssets';
 import type { Sql, TransactionSql } from 'postgres';
-import { measureRequestPhase } from '../../workflows/diagnostics/requestObservability.js';
+import { measureRequestPhase } from '../../utils/requestObservability.js';
 import { releaseAdvisoryLockSession } from '../persistence/projectAdvisoryLockSession.js';
 import type { ImportedProjectAssetDescriptor, ProjectSnapshot } from '../persistence/types.js';
 import {

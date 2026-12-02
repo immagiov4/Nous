@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-
+import { getCorrelationId } from '../../utils/requestObservability.js';
 import type { MaterializedWorkflowEvent } from '../persistence/materialization.js';
 import type {
   JsonValue,
@@ -7,7 +7,6 @@ import type {
   WorkflowDefinitionDeploymentDecision,
   WorkflowRun,
 } from '../shared/types.js';
-import { getCorrelationId } from './requestObservability.js';
 import {
   readWorkflowErrorDiagnostic,
   readWorkflowModelDiagnostic,

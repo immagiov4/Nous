@@ -19,11 +19,8 @@ import { requireOpenRouterApiKey } from '../../config/chatConfig.js';
 import type { AiProvider, ReasoningEffort } from '../../config/modelConfig.js';
 import { getBackendServerUrl } from '../../config/serverConfig.js';
 import { runCodexAppServerTurn } from '../../services/providers/codexAppServer.js';
+import { createCorrelationId, getCorrelationId } from '../../utils/requestObservability.js';
 import { isRecord } from '../../utils/validation.js';
-import {
-  createCorrelationId,
-  getCorrelationId,
-} from '../../workflows/diagnostics/requestObservability.js';
 import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
 
 export const MAX_CONTEXT_CHARS = MAX_CONTEXT_CHAT_FIELD_CHARS;

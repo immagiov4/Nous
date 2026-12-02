@@ -14,8 +14,8 @@ vi.mock('../../../src/services/speech/ttsClient.js', () => ({
 vi.mock('../../../src/config/modelConfig.js', () => ({ getResolvedGlobalModelConfig: getConfig }));
 
 import { preparePlaybackAudio } from '../../../src/services/lessonPlayback/playbackAudio.js';
-import { mp3DurationSeconds } from '../../../src/services/lessonPlayback/playbackMp3.js';
 import { MAX_TTS_TEXT_CHARS } from '../../../src/services/speech/ttsClient.js';
+import { mp3DurationSeconds } from '../../../src/utils/mp3Duration.js';
 import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/diagnostics/workflowSubstageDiagnostics.js';
 
 beforeEach(() => {

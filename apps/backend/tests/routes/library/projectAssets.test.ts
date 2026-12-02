@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 
 import { createApp } from '../../../src/index.js';
 import type { ProjectAssetReader } from '../../../src/projects/assets/projectAssetReader.js';
-import { recordRequestTiming } from '../../../src/workflows/diagnostics/requestObservability.js';
+import { recordRequestTiming } from '../../../src/utils/requestObservability.js';
 
 const PROJECT_ID = 'project-1';
 const ASSET_ID = 'a'.repeat(64);

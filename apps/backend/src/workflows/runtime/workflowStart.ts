@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { getCorrelationId } from '../diagnostics/requestObservability.js';
+import { getCorrelationId } from '../../utils/requestObservability.js';
 import {
   publishWorkflowTransientEvents,
   type WorkflowTransientEventPublisher,

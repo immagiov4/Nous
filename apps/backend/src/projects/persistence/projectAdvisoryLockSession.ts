@@ -1,5 +1,5 @@
 import type { Sql } from 'postgres';
-import { measureRequestPhase } from '../../workflows/diagnostics/requestObservability.js';
+import { measureRequestPhase } from '../../utils/requestObservability.js';
 
 type ReservedSql = Awaited<ReturnType<Sql['reserve']>>;
 

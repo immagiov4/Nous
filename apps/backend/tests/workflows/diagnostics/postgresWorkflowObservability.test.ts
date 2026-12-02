@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as z from 'zod';
 
 import { buildSha256HexDigest } from '../../../src/utils/hash.js';
-import { runWithCorrelationId } from '../../../src/workflows/diagnostics/requestObservability.js';
+import { runWithCorrelationId } from '../../../src/utils/requestObservability.js';
 import type {
   WorkflowLogEvent,
   WorkflowLogger,

@@ -3,8 +3,8 @@ import { PostgresProjectAssetStore } from '../../projects/assets/postgresProject
 import type { ProjectAssetObjectStorage } from '../../projects/assets/projectAsset.js';
 import { PostgresProjectAssetDeletionQueue } from '../../projects/assets/projectAssetDeletionQueue.js';
 import { buildSha256HexDigest } from '../../utils/hash.js';
+import { createCorrelationId } from '../../utils/requestObservability.js';
 import { PostgresCourseGenerationPersistence } from '../course/generation/courseGenerationPersistence.js';
-import { createCorrelationId } from '../diagnostics/requestObservability.js';
 import type { WorkflowAiUsageRecord } from '../diagnostics/workflowAiMetering.js';
 import {
   WorkflowReplicaOutdatedError,

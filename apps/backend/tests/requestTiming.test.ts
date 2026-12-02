@@ -4,7 +4,7 @@ import {
   measureRequestPhase,
   recordRequestTiming,
   runWithCorrelationId,
-} from '../src/workflows/diagnostics/requestObservability.js';
+} from '../src/utils/requestObservability.js';
 
 test('concurrent request phase measurements remain isolated, including a failed query', async () => {
   let release!: () => void;
