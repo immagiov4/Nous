@@ -51,7 +51,10 @@ function localRuntimeImports(modules: IModule[], sourcePath: RegExp) {
   const sourceFiles = new Set(
     modules
       .map(({ source }) => source)
-      .filter(file => sourcePath.test(file) && !testPath.test(file))
+      .filter(
+        file =>
+          (sourcePath.test(file) || file.startsWith('../../packages/')) && !testPath.test(file)
+      )
   );
   for (const { source, dependencies } of modules) {
     if (!sourceFiles.has(source)) continue;
@@ -68,12 +71,12 @@ function localRuntimeImports(modules: IModule[], sourcePath: RegExp) {
   return imports;
 }
 
-function buildDirectoryGraph(imports: Map<string, IDependency[]>) {
+function buildDirectoryGraph(imports: Map<string, IDependency[]>, sourcePath: RegExp) {
   const graph: DirectoryGraph = new Map();
   for (const [source, dependencies] of imports) {
     for (const dependency of dependencies) {
       const siblings = siblingDirectories(source, dependency.resolved);
-      if (!siblings) continue;
+      if (!siblings || !sourcePath.test(source) || !sourcePath.test(dependency.resolved)) continue;
       const [from, to] = siblings;
       const targets = graph.get(from) ?? new Map();
       if (targets.get(to)?.closesFileCycle) continue;
@@ -126,7 +129,7 @@ function cruise(
     execFileSync(node, [...args, app.entry], {
       cwd: resolve(workspace, app.path),
       encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
+      maxBuffer: Number.POSITIVE_INFINITY,
       windowsHide: true,
     })
   );
@@ -180,7 +183,7 @@ export async function checkArchitecture(workspace: string, mode: Mode) {
   for (const app of apps) {
     const report = cruise(app, workspace, node, knownFile);
     const imports = localRuntimeImports(report.modules, app.source);
-    const cycles = directoryCycleEdges(buildDirectoryGraph(imports), app.path);
+    const cycles = directoryCycleEdges(buildDirectoryGraph(imports, app.source), app.path);
     console.log(`${app.path}: ${cycles.length} runtime edges in sibling-directory cycles`);
     for (const { from, to, witness } of cycles) {
       const edge = edgeName({ from, to });

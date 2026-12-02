@@ -1,7 +1,9 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { expect, test, vi } from 'vitest';
+import { nativeNode } from '../automation/native-node.mjs';
 import { checkArchitecture } from './check-arch.ts';
 
 test('tracks existing debt and prunes it only when the current scan passes', async () => {
@@ -55,6 +57,18 @@ test('tracks existing debt and prunes it only when the current scan passes', asy
     write(`${web}/hooks/new.ts`, legacyHook);
     write(`${web}/b/toC.ts`, 'export { third } from "../c/third";');
     write(`${web}/c/third.ts`, 'export { first as third } from "../a/nested/first";');
+    write(
+      `${web}/shared-left/start.ts`,
+      'export { relay } from "../shared-right/read"; export const start = () => 1;'
+    );
+    write(
+      `${web}/shared-right/read.ts`,
+      'export { relay } from "../../../packages/shared-types/relay";'
+    );
+    write(
+      'packages/shared-types/relay.ts',
+      'export { start as relay } from "../../apps/web/shared-left/start";'
+    );
     write(`${backend}/utils/fixture.ts`, 'export { run } from "../workflows/run";');
     write(`${backend}/reporting/a/report.spec.json`, '{"title":"production report"}');
     write(`${backend}/reporting/a/run.ts`, 'export { report } from "../b/read";');
@@ -76,6 +90,9 @@ test('tracks existing debt and prunes it only when the current scan passes', asy
     expect(regression).toContain('arch-no-auth-or-utils-to-workflows: src/utils/fixture.ts');
     expect(regression).toContain('arch-sibling-directory-cycle: apps/web/c -> apps/web/a');
     expect(regression).toContain(
+      'arch-sibling-directory-cycle: apps/web/shared-left -> apps/web/shared-right'
+    );
+    expect(regression).toContain(
       'arch-sibling-directory-cycle: apps/backend/src/reporting/b -> apps/backend/src/reporting/a'
     );
     expect(regression).toContain(
@@ -87,6 +104,7 @@ test('tracks existing debt and prunes it only when the current scan passes', asy
       write(`${web}/${file}`, 'export {};');
     }
     write(`${backend}/utils/fixture.ts`, 'export {};');
+    write(`${web}/shared-left/start.ts`, 'export const start = () => 1;');
     write(`${backend}/reporting/a/run.ts`, 'export {};');
     write(`${backend}/brokers/right/read.ts`, 'export const read = 1;');
     await run('refresh', 0);
@@ -103,3 +121,28 @@ test('tracks existing debt and prunes it only when the current scan passes', asy
     rmSync(workspace, { recursive: true, force: true });
   }
 }, 60_000);
+
+test('finds native Node after an unusable entry on PATH', () => {
+  const shadow = mkdtempSync(join(tmpdir(), 'nous-node-path-'));
+  try {
+    mkdirSync(join(shadow, process.platform === 'win32' ? 'node.exe' : 'node'));
+    const node = nativeNode([shadow, process.env.PATH].join(delimiter));
+    expect(dirname(node)).not.toBe(shadow);
+  } finally {
+    rmSync(shadow, { recursive: true, force: true });
+  }
+});
+
+test.skipIf(Boolean(process.versions.bun))(
+  'makes the installed compiler visible to an isolated Node module',
+  async () => {
+    const { compilerResolver } = await import('./register-depcruise-typescript.mjs');
+    try {
+      const isolatedRequire = createRequire(join(tmpdir(), 'nous-depcruise-probe.cjs'));
+      expect(isolatedRequire('typescript/package.json').name).toBe('typescript');
+      expect(typeof (await import('typescript')).createSourceFile).toBe('function');
+    } finally {
+      compilerResolver.deregister();
+    }
+  }
+);

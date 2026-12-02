@@ -8,7 +8,7 @@ const compiler = new Map(
     import.meta.resolve(specifier),
   ])
 );
-registerHooks({
+export const compilerResolver = registerHooks({
   resolve(specifier, context, nextResolve) {
     const url = compiler.get(specifier);
     if (!url) return nextResolve(specifier, context);
