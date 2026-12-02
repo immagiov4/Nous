@@ -2,7 +2,8 @@ import { diagram as stage } from './chart';
 import { readerStudioViewports, type StudioViewport } from './chartDimensions';
 import type { DiagramIconNodes } from './diagramInk';
 import { type DiagramSpec, isPlayableDiagram } from './diagramSpec';
-import type { StudioCheck } from './layoutValidation';
+import { MIN_TEXT_GAP_PX, type StudioCheck } from './layoutValidation';
+import { vectorBounds } from './vectorBounds';
 import { VectorNode } from './vectorScene';
 import { renderWhiteboardFrame } from './whiteboard';
 import { planWhiteboardCamera, poseWhiteboardCamera } from './whiteboardCamera';
@@ -44,9 +45,57 @@ export const wideWhiteboardViewports = {
   desktopTall: readerStudioViewports.desktopTall,
   desktopWide: readerStudioViewports.desktopWide,
 };
-const cameraCanvases = Object.values(wideWhiteboardViewports);
-const wideWidth = Math.min(...cameraCanvases.map(({ width }) => width));
-const wideHeight = Math.min(...cameraCanvases.map(({ height }) => height));
+const wideCanvases = Object.values(wideWhiteboardViewports);
+const wideWidth = Math.min(...wideCanvases.map(({ width }) => width));
+const wideHeight = Math.min(...wideCanvases.map(({ height }) => height));
+
+type PreparedDiagram = {
+  frames: Pick<ReturnType<typeof renderDiagramFrame>, 'surface' | 'problems' | 'crossings' | 'pose'>[];
+  problems: StudioCheck[];
+  transform?:
+    | { kind: 'overview-fit'; viewBox: string }
+    | {
+        kind: 'camera';
+        canvas: StudioViewport;
+        focus: ReturnType<typeof renderWhiteboardFrame>['cameraFocus'][];
+        stops: NonNullable<ReturnType<typeof planWhiteboardCamera>>;
+      };
+};
+
+function fitWhiteboardOverview(
+  spec: Extract<DiagramSpec, { kind: 'whiteboard' }>,
+  viewport: StudioViewport,
+  icons: DiagramIconNodes
+): PreparedDiagram | undefined {
+  for (const reference of wideCanvases) {
+    if (reference.width === viewport.width && reference.height === viewport.height) continue;
+    const placements = layoutWhiteboard(spec, reference);
+    const frames = spec.beats.map((_, index) =>
+      renderWhiteboardFrame(spec, reference, index, 1, icons, placements)
+    );
+    if (frames.some(frame => frame.problems.length)) continue;
+    const pad = MIN_TEXT_GAP_PX;
+    const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    for (const { surface } of frames) {
+      for (const { left, top, right, bottom } of surface.children.flatMap(node =>
+        vectorBounds(node, false)
+      )) {
+        bounds.left = Math.min(bounds.left, left - pad);
+        bounds.top = Math.min(bounds.top, top - pad);
+        bounds.right = Math.max(bounds.right, right + pad);
+        bounds.bottom = Math.max(bounds.bottom, bottom + pad);
+      }
+    }
+    const { left, top, right, bottom } = bounds;
+    const scale = Math.min(viewport.width / (right - left), viewport.height / (bottom - top));
+    if (!Number.isFinite(scale) || scale < 1) continue;
+    const width = viewport.width / scale;
+    const height = viewport.height / scale;
+    // Fit the checked drawing as one unit so the connector routes and labels stay together.
+    const viewBox = `${(left + right - width) / 2} ${(top + bottom - height) / 2} ${width} ${height}`;
+    return { frames, problems: [], transform: { kind: 'overview-fit', viewBox } };
+  }
+}
 
 export function diagramViewportChecks(spec: DiagramSpec) {
   return Object.fromEntries(
@@ -69,20 +118,16 @@ function prepareDiagram(
   icons: DiagramIconNodes,
   cues: readonly number[],
   cameraCache: Map<StudioViewport, ReturnType<typeof renderWhiteboardFrame>[]> | null = new Map()
-) {
+): PreparedDiagram {
   const placements = spec.kind === 'whiteboard' ? layoutWhiteboard(spec, viewport) : undefined;
   const frames = spec.beats.map((_, index) =>
     renderDiagramFrame(spec, viewport, index, 0, icons, placements)
   );
   const problems = [...new Set(frames.flatMap(frame => frame.problems))];
-  if (
-    !problems.length ||
-    spec.kind === 'drawing' ||
-    !cameraCache ||
-    (viewport.width >= wideWidth && viewport.height >= wideHeight)
-  )
-    return { frames, problems };
-  for (const canvas of cameraCanvases) {
+  if (!problems.length || spec.kind === 'drawing' || !cameraCache) return { frames, problems };
+  if (viewport.width >= wideWidth && viewport.height >= wideHeight)
+    return fitWhiteboardOverview(spec, viewport, icons) ?? { frames, problems };
+  for (const canvas of wideCanvases) {
     if (canvas.width < viewport.width || canvas.height < viewport.height) continue;
     let cameraFrames = cameraCache.get(canvas);
     if (!cameraFrames) {
@@ -96,7 +141,13 @@ function prepareDiagram(
       continue;
     const focus = cameraFrames.map(frame => frame.cameraFocus);
     const stops = planWhiteboardCamera(focus, viewport, canvas, cues);
-    if (stops) return { frames: cameraFrames, problems: [], camera: { canvas, focus, stops } };
+    if (stops) {
+      return {
+        frames: cameraFrames,
+        problems: [],
+        transform: { kind: 'camera', canvas, focus, stops },
+      };
+    }
   }
   return { frames, problems: [...problems, 'camera-framing' as const] };
 }
@@ -110,12 +161,13 @@ export function diagramInspector(
     ? new Map<StudioViewport, ReturnType<typeof renderWhiteboardFrame>[]>()
     : null;
   return (viewport: StudioViewport) => {
-    const { frames, problems, camera } = prepareDiagram(spec, viewport, {}, cues, cameraCache);
-    const boardPresentation = camera ? 'camera' : 'overview';
+    const { frames, problems, transform } = prepareDiagram(spec, viewport, {}, cues, cameraCache);
+    const boardPresentation = transform?.kind === 'camera' ? 'camera' : 'overview';
     return {
       problems,
       crossings: Math.max(...frames.map(frame => frame.crossings)),
       presentation: problems.length ? 'catalog' : boardPresentation,
+      ...(transform?.kind === 'overview-fit' && { fittedOverview: true }),
     };
   };
 }
@@ -153,7 +205,9 @@ export function buildDiagram(
       seek: (_seconds: number, _reduced?: boolean) => {},
     };
   }
-  const { frames, problems, camera } = prepareDiagram(spec, viewport, icons, cues);
+  const { frames, problems, transform } = prepareDiagram(spec, viewport, icons, cues);
+  if (transform?.kind === 'overview-fit') surface.setAttribute('viewBox', transform.viewBox);
+  const camera = transform?.kind === 'camera' ? transform : undefined;
   if (camera) surface.data.whiteboardPresentation = 'camera';
   let previous: number | undefined;
   let pulsed: VectorNode[] = [];

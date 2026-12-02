@@ -189,10 +189,11 @@ function putCallout(
   const arrowheads = [...heads.values()];
   const placementArea = intersectBounds(available, enclosing);
   const borderGap = enclosing.length ? PAD / 4 : 0;
+  const obstacleGap = style === 'connection' ? PAD : PAD / 2;
   const place = (bounds: LayoutBounds): CalloutPlacement | undefined => {
     if (
       !stageContains(available, bounds) ||
-      obstacles.some(box => boxDistance(bounds, box) < PAD / 2) ||
+      obstacles.some(box => boxDistance(bounds, box) < obstacleGap) ||
       routes.some(route => routeTouchesBox(route, bounds, PAD / 2)) ||
       arrowheads.some(head => routeTouchesBox(head, bounds, PAD / 2))
     )
@@ -210,7 +211,7 @@ function putCallout(
   const preferred = positions.map(boundsAt);
   let target = ownRoute ? undefined : preferred.map(place).find(Boolean);
   if (!target) {
-    const gap = PAD / 2;
+    const gap = obstacleGap;
     const columns = [
       x,
       placementArea.left + borderGap,

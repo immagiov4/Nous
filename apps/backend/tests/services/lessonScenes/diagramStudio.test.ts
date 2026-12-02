@@ -20,7 +20,8 @@ import {
   isPlayableDiagram,
 } from '@shared/lessonStudios/diagramSpec';
 import { findGeometryProblems, GeometryDataSchema } from '@shared/lessonStudios/geometry';
-import { vectorBounds } from '@shared/lessonStudios/vectorBounds';
+import { MIN_TEXT_GAP_PX } from '@shared/lessonStudios/layoutValidation';
+import { boxDistance, vectorBounds } from '@shared/lessonStudios/vectorBounds';
 import { vectorPath } from '@shared/lessonStudios/vectorPath';
 import { descendants, type VectorNode } from '@shared/lessonStudios/vectorScene';
 import { midpointArea } from '@shared/lessonStudios/whiteboard';
@@ -787,6 +788,106 @@ test('keeps an internal arrow caption clear of the shared region outline', () =>
   expect(
     Math.max(caption.number('y') + top - regionBottom, regionBottom - caption.number('y') - bottom)
   ).toBeGreaterThan(0);
+});
+
+test('gives a migration caption room beside the nested source region at desktop size', () => {
+  const spec = getBoard();
+  spec.layout = 'grid';
+  spec.nodes = [
+    { id: 'cluster', label: 'Cluster', shape: 'region', icon: 'topology-complex' },
+    { id: 'origin', label: 'Nodo di origine', shape: 'region', parent: 'cluster', icon: 'server' },
+    {
+      id: 'process',
+      label: 'Applicazione / processo',
+      shape: 'box',
+      parent: 'origin',
+      icon: 'app-window',
+    },
+    { id: 'destination', label: 'Altro nodo', shape: 'box', parent: 'cluster', icon: 'server-2' },
+    { id: 'view', label: 'Una macchina sola', shape: 'box' },
+  ];
+  spec.links = [
+    { id: 'migration', from: 'process', to: 'destination', arrow: true, label: 'Migrazione' },
+    { id: 'logical', from: 'cluster', to: 'view', arrow: false, label: "Vista dall'app" },
+  ];
+  spec.beats = [...spec.nodes, ...spec.links].map(({ id }) => ({ kind: 'reveal', target: id }));
+  const viewport = diagramViewports.desktopInline;
+  const placements = layoutWhiteboard(spec, viewport);
+  const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1, {}, placements);
+  expect(frame.problems).toEqual([]);
+  const origin = placements.get('origin');
+  const caption = frame.surface.children.find(node => node.textContent === 'Migrazione');
+  if (!origin || !caption) throw new Error('Expected the source region and caption');
+  const [left, top] = origin.at;
+  const region = { left, top, right: left + origin.width, bottom: top + origin.height };
+  const [ink] = vectorBounds(caption, false);
+  const inset = MIN_TEXT_GAP_PX / 2;
+  const chip = {
+    left: ink.left - inset,
+    top: ink.top - inset,
+    right: ink.right + inset,
+    bottom: ink.bottom + inset,
+  };
+  expect(boxDistance(chip, region)).toBeGreaterThanOrEqual(MIN_TEXT_GAP_PX);
+});
+
+test('preserves a checked cross-group route when the widest stage cannot pack it directly', () => {
+  const spec = getBoard();
+  spec.layout = 'grid';
+  spec.nodes = [
+    { id: 't1', label: 'Source workstation', shape: 'region' },
+    { id: 'a1', label: 'Request app', shape: 'box', parent: 't1' },
+    { id: 't2', label: 'Target workstation', shape: 'region' },
+    { id: 'a2', label: 'Response app', shape: 'box', parent: 't2' },
+    { id: 'intermedi', label: 'Network transport layer', shape: 'region' },
+    { id: 'switch', label: 'Switch · forwards L2', shape: 'box', parent: 'intermedi' },
+    { id: 'router', label: 'Router · forwards L3', shape: 'box', parent: 'intermedi' },
+    { id: 'ingresso', label: 'Incoming packet connection', shape: 'box' },
+    { id: 'uscita', label: 'Outgoing packet connection', shape: 'box' },
+  ];
+  spec.links = [
+    { id: 'edge_4', from: 'a1', to: 'a2', arrow: false, label: 'Application protocols' },
+    { id: 'edge_5', from: 't1', to: 'intermedi', arrow: true },
+    { id: 'edge_6', from: 'intermedi', to: 't2', arrow: true },
+    { id: 'edge_7', from: 'ingresso', to: 'router', arrow: true, label: 'Ends at' },
+    { id: 'edge_8', from: 'router', to: 'uscita', arrow: true, label: 'Relays the packet' },
+  ];
+  spec.beats = [
+    'a1',
+    'a2',
+    'edge_4',
+    't1',
+    't2',
+    'intermedi',
+    'edge_5',
+    'edge_6',
+    'switch',
+    'router',
+    'ingresso',
+    'edge_7',
+    'uscita',
+    'edge_8',
+  ].map(target => ({ kind: 'reveal', target }));
+  const viewport = diagramViewports.desktopWide;
+  const cues = spec.beats.map((_, index) => index * 1000);
+  const drawing = buildDiagram(spec, viewport, cues);
+  expect(drawing.checks).toEqual([]);
+  drawing.seek(spec.beats.length, true);
+  expect(drawing.surface.children.some(node => node.textContent === 'Relays the packet')).toBe(
+    true
+  );
+
+  const [left, top, width, height] = String(drawing.surface.attrs.viewBox).split(' ').map(Number);
+  expect(width).toBeLessThanOrEqual(viewport.width);
+  expect(height).toBeLessThanOrEqual(viewport.height);
+  for (const { left: x, right, top: y, bottom } of drawing.surface.children.flatMap(node =>
+    vectorBounds(node, false)
+  )) {
+    expect(x).toBeGreaterThanOrEqual(left);
+    expect(right).toBeLessThanOrEqual(left + width);
+    expect(y).toBeGreaterThanOrEqual(top);
+    expect(bottom).toBeLessThanOrEqual(top + height);
+  }
 });
 
 test('reports an intersection only after both crossing arrows appear', () => {

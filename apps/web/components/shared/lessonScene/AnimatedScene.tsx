@@ -33,6 +33,7 @@ import { SceneIcon } from './SceneIcon.tsx';
 import type { algorithmRenderer } from './studios/algorithmRenderer.ts';
 import { ImageAnnotationCredit, UnavailableAnnotation } from './studios/ImageAnnotationCredit.tsx';
 import { useStudioImageAsset } from './studios/useStudioImageAsset.ts';
+import { WhiteboardCatalog } from './WhiteboardCatalog.tsx';
 
 export type {
   ReadSceneAnimationFrame,
@@ -165,6 +166,10 @@ function studioCatalogFallback(
   rejectedScene: AnimatedLessonScene | null
 ) {
   if (scene !== rejectedScene || !isStudioLessonScene(scene)) return null;
+  if (scene.type === 'geometry' && scene.geometryStudio.id === 'diagram') {
+    const { spec } = scene.geometryStudio;
+    if (spec.kind === 'whiteboard') return <WhiteboardCatalog spec={spec} />;
+  }
   return concepts(
     {
       scene: authoredCatalogScene(
