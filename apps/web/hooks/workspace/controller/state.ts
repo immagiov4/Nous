@@ -1,3 +1,4 @@
+import type { SourcePreparationProgress } from '@shared/source/sourcePreparation';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { DiagnosticAdapter } from '../../../components/library/diagnostic/diagnosticFlow.ts';
 import { pushNousDebugTrace } from '../../../services/core/debugTrace.ts';
@@ -90,7 +91,7 @@ export const useWorkspaceControllerState = () => {
         nextOpenSectionRequestIdRef.current += 1;
         return nextOpenSectionRequestIdRef.current;
       },
-      beginWorkflow: (workflowId, message) => {
+      beginWorkflow: (workflowId, message?: string) => {
         dispatchWorkflowEvent({ type: 'begin', workflowId, message });
         const { requestId } = workflowStateRef.current[workflowId];
         pushNousDebugTrace('workflow:begin', { message, requestId, workflowId });
@@ -227,7 +228,12 @@ export const useWorkspaceControllerState = () => {
         });
       },
       setScreenState,
-      setWorkflowMessage: (workflowId, requestId, message, sourcePreparation) => {
+      setWorkflowMessage: (
+        workflowId,
+        requestId,
+        message,
+        sourcePreparation?: SourcePreparationProgress
+      ) => {
         if (
           dispatchWorkflowEvent({
             type: 'message',
@@ -246,7 +252,7 @@ export const useWorkspaceControllerState = () => {
       setWorkflowProgress: (workflowId, requestId, progress) => {
         dispatchWorkflowEvent({ type: 'progress', workflowId, requestId, progress });
       },
-      succeedWorkflow: (workflowId, requestId, message) => {
+      succeedWorkflow: (workflowId, requestId, message?: string) => {
         if (dispatchWorkflowEvent({ type: 'succeed', workflowId, requestId, message })) {
           pushNousDebugTrace('workflow:succeed', { message, requestId, workflowId });
         }

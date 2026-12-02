@@ -36,7 +36,7 @@ test.each([
     scenario === 'after replacement'
       ? applyWorkflowEvent(first, { type: 'begin', workflowId, message: 'New request' })
       : invalidateWorkspaceWorkflows(first, [workflowId]);
-  const oldRequest = { workflowId, requestId: first[workflowId].requestId };
+  const oldRequest = { workflowId, requestId: first[workflowId].requestId } as const;
   const lateEvents: WorkspaceWorkflowEvent[] = [
     { ...oldRequest, type: 'message', message: 'Old message', sourcePreparation },
     { ...oldRequest, type: 'reasoning', reasoning: 'Old reasoning' },
@@ -56,7 +56,7 @@ test.each([
 ] as const)('publishes live updates and clears transient feedback on %s', type => {
   const workflowId = 'generatePlan';
   const started = applyWorkflowEvent(createWorkspaceWorkflowState(), { type: 'begin', workflowId });
-  const request = { workflowId, requestId: started[workflowId].requestId };
+  const request = { workflowId, requestId: started[workflowId].requestId } as const;
   const withMessage = applyWorkflowEvent(started, {
     ...request,
     type: 'message',
