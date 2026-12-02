@@ -25,6 +25,7 @@ import {
   type WorkflowSubstageDiagnostics,
 } from '../diagnostics/workflowSubstageDiagnostics.js';
 import { failPermanently } from '../runtime/retryPolicy.js';
+import { boundedWorkflowMap } from '../shared/boundedWorkflowMap.js';
 import { buildLessonGenerationSourceFingerprint } from './lessonGenerationAuthority.js';
 import type { LessonGenerationStageContext } from './lessonGenerationWorkflow.js';
 import type {
@@ -112,7 +113,7 @@ interface PdfImageStageState {
   readonly context: LessonGenerationStageContext<LessonCoverageState>;
   readonly dependencies: Pick<LessonDocumentSourceStageDependencies, 'assets' | 'captionImage'>;
   readonly metadataByAssociation: Map<string, LessonPdfImageMetadata>;
-  readonly reusableAssetsByByteKey: Map<string, LessonPdfImageMetadata['asset']>;
+  readonly reusableAssetsByByteKey: Map<string, Promise<LessonPdfImageMetadata['asset']>>;
 }
 
 const stagePdfImageBytes = async (
@@ -124,7 +125,7 @@ const stagePdfImageBytes = async (
   const byteKey = buildPdfImageByteKey(contentHash, image.mimeType);
   const existing = state.reusableAssetsByByteKey.get(byteKey);
   if (existing) return existing;
-  const asset = await state.dependencies.assets.stage({
+  const staging = state.dependencies.assets.stage({
     bytes,
     idempotencyKey: JSON.stringify([
       'lesson-pdf-image',
@@ -139,8 +140,8 @@ const stagePdfImageBytes = async (
     signal: state.context.signal,
     userId: state.context.input.request.userId,
   });
-  state.reusableAssetsByByteKey.set(byteKey, asset);
-  return asset;
+  state.reusableAssetsByByteKey.set(byteKey, staging);
+  return staging;
 };
 
 const toPdfImageMetadata = (
@@ -253,7 +254,12 @@ const stageExtractedPdfImages = async (
     const staged: StagedExtractedPdfImage[][] = [];
     for (const sourceImages of imagesBySource.values()) {
       staged.push(
-        await Promise.all(sourceImages.map(image => stageExtractedPdfImageBytes(image, state)))
+        await boundedWorkflowMap(
+          sourceImages,
+          state.context.signal,
+          image => stageExtractedPdfImageBytes(image, state),
+          'stage-assets'
+        )
       );
     }
     return staged;
@@ -262,7 +268,12 @@ const stageExtractedPdfImages = async (
     const metadata: LessonPdfImageMetadata[] = [];
     for (const sourceImages of stagedBySource) {
       metadata.push(
-        ...(await Promise.all(sourceImages.map(image => captionStagedPdfImage(image, state))))
+        ...(await boundedWorkflowMap(
+          sourceImages,
+          state.context.signal,
+          image => captionStagedPdfImage(image, state),
+          'caption-images'
+        ))
       );
     }
     return metadata;
@@ -395,7 +406,10 @@ export const createLessonDocumentSourceStage =
         const reusableAssetsByByteKey = new Map(
           durable.map(
             image =>
-              [buildPdfImageByteKey(image.asset.hash, image.asset.mediaType), image.asset] as const
+              [
+                buildPdfImageByteKey(image.asset.hash, image.asset.mediaType),
+                Promise.resolve(image.asset),
+              ] as const
           )
         );
         const metadataByAssociation = new Map(

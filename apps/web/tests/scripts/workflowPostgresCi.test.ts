@@ -290,6 +290,7 @@ describe('workflow PostgreSQL CI contract', () => {
       'quality-coverage',
       'browser-proofs',
       'supabase-contract',
+      'docker-dependencies',
     ]);
     expect(workflow.jobs.test.steps).toHaveLength(1);
     expect(workflow.jobs.test.steps[0].shell).toBe('node {0}');
@@ -297,20 +298,22 @@ describe('workflow PostgreSQL CI contract', () => {
       QUALITY_RESULT: `\${{ needs.quality-coverage.result }}`,
       BROWSER_RESULT: `\${{ needs.browser-proofs.result }}`,
       SUPABASE_RESULT: `\${{ needs.supabase-contract.result }}`,
+      DOCKER_RESULT: `\${{ needs.docker-dependencies.result }}`,
     });
   });
 
   const workerResults = ['success', 'failure', 'cancelled', 'skipped'];
   test.each([
-    ['success', 'success', 'success'],
+    ['success', 'success', 'success', 'success'],
     ...workerResults
       .filter(result => result !== 'success')
       .flatMap(result => [
-        [result, 'success', 'success'],
-        ['success', result, 'success'],
-        ['success', 'success', result],
+        [result, 'success', 'success', 'success'],
+        ['success', result, 'success', 'success'],
+        ['success', 'success', result, 'success'],
+        ['success', 'success', 'success', result],
       ]),
-  ])('aggregates quality=%s, browser=%s and Supabase=%s', (quality, browser, supabase) => {
+  ])('aggregates quality=%s, browser=%s, Supabase=%s and Docker=%s', (quality, browser, supabase, docker) => {
     const command = workflow.jobs.test.steps[0].run;
     expect(command).toBeDefined();
     const result = spawnSync('node', ['-e', command as string], {
@@ -321,6 +324,7 @@ describe('workflow PostgreSQL CI contract', () => {
         QUALITY_RESULT: quality,
         BROWSER_RESULT: browser,
         SUPABASE_RESULT: supabase,
+        DOCKER_RESULT: docker,
       },
     });
     expect(result.error).toBeUndefined();
@@ -328,12 +332,13 @@ describe('workflow PostgreSQL CI contract', () => {
     expect(result.stdout).toContain(`quality-coverage: ${quality}`);
     expect(result.stdout).toContain(`browser-proofs: ${browser}`);
     expect(result.stdout).toContain(`supabase-contract: ${supabase}`);
+    expect(result.stdout).toContain(`docker-dependencies: ${docker}`);
     expect(result.status).toBe(
-      [quality, browser, supabase].every(result => result === 'success') ? 0 : 1
+      [quality, browser, supabase, docker].every(result => result === 'success') ? 0 : 1
     );
   });
 
-  test('builds the backend once and checks the release commit in the resulting image', () => {
+  test('builds the backend once and checks the release commit and runtime in that image', () => {
     expect(workflow.jobs['docker-dependencies'].steps.filter(step => step.run)).toMatchObject([
       {
         run: [
@@ -343,6 +348,10 @@ describe('workflow PostgreSQL CI contract', () => {
           'test "$actual" = "$commit"',
           '',
         ].join('\n'),
+      },
+      {
+        name: 'Smoke-test backend runtime dependencies',
+        run: expect.stringMatching(/^docker run --rm -i --entrypoint bun nous-backend-ci /u),
       },
     ]);
     expect(requireStep('Verify production Compose release configuration')).toMatchObject({

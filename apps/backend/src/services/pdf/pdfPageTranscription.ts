@@ -9,7 +9,7 @@ import { type GlobalModelConfig, getResolvedGlobalModelConfig } from '../../conf
 import type { SourcePreparationContext } from '../../projects/sources/sourcePreparationContext.js';
 import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
 import { createConfiguredTextModel } from '../providers/aiSdkTextModel.js';
-import { runPdfPageTask } from './pdfPageTask.js';
+import { createPdfPageSession, type PdfPageSession, runPdfPageTask } from './pdfPageTask.js';
 import { type ExtractedPdfText, PdfTextExtractionTimeoutError } from './pdfTextExtractor.js';
 
 import {
@@ -256,15 +256,15 @@ const transcribePage = async (
   };
 };
 
-const renderPdfPage = (bytes: Buffer, pageNumber: number, signal: AbortSignal) =>
+const renderPdfPage = (session: PdfPageSession, pageNumber: number, signal: AbortSignal) =>
   runPdfPageTask(
-    bytes,
+    session,
     { kind: 'render', pageNumber, width: PDF_TRANSCRIPTION.renderWidth },
     signal
   );
 
 const inspectPdfTextPages = async (
-  bytes: Buffer,
+  session: PdfPageSession,
   extracted: ExtractedPdfText,
   parentSignal?: AbortSignal
 ) => {
@@ -273,7 +273,7 @@ const inspectPdfTextPages = async (
     ...(parentSignal ? [parentSignal] : []),
   ]);
   try {
-    return await runPdfPageTask(bytes, { kind: 'inspect', extracted }, signal);
+    return await runPdfPageTask(session, { kind: 'inspect', extracted }, signal);
   } catch (error) {
     if (parentSignal?.aborted) throw parentSignal.reason;
     if (signal.aborted) throw new PdfTextExtractionTimeoutError('pdf-parse');
@@ -292,19 +292,41 @@ export const preparePdfTextExtraction = async (
     ? AbortSignal.any([context.signal, ...(options.signal ? [options.signal] : [])])
     : options.signal;
   signal?.throwIfAborted();
-  const { pages, planned, pageCount } = await inspectPdfTextPages(bytes, extracted, signal);
+  const session = createPdfPageSession(bytes, signal);
+  bytes = Buffer.alloc(0);
+  const finish = await schedulePdfTextExtraction(session, extracted, options, signal).finally(
+    async () => {
+      await session.close();
+      console.info('[Nous][PDF] Document page worker released', {
+        sourceHash: extracted.sourceHash,
+        spawnCount: session.spawnCount,
+        cancelled: signal?.aborted ?? false,
+      });
+    }
+  );
+  const completion = finish();
+  void completion.catch(() => undefined);
+  return { completion };
+};
+
+const schedulePdfTextExtraction = async (
+  session: PdfPageSession,
+  extracted: ExtractedPdfText,
+  options: PdfTranscriptionOptions,
+  signal?: AbortSignal
+): Promise<() => Promise<ExtractedPdfText>> => {
+  const context = options.context;
+  const { pages, planned, pageCount } = await inspectPdfTextPages(session, extracted, signal);
   if (planned.length === 0)
-    return {
-      completion: Promise.resolve({
-        ...extracted,
-        pages,
-        pageCount,
-        text: pages
-          .map(page => page.text)
-          .filter(Boolean)
-          .join('\n\n'),
-      }),
-    };
+    return async () => ({
+      ...extracted,
+      pages,
+      pageCount,
+      text: pages
+        .map(page => page.text)
+        .filter(Boolean)
+        .join('\n\n'),
+    });
   if (
     options.pool &&
     context?.pdfTranscriptionPool &&
@@ -406,7 +428,7 @@ export const preparePdfTextExtraction = async (
         signal,
         timeoutMs: PDF_TRANSCRIPTION.renderTimeoutMs,
         canRetry,
-        render: signal => renderPdfPage(bytes, target.pageNumber, signal),
+        render: signal => renderPdfPage(session, target.pageNumber, signal),
         transcribe: async (image, signal) => {
           const result = await transcribePage(
             image.dataUrl,
@@ -482,8 +504,6 @@ ${result.answer.markdown}`,
       if (signal?.aborted || pool.signal.aborted) break;
     }
   }
-  // No network continuation retains the expanded PDF once all page images are scheduled.
-  bytes = Buffer.alloc(0);
   const finish = async (): Promise<ExtractedPdfText> => {
     const outcomes = await Promise.allSettled(jobs);
     const interrupted = outcomes.find(outcome => outcome.status === 'rejected');
@@ -512,9 +532,8 @@ ${result.answer.markdown}`,
       transcription: report,
     };
   };
-  const completion = finish().finally(async () => {
-    if (!options.pool && !context) await pool.close();
-  });
-  void completion.catch(() => undefined);
-  return { completion };
+  return () =>
+    finish().finally(async () => {
+      if (!options.pool && !context) await pool.close();
+    });
 };

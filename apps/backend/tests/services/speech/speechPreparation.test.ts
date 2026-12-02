@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { readLessonPlayback } from '../../../src/projects/lessons/lessonPlayback.js';
 import { setProjectStoreForTesting } from '../../../src/projects/persistence/projectStore.js';
 import type { WorkflowProviderEffectExecutor } from '../../../src/workflows/shared/types.js';
+import { buildConformingSpeechMp3 } from '../../fixtures/speechMp3.js';
 import { InMemoryProjectStore } from '../../helpers/inMemoryProjectStore.js';
 import { playbackProject, playbackSection } from '../../helpers/lessonPlayback.js';
 
@@ -343,10 +344,8 @@ test('listens to an owner-scoped long lesson without oversized provider calls', 
   await store.saveProject('local-user', playbackProject(section));
   setProjectStoreForTesting(store);
   mocks.speech.mockResolvedValue({
-    audioBuffer: Uint8Array.from(
-      Buffer.from('UklGRiYAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQIAAAAAAA==', 'base64')
-    ).buffer,
-    contentType: 'audio/wav',
+    audioBuffer: buildConformingSpeechMp3().buffer,
+    contentType: 'audio/mpeg',
     model: 'tts-model',
     voice: 'Zephyr',
   });
