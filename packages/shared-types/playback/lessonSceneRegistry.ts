@@ -222,10 +222,6 @@ type LessonSceneCue = Readonly<
   NonNullable<z.infer<typeof ProportionalDataSchema.shape.cues>>[number]
 >;
 
-type LessonScenePathStep = Readonly<
-  NonNullable<z.infer<typeof GuidedPathDataSchema.shape.steps>>[number]
->;
-
 export type LessonScene = Readonly<
   Omit<z.infer<typeof LessonSceneSchema>, 'items' | 'groups'> & z.infer<typeof QuickDataSchema>
 >;
