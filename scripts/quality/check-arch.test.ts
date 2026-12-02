@@ -133,6 +133,22 @@ test('finds native Node after an unusable entry on PATH', () => {
   }
 });
 
+test('reports where it looked and why each native Node candidate failed', () => {
+  const workspace = mkdtempSync(join(tmpdir(), 'nous-node-failures-'));
+  try {
+    const executable = process.platform === 'win32' ? 'node.exe' : 'node';
+    const missing = join(workspace, 'missing');
+    const unusable = join(workspace, 'unusable');
+    mkdirSync(join(unusable, executable), { recursive: true });
+
+    expect(() => nativeNode([missing, unusable].join(delimiter))).toThrow(
+      `${join(missing, executable)}: not found\n${join(unusable, executable)}: could not start`
+    );
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
 test.skipIf(Boolean(process.versions.bun))(
   'makes the installed compiler visible to an isolated Node module',
   async () => {
