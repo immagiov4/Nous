@@ -273,11 +273,14 @@ export function fillsWhiteboardStage(spec: WhiteboardSpec) {
 export function layoutWhiteboard(
   spec: WhiteboardSpec,
   { width, height }: Area,
-  { enlarge = true } = {}
+  { enlarge = true, useForkColumns = true } = {}
 ) {
   const siblings = siblingBoards(spec);
   const columnsByParent = new Map(
-    [...siblings].map(([parent, board]) => [parent, forkColumns(board)])
+    [...siblings].map(([parent, board]) => [
+      parent,
+      useForkColumns ? forkColumns(board) : undefined,
+    ])
   );
   if ([...columnsByParent.values()].some(columns => columns?.length === 0))
     return new Map<string, DiagramPlacement>();

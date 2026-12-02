@@ -397,6 +397,7 @@ function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
         obstacles: [...routeObstacles, ...headers],
         existing: routes,
         arrow: link.arrow,
+        allowOrthogonalDetour: true,
       });
       if (path) routes.push(path);
       return { link, path, obstacles, shared };

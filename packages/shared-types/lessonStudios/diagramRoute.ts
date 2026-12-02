@@ -181,25 +181,173 @@ function detourRoutes(
 
 const CONNECTOR_CLEARANCE = MIN_TEXT_GAP_PX / 4;
 
-export function connectorRoute(
+type RouteSpace = {
+  stage: LayoutBounds;
+  obstacles: readonly LayoutBounds[];
+  arrow?: boolean;
+};
+
+type ConnectorPort = { tip: Point; outside: Point };
+
+function boxPorts({ left, top, right, bottom }: LayoutBounds, distance: number): ConnectorPort[] {
+  const x = (left + right) / 2;
+  const y = (top + bottom) / 2;
+  return [
+    { tip: [left, y], outside: [left - distance, y] },
+    { tip: [right, y], outside: [right + distance, y] },
+    { tip: [x, top], outside: [x, top - distance] },
+    { tip: [x, bottom], outside: [x, bottom + distance] },
+  ];
+}
+
+function gridCoordinates(min: number, max: number, ports: number[], borders: number[]) {
+  return [...new Set([min, max, ...ports, ...borders])]
+    .filter(coordinate => coordinate >= min && coordinate <= max)
+    .sort((a, b) => a - b);
+}
+
+function adjacentGridPoints(index: number, width: number, height: number) {
+  const column = index % width;
+  const row = Math.floor(index / width);
+  const neighbors: number[] = [];
+  if (column > 0) neighbors.push(index - 1);
+  if (column + 1 < width) neighbors.push(index + 1);
+  if (row > 0) neighbors.push(index - width);
+  if (row + 1 < height) neighbors.push(index + width);
+  return neighbors;
+}
+
+function reconstructGridRoute({
+  destination,
+  end,
+  point,
+  previous,
+  starts,
+}: {
+  destination: number;
+  end: Point;
+  point: (index: number) => Point;
+  previous: ReadonlyMap<number, number>;
+  starts: ReadonlyMap<number, Point>;
+}): ConnectorRoute {
+  const reverse = [end, point(destination)];
+  let current = destination;
+  for (let parent = previous.get(current); parent !== undefined; parent = previous.get(current)) {
+    current = parent;
+    reverse.push(point(parent));
+  }
+  const start = starts.get(current);
+  if (!start) throw new Error('Expected the orthogonal route to reach a starting port');
+  reverse.reverse();
+  const [lead, ...points] = reverse;
+  return [start, lead, ...points];
+}
+
+function shortestGridPath(
+  starts: ReadonlyMap<number, Point>,
+  ends: ReadonlyMap<number, Point>,
+  [xs, ys]: [number[], number[]],
+  clear: (a: Point, b: Point) => boolean
+): ConnectorRoute | undefined {
+  const point = (index: number): Point => [
+    xs[index % xs.length],
+    ys[Math.floor(index / xs.length)],
+  ];
+  const distance = new Map([...starts.keys()].map(index => [index, 0]));
+  const frontier = new Set(starts.keys());
+  const previous = new Map<number, number>();
+  while (frontier.size) {
+    let current = -1;
+    let travelled = Infinity;
+    for (const index of frontier) {
+      const cost = distance.get(index) ?? Infinity;
+      if (cost < travelled) {
+        travelled = cost;
+        current = index;
+      }
+    }
+    frontier.delete(current);
+    const here = point(current);
+    const end = ends.get(current);
+    if (end) return reconstructGridRoute({ destination: current, end, point, previous, starts });
+    for (const neighbor of adjacentGridPoints(current, xs.length, ys.length)) {
+      const next = point(neighbor);
+      const cost = travelled + Math.abs(next[0] - here[0]) + Math.abs(next[1] - here[1]);
+      if (cost >= (distance.get(neighbor) ?? Infinity) || !clear(here, next)) continue;
+      distance.set(neighbor, cost);
+      previous.set(neighbor, current);
+      frontier.add(neighbor);
+    }
+  }
+}
+
+function orthogonalDetour(
   from: LayoutBounds,
   to: LayoutBounds,
-  {
-    stage,
-    obstacles,
-    existing,
-    arrow = false,
-  }: {
-    stage: LayoutBounds;
-    obstacles: readonly LayoutBounds[];
-    existing: readonly ConnectorRoute[];
-    arrow?: boolean;
-  }
+  { stage, obstacles, arrow }: RouteSpace
 ): ConnectorRoute | undefined {
-  const horizontal = horizontalTips(from, to);
-  const vertical = horizontal ? undefined : horizontalTips(transpose(from), transpose(to));
-  const tips = horizontal ?? (vertical && flipTips(vertical));
-  if (!tips) return undefined;
+  const clearance = CONNECTOR_CLEARANCE;
+  const offset = 2 * clearance;
+  const xLimits = [stage.left + clearance, stage.right - clearance] as const;
+  const yLimits = [stage.top + clearance, stage.bottom - clearance] as const;
+  const inside = ([x, y]: Point) =>
+    x >= xLimits[0] && x <= xLimits[1] && y >= yLimits[0] && y <= yLimits[1];
+  const clearRoute = (route: ConnectorRoute, blocked: readonly LayoutBounds[]) =>
+    route.every(inside) && blocked.every(box => !routeTouchesBox(route, box, clearance));
+  const starts = boxPorts(from, offset).filter(({ tip, outside }) =>
+    clearRoute([tip, outside], [to, ...obstacles])
+  );
+  const ends = boxPorts(to, offset).filter(({ tip, outside }) => {
+    const blocked = [from, ...obstacles];
+    return (
+      clearRoute([outside, tip], blocked) &&
+      (!arrow || clearRoute(connectorArrowhead([outside, tip]), blocked))
+    );
+  });
+  if (!starts.length || !ends.length) return undefined;
+  const ports = [...starts, ...ends];
+  const blockers = [from, to, ...obstacles];
+  // The rectilinear grid follows the clear corridors beside each obstacle and reaches every port.
+  const xs = gridCoordinates(
+    ...xLimits,
+    ports.map(({ outside }) => outside[0]),
+    blockers.flatMap(box => [box.left - offset, box.right + offset])
+  );
+  const ys = gridCoordinates(
+    ...yLimits,
+    ports.map(({ outside }) => outside[1]),
+    blockers.flatMap(box => [box.top - offset, box.bottom + offset])
+  );
+  const indexed = (side: ConnectorPort[]) =>
+    new Map(
+      side.map(({ tip, outside: [x, y] }) => [ys.indexOf(y) * xs.length + xs.indexOf(x), tip])
+    );
+  const route = shortestGridPath(indexed(starts), indexed(ends), [xs, ys], (a, b) =>
+    blockers.every(box => !crossesLabel(a, b, box, clearance))
+  );
+  if (!route) return undefined;
+  const whole = simplifyOrthogonalRoute(route);
+  if (!arrow || clearRoute(connectorArrowhead(whole), [from, ...obstacles])) return whole;
+  // A short final approach keeps its small arrowhead when the full head would hit a box.
+  return simplifyOrthogonalRoute(route, route.length - 2);
+}
+
+function simplifyOrthogonalRoute(route: ConnectorRoute, keep?: number): ConnectorRoute {
+  const [start, ...points] = route;
+  const [next, ...rest] = points.filter(([x, y], index) => {
+    const [beforeX, beforeY] = route[index];
+    const after = route[index + 2];
+    if (!after || index + 1 === keep) return true;
+    return (x !== beforeX || x !== after[0]) && (y !== beforeY || y !== after[1]);
+  });
+  return [start, next, ...rest];
+}
+
+function routesOnAxis(
+  tips: [Point, Point],
+  horizontal: boolean,
+  { stage, obstacles, arrow = false }: RouteSpace
+): ConnectorRoute[] {
   const [start, end] = tips;
   const axis = horizontal ? 0 : 1;
   const middle = (start[axis] + end[axis]) / 2;
@@ -223,17 +371,33 @@ export function connectorRoute(
     return [wingA, wingB].every(wing => sign * (end[axis] - wing[axis]) > 0) && clearsBoxes(head);
   };
   const primary = [tips, bend];
-  let candidates = primary.filter(valid);
+  const candidates = primary.filter(valid);
+  if (candidates.length) return candidates;
+  return primary.flatMap(route => {
+    const head = arrow ? connectorArrowhead(route) : undefined;
+    const blockers = obstacles.filter(
+      box =>
+        routeTouchesBox(route, box, CONNECTOR_CLEARANCE) ||
+        (head && routeTouchesBox(head, box, CONNECTOR_CLEARANCE))
+    );
+    return blockers.length ? detourRoutes(tips, horizontal, blockers).filter(valid) : [];
+  });
+}
+
+export function connectorRoute(
+  from: LayoutBounds,
+  to: LayoutBounds,
+  {
+    existing,
+    allowOrthogonalDetour = false,
+    ...space
+  }: RouteSpace & { existing: readonly ConnectorRoute[]; allowOrthogonalDetour?: boolean }
+): ConnectorRoute | undefined {
+  const horizontal = horizontalTips(from, to);
+  let candidates = horizontal ? routesOnAxis(horizontal, true, space) : [];
   if (!candidates.length) {
-    candidates = primary.flatMap(route => {
-      const head = arrow ? connectorArrowhead(route) : undefined;
-      const blockers = obstacles.filter(
-        box =>
-          routeTouchesBox(route, box, CONNECTOR_CLEARANCE) ||
-          (head && routeTouchesBox(head, box, CONNECTOR_CLEARANCE))
-      );
-      return blockers.length ? detourRoutes(tips, Boolean(horizontal), blockers).filter(valid) : [];
-    });
+    const vertical = horizontalTips(transpose(from), transpose(to));
+    if (vertical) candidates = routesOnAxis(flipTips(vertical), false, space);
   }
   const score = (route: ConnectorRoute) => ({
     route,
@@ -244,7 +408,9 @@ export function connectorRoute(
   });
   const ranked = candidates.map(score);
   ranked.sort((a, b) => a.crossings - b.crossings || a.length - b.length);
-  return ranked[0]?.route;
+  return (
+    ranked[0]?.route ?? (allowOrthogonalDetour ? orthogonalDetour(from, to, space) : undefined)
+  );
 }
 
 function flipTips([[y1, x1], [y2, x2]]: [Point, Point]): [Point, Point] {

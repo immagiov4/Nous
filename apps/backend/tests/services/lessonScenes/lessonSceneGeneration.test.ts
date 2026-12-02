@@ -862,16 +862,10 @@ test.each([
   },
   {
     names: [
-      'Guardia del deposito centrale',
+      'W'.repeat(48),
       'Addetta al controllo qualità',
       'Responsabile della distribuzione',
       'Supervisore delle spedizioni',
-      'Contabile del magazzino',
-      'Operatrice della logistica',
-      'Tecnico delle apparecchiature',
-      'Addetta alla ricezione',
-      'Referente per i resi',
-      'Responsabile della sicurezza',
     ],
     keepsBoard: false,
   },
@@ -1540,6 +1534,33 @@ test('stages a grounded repair and attributes its model call to the same decisio
   expect(onValidatedScene).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ geometryStudio: expect.objectContaining({ id: 'diagram' }) })
   );
+});
+
+test('repairs repeated entity labels before reviewing and publishing the board', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const duplicate = compactWhiteboard();
+  duplicate.spec.entities[1].label = duplicate.spec.entities[0].label.toUpperCase();
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(duplicate)
+    .mockImplementationOnce(async ({ prompt }) => {
+      const { feedback } = JSON.parse(prompt);
+      if (feedback.stage === 'repeated-label' && feedback.field === 'entities.1.label')
+        return compactWhiteboard();
+      return { route: 'other', reason: 'unsupported' };
+    })
+    .mockResolvedValueOnce({ supported: true });
+
+  await expect(generateLessonScene(whiteboardInput)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: {
+      geometryStudio: {
+        id: 'diagram',
+        spec: { nodes: expect.arrayContaining([{ id: 'bruno', label: 'Bruno', shape: 'box' }]) },
+      },
+    },
+  });
+  expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
 });
 
 test('stores a semantic drawing with illustrative geometry and leaves the spoken words intact', async () => {
