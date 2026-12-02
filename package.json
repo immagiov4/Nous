@@ -10,7 +10,7 @@
   "scripts": {
     "xray": "bun run scripts/quality/xray.ts",
     "playtest": "bun scripts/automation/heavy-run.mjs --label playtest -- bun run e2e/nous/run.ts",
-    "deps:install": "bun install --frozen-lockfile --backend hardlink",
+    "deps:install": "BUN_INSTALL_GLOBAL_STORE=1 bun install --frozen-lockfile --backend hardlink",
     "proof": "bun scripts/automation/heavy-run.mjs --label proof -- bun scripts/evidence/shared-supabase.ts --",
     "predev": "bun run scripts/development/ensure-local-dev-services.ts",
     "eval:research-routing": "bun run scripts/evidence/evaluate-research-source-routing.ts",

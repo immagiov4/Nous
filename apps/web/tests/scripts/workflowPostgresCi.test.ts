@@ -284,33 +284,53 @@ describe('workflow PostgreSQL CI contract', () => {
     ]);
   });
 
-  test('always evaluates the existing test check after both workers', () => {
+  test('always evaluates the required test check after its workers', () => {
     expect(workflow.jobs.test.if).toBe('always()');
-    expect(workflow.jobs.test.needs).toEqual(['quality-coverage', 'browser-proofs']);
+    expect(workflow.jobs.test.needs).toEqual([
+      'quality-coverage',
+      'browser-proofs',
+      'supabase-contract',
+    ]);
     expect(workflow.jobs.test.steps).toHaveLength(1);
     expect(workflow.jobs.test.steps[0].shell).toBe('node {0}');
     expect(workflow.jobs.test.steps[0].env).toEqual({
       QUALITY_RESULT: `\${{ needs.quality-coverage.result }}`,
       BROWSER_RESULT: `\${{ needs.browser-proofs.result }}`,
+      SUPABASE_RESULT: `\${{ needs.supabase-contract.result }}`,
     });
   });
 
   const workerResults = ['success', 'failure', 'cancelled', 'skipped'];
-  test.each(
-    workerResults.flatMap(quality => workerResults.map(browser => [quality, browser]))
-  )('aggregates quality=%s and browser=%s with real failure propagation', (quality, browser) => {
+  test.each([
+    ['success', 'success', 'success'],
+    ...workerResults
+      .filter(result => result !== 'success')
+      .flatMap(result => [
+        [result, 'success', 'success'],
+        ['success', result, 'success'],
+        ['success', 'success', result],
+      ]),
+  ])('aggregates quality=%s, browser=%s and Supabase=%s', (quality, browser, supabase) => {
     const command = workflow.jobs.test.steps[0].run;
     expect(command).toBeDefined();
     const result = spawnSync('node', ['-e', command as string], {
       encoding: 'utf8',
       windowsHide: true,
-      env: { ...process.env, QUALITY_RESULT: quality, BROWSER_RESULT: browser },
+      env: {
+        ...process.env,
+        QUALITY_RESULT: quality,
+        BROWSER_RESULT: browser,
+        SUPABASE_RESULT: supabase,
+      },
     });
     expect(result.error).toBeUndefined();
     expect(result.stderr).toBe('');
     expect(result.stdout).toContain(`quality-coverage: ${quality}`);
     expect(result.stdout).toContain(`browser-proofs: ${browser}`);
-    expect(result.status).toBe(quality === 'success' && browser === 'success' ? 0 : 1);
+    expect(result.stdout).toContain(`supabase-contract: ${supabase}`);
+    expect(result.status).toBe(
+      [quality, browser, supabase].every(result => result === 'success') ? 0 : 1
+    );
   });
 
   test('builds the backend once and checks the release commit in the resulting image', () => {
@@ -369,6 +389,7 @@ describe('workflow PostgreSQL CI contract', () => {
     const selector = requireStep('Select Workflow PostgreSQL Contract');
 
     expect(checkout.with?.['fetch-depth']).toBe(0);
+    expect(checkout.with?.ref).toBe(`\${{ github.event.pull_request.head.sha || github.sha }}`);
     expect(selector.id).toBe('workflow-postgres');
     expect(selector.if).toBe("github.event_name == 'pull_request'");
     expect(selector.env).toEqual({
