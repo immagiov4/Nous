@@ -12,6 +12,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 
 import postgres from 'postgres';
 
@@ -410,7 +411,8 @@ export const verifyProjectSourceStorageBackup = async ({
   const remainingNames = new Set(
     objectEntries.filter(entry => entry.isFile()).map(entry => entry.name)
   );
-  for (const object of manifest.objects) {
+  // Verify files in manifest order with at most one open digest stream.
+  await Readable.from(manifest.objects).forEach(async (object: StorageReference) => {
     const filename = objectFileName(object, manifest.format);
     if (!remainingNames.delete(filename)) {
       fail(
@@ -423,11 +425,14 @@ export const verifyProjectSourceStorageBackup = async ({
       fail(`Invalid project Storage file for ${describeObject(object)}.`);
     }
     verifyDigest(await digestFile(filePath), object);
-  }
+  });
   if (objectEntries.length !== manifest.objects.length)
     fail('Invalid project Storage backup structure.');
   return manifest;
 };
+
+const normalizeMediaType = (value: string | null): string | undefined =>
+  value?.split(';', 1)[0]?.trim().toLowerCase();
 
 const verifyRemoteObject = async (
   response: Response,
@@ -437,8 +442,8 @@ const verifyRemoteObject = async (
   if (!response.ok) {
     fail(`Supabase Storage read failed for ${describeObject(expected)} (HTTP ${response.status}).`);
   }
-  const actualMediaType = response.headers.get('Content-Type')?.split(';', 1)[0]?.toLowerCase();
-  if (mediaType && actualMediaType !== mediaType.toLowerCase()) {
+  const actualMediaType = normalizeMediaType(response.headers.get('Content-Type'));
+  if (mediaType && actualMediaType !== normalizeMediaType(mediaType)) {
     fail(`Project Storage object media type mismatch: ${describeObject(expected)}.`);
   }
   verifyDigest(await digestResponse(response), expected);
@@ -619,8 +624,8 @@ const requiredEnvironment = (name: string): string => {
   return value || fail(`${name} is required.`);
 };
 
-const main = async (): Promise<void> => {
-  const [command, directory, databaseDumpSha256] = process.argv.slice(2);
+export const runStorageArtifactCommand = async (args: readonly string[]): Promise<void> => {
+  const [command, directory, databaseDumpSha256] = args;
   if (!command || !directory || !databaseDumpSha256) {
     fail(
       'Usage: bun scripts/evidence/project-source-storage-artifact.ts backup|verify|restore <directory> <database-dump-sha256>'
@@ -661,7 +666,7 @@ const main = async (): Promise<void> => {
 };
 
 if (import.meta.main) {
-  main().catch(error => {
+  runStorageArtifactCommand(process.argv.slice(2)).catch(error => {
     console.error(error instanceof Error ? error.message : 'Project Storage operation failed.');
     process.exitCode = 1;
   });

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   createProjectSourceStorageBackup,
   restoreProjectSourceStorageBackup,
+  runStorageArtifactCommand,
   verifyProjectSourceStorageBackup,
 } from '../../../../scripts/evidence/project-source-storage-artifact.js';
 
@@ -37,8 +38,8 @@ const reference = (objectPath: string, content: string) => {
   };
 };
 
-const storageUrl = (objectPath: string): string =>
-  `${SUPABASE_URL}/storage/v1/object/project-sources/${objectPath
+const storageUrl = (objectPath: string, bucket = SOURCE_BUCKET): string =>
+  `${SUPABASE_URL}/storage/v1/object/${bucket}/${objectPath
     .split('/')
     .map(encodeURIComponent)
     .join('/')}`;
@@ -166,6 +167,10 @@ describe('project source Storage backup artifact', () => {
     );
     expect(process.status).toBe(0);
     expect(process.stderr).toMatch(/partial coverage:.*project-assets/iu);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await runStorageArtifactCommand(['verify', directory, DATABASE_DUMP_SHA256]);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/partial coverage:.*project-assets/iu));
   });
 
   test('downloads the exact normalized database reference set and verifies every file', async () => {
@@ -323,18 +328,108 @@ describe('project source Storage backup artifact', () => {
     ).rejects.toThrow('structure');
   });
 
-  test('restores missing objects without upsert and accepts existing objects only after verification', async () => {
+  test.each([
+    ['malformed JSON', '{'],
+    ['unknown format', JSON.stringify({ format: 'unknown', objects: [] })],
+    [
+      'unexpected manifest fields',
+      JSON.stringify({
+        bucket: SOURCE_BUCKET,
+        databaseDumpSha256: DATABASE_DUMP_SHA256,
+        format: 'nous-project-storage-v2',
+        objects: [],
+      }),
+    ],
+    ...['unexpected-bucket', SOURCE_BUCKET].map(bucket => [
+      bucket === SOURCE_BUCKET ? 'duplicate object entries' : 'unknown object bucket',
+      JSON.stringify({
+        databaseDumpSha256: DATABASE_DUMP_SHA256,
+        format: 'nous-project-storage-v2',
+        objects: Array.from({ length: 2 }, () => ({
+          bucket,
+          byteSize: 1,
+          hash: DATABASE_DUMP_SHA256,
+          objectPath: 'source.pdf',
+        })),
+      }),
+    ]),
+  ])('rejects a manifest with %s', async (_label, payload) => {
+    const directory = await createTemporaryPath('backup');
+    await mkdir(path.join(directory, 'objects'), { recursive: true });
+    await writeFile(path.join(directory, 'manifest.json'), payload);
+    await expect(
+      verifyProjectSourceStorageBackup({ databaseDumpSha256: DATABASE_DUMP_SHA256, directory })
+    ).rejects.toThrow('Invalid project Storage backup manifest structure.');
+  });
+
+  test('summarizes the two buckets when verifying a current artifact', async () => {
+    const directory = await createTemporaryPath('backup');
+    const asset = reference('lesson.png', 'png');
+    await createProjectSourceStorageBackup({
+      databaseDumpSha256: DATABASE_DUMP_SHA256,
+      directory,
+      fetcher: async () => new Response(asset.bytes),
+      references: [
+        {
+          bucket: 'project-assets',
+          byte_size: asset.byteSize,
+          object_path: asset.objectPath,
+          source_hash: asset.hash,
+        },
+      ],
+      serviceRoleKey: SERVICE_ROLE_KEY,
+      supabaseUrl: SUPABASE_URL,
+    });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await runStorageArtifactCommand(['verify', directory, DATABASE_DUMP_SHA256]);
+    expect(log).toHaveBeenCalledWith(
+      'Verified nous-project-storage-v2: project-sources=0 objects (0 bytes), project-assets=1 objects (3 bytes), 3 total bytes.'
+    );
+    await expect(
+      runStorageArtifactCommand(['unknown', directory, DATABASE_DUMP_SHA256])
+    ).rejects.toThrow('Unknown command');
+    await expect(runStorageArtifactCommand(['verify', directory])).rejects.toThrow('Usage:');
+  });
+
+  test.each([
+    { status: 403, message: 'HTTP 403' },
+    { status: 200, message: 'returned no body' },
+  ])('discards a failed download with status $status', async ({ status, message }) => {
+    const directory = await createTemporaryPath('backup');
+    await expect(
+      createProjectSourceStorageBackup({
+        databaseDumpSha256: DATABASE_DUMP_SHA256,
+        directory,
+        fetcher: async () => new Response(null, { status }),
+        references: [
+          {
+            bucket: SOURCE_BUCKET,
+            byte_size: 1,
+            object_path: 'source.pdf',
+            source_hash: DATABASE_DUMP_SHA256,
+          },
+        ],
+        serviceRoleKey: SERVICE_ROLE_KEY,
+        supabaseUrl: SUPABASE_URL,
+      })
+    ).rejects.toThrow(message);
+    await expect(readdir(directory)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  test('verifies media types on existing and newly uploaded assets without upsert', async () => {
     const existing = reference('users/user-1/projects/project-1/source/original', 'existing');
     const missing = reference('users/user-1/projects/project-1/source/entries/a.txt', 'missing');
+    const bucket = 'project-assets';
+    const existingUrl = storageUrl(existing.objectPath, bucket);
     const directory = await createTemporaryPath('backup');
     const backupFetcher = vi.fn(async (url: string | URL | Request) => {
-      const bytes =
-        String(url) === storageUrl(existing.objectPath) ? existing.bytes : missing.bytes;
+      const bytes = String(url) === existingUrl ? existing.bytes : missing.bytes;
       return new Response(bytes, { status: 200 });
     }) as unknown as typeof fetch;
     const rows = [existing, missing].map(item => ({
-      bucket: SOURCE_BUCKET,
+      bucket,
       byte_size: item.byteSize,
+      media_type: 'IMAGE/PNG; charset=binary',
       object_path: item.objectPath,
       source_hash: item.hash,
     }));
@@ -349,8 +444,8 @@ describe('project source Storage backup artifact', () => {
 
     let missingUploaded = false;
     const restoreFetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-      if (String(url) === storageUrl(existing.objectPath)) {
-        return new Response(existing.bytes, { status: 200 });
+      if (String(url) === existingUrl) {
+        return new Response(existing.bytes, { headers: { 'Content-Type': 'image/png ; v=1' } });
       }
       if (init?.method === 'POST') {
         expect(init.headers).toMatchObject({ 'x-upsert': 'false' });
@@ -359,21 +454,45 @@ describe('project source Storage backup artifact', () => {
         return new Response('{}', { status: 200 });
       }
       return missingUploaded
-        ? new Response(missing.bytes, { status: 200 })
+        ? new Response(missing.bytes, { headers: { 'Content-Type': 'image/png' } })
         : new Response('missing', { status: 404 });
     });
 
-    await restoreProjectSourceStorageBackup({
+    const restoreOperation = {
       databaseDumpSha256: DATABASE_DUMP_SHA256,
       directory,
-      fetcher: restoreFetcher as unknown as typeof fetch,
       loadReferences: async () => rows,
       serviceRoleKey: SERVICE_ROLE_KEY,
       supabaseUrl: SUPABASE_URL,
+    };
+    await restoreProjectSourceStorageBackup({
+      ...restoreOperation,
+      fetcher: restoreFetcher as unknown as typeof fetch,
     });
 
     expect(restoreFetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
     expect(restoreFetcher).toHaveBeenCalledTimes(4);
+
+    await expect(
+      restoreProjectSourceStorageBackup({
+        ...restoreOperation,
+        fetcher: async () =>
+          new Response(missing.bytes, { headers: { 'Content-Type': 'image/jpeg' } }),
+      })
+    ).rejects.toThrow('media type mismatch');
+
+    await expect(
+      restoreProjectSourceStorageBackup({
+        ...restoreOperation,
+        fetcher: async () => new Response(null, { headers: { 'Content-Type': 'image/png' } }),
+      })
+    ).rejects.toThrow('unreadable object');
+
+    const forbiddenRead = vi.fn(async () => new Response(null, { status: 403 }));
+    await expect(
+      restoreProjectSourceStorageBackup({ ...restoreOperation, fetcher: forbiddenRead })
+    ).rejects.toThrow('HTTP 403');
+    expect(forbiddenRead).toHaveBeenCalledTimes(1);
   });
 
   test('fails before mutation when restored database references differ or existing bytes mismatch', async () => {
