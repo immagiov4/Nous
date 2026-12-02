@@ -65,6 +65,11 @@ type PreparedDiagram = {
       };
 };
 
+type WhiteboardFallbackCache = {
+  cameraFrames: Map<StudioViewport, ReturnType<typeof renderWhiteboardFrame>[]>;
+  overviews: Map<StudioViewport, ReturnType<typeof measureWhiteboardOverview>>;
+};
+
 function whiteboardFrames(
   spec: Extract<DiagramSpec, { kind: 'whiteboard' }>,
   viewport: StudioViewport,
@@ -88,28 +93,47 @@ function whiteboardFrames(
   return fits(column) ? column : preferred;
 }
 
+function measureWhiteboardOverview(
+  spec: Extract<DiagramSpec, { kind: 'whiteboard' }>,
+  reference: StudioViewport,
+  icons: DiagramIconNodes
+) {
+  const frames = whiteboardFrames(spec, reference, icons, { enlarge: true, progress: 1 });
+  if (frames.some(frame => frame.problems.length)) return undefined;
+  const pad = MIN_TEXT_GAP_PX;
+  const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  for (const { surface } of frames) {
+    for (const { left, top, right, bottom } of surface.children.flatMap(node =>
+      vectorBounds(node, false)
+    )) {
+      bounds.left = Math.min(bounds.left, left - pad);
+      bounds.top = Math.min(bounds.top, top - pad);
+      bounds.right = Math.max(bounds.right, right + pad);
+      bounds.bottom = Math.max(bounds.bottom, bottom + pad);
+    }
+  }
+  return { frames, bounds };
+}
+
 function fitWhiteboardOverview(
   spec: Extract<DiagramSpec, { kind: 'whiteboard' }>,
   viewport: StudioViewport,
-  icons: DiagramIconNodes
+  icons: DiagramIconNodes,
+  cache?: WhiteboardFallbackCache['overviews']
 ): PreparedDiagram | undefined {
   for (const reference of wideCanvases) {
     if (reference.width === viewport.width && reference.height === viewport.height) continue;
-    const frames = whiteboardFrames(spec, reference, icons, { enlarge: true, progress: 1 });
-    if (frames.some(frame => frame.problems.length)) continue;
-    const pad = MIN_TEXT_GAP_PX;
-    const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
-    for (const { surface } of frames) {
-      for (const { left, top, right, bottom } of surface.children.flatMap(node =>
-        vectorBounds(node, false)
-      )) {
-        bounds.left = Math.min(bounds.left, left - pad);
-        bounds.top = Math.min(bounds.top, top - pad);
-        bounds.right = Math.max(bounds.right, right + pad);
-        bounds.bottom = Math.max(bounds.bottom, bottom + pad);
-      }
+    // Every target viewport fits the same measured drawing from a given reference.
+    let overview = cache?.get(reference);
+    if (!cache?.has(reference)) {
+      overview = measureWhiteboardOverview(spec, reference, icons);
+      cache?.set(reference, overview);
     }
-    const { left, top, right, bottom } = bounds;
+    if (!overview) continue;
+    const {
+      frames,
+      bounds: { left, top, right, bottom },
+    } = overview;
     const scale = Math.min(viewport.width / (right - left), viewport.height / (bottom - top));
     if (!Number.isFinite(scale) || scale < 1) continue;
     const width = viewport.width / scale;
@@ -140,22 +164,25 @@ function prepareDiagram(
   viewport: StudioViewport,
   icons: DiagramIconNodes,
   cues: readonly number[],
-  cameraCache: Map<StudioViewport, ReturnType<typeof renderWhiteboardFrame>[]> | null = new Map()
+  fallbacks?: WhiteboardFallbackCache | null
 ): PreparedDiagram {
   const frames =
     spec.kind === 'whiteboard'
       ? whiteboardFrames(spec, viewport, icons, { enlarge: true, progress: 0 })
       : spec.beats.map((_, index) => renderWhiteboardDrawing(spec, viewport, index, 0, icons));
   const problems = [...new Set(frames.flatMap(frame => frame.problems))];
-  if (!problems.length || spec.kind === 'drawing' || !cameraCache) return { frames, problems };
+  if (!problems.length || spec.kind === 'drawing' || fallbacks === null)
+    return { frames, problems };
   if (viewport.width >= wideWidth && viewport.height >= wideHeight)
-    return fitWhiteboardOverview(spec, viewport, icons) ?? { frames, problems };
+    return (
+      fitWhiteboardOverview(spec, viewport, icons, fallbacks?.overviews) ?? { frames, problems }
+    );
   for (const canvas of wideCanvases) {
     if (canvas.width < viewport.width || canvas.height < viewport.height) continue;
-    let cameraFrames = cameraCache.get(canvas);
+    let cameraFrames = fallbacks?.cameraFrames.get(canvas);
     if (!cameraFrames) {
       cameraFrames = whiteboardFrames(spec, canvas, icons, { enlarge: false, progress: 0 });
-      cameraCache.set(canvas, cameraFrames);
+      fallbacks?.cameraFrames.set(canvas, cameraFrames);
     }
     if (cameraFrames.some(frame => frame.problems.some(problem => problem !== 'stage-coverage')))
       continue;
@@ -177,11 +204,11 @@ export function diagramInspector(
   cues: readonly number[],
   { allowCamera }: { allowCamera: boolean }
 ) {
-  const cameraCache = allowCamera
-    ? new Map<StudioViewport, ReturnType<typeof renderWhiteboardFrame>[]>()
+  const fallbacks: WhiteboardFallbackCache | null = allowCamera
+    ? { cameraFrames: new Map(), overviews: new Map() }
     : null;
   return (viewport: StudioViewport) => {
-    const { frames, problems, transform } = prepareDiagram(spec, viewport, {}, cues, cameraCache);
+    const { frames, problems, transform } = prepareDiagram(spec, viewport, {}, cues, fallbacks);
     const boardPresentation = transform?.kind === 'camera' ? 'camera' : 'overview';
     return {
       problems,
