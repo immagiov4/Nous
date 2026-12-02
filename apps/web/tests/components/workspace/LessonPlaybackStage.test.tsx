@@ -2943,11 +2943,15 @@ test.each([
   expect(container.querySelector('.caption-page')?.textContent).toContain(body.trim());
 });
 
-test('keeps a text-only prepared passage in captions while the visual panel is pending', () => {
+test('keeps a prepared text-only passage in captions with an empty visual stage', () => {
   const sources = [
     { type: 'markdown' as const, markdown: 'Una spiegazione senza una visualizzazione utile.' },
   ];
-  const block = { ...segmentLessonPlayback(sources)[0], prepared: { motion: [] } };
+  const passage = segmentLessonPlayback(sources)[0];
+  const block = {
+    ...passage,
+    prepared: { motion: [], textOnlyRanges: [{ start: 0, end: passage.speech.length }] },
+  };
   const { container } = render(
     <LessonPlaybackStage
       block={block}
