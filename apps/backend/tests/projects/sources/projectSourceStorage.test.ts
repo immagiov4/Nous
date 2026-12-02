@@ -130,6 +130,30 @@ describe('SupabaseProjectSourceStorage', () => {
     ).rejects.toMatchObject({ code: 'integrity-mismatch' });
   });
 
+  test.each([
+    ['image/png ; v=1', 'image/png'],
+    ['image/png', 'IMAGE/PNG; charset=binary'],
+  ])('downloads a restored asset served as %s with a stored type of %s', async (contentType, mimeType) => {
+    const bytes = new TextEncoder().encode('restored image');
+    const fetcher = createFetchMock(
+      new Response(bytes, { headers: { 'Content-Type': contentType } })
+    );
+    const storage = new SupabaseProjectSourceStorage({
+      bucket: 'project-assets',
+      fetcher,
+      serviceRoleKey: SERVICE_ROLE_KEY,
+      supabaseUrl: SUPABASE_URL,
+    });
+
+    await expect(
+      storage.download('user/project/image.png', {
+        byteSize: bytes.byteLength,
+        hash: createHash('sha256').update(bytes).digest('hex'),
+        mimeType,
+      })
+    ).resolves.toEqual(bytes);
+  });
+
   test('downloads an exact authenticated byte range without falling back to the full object', async () => {
     const bytes = new TextEncoder().encode('verified');
     const fetcher = createFetchMock(

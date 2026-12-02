@@ -321,7 +321,13 @@ describe('project source Storage backup artifact', () => {
       verifyProjectSourceStorageBackup({ databaseDumpSha256: DATABASE_DUMP_SHA256, directory })
     ).rejects.toThrow('structure');
 
-    await writeFile(payloadPath, source.bytes);
+    await mkdir(payloadPath);
+    await expect(
+      verifyProjectSourceStorageBackup({ databaseDumpSha256: DATABASE_DUMP_SHA256, directory })
+    ).rejects.toThrow('missing regular file');
+
+    await rm(payloadPath, { recursive: true });
+    await writeFile(payloadPath, 'tampered');
     await writeFile(path.join(objectsDirectory, 'unexpected'), 'extra');
     await expect(
       verifyProjectSourceStorageBackup({ databaseDumpSha256: DATABASE_DUMP_SHA256, directory })
@@ -493,6 +499,41 @@ describe('project source Storage backup artifact', () => {
       restoreProjectSourceStorageBackup({ ...restoreOperation, fetcher: forbiddenRead })
     ).rejects.toThrow('HTTP 403');
     expect(forbiddenRead).toHaveBeenCalledTimes(1);
+
+    const oversizedBody = encoder.encode(
+      JSON.stringify({ statusCode: '404', error: 'not_found' }).padEnd(8193, ' ')
+    );
+    const cancel = vi.fn();
+    const oversizedRead = vi.fn(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(oversizedBody);
+            },
+            cancel,
+          }),
+          { status: 400 }
+        )
+    );
+    await expect(
+      restoreProjectSourceStorageBackup({ ...restoreOperation, fetcher: oversizedRead })
+    ).rejects.toThrow('HTTP 400');
+    expect(oversizedRead).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledOnce();
+
+    const cause = new TypeError('connection reset');
+    await expect(
+      restoreProjectSourceStorageBackup({
+        ...restoreOperation,
+        fetcher: async () => {
+          throw cause;
+        },
+      })
+    ).rejects.toMatchObject({
+      cause,
+      message: expect.stringContaining(`${bucket}/${missing.objectPath}`),
+    });
   });
 
   test('fails before mutation when restored database references differ or existing bytes mismatch', async () => {

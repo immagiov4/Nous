@@ -176,12 +176,13 @@ const request = async (
   fetcher: typeof fetch,
   url: string,
   init: RequestInit,
-  operation: string
+  operation: string,
+  expected: StorageReference
 ): Promise<Response> => {
   try {
     return await fetcher(url, init);
   } catch (cause) {
-    return fail(`Supabase Storage ${operation} failed.`, { cause });
+    return fail(`Supabase Storage ${operation} failed for ${describeObject(expected)}.`, { cause });
   }
 };
 
@@ -215,7 +216,7 @@ const downloadObject = async (
   destination: string,
   expected: StorageReference
 ): Promise<void> => {
-  const response = await request(fetcher, url, { headers, method: 'GET' }, 'download');
+  const response = await request(fetcher, url, { headers, method: 'GET' }, 'download', expected);
   if (!response.ok) {
     fail(
       `Supabase Storage download failed for ${describeObject(expected)} (HTTP ${response.status}).`
@@ -411,23 +412,25 @@ export const verifyProjectSourceStorageBackup = async ({
   const remainingNames = new Set(
     objectEntries.filter(entry => entry.isFile()).map(entry => entry.name)
   );
-  // Verify files in manifest order with at most one open digest stream.
-  await Readable.from(manifest.objects).forEach(async (object: StorageReference) => {
+  const payloads = manifest.objects.map(object => {
     const filename = objectFileName(object, manifest.format);
     if (!remainingNames.delete(filename)) {
       fail(
         `Invalid project Storage backup structure: missing regular file for ${describeObject(object)}.`
       );
     }
-    const filePath = path.join(directory, OBJECTS_DIRECTORY_NAME, filename);
+    return { filePath: path.join(directory, OBJECTS_DIRECTORY_NAME, filename), object };
+  });
+  if (objectEntries.length !== payloads.length) fail('Invalid project Storage backup structure.');
+
+  // Verify files in manifest order with at most one open digest stream.
+  await Readable.from(payloads).forEach(async ({ filePath, object }: (typeof payloads)[number]) => {
     const stats = await lstat(filePath);
     if (!stats.isFile() || stats.isSymbolicLink()) {
       fail(`Invalid project Storage file for ${describeObject(object)}.`);
     }
     verifyDigest(await digestFile(filePath), object);
   });
-  if (objectEntries.length !== manifest.objects.length)
-    fail('Invalid project Storage backup structure.');
   return manifest;
 };
 
@@ -451,10 +454,30 @@ const verifyRemoteObject = async (
 
 const isMissingStorageObject = async (response: Response): Promise<boolean> => {
   if (response.status === 404) return true;
-  if (response.status !== 400) return false;
+  if (response.status !== 400 || !response.body) return false;
   // The legacy Storage object route wraps a missing object in HTTP 400.
-  const error: unknown = await response.json().catch(() => undefined);
-  return isRecord(error) && error.statusCode === '404' && error.error === 'not_found';
+  const reader = response.body.getReader();
+  const body = new Uint8Array(8 * 1024);
+  let bytesRead = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (bytesRead + value.byteLength > body.byteLength) {
+        void reader.cancel().catch(() => undefined);
+        return false;
+      }
+      body.set(value, bytesRead);
+      bytesRead += value.byteLength;
+    }
+
+    const error: unknown = JSON.parse(new TextDecoder().decode(body.subarray(0, bytesRead)));
+    return isRecord(error) && error.statusCode === '404' && error.error === 'not_found';
+  } catch {
+    return false;
+  } finally {
+    reader.releaseLock();
+  }
 };
 
 const restoreObject = async (
@@ -465,7 +488,7 @@ const restoreObject = async (
   expected: StorageReference,
   mediaType?: string
 ): Promise<void> => {
-  const existing = await request(fetcher, url, { headers, method: 'GET' }, 'read');
+  const existing = await request(fetcher, url, { headers, method: 'GET' }, 'read', expected);
   if (existing.ok) {
     await verifyRemoteObject(existing, expected, mediaType);
     return;
@@ -486,7 +509,8 @@ const restoreObject = async (
       },
       method: 'POST',
     },
-    'upload'
+    'upload',
+    expected
   );
   if (!uploaded.ok && ![400, 409].includes(uploaded.status)) {
     fail(
@@ -494,7 +518,7 @@ const restoreObject = async (
     );
   }
 
-  const restored = await request(fetcher, url, { headers, method: 'GET' }, 'read');
+  const restored = await request(fetcher, url, { headers, method: 'GET' }, 'read', expected);
   await verifyRemoteObject(restored, expected, mediaType);
 };
 

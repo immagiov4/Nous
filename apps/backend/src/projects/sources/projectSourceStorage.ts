@@ -85,6 +85,9 @@ export interface SupabaseProjectSourceStorageConfig {
 
 type RequestErrorCode = 'delete-failed' | 'download-failed' | 'range-invalid' | 'upload-failed';
 
+const normalizeMediaType = (value: string | null): string | undefined =>
+  value?.split(';', 1)[0]?.trim().toLowerCase();
+
 const trimTrailingSlashes = (value: string): string => {
   let end = value.length;
   while (end > 0 && value[end - 1] === '/') end -= 1;
@@ -205,8 +208,8 @@ export class SupabaseProjectSourceStorage {
       }
     );
 
-    const actualMimeType = response.headers.get('Content-Type')?.split(';', 1)[0]?.toLowerCase();
-    if (expected.mimeType && actualMimeType !== expected.mimeType.toLowerCase()) {
+    const actualMimeType = normalizeMediaType(response.headers.get('Content-Type'));
+    if (expected.mimeType && actualMimeType !== normalizeMediaType(expected.mimeType)) {
       throw new ProjectSourceStorageError('integrity-mismatch');
     }
 

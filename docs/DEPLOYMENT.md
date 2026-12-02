@@ -476,7 +476,7 @@ The command writes two adjacent files under ignored `deploy/backups/`:
 
 The dump excludes the Supabase-owned `storage` schema. The `nous-project-storage-v2` manifest identifies each object by bucket and path and records its SHA-256 and byte size. It covers the files referenced by `project_sources`, `project_source_files`, and file rows in `project_source_entries`, plus active `project_assets` and staged assets whose upload has a Storage record. A staged row can exist before its upload. Downloads are streamed to temporary files and checked before packing. The command then extracts the archive and verifies it again, including its link to the dump SHA-256, before publishing the two files. Pause application writes during backup so the dump and Storage manifest describe the same state.
 
-For the required restore proof, use a disposable database or protected staging project:
+For the required restore proof, use a disposable database or protected staging project. Before running restore on a target with a running application, stop every Nous backend connected to the target database or Storage. For Compose deployments, run `docker compose stop backend` with that deployment's project name, env file, and Compose files. Keep PostgreSQL and Supabase Storage available. Leave the backend stopped until both phases succeed so its cleanup worker cannot delete staged asset rows while restore is uploading their objects.
 
 ```bash
 cp .env.production .env.restore-proof
@@ -486,6 +486,7 @@ CONFIRM_RESTORE=nous-reader NOUS_ENV_FILE=.env.restore-proof \
   sh deploy/nous.sh restore \
     deploy/backups/<backup>.dump \
     deploy/backups/<backup>.project-sources.tar
+# Start the target backend after restore succeeds, then run these checks.
 NOUS_ENV_FILE=.env.restore-proof sh deploy/nous.sh smoke
 NOUS_ENV_FILE=.env.restore-proof sh deploy/nous.sh contract
 ```

@@ -167,7 +167,7 @@ sha256_file() {
 }
 
 project_storage_tool() {
-  compose --profile tools run --rm -T --user "$(id -u):$(id -g)" source-storage-tools "$@"
+  compose --profile tools run --build --rm -T --user "$(id -u):$(id -g)" source-storage-tools "$@"
 }
 
 set_release_commit() {

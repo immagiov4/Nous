@@ -191,7 +191,7 @@ function Invoke-Smoke([string[]]$RunOptions = @()) {
 }
 
 function Invoke-ProjectStorageTool([string[]]$ToolArgs) {
-  Invoke-Compose (@('--profile', 'tools', 'run', '--rm', '-T', 'source-storage-tools') + $ToolArgs)
+  Invoke-Compose (@('--profile', 'tools', 'run', '--build', '--rm', '-T', 'source-storage-tools') + $ToolArgs)
 }
 
 function Get-Sha256([string]$Path) {
