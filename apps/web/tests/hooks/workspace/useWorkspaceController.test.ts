@@ -35,10 +35,14 @@ import {
 } from '../../../services/projects/sources/courseSources';
 import * as documentText from '../../../services/projects/sources/documentText.ts';
 import { createProjectSourceFromFile } from '../../../services/projects/sources/projectSource.ts';
+import { createEmptyWorkspaceDomainState } from '../../../services/workspace/domain.ts';
+import { resolvePersistedAppState } from '../../../services/workspace/persistence.ts';
 import {
+  applyWorkflowEvent,
   createWorkspaceWorkflowState,
   invalidateWorkspaceWorkflows,
   WORKSPACE_WORKFLOW_IDS,
+  type WorkspaceWorkflowEvent,
 } from '../../../services/workspace/workflow.ts';
 import {
   type ApplicationExerciseNode,
@@ -656,39 +660,21 @@ const createStateAdapter = () => {
     workflowState: createWorkspaceWorkflowState(),
   };
 
+  const dispatchWorkflowEvent = (event: WorkspaceWorkflowEvent) => {
+    internalState.workflowState = applyWorkflowEvent(internalState.workflowState, event);
+  };
+
   const adapter: WorkspaceControllerStateAdapter = {
     beginOpenSectionRequest: () => {
       internalState.nextOpenSectionRequestId += 1;
       return internalState.nextOpenSectionRequestId;
     },
     beginWorkflow: (workflowId, message) => {
-      const nextRequestId = internalState.workflowState[workflowId].requestId + 1;
-      internalState.workflowState = {
-        ...internalState.workflowState,
-        [workflowId]: {
-          status: 'pending',
-          message,
-          error: undefined,
-          requestId: nextRequestId,
-        },
-      };
-      return nextRequestId;
+      dispatchWorkflowEvent({ type: 'begin', workflowId, message });
+      return internalState.workflowState[workflowId].requestId;
     },
-    failWorkflow: (workflowId, requestId, errorMessage) => {
-      if (internalState.workflowState[workflowId].requestId !== requestId) {
-        return;
-      }
-
-      internalState.workflowState = {
-        ...internalState.workflowState,
-        [workflowId]: {
-          ...internalState.workflowState[workflowId],
-          status: 'failed',
-          error: errorMessage,
-          message: undefined,
-          sourcePreparation: undefined,
-        },
-      };
+    failWorkflow: (workflowId, requestId, error) => {
+      dispatchWorkflowEvent({ type: 'fail', workflowId, requestId, error });
     },
     finishGeneration: (projectId, token) => {
       if (internalState.generationByProject.get(projectId)?.token === token) {
@@ -792,63 +778,16 @@ const createStateAdapter = () => {
       internalState.screenState = screenState;
     },
     setWorkflowMessage: (workflowId, requestId, message, sourcePreparation) => {
-      if (
-        internalState.workflowState[workflowId].requestId !== requestId ||
-        (sourcePreparation && internalState.workflowState[workflowId].status !== 'pending')
-      ) {
-        return;
-      }
-
-      internalState.workflowState = {
-        ...internalState.workflowState,
-        [workflowId]: {
-          ...internalState.workflowState[workflowId],
-          message,
-          sourcePreparation,
-        },
-      };
+      dispatchWorkflowEvent({ type: 'message', workflowId, requestId, message, sourcePreparation });
     },
     setWorkflowReasoning: (workflowId, requestId, reasoning) => {
-      if (internalState.workflowState[workflowId].requestId !== requestId) {
-        return;
-      }
-
-      internalState.workflowState = {
-        ...internalState.workflowState,
-        [workflowId]: {
-          ...internalState.workflowState[workflowId],
-          reasoning,
-        },
-      };
+      dispatchWorkflowEvent({ type: 'reasoning', workflowId, requestId, reasoning });
     },
     setWorkflowProgress: (workflowId, requestId, progress) => {
-      if (internalState.workflowState[workflowId].requestId !== requestId) {
-        return;
-      }
-
-      internalState.workflowState = {
-        ...internalState.workflowState,
-        [workflowId]: {
-          ...internalState.workflowState[workflowId],
-          progress,
-        },
-      };
+      dispatchWorkflowEvent({ type: 'progress', workflowId, requestId, progress });
     },
     succeedWorkflow: (workflowId, requestId, message) => {
-      if (internalState.workflowState[workflowId].requestId !== requestId) {
-        return;
-      }
-
-      internalState.workflowState = {
-        ...internalState.workflowState,
-        [workflowId]: {
-          ...internalState.workflowState[workflowId],
-          status: 'succeeded',
-          error: undefined,
-          message,
-          sourcePreparation: undefined,
-        },
-      };
+      dispatchWorkflowEvent({ type: 'succeed', workflowId, requestId, message });
     },
     tryBeginGeneration: (projectId, kind) => {
       if (internalState.generationByProject.has(projectId)) {
@@ -1090,36 +1029,24 @@ const createControllerHarness = (args?: {
   };
 };
 
-test.each([
-  'succeeded',
-  'failed',
-] as const)('controller harness rejects preparation callbacks after %s', terminal => {
-  const { state } = createControllerHarness();
-  const request = state.adapter.beginWorkflow('assessment');
-  const progress = { step: 'extraction' as const, completed: 0, total: 1 };
-  state.adapter.setWorkflowMessage('assessment', request, 'Reading', progress);
-  expect(state.internalState.workflowState.assessment.sourcePreparation).toEqual(progress);
-  if (terminal === 'succeeded') state.adapter.succeedWorkflow('assessment', request);
-  else state.adapter.failWorkflow('assessment', request, 'Terminal error');
-  expect(state.internalState.workflowState.assessment.sourcePreparation).toBeUndefined();
-  state.adapter.setWorkflowMessage('assessment', request, 'Late reading', progress);
-  expect(state.internalState.workflowState.assessment.sourcePreparation).toBeUndefined();
-});
-
-test('openProject starts document assessment when a stored project has a source but no plan', async () => {
+test('opening a source-only draft starts its assessment in the library', async () => {
+  const source = createProjectSourceFromFile(pdfFile);
   const snapshot = createProjectSnapshot({
     id: 'project-doc',
-    source: createProjectSourceFromFile(pdfFile),
-    state: AppState.ASSESSMENT,
+    source,
+    state: resolvePersistedAppState({ ...createEmptyWorkspaceDomainState(), source }),
   });
+  expect(snapshot.state).toBe(AppState.ASSESSMENT);
   const { controller, projectLibrary, state } = createControllerHarness({
     loadedSnapshot: snapshot,
   });
+  const setScreenState = vi.spyOn(state.adapter, 'setScreenState');
 
   const result = await controller.openProject('project-doc');
 
   assert.equal(result.outcome, 'opened');
   assert.equal(projectLibrary.adapter.currentProjectId, 'project-doc');
+  expect(setScreenState).not.toHaveBeenCalledWith(AppState.ASSESSMENT);
   assert.equal(state.internalState.screenState, AppState.LIBRARY);
   assert.equal(state.internalState.assessmentMessages[0]?.text, 'Domanda iniziale');
 });
