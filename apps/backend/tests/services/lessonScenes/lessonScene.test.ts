@@ -187,7 +187,7 @@ describe('lesson scene contract', () => {
     ]);
     const line = (times: (number | undefined)[]) =>
       scene({
-        items: times.map((time, index) => ({
+        items: times.map(time => ({
           detail: '',
           icon: '',
           label: String(time),

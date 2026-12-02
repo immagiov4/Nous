@@ -12,6 +12,7 @@ export type StudioCheck =
   | 'label-placement'
   | 'plot-resolution'
   | 'label-association'
+  | 'camera-framing'
   | 'axis-scale'
   | 'dead-stage';
 

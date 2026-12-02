@@ -849,6 +849,24 @@
   border-radius: 0;
   padding: 0 0 0 16px;
 }
+.lesson-scene .whiteboard-catalog {
+  max-block-size: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: max(0.875rem, 1em);
+}
+.lesson-scene .whiteboard-catalog ul {
+  list-style: disc;
+  padding-inline-start: 1.25em;
+}
+.lesson-scene .whiteboard-catalog li:has(> ul) > span {
+  font-weight: 600;
+}
+.lesson-scene .whiteboard-catalog > ul + ul {
+  border-block-start: 1px solid var(--diagram-rule);
+  margin-block-start: 0.5em;
+  padding-block-start: 0.5em;
+}
 .lesson-scene .claim {
   display: grid;
   gap: 20px;

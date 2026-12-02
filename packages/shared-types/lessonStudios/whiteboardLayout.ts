@@ -270,7 +270,11 @@ export function fillsWhiteboardStage(spec: WhiteboardSpec) {
   );
 }
 
-export function layoutWhiteboard(spec: WhiteboardSpec, { width, height }: Area) {
+export function layoutWhiteboard(
+  spec: WhiteboardSpec,
+  { width, height }: Area,
+  { enlarge = true } = {}
+) {
   const siblings = siblingBoards(spec);
   const columnsByParent = new Map(
     [...siblings].map(([parent, board]) => [parent, forkColumns(board)])
@@ -435,7 +439,7 @@ export function layoutWhiteboard(spec: WhiteboardSpec, { width, height }: Area) 
       availableHeight / occupied.height
     )
   );
-  const scale = fillsWhiteboardStage(spec) ? fitScale : 1;
+  const scale = enlarge && fillsWhiteboardStage(spec) ? fitScale : 1;
   const origin: Point = [
     Math.max(0, (width - occupied.width * scale) / 2),
     Math.max(0, (height - occupied.height * scale) / 2),

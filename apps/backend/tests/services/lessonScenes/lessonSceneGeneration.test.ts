@@ -857,6 +857,10 @@ test.each([
 test.each([
   { names: ['Ada', 'Ivo', 'Eva', 'Ugo'], keepsBoard: true },
   {
+    names: ['Guardia deposito', 'Controllo qualità', 'Distribuzione', 'Spedizioni'],
+    keepsBoard: true,
+  },
+  {
     names: [
       'Guardia del deposito centrale',
       'Addetta al controllo qualità',
@@ -871,7 +875,10 @@ test.each([
     ],
     keepsBoard: false,
   },
-])('requires a larger whiteboard to fit the phone ($keepsBoard)', async ({ names, keepsBoard }) => {
+])('publishes a larger whiteboard only if the wide reader can show it ($keepsBoard)', async ({
+  names,
+  keepsBoard,
+}) => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const [first, second, third, fourth] = names;
   const passage = `Officina e Archivio collaborano. Le postazioni sono ${names.join(', ')}. ${first} invia un modulo a ${second} e ${third} invia una copia a ${fourth}.`;
@@ -931,11 +938,25 @@ test.each([
         },
       },
     });
+    if (names[0] === 'Guardia deposito') {
+      if (
+        result.kind !== 'scene' ||
+        result.scene.type !== 'geometry' ||
+        result.scene.geometryStudio.id !== 'diagram'
+      )
+        throw new Error('Expected the composite whiteboard');
+      const { spec } = result.scene.geometryStudio;
+      const cues = studioReaderCues(result.scene);
+      expect(buildDiagram(spec, diagramViewports.desktop, cues).checks).toEqual([]);
+      expect(buildDiagram(spec, diagramViewports.compactPhoneInline, cues).checks).toContain(
+        'camera-framing'
+      );
+    }
     expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
   } else {
     expect(result).toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
     expect(JSON.parse(generateStructuredOutputMock.mock.calls[2][0].prompt).feedback).toMatchObject(
-      { stage: 'geometry', field: 'compactPhoneInline' }
+      { stage: 'geometry', field: expect.stringMatching(/^desktop/u) }
     );
     expect(whiteboardRoles().slice(1)).toEqual([
       'lesson_whiteboard_extraction',

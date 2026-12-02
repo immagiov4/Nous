@@ -6,7 +6,7 @@ import {
   LessonSceneSchema,
 } from '@shared/playback/lessonScene';
 import type { PlaybackWordAlignment } from '@shared/playback/playbackWordTiming';
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
   guidedPathScene,
@@ -177,6 +177,91 @@ function whiteboardScene() {
     },
   });
 }
+
+async function narrowWhiteboardFallback() {
+  const narration = 'Prima porta NOR: erre uguale zero. Seconda porta NOR: zeta uguale zero.';
+  const scene = LessonSceneSchema.parse({
+    ...whiteboardScene(),
+    narration,
+    studioCues: [
+      { anchor: 'Prima porta NOR' },
+      { anchor: 'erre uguale zero' },
+      { anchor: 'Seconda porta NOR' },
+      { anchor: 'zeta uguale zero' },
+      { anchor: 'zeta uguale zero' },
+      { anchor: 'zeta uguale zero' },
+      { anchor: 'zeta uguale zero' },
+    ],
+    geometryStudio: {
+      id: 'diagram',
+      spec: {
+        kind: 'whiteboard',
+        title: 'Latch',
+        layout: 'row',
+        nodes: [
+          { id: 'nor-one', label: 'NOR 1', shape: 'region' },
+          { id: 'reset', label: 'R = 0', shape: 'box', parent: 'nor-one' },
+          { id: 'nor-two', label: 'NOR 2', shape: 'region' },
+          { id: 'output', label: 'Z = 0', shape: 'box', parent: 'nor-two' },
+        ],
+        links: ['feedback', 'same-feedback', 'bare-feedback'].map(id => ({
+          id,
+          from: 'output',
+          to: 'reset',
+          arrow: true,
+          label: id === 'bare-feedback' ? undefined : 'Retroazione',
+        })),
+        callouts: [],
+        beats: [
+          'nor-one',
+          'reset',
+          'nor-two',
+          'output',
+          'feedback',
+          'same-feedback',
+          'bare-feedback',
+        ].map(target => ({
+          kind: 'reveal',
+          target,
+        })),
+      },
+    },
+  });
+  vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(
+    new DOMRect(0, 0, 118, 52)
+  );
+  const { container, tick } = mount(scene, narration);
+  tick(0);
+  return waitFor(
+    () => {
+      const list = container.querySelector<HTMLElement>('.whiteboard-catalog');
+      if (!list) throw new Error('Expected the saved whiteboard on the narrow stage');
+      return within(list);
+    },
+    { timeout: 5000 }
+  );
+}
+
+test('keeps entity labels in their groups and includes the directed relation in the narrow list', async () => {
+  const list = await narrowWhiteboardFallback();
+  expect(list.getByText('NOR 1').closest('li')).toHaveTextContent('R = 0');
+  expect(list.getByText('NOR 2').closest('li')).toHaveTextContent('Z = 0');
+  expect(list.getByText('Z = 0 → R = 0 · Retroazione')).toBeVisible();
+});
+
+test('lists each entity and relation once when several cues share the same quote', async () => {
+  const list = await narrowWhiteboardFallback();
+  expect(list.getAllByText('Z = 0')).toHaveLength(1);
+  expect(list.getAllByText('Z = 0 → R = 0 · Retroazione')).toHaveLength(1);
+  expect(list.queryByText('Z = 0 → R = 0')).toBeNull();
+});
+
+test('keeps displayed math and omits the spoken cue wording in the narrow list', async () => {
+  const list = await narrowWhiteboardFallback();
+  expect(list.getByText('R = 0')).toBeVisible();
+  expect(list.getByText('Z = 0')).toBeVisible();
+  expect(list.queryByText(/erre uguale|zeta uguale/u)).toBeNull();
+});
 
 test('shows one whiteboard heading in the lesson player before the aligned first reveal', async () => {
   const scene = whiteboardScene();
