@@ -389,6 +389,7 @@ describe('workflow PostgreSQL CI contract', () => {
     const selector = requireStep('Select Workflow PostgreSQL Contract');
 
     expect(checkout.with?.['fetch-depth']).toBe(0);
+    expect(checkout.with?.ref).toBe(`\${{ github.event.pull_request.head.sha || github.sha }}`);
     expect(selector.id).toBe('workflow-postgres');
     expect(selector.if).toBe("github.event_name == 'pull_request'");
     expect(selector.env).toEqual({

@@ -47,12 +47,14 @@ start_and_check_backend() {
     if health=$(curl --fail --silent --max-time 5 "http://$BACKEND_HOST:$BACKEND_PORT/health"); then
       printf '%s' "$health" | node -e '
         const { status, commit } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-        const [expected, candidate] = process.argv.slice(1);
-        // The committed fallback predates release commit reporting.
-        if (status !== "ok" || ((commit || expected === candidate) && commit !== expected)) {
-          throw new Error("Unexpected backend health response");
+        const [expected, allowMissingCommit] = process.argv.slice(1);
+        if (status !== "ok") throw new Error("Unexpected backend health status");
+        if (commit === undefined && allowMissingCommit === "allow-missing-commit") {
+          console.log(`::warning::Committed fallback backend ${expected} reached /health without reporting a commit.`);
+        } else if (commit !== expected) {
+          throw new Error(`Backend /health did not report the expected commit ${expected}`);
         }
-      ' "$commit" "$candidate"
+      ' "$commit" "${3:-}"
       echo "Backend $commit reached HTTP readiness."
       stop_backend
       return
@@ -90,7 +92,11 @@ check_persisted_registry() {
   ' "$@"
 }
 
-start_and_check_backend "$previous" "$release"
+previous_health_mode=
+if [[ -z ${NOUS_PRODUCTION_BASELINE:-} ]]; then
+  previous_health_mode=allow-missing-commit
+fi
+start_and_check_backend "$previous" "$release" "$previous_health_mode"
 echo "Applying migrations for candidate $candidate to the release database"
 bun run supabase:repair-research-reasoning-migration
 bunx supabase db push --db-url "$DATABASE_URL" --yes
