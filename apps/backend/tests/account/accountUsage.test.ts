@@ -27,7 +27,7 @@ describe('account recorded usage', () => {
   test('keeps the recorded total stable when the estimate uses multiple billing groups', () => {
     const groups = [
       { ...group, reportedCostUsd: 0.01, totalReportedCostUsd: 10.05 },
-      { ...group, reportedCostUsd: 10.04, totalReportedCostUsd: 10.05 },
+      { ...group, model: 'example/other', reportedCostUsd: 10.04, totalReportedCostUsd: 10.05 },
     ];
     expect(summarizeAccountUsage(groups, [], null).reportedCostUsd).toBe(10.05);
   });
