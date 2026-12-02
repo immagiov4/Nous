@@ -866,7 +866,11 @@ export async function selectLessonDiagram(input: DiagramRequest) {
     ...(rootedPathCandidate && { rootedPathCandidate }),
   });
   if (claimed.data.studio !== 'none')
-    return { route: 'specialist' as const, studio: claimed.data.studio };
+    return {
+      route: 'specialist' as const,
+      studio: claimed.data.studio,
+      decisionId: input.decisionId,
+    };
 
   const tryImagesFirst = claimed.data.imageFit !== false;
   if (tryImagesFirst) {
