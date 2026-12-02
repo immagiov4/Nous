@@ -13,6 +13,8 @@ export const MIN_WHITEBOARD_STAGE_SHARE = 0.8;
 
 type Arrangement = WhiteboardSpec['layout'];
 type BoardRelations = Pick<WhiteboardSpec, 'nodes' | 'links'>;
+type LinkEnds = Pick<WhiteboardSpec['links'][number], 'from' | 'to'>;
+type SiblingBoard = BoardRelations & { orderingLinks: LinkEnds[] };
 type Area = { width: number; height: number };
 export type DiagramPlacement = Area & {
   at: Point;
@@ -74,14 +76,60 @@ function rowSize(nodes: DiagramPlacement[], gap: number) {
   };
 }
 
+type LayerPosition = { rank: number; slot: number };
+
+function orderLayer(
+  layer: DiagramPlacement[],
+  positions: ReadonlyMap<string, LayerPosition>,
+  neighbours: ReadonlyMap<string, string[]>,
+  direction: number
+) {
+  if (layer.length < 2) return;
+  const movable = layer.flatMap((node, slot) => {
+    const rank = positions.get(node.node.id)?.rank ?? 0;
+    const linked = (neighbours.get(node.node.id) ?? []).flatMap(id => {
+      const position = positions.get(id);
+      return position && (rank - position.rank) * direction > 0 ? [position.slot] : [];
+    });
+    return linked.length ? [{ node, slot, barycenter: sum(linked) / linked.length }] : [];
+  });
+  const sorted = [...movable].sort((a, b) => a.barycenter - b.barycenter);
+  for (const [index, { slot }] of movable.entries()) {
+    const { node } = sorted[index];
+    layer[slot] = node;
+    const position = positions.get(node.node.id);
+    if (position) position.slot = slot;
+  }
+}
+
+// Sugiyama et al. (1981): sweep each way using neighbours' positions in the other layers.
+function orderLayers(layers: DiagramPlacement[][], links: readonly LinkEnds[]) {
+  const positions = new Map(
+    layers.flatMap((layer, rank) =>
+      layer.map((node, slot) => [node.node.id, { rank, slot }] as const)
+    )
+  );
+  const neighbours = new Map<string, string[]>();
+  for (const { from, to } of links) {
+    neighbours.set(from, [...(neighbours.get(from) ?? []), to]);
+    neighbours.set(to, [...(neighbours.get(to) ?? []), from]);
+  }
+  for (const direction of [1, -1]) {
+    for (const layer of direction === 1 ? layers : [...layers].reverse())
+      orderLayer(layer, positions, neighbours, direction);
+  }
+}
+
 function packRows(
   nodes: DiagramPlacement[],
   arrangement: Arrangement,
   width: number,
   gap: number,
-  rowGap: number
+  rowGap: number,
+  orderingLinks: readonly LinkEnds[] = []
 ): Area {
   const rows = rowsFor(nodes, arrangement, width, gap);
+  if (orderingLinks.length) orderLayers(rows, orderingLinks);
   const dimensions = rows.map(row => rowSize(row, gap));
   const totalWidth = Math.max(0, ...dimensions.map(row => row.width));
   let top = 0;
@@ -122,11 +170,12 @@ function pack(
   arrangement: Arrangement,
   width: number,
   gap: number,
-  rowGap: number
+  rowGap: number,
+  orderingLinks: readonly LinkEnds[]
 ) {
   return arrangement === 'radial'
     ? packRadial(nodes, width, gap, rowGap)
-    : packRows(nodes, arrangement, width, gap, rowGap);
+    : packRows(nodes, arrangement, width, gap, rowGap, orderingLinks);
 }
 
 function findForks({ nodes, links }: BoardRelations) {
@@ -249,16 +298,33 @@ function labelVariants(spec: WhiteboardSpec) {
 }
 
 function siblingBoards(spec: WhiteboardSpec) {
-  const boards = new Map<string | undefined, BoardRelations>();
+  const boards = new Map<string | undefined, SiblingBoard>();
   const parentOf = new Map(spec.nodes.map(node => [node.id, node.parent]));
+  const containingLevels = (id: string) => {
+    const levels = new Map<string | undefined, string>();
+    for (let node: string | undefined = id; node; node = parentOf.get(node)) {
+      const parent = parentOf.get(node);
+      if (levels.has(parent)) break;
+      levels.set(parent, node);
+    }
+    return levels;
+  };
   for (const node of spec.nodes) {
-    const siblings = boards.get(node.parent) ?? { nodes: [], links: [] };
+    const siblings = boards.get(node.parent) ?? { nodes: [], links: [], orderingLinks: [] };
     siblings.nodes.push(node);
     boards.set(node.parent, siblings);
   }
   for (const link of spec.links) {
     const parent = parentOf.get(link.from);
     if (parent === parentOf.get(link.to)) boards.get(parent)?.links.push(link);
+    // At the first common level a link between descendants orders their containing boxes.
+    const source = containingLevels(link.from);
+    for (const [parent, to] of containingLevels(link.to)) {
+      const from = source.get(parent);
+      if (!from) continue;
+      if (from !== to) boards.get(parent)?.orderingLinks.push({ from, to });
+      break;
+    }
   }
   return boards;
 }
@@ -323,12 +389,12 @@ export function layoutWhiteboard(
       iconSize,
     };
   }
-  const rootBoard = siblings.get(undefined) ?? { nodes: [], links: [] };
+  const rootBoard = siblings.get(undefined) ?? { nodes: [], links: [], orderingLinks: [] };
   const rootNodes = rootBoard.nodes;
   const availableWidth = width - 2 * GAP;
   const availableHeight = height - 2 * GAP;
   function packFork(
-    board: BoardRelations,
+    board: SiblingBoard,
     fork: string[][],
     glyphSize: number,
     connectorGap = gap,
@@ -360,6 +426,7 @@ export function layoutWhiteboard(
     );
     const byId = new Map(groups.flat().map(node => [node.node.id, node]));
     const roots = board.nodes.flatMap(node => byId.get(node.id) ?? []);
+    orderLayers(groups, board.orderingLinks);
     return { roots, occupied: packColumns(groups, columnGap, GAP) };
   }
   function packChildren(node: WhiteboardNode, available: number, glyphSize: number) {
@@ -373,7 +440,17 @@ export function layoutWhiteboard(
       ? packFork(board, fork, glyphSize, gap, available)
       : (() => {
           const roots = board.nodes.map(child => place(child, available, glyphSize));
-          return { roots, occupied: pack(roots, arrangement, available, gap, gap) };
+          return {
+            roots,
+            occupied: pack(
+              roots,
+              arrangement,
+              available,
+              gap,
+              gap,
+              arrangement !== 'row' ? board.orderingLinks : []
+            ),
+          };
         })();
     const notes = spec.callouts
       .filter(
@@ -403,7 +480,17 @@ export function layoutWhiteboard(
   function packRoots(arrangement: Arrangement, glyphSize: number, columns?: number) {
     const columnWidth = columns ? (availableWidth - (columns - 1) * gap) / columns : availableWidth;
     const roots = rootNodes.map(node => place(node, columnWidth, glyphSize));
-    return { roots, occupied: pack(roots, arrangement, availableWidth, gap, rowGap) };
+    return {
+      roots,
+      occupied: pack(
+        roots,
+        arrangement,
+        availableWidth,
+        gap,
+        rowGap,
+        arrangement !== 'row' ? rootBoard.orderingLinks : []
+      ),
+    };
   }
   const fits = ({ width, height }: Area) => width <= availableWidth && height <= availableHeight;
   function choosePack() {

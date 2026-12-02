@@ -21,6 +21,7 @@ import {
 } from '@shared/lessonStudios/diagramSpec';
 import { findGeometryProblems, GeometryDataSchema } from '@shared/lessonStudios/geometry';
 import { MIN_TEXT_GAP_PX } from '@shared/lessonStudios/layoutValidation';
+import { studioTextShape } from '@shared/lessonStudios/studioTypography';
 import { boxDistance, vectorBounds } from '@shared/lessonStudios/vectorBounds';
 import { vectorPath } from '@shared/lessonStudios/vectorPath';
 import { descendants, type VectorNode } from '@shared/lessonStudios/vectorScene';
@@ -622,6 +623,8 @@ test.each([
     const arrowheads = frame.surface.children.filter(node => node.data.diagramPart === 'arrowhead');
     expect(arrows).toHaveLength(2);
     expect(arrowheads).toHaveLength(2);
+    const tips = arrowheads.map(head => vectorPath(head).getParts()[0]?.end);
+    if (direction === 'in') expect(tips[0]?.y).not.toBe(tips[1]?.y);
     const samples = arrows.map((arrow, index) =>
       [arrow, arrowheads[index]]
         .flatMap(node => vectorPath(node).getParts())
@@ -646,9 +649,11 @@ test.each([
         )
       ).toBe(false);
       const [targetX, targetY] = target.at;
-      const tip = vectorPath(arrowheads[index]).getParts()[0]?.end;
-      expect(tip?.x).toBeCloseTo(targetX, 0);
-      expect(tip?.y).toBeCloseTo(targetY + target.height / 2, 0);
+      const tip = tips[index];
+      if (!tip) throw new Error('Expected the arrow to reach its target');
+      expect(tip.x).toBeCloseTo(targetX, 0);
+      expect(tip.y).toBeGreaterThan(targetY);
+      expect(tip.y).toBeLessThan(targetY + target.height);
       const { left: captionLeft, top: captionTop, right, bottom } = caption.glyphs().bounds;
       const distance = (points: (typeof samples)[number]) =>
         Math.min(
@@ -715,7 +720,7 @@ test('draws a fork with an extra connection between its branches', () => {
   }
 });
 
-test('keeps a visible caption clear of a connection that has yet to appear', () => {
+test('keeps both captions readable when a second connection is revealed between the same boxes', () => {
   const spec = getBoard();
   spec.links[0].label = 'Delivery';
   spec.links.push({ ...spec.links[0], id: 'later', label: 'Review' });
@@ -724,7 +729,117 @@ test('keeps a visible caption clear of a connection that has yet to appear', () 
   expect(early.surface.children.some(node => node.textContent === 'Delivery')).toBe(true);
   expect(early.problems).toEqual([]);
   const late = renderDiagramFrame(spec, phone, spec.beats.length - 1, 1);
-  expect(late.problems).toContain('label-placement');
+  expect(late.problems).toEqual([]);
+  expect(
+    late.surface.children.filter(node => ['Delivery', 'Review'].includes(node.textContent))
+  ).toHaveLength(2);
+});
+
+test('aligns groups in adjacent rows by the links between their children', () => {
+  const regions = ['source-a', 'source-b', 'target-b', 'target-a'];
+  const spec: WhiteboardSpec = {
+    kind: 'whiteboard',
+    title: 'Two transfers',
+    layout: 'grid',
+    nodes: regions.flatMap(id => [
+      { id, label: id, shape: 'region' },
+      { id: `${id}-child`, label: `${id} child`, shape: 'box', parent: id },
+    ]),
+    links: ['a', 'b'].map(id => ({
+      id: `transfer-${id}`,
+      from: `source-${id}-child`,
+      to: `target-${id}-child`,
+      arrow: true,
+    })),
+    callouts: [],
+    beats: [],
+  };
+  spec.beats = [...spec.nodes, ...spec.links].map(({ id }) => ({ kind: 'reveal', target: id }));
+  const frame = renderDiagramFrame(spec, diagramViewports.wideDesktop, spec.beats.length - 1, 1);
+  expect(frame.problems).toEqual([]);
+  expect(frame.surface.children.filter(node => node.data.diagramPart === 'arrow')).toHaveLength(2);
+  expect(frame.crossings).toBe(0);
+});
+
+test('keeps an arrow in place when a link listed before it is revealed later', () => {
+  const spec = getBoard();
+  spec.links.push({ id: 'return', from: 'bruno', to: 'ada', arrow: true });
+  spec.beats.splice(2, 0, { kind: 'reveal', target: 'return' });
+  const viewport = diagramViewports.wideDesktop;
+  const getTip = (index: number) => {
+    const frame = renderDiagramFrame(spec, viewport, index, 1);
+    expect(frame.problems).toEqual([]);
+    const head = frame.surface.children
+      .filter(node => node.data.diagramPart === 'arrowhead')
+      .at(-1);
+    if (!head) throw new Error('Expected the return arrow');
+    return vectorPath(head).getParts()[0]?.end;
+  };
+  expect(getTip(2)).toEqual(getTip(3));
+});
+
+test('keeps the only available slot for a second caption on a narrow board', () => {
+  const caption = 'Pass';
+  const { bounds } = studioTextShape(caption, 'diagram-label', 'middle');
+  const gap = MIN_TEXT_GAP_PX;
+  const corridorHalf = (bounds.right - bounds.left + gap + 20) / 2;
+  const captionHeight = bounds.bottom - bounds.top + gap;
+  const firstShaft = 90;
+  const secondShaft = firstShaft + 9.5 + captionHeight;
+  const viewport = { width: 300, height: secondShaft + 3 + captionHeight };
+  const leftEnd = 150 - corridorHalf;
+  const rightStart = 150 + corridorHalf;
+  const spec: WhiteboardSpec = {
+    kind: 'whiteboard',
+    title: 'Two captions',
+    layout: 'grid',
+    nodes: [
+      { id: 'first-source', label: 'A', shape: 'box' },
+      { id: 'first-target', label: 'B', shape: 'box' },
+      { id: 'second-source', label: 'C', shape: 'box' },
+      { id: 'second-target', label: 'D', shape: 'box' },
+      { id: 'blocker', label: 'E', shape: 'text' },
+      { id: 'margin', label: 'F', shape: 'text' },
+    ],
+    links: ['first', 'second'].map(id => ({
+      id,
+      from: `${id}-source`,
+      to: `${id}-target`,
+      label: caption,
+      arrow: true,
+    })),
+    callouts: [],
+    beats: [],
+  };
+  spec.beats = [...spec.nodes, ...spec.links].map(({ id }) => ({ kind: 'reveal', target: id }));
+  const positions = [
+    { at: [32, firstShaft - 14], width: leftEnd - 32, height: 28 },
+    { at: [rightStart, firstShaft - 14], width: 292 - rightStart, height: 28 },
+    { at: [8, secondShaft - 14], width: leftEnd - 8, height: 28 },
+    { at: [rightStart, secondShaft - 14], width: 292 - rightStart, height: 28 },
+    { at: [leftEnd, 59], width: rightStart - leftEnd, height: 27 },
+    { at: [8, 60], width: 20, height: 27 },
+  ] satisfies Pick<DiagramPlacement, 'at' | 'width' | 'height'>[];
+  const placements = new Map(
+    spec.nodes.map((node, index) => {
+      const position = positions[index];
+      return [
+        node.id,
+        {
+          ...position,
+          node,
+          labels: new Map(),
+          headingHeight: position.height,
+          children: [],
+          scale: 1,
+          iconSize: 0,
+        },
+      ];
+    })
+  );
+  const frame = renderDiagramFrame(spec, viewport, spec.beats.length - 1, 1, {}, placements);
+  expect(frame.problems).toEqual([]);
+  expect(frame.surface.children.filter(node => node.textContent === caption)).toHaveLength(2);
 });
 
 test('draws a connector across its group border while keeping the caption clear', () => {
@@ -935,6 +1050,50 @@ test('reports an intersection only after both crossing arrows appear', () => {
   const late = renderDiagramFrame(spec, viewport, 5, 1, {}, placements);
   expect(early.crossings).toBe(0);
   expect(late.crossings).toBe(1);
+});
+
+test('separates parallel arrows between the same boxes', () => {
+  const from = { left: 12, top: 20, right: 52, bottom: 60 };
+  const to = { left: 112, top: 20, right: 152, bottom: 60 };
+  const options = {
+    stage: { left: 0, top: 0, right: 164, bottom: 80 },
+    obstacles: [],
+    arrow: true,
+    allowOrthogonalDetour: true,
+  };
+  const first = connectorRoute(from, to, { ...options, existing: [] });
+  if (!first) throw new Error('Expected the first arrow');
+  const second = connectorRoute(from, to, { ...options, existing: [first] });
+  expect(second).toEqual([
+    [from.right, expect.any(Number)],
+    [to.left, expect.any(Number)],
+  ]);
+  expect(second?.[0][1]).toBe(second?.[1][1]);
+  expect(second?.[1]).not.toEqual(first[1]);
+});
+
+test('separates incoming arrowheads without crossing their wings', () => {
+  const target = { left: 230, top: 50, right: 290, bottom: 90 };
+  const options = {
+    stage: { left: 0, top: 0, right: 320, bottom: 140 },
+    obstacles: [],
+    arrow: true,
+    allowOrthogonalDetour: true,
+  };
+  const first = connectorRoute({ left: 20, top: 14, right: 80, bottom: 46 }, target, {
+    ...options,
+    existing: [],
+  });
+  if (!first) throw new Error('Expected the first arrow');
+  const head = connectorArrowhead(first);
+  const second = connectorRoute({ left: 20, top: 50, right: 80, bottom: 90 }, target, {
+    ...options,
+    existing: [first],
+    existingArrowheads: [head],
+  });
+  if (!second) throw new Error('Expected the second arrow');
+  expect(second.at(-1)).not.toEqual(first.at(-1));
+  expect(countRouteCrossings([head, connectorArrowhead(second)])).toBe(0);
 });
 
 test('routes around a box that is only in the way of the arrowhead', () => {
