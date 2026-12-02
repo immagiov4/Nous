@@ -4,7 +4,6 @@ import type { Server } from 'node:http';
 import './config/env.js';
 import { closeAccountStore } from './account/accountStore.js';
 import { closeBackendResources } from './backendShutdown.js';
-import { getResolvedGlobalModelConfig } from './config/modelConfig.js';
 import {
   buildBackendServerUrl,
   getBackendServerConfig,
@@ -19,7 +18,6 @@ import {
   startFeedbackOutboxWorker,
   stopFeedbackOutboxWorker,
 } from './services/feedback/feedbackService.js';
-import { loadIconIndex } from './services/lessonScenes/lessonSceneIcons.js';
 import { closeManagedCodexAccountClient } from './services/providers/codexAppServer.js';
 import { closeSpeechPreparationCache } from './services/speech/speechPreparationCache.js';
 import { DEFAULT_TTS_MODEL } from './services/speech/ttsClient.js';
@@ -119,14 +117,6 @@ export async function startBackend(
     console.log(`[Backend] TTS API available at ${backendUrl}/api/tts`);
     console.log(`[Backend] STT API available at ${backendUrl}/api/stt`);
     console.log(`[Backend] OpenRouter TTS default model: ${DEFAULT_TTS_MODEL}`);
-    // Build or load the icon index now, so the first lesson scene does not wait for it.
-    void getResolvedGlobalModelConfig()
-      .then(config => loadIconIndex(config.embeddingModel))
-      .catch(error => {
-        console.error('[Backend] Icon index warm-up failed.', {
-          errorType: error instanceof Error ? error.name : 'UnknownError',
-        });
-      });
   });
 
   server.on('error', (error: NodeJS.ErrnoException) => {

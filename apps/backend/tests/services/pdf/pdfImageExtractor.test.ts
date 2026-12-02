@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { deflateSync } from 'node:zlib';
 import { PDFParse } from 'pdf-parse';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -122,6 +123,30 @@ test.each([
     intrinsicHeight: 160,
     pageNumber: 1,
   });
+});
+
+test('loads the PDF parser only when extracting images from a decoded PDF', () => {
+  const probe = spawnSync(
+    'bun',
+    [
+      '--tsconfig-override',
+      'apps/backend/tsconfig.json',
+      '-e',
+      `
+        import assert from 'node:assert/strict';
+        import { extractPdfImages } from './apps/backend/src/services/pdf/pdfImageExtractor.ts';
+        // PDF.js installs its DOMMatrix polyfill when the parser module loads.
+        assert.equal(typeof globalThis.DOMMatrix, 'undefined', 'PDF parser loaded at import time');
+        await assert.rejects(extractPdfImages('invalid-data-url'));
+        assert.equal(typeof globalThis.DOMMatrix, 'undefined', 'Invalid input loaded the parser');
+        await extractPdfImages((await Bun.stdin.text()).trim());
+        assert.equal(typeof globalThis.DOMMatrix, 'function', 'Extraction did not load the parser');
+      `,
+    ],
+    { encoding: 'utf8', input: buildMinimalPdfDataUrl(), windowsHide: true }
+  );
+  expect(probe.error).toBeUndefined();
+  expect(probe.status, probe.stderr).toBe(0);
 });
 
 test('loads the production PDF.js path and extracts a real minimal PDF', async () => {
