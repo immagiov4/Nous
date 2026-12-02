@@ -66,6 +66,14 @@ Four concurrent real layout-browser proofs at the default four-slot capacity als
 
 CI runs `gate:checks`, Node coverage shards and source-shelf Python coverage in parallel. The `quality-coverage` job requires all three results, merges the Vitest blobs, uploads the combined LCOV and supplies it with the Python and React Hooks reports to SonarQube Cloud. The scanner runs on pushes to `main` and same-repository pull requests and waits for the quality gate against the tested commit.
 
+### Architecture regressions
+
+`bun run check:arch` runs the dependency checks used by `quality:ci`. It reuses each app's dependency graph to check runtime imports between sibling source directories. An import between nested files counts as an edge between the first two directories where their paths diverge. Every directed edge with a return path is tracked, so a new edge within an existing cycle can still fail the check. Test files and imports that disappear during TypeScript compilation are outside the directory rule.
+
+Dependency-cruiser also blocks new runtime imports from web hooks into components and new imports from backend `auth` or `utils` into `workflows`. The two baselines in `config/arch-baselines/` list accepted edges and layer violations. After removing debt, run `bun run refresh:arch:baseline` and include the smaller baseline with the fix. `bun run save:arch:baseline` records all current findings and is intended for an approved change to the baseline.
+
+The directory rule measures new cyclic directory edges reaching CI. The layer rules measure new forbidden imports reaching CI for each named boundary. The trade-off for each rule is time in the static checks job. The command prints each app's module and dependency counts and reports the rule and paths for each blocking edge. A directory error also shows one source import that contributes to the edge.
+
 The `browser-proofs` check requires both browser groups. One verifies production audio, caption rows, playback controls and interview recovery. The other verifies source-preparation motion and playback. Their jobs retain the recovery and source-preparation evidence. The audio, caption and playback control fixtures serve Vite Preview with Node's native HTTP handling. Bun 1.4.0 can leave a queued gzip response incomplete, which shows up as `ERR_STREAM_WRITE_AFTER_END` or a navigation timeout in the job logs. The required `test` check passes only when `quality-coverage` and `browser-proofs` both succeed. Use the producer logs to diagnose a failed, cancelled or skipped job.
 
 Wait for all applicable CI checks and review before merging. Fix or explicitly resolve every new Sonar finding with an owner-visible disposition. A missing or failed SonarCloud result blocks merging; diagnose it in the CI logs and SonarCloud report.
