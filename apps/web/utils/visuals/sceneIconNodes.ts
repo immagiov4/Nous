@@ -11,6 +11,7 @@ export const loadSceneIconNodes = (): Promise<IconNodes> => {
       return loadedNodes;
     })
     .catch((error: unknown) => {
+      loadingNodes = undefined;
       // Icons are decorative: the scene text stays complete without them.
       console.error('Lesson scene icons could not be loaded.', error);
       throw error;

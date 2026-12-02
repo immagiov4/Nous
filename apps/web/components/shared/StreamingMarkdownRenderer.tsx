@@ -115,8 +115,8 @@ const StreamingMarkdownRenderer = ({
   return (
     <MarkdownRenderer
       {...markdownProps}
-      content={committedContent}
-      cacheNormalization={!isStreaming && committedContent === content}
+      content={isStreaming ? committedContent : content}
+      cacheNormalization={!isStreaming}
     />
   );
 };

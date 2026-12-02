@@ -2,10 +2,12 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 
+const { renderMarkdown } = vi.hoisted(() => ({ renderMarkdown: vi.fn() }));
 vi.mock('../../../components/shared/MarkdownRenderer.tsx', () => ({
-  default: ({ content }: { content: string }) => (
-    <div data-testid="markdown-renderer">{content}</div>
-  ),
+  default: (props: { content: string; cacheNormalization: boolean }) => {
+    renderMarkdown(props);
+    return <div data-testid="markdown-renderer">{props.content}</div>;
+  },
 }));
 
 const { default: StreamingMarkdownRenderer } = await import(
@@ -13,6 +15,21 @@ const { default: StreamingMarkdownRenderer } = await import(
 );
 
 describe('StreamingMarkdownRenderer', () => {
+  test('renders only the new markdown when settled content changes', () => {
+    const { rerender } = render(<StreamingMarkdownRenderer content="First answer" />);
+    renderMarkdown.mockClear();
+
+    rerender(<StreamingMarkdownRenderer content="Revised answer" />);
+
+    expect(screen.getByTestId('markdown-renderer')).toHaveTextContent('Revised answer');
+    expect(renderMarkdown).not.toHaveBeenCalledWith(
+      expect.objectContaining({ content: 'First answer' })
+    );
+    expect(renderMarkdown).toHaveBeenCalledWith(
+      expect.objectContaining({ content: 'Revised answer', cacheNormalization: true })
+    );
+  });
+
   test('keeps rendering markdown while batching intermediate streaming updates', () => {
     vi.useFakeTimers();
 

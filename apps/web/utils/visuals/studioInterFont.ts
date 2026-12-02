@@ -3,9 +3,15 @@ import fontUrl from '@shared/lessonStudios/InterVariable.woff2?url';
 let bytes: Uint8Array<ArrayBuffer> | undefined;
 let loading: Promise<Uint8Array<ArrayBuffer>> | undefined;
 
+export function isStudioInterFontLoaded() {
+  return bytes !== undefined;
+}
+
 // Studio entry waits for the asset before synchronous layout and glyph shaping begin.
 export function loadStudioInterFont() {
-  loading ??= fetch(fontUrl, { cache: import.meta.env.PROD ? 'force-cache' : 'default' })
+  loading ??= fetch(fontUrl, {
+    cache: process.env.NODE_ENV === 'production' ? 'force-cache' : 'default',
+  })
     .then(async response => {
       if (!response.ok) throw new Error(`Studio font load failed (${response.status})`);
       bytes = new Uint8Array(await response.arrayBuffer());

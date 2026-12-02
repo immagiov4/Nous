@@ -11,6 +11,7 @@ import { setRenderingLocaleOverride } from '../../../i18n/uiMessages';
 
 const loadStudioFont = vi.hoisted(() => vi.fn(async () => new Uint8Array()));
 vi.mock('../../../components/shared/lessonScene/studios/algorithmRenderer.ts', () => ({
+  isStudioInterFontLoaded: () => false,
   loadStudioInterFont: loadStudioFont,
   algorithmRenderer: (host: HTMLElement) => ({
     render: () => {

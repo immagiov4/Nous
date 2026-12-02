@@ -2,7 +2,7 @@ import { create, type Font } from 'fontkit';
 import type { LayoutBounds } from './layoutValidation';
 import { readStudioInterFont } from './studioInterFont';
 
-export { loadStudioInterFont } from './studioInterFont';
+export { isStudioInterFontLoaded, loadStudioInterFont } from './studioInterFont';
 
 export const STUDIO_INTER_FONT_FAMILY = 'Nous Studio Inter';
 
