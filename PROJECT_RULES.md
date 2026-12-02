@@ -73,8 +73,10 @@ Core Philosophy → Context Before Code → Simplicity → Naming → Single Sou
 
 Use the execution model deliberately:
 
-- For implementation, exploration, review, and documentation, use the latest mid-tier `sol` model available in the active provider's catalog unless the user explicitly requests otherwise. Verify the available model with `orchestrator_capabilities` when selecting it.
-- If the user explicitly requests a large model or explicitly agrees to use one, select the latest available `astra` model from the same catalog.
+- For implementation, exploration, review, and documentation, use the latest mid-tier `sol` model available from the active provider unless the user explicitly requests otherwise.
+- In the T3 orchestrator, verify model availability with `orchestrator_capabilities`. In other harnesses, use the active provider catalog. If the catalog is unavailable, use the harness's configured default `sol` model. If the available `sol` model is still unclear, ask the user.
+- The latest-model rule aims to reduce the share of default task launches that select an older `sol` release when a newer one is available. Model upgrades may increase cost per completed task or 95th-percentile task completion time, or reduce the first-pass success rate on comparable tasks.
+- If the user explicitly requests a large model or explicitly agrees to use one, select the latest available `astra` model from the active provider's catalog.
 - Apply reasoning guidance by the tier of the model actually used, not its name; model lineups change:
   - Mid-tier models: `low` for simple bounded work, such as a small UI change expected to take about 5-10 minutes; `medium` for normal work; `high` for difficult or high-impact work, the maximum unless explicitly authorized otherwise.
   - Large models: `low` for simple bounded work, such as a small UI change expected to take about 5-10 minutes; `medium` for normal work; `high` for difficult or high-impact work, the maximum unless explicitly authorized otherwise.
