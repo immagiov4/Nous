@@ -142,11 +142,36 @@ type AnimatedSceneProps = {
 };
 
 const StudioAnimatedScene = lazy(async () => {
-  const { algorithmRenderer: createStudio } = await import('./studios/algorithmRenderer.ts');
+  const {
+    algorithmRenderer: createStudio,
+    isStudioInterFontLoaded,
+    loadStudioInterFont,
+  } = await import('./studios/algorithmRenderer.ts');
   return {
-    default: (props: AnimatedSceneProps) => (
-      <AnimatedSceneContent {...props} createStudio={createStudio} />
-    ),
+    default: function StudioWithFont(props: AnimatedSceneProps) {
+      const [font, setFont] = useState<'loading' | 'ready' | { error: unknown }>(() =>
+        isStudioInterFontLoaded() ? 'ready' : 'loading'
+      );
+      useEffect(() => {
+        if (font !== 'loading') return;
+        let mounted = true;
+        // A failed asset request must not reject the cached renderer import.
+        void loadStudioInterFont().then(
+          () => {
+            if (mounted) setFont('ready');
+          },
+          (error: unknown) => {
+            if (mounted) setFont({ error });
+          }
+        );
+        return () => {
+          mounted = false;
+        };
+      }, [font]);
+      if (font === 'loading') return <div aria-busy="true" />;
+      if (font !== 'ready') throw font.error;
+      return <AnimatedSceneContent {...props} createStudio={createStudio} />;
+    },
   };
 });
 

@@ -36,7 +36,7 @@ export default async function setup(project: TestProject) {
               const containsRenderer = Object.entries(chunk.modules).some(
                 ([id, module]) =>
                   module.renderedLength > 0 &&
-                  /\/(?:studios\/algorithmRenderer|lessonStudios\/(?:algorithmLayout|functionPlot|graph|graphLayout|plane|planeDraw|trajectories|studioTypography|interVariable))\.ts$/u.test(
+                  /\/(?:studios\/algorithmRenderer|lessonStudios\/(?:algorithmLayout|functionPlot|graph|graphLayout|plane|planeDraw|trajectories|studioTypography)|utils\/visuals\/studioInterFont)\.ts$/u.test(
                     id
                   )
               );

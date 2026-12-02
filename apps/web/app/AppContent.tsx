@@ -11,6 +11,7 @@ import SurfaceErrorBoundary from '../components/shared/SurfaceErrorBoundary.tsx'
 import { ReadingScreenContainer } from '../components/workspace/ReadingScreenContainer.tsx';
 import { useLibraryAssistantChat } from '../hooks/library/useLibraryAssistantChat.ts';
 import { useProjectLibrary } from '../hooks/library/useProjectLibrary.ts';
+import { useWorkspaceControllerState } from '../hooks/workspace/controller/state.ts';
 import { useUiPreferencesPersistence } from '../hooks/workspace/useUiPreferencesPersistence.ts';
 import { useWorkspaceController } from '../hooks/workspace/useWorkspaceController.ts';
 import { useWorkspaceDomain } from '../hooks/workspace/useWorkspaceDomain.ts';
@@ -70,6 +71,7 @@ export const getFeedbackProductReferences = ({
 const AppContent = () => {
   const { appOverlays, notify, requestConfirmation } = useAppDialogs();
   const domain = useWorkspaceDomain();
+  const controllerState = useWorkspaceControllerState();
 
   const projectLibrary = useProjectLibrary({
     domainState: domain.domainState,
@@ -90,6 +92,7 @@ const AppContent = () => {
   );
 
   const readerState = useWorkspaceReaderState({
+    readerActive: controllerState.screenState === AppState.READING,
     projectId: projectLibrary.currentProjectId,
     activeSection: domain.activeSection,
     activeSectionId: domain.activeSectionId,
@@ -116,6 +119,7 @@ const AppContent = () => {
   });
 
   const controller = useWorkspaceController({
+    controllerState,
     domain,
     projectLibrary,
     stopAudio: readerState.ttsPlayer.stopAudio,

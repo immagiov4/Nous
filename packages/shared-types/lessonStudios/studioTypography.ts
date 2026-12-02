@@ -1,6 +1,8 @@
 import { create, type Font } from 'fontkit';
-import { interVariable } from './interVariable';
 import type { LayoutBounds } from './layoutValidation';
+import { readStudioInterFont } from './studioInterFont';
+
+export { isStudioInterFontLoaded, loadStudioInterFont } from './studioInterFont';
 
 export const STUDIO_INTER_FONT_FAMILY = 'Nous Studio Inter';
 
@@ -55,7 +57,7 @@ let inter: Font | undefined;
 function fontAt(weight: number): Font {
   const cached = weights.get(weight);
   if (cached) return cached;
-  inter ??= loadFont(Uint8Array.from(atob(interVariable), char => char.codePointAt(0) ?? 0));
+  inter ??= loadFont(readStudioInterFont());
   const font = inter.getVariation({ wght: weight });
   weights.set(weight, font);
   return font;

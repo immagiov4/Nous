@@ -26,6 +26,7 @@ import { useTtsPlayer } from '../reader/useTtsPlayer.ts';
 import { useTtsTextPicker } from '../reader/useTtsTextPicker.ts';
 
 interface UseWorkspaceReaderStateArgs {
+  readerActive?: boolean;
   projectId?: string | null;
   activeSection: LearningSection | null;
   activeSectionId: string | null;
@@ -45,6 +46,7 @@ const areSettingsSectionsEqual = (
   currentSections.every((sectionId, index) => sectionId === nextSections[index]);
 
 export const useWorkspaceReaderState = ({
+  readerActive,
   projectId,
   activeSection,
   activeSectionId,
@@ -90,6 +92,7 @@ export const useWorkspaceReaderState = ({
     sectionContent,
   });
   const ttsPlayer = useTtsPlayer({
+    readerActive,
     projectId,
     contentBlocks: activeSection?.contentBlocks,
     activeSectionId,

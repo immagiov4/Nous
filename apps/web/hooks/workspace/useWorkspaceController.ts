@@ -6,7 +6,6 @@ import {
 } from '../../services/workspace/workflow.ts';
 import { createAssessmentSessionState } from './controller/assessmentSession.ts';
 import { createWorkspaceController as createWorkspaceControllerImpl } from './controller/createWorkspaceController.ts';
-import { useWorkspaceControllerState } from './controller/state.ts';
 import type { UseWorkspaceControllerArgs } from './controller/types.ts';
 
 export { createWorkspaceController } from './controller/createWorkspaceController.ts';
@@ -17,12 +16,12 @@ export type {
 } from './controller/types.ts';
 
 export const useWorkspaceController = ({
+  controllerState,
   domain,
   openRouter,
   projectLibrary,
   stopAudio,
 }: UseWorkspaceControllerArgs) => {
-  const controllerState = useWorkspaceControllerState();
   const [assessmentSession] = useState(createAssessmentSessionState);
   const commands = createWorkspaceControllerImpl({
     assessmentSession,

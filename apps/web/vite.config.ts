@@ -58,6 +58,8 @@ export default defineConfig(({ mode }) => {
         'decode-named-character-reference': markdownEntityDecoderPath,
         '@': path.resolve(__dirname, '.'),
         '@shared': path.resolve(repoRoot, 'packages/shared-types'),
+        // Server-side layout reads the same binary from disk.
+        './studioInterFont': path.resolve(__dirname, 'utils/visuals/studioInterFont.ts'),
         // The package exports only SVG files; the outline path data is loaded lazily by scenes.
         '@tabler-icon-nodes': path.resolve(
           rootNodeModules,

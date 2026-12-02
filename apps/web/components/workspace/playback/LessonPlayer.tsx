@@ -203,9 +203,11 @@ export default function LessonPlayer({
     return { ready, markMounted };
   });
   const [diagramCache] = useState<MermaidRenderCache>(() => new Map());
+  const diagramWarmup = useRef<ReturnType<typeof prewarmPlaybackMermaid> | null>(null);
   useEffect(() => {
-    if (initialBlocks.length) prewarmPlaybackMermaid();
-  }, [initialBlocks.length]);
+    const { scenes, codes } = playbackDiagramSources(initialBlocks, savedVisuals);
+    diagramWarmup.current = scenes.length || codes.size ? prewarmPlaybackMermaid() : null;
+  }, [initialBlocks, savedVisuals]);
   const visualInputs = useRef({
     visuals: content.activeSectionGeneratedVisualsById,
     isDarkMode: content.isDarkMode,
@@ -220,12 +222,14 @@ export default function LessonPlayer({
     async (blocks: readonly LessonPlaybackBlock[], signal: AbortSignal) => {
       signal.throwIfAborted();
       // Progressive preparation can introduce a diagram absent from the starting snapshot.
-      const warmup = prewarmPlaybackMermaid();
-      await waitForPlaybackCancellation(warmup.wait, signal);
-      // An overdue optional drawing still owns the queue. The mounted visual can wait for it.
-      if (!warmup.canPrepare()) return;
       const { scenes, codes } = playbackDiagramSources(blocks, visualInputs.current.visuals);
       if (!scenes.length && !codes.size) return;
+      // Draw a newly prepared diagram directly so a synthetic probe cannot block it.
+      const warmup = diagramWarmup.current;
+      if (warmup) {
+        await waitForPlaybackCancellation(warmup.wait, signal);
+        if (!warmup.canPrepare()) return;
+      }
       await waitForPlaybackCancellation(dialogMounted.ready, signal);
       const parent = dialogRef.current?.querySelector<HTMLElement>('.lesson-player-stage');
       if (!parent) throw new Error('Playback stage must be mounted before preparing diagrams');

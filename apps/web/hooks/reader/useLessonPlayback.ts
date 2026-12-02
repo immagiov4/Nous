@@ -37,7 +37,6 @@ import {
   waitForPlaybackCancellation,
 } from '../../utils/reader/lessonPlaybackBuffer.ts';
 import { tracePlayback } from '../../utils/reader/playbackTrace.ts';
-import { loadSceneIconNodes } from '../../utils/visuals/sceneIconNodes.ts';
 
 type Playback = { lessonKey: string; blocks: readonly LessonPlaybackBlock[] };
 type PreparedPlayback = {
@@ -902,10 +901,6 @@ export function useLessonPlayback({
       audio.pause();
       loadedVoice.current = null;
       try {
-        void loadSceneIconNodes().catch(error => {
-          // Decorative paths can fail while the complete scene text remains available.
-          console.error('Lesson scene icons could not be loaded.', error);
-        });
         const playback = await loadPlayback(signal);
         signal.throwIfAborted();
         setLessonKey(playback.lessonKey);

@@ -282,55 +282,36 @@ const sceneBlocks = blocks.map(block => ({
   },
 }));
 
-test('starts text-only playback while scene paths remain pending', async () => {
-  vi.mocked(loadSceneIconNodes).mockReturnValueOnce(new Promise(() => {}));
+test('starts text-only playback without requesting scene icon paths', async () => {
   const { result } = renderHook(() => useLessonPlayback(target));
   act(() => {
     void result.current.play();
   });
   await waitFor(() => expect(audio.start).toHaveBeenCalledOnce());
   expect(result.current.loading).toBe(false);
+  expect(loadSceneIconNodes).not.toHaveBeenCalled();
 });
 
-test('starts narration while scene paths and visual drawing are pending', async () => {
+test('starts narration while visual drawing is pending', async () => {
   vi.mocked(prepareLessonPlayback).mockImplementation(async request => ({
     block: sceneBlocks[Number(request.blockId)],
     voice: 'Kore',
     model: 'tts',
   }));
-  const paths = deferred<Awaited<ReturnType<typeof loadSceneIconNodes>>>();
   const drawing = deferred<void>();
   const prepareVisuals = vi.fn(() => drawing.promise);
-  vi.mocked(loadSceneIconNodes).mockReturnValueOnce(paths.promise);
   const { result } = renderHook(() => useLessonPlayback({ ...target, prepareVisuals }));
-  expect(loadSceneIconNodes).not.toHaveBeenCalled();
   act(() => {
     void result.current.play();
   });
   try {
-    await waitFor(() => expect(loadSceneIconNodes).toHaveBeenCalled());
     await waitFor(() => expect(prepareVisuals).toHaveBeenCalled());
     await waitFor(() => expect(audio.start).toHaveBeenCalledOnce());
     expect(result.current.loading).toBe(false);
   } finally {
     await act(async () => {
-      paths.resolve({});
       drawing.resolve();
     });
-  }
-});
-
-test('keeps complete scene text and audio available when decorative paths fail', async () => {
-  vi.mocked(loadSceneIconNodes).mockRejectedValueOnce(new Error('Asset unavailable'));
-  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-  try {
-    const { result } = renderHook(() => useLessonPlayback(target));
-    await act(async () => result.current.play());
-    expect(audio.start).toHaveBeenCalledOnce();
-    expect(result.current.failed).toBe(false);
-    expect(logged).toHaveBeenCalledOnce();
-  } finally {
-    logged.mockRestore();
   }
 });
 

@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import MarkdownRenderer from '../../../components/shared/MarkdownRenderer.tsx';
 import SectionAnnotationProjectionFeedback from '../../../components/shared/SectionAnnotationProjectionFeedback.tsx';
+import StreamingMarkdownRenderer from '../../../components/shared/StreamingMarkdownRenderer.tsx';
 import { resolveProjectDocumentImage } from '../../../services/projects/assets/projectDocumentImageResolver.ts';
 import { materializeSectionAnnotationMarks } from '../../../utils/learning/sectionAnnotationAnchors.ts';
 import {
@@ -14,6 +15,26 @@ import {
   applySectionAnnotation,
   removeSectionAnnotation,
 } from '../../../utils/learning/sectionAnnotations.ts';
+import { normalizeMarkdownForRendering } from '../../../utils/markdown/render.ts';
+
+vi.mock('../../../utils/markdown/render.ts', async original => {
+  const module = await original<typeof import('../../../utils/markdown/render.ts')>();
+  return { ...module, normalizeMarkdownForRendering: vi.fn(module.normalizeMarkdownForRendering) };
+});
+
+test('keeps a completed lesson cached through more than 80 streaming prefixes', () => {
+  const lesson = 'A finished lesson with **bold text**.';
+  render(<MarkdownRenderer content={lesson} />).unmount();
+  vi.mocked(normalizeMarkdownForRendering).mockClear();
+  let prefix = 'A streaming response.';
+  for (let index = 0; index < 81; index++) {
+    prefix += ' More text.';
+    render(<StreamingMarkdownRenderer content={prefix} isStreaming />).unmount();
+  }
+  render(<MarkdownRenderer content={lesson} />);
+  expect(screen.getByText('bold text')).toBeInTheDocument();
+  expect(normalizeMarkdownForRendering).not.toHaveBeenCalledWith(lesson);
+});
 
 vi.mock(
   '../../../services/projects/assets/projectDocumentImageResolver.ts',
