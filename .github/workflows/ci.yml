@@ -33,19 +33,21 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
-    needs: [quality-coverage, browser-proofs]
+    needs: [quality-coverage, browser-proofs, supabase-contract]
     if: always()
 
     steps:
-      - name: Require quality coverage and browser proofs
+      - name: Require quality, browser and Supabase checks
         env:
           QUALITY_RESULT: ${{ needs.quality-coverage.result }}
           BROWSER_RESULT: ${{ needs.browser-proofs.result }}
+          SUPABASE_RESULT: ${{ needs.supabase-contract.result }}
         shell: node {0}
         run: |
           console.log(`quality-coverage: ${process.env.QUALITY_RESULT}`);
           console.log(`browser-proofs: ${process.env.BROWSER_RESULT}`);
-          process.exit(process.env.QUALITY_RESULT === 'success' && process.env.BROWSER_RESULT === 'success' ? 0 : 1);
+          console.log(`supabase-contract: ${process.env.SUPABASE_RESULT}`);
+          process.exit([process.env.QUALITY_RESULT, process.env.BROWSER_RESULT, process.env.SUPABASE_RESULT].every(result => result === 'success') ? 0 : 1);
 
   static-checks:
     runs-on: ubuntu-latest
@@ -469,6 +471,11 @@ jobs:
       - name: Require persisted application values to pass
         if: ${{ !cancelled() && steps.persisted-values.outcome == 'failure' }}
         run: exit 1
+
+      - name: Start backend across the previous-production upgrade
+        env:
+          SUPABASE_AUTH_SMTP_PASS: ci-placeholder-not-used
+        run: bash scripts/deployment/verify-production-upgrade.sh
 
       - name: Stop Local Supabase
         if: always()
