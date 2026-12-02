@@ -221,9 +221,8 @@ export const createLessonPlaybackWorkflow = (
     inputSchema: resultSchema,
     outputSchema: resultSchema,
     run: async ({ input, services }) => {
-      if (input.target.visualOnly) return input;
       try {
-        await services.queueRecordingAlignment?.(input);
+        if (!input.target.visualOnly) await services.queueRecordingAlignment?.(input);
       } catch (error) {
         console.warn('[recording-alignment] Could not queue new recording.', error);
       }

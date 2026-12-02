@@ -1148,10 +1148,15 @@ function precedingFormulaGroup(
   offset: number,
   analysis: MarkdownAnalysis
 ): string[] {
-  const heading = analysis.headings.filter(range => range.start <= offset).at(-1);
-  const preceding = analysis.math.filter(
-    range => range.end <= offset && range.start >= (heading?.end ?? 0)
-  );
+  let headingEnd = 0;
+  for (let index = analysis.headings.length - 1; index >= 0; index--) {
+    const heading = analysis.headings[index];
+    if (heading.start <= offset) {
+      headingEnd = heading.end;
+      break;
+    }
+  }
+  const preceding = analysis.math.filter(range => range.end <= offset && range.start >= headingEnd);
   const last =
     preceding.filter(range => isDisplayFormula(markdown.slice(range.start, range.end))).at(-1) ??
     preceding.at(-1);
