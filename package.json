@@ -40,7 +40,7 @@
     "check:biome": "biome check .",
     "check:arch": "bun scripts/quality/check-arch.ts",
     "save:arch:baseline": "bun scripts/quality/check-arch.ts --save-baseline",
-    "refresh:arch:baseline": "bun run check:arch && bun run save:arch:baseline",
+    "refresh:arch:baseline": "bun scripts/quality/check-arch.ts --refresh-baseline",
     "check:depcruise": "bun run check:arch",
     "check:eslint-react-hooks": "bun run scripts/quality/run-eslint-react-hooks.ts",
     "check:eslint-sonar": "bun run scripts/quality/run-eslint-sonar.ts",

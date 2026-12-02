@@ -1,3 +1,7 @@
+const { basename } = require('node:path');
+
+const app = basename(process.cwd());
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -48,21 +52,29 @@ module.exports = {
         path: '(^|/)apps/web/',
       },
     },
-    {
-      name: 'arch-no-hook-to-ui-runtime',
-      severity: 'error',
-      from: { path: '^hooks/' },
-      to: {
-        path: '^components/',
-        dependencyTypesNot: ['type-only', 'type-import', 'pre-compilation-only'],
-      },
-    },
-    {
-      name: 'arch-no-auth-or-utils-to-workflows',
-      severity: 'error',
-      from: { path: '^src/(auth|utils)/' },
-      to: { path: '^src/workflows/' },
-    },
+    ...(app === 'web'
+      ? [
+          {
+            name: 'arch-no-hook-to-ui-runtime',
+            severity: 'error',
+            from: { path: '^hooks/' },
+            to: {
+              path: '^components/',
+              dependencyTypesNot: ['type-only', 'type-import', 'pre-compilation-only'],
+            },
+          },
+        ]
+      : []),
+    ...(app === 'backend'
+      ? [
+          {
+            name: 'arch-no-auth-or-utils-to-workflows',
+            severity: 'error',
+            from: { path: '^src/(auth|utils)/' },
+            to: { path: '^src/workflows/' },
+          },
+        ]
+      : []),
   ],
   options: {
     exclude: '(^|/)(vite|vitest)\\.config\\.ts$',
