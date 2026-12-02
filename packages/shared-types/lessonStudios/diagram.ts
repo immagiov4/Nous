@@ -65,6 +65,29 @@ type PreparedDiagram = {
       };
 };
 
+function whiteboardFrames(
+  spec: Extract<DiagramSpec, { kind: 'whiteboard' }>,
+  viewport: StudioViewport,
+  icons: DiagramIconNodes,
+  { enlarge, progress }: { enlarge: boolean; progress: number }
+) {
+  const render = (useForkColumns: boolean) => {
+    const placements = layoutWhiteboard(spec, viewport, { enlarge, useForkColumns });
+    return spec.beats.map((_, index) =>
+      renderWhiteboardFrame(spec, viewport, index, progress, icons, placements)
+    );
+  };
+  const fits = (frames: ReturnType<typeof render>) =>
+    frames.every(frame =>
+      frame.problems.every(problem => !enlarge && problem === 'stage-coverage')
+    );
+  const preferred = render(true);
+  if (spec.layout !== 'column' || fits(preferred)) return preferred;
+  // Saved column boards using fork columns keep their verified arrangement at this size.
+  const column = render(false);
+  return fits(column) ? column : preferred;
+}
+
 function fitWhiteboardOverview(
   spec: Extract<DiagramSpec, { kind: 'whiteboard' }>,
   viewport: StudioViewport,
@@ -72,10 +95,7 @@ function fitWhiteboardOverview(
 ): PreparedDiagram | undefined {
   for (const reference of wideCanvases) {
     if (reference.width === viewport.width && reference.height === viewport.height) continue;
-    const placements = layoutWhiteboard(spec, reference);
-    const frames = spec.beats.map((_, index) =>
-      renderWhiteboardFrame(spec, reference, index, 1, icons, placements)
-    );
+    const frames = whiteboardFrames(spec, reference, icons, { enlarge: true, progress: 1 });
     if (frames.some(frame => frame.problems.length)) continue;
     const pad = MIN_TEXT_GAP_PX;
     const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
@@ -122,10 +142,10 @@ function prepareDiagram(
   cues: readonly number[],
   cameraCache: Map<StudioViewport, ReturnType<typeof renderWhiteboardFrame>[]> | null = new Map()
 ): PreparedDiagram {
-  const placements = spec.kind === 'whiteboard' ? layoutWhiteboard(spec, viewport) : undefined;
-  const frames = spec.beats.map((_, index) =>
-    renderDiagramFrame(spec, viewport, index, 0, icons, placements)
-  );
+  const frames =
+    spec.kind === 'whiteboard'
+      ? whiteboardFrames(spec, viewport, icons, { enlarge: true, progress: 0 })
+      : spec.beats.map((_, index) => renderWhiteboardDrawing(spec, viewport, index, 0, icons));
   const problems = [...new Set(frames.flatMap(frame => frame.problems))];
   if (!problems.length || spec.kind === 'drawing' || !cameraCache) return { frames, problems };
   if (viewport.width >= wideWidth && viewport.height >= wideHeight)
@@ -134,10 +154,7 @@ function prepareDiagram(
     if (canvas.width < viewport.width || canvas.height < viewport.height) continue;
     let cameraFrames = cameraCache.get(canvas);
     if (!cameraFrames) {
-      const compact = layoutWhiteboard(spec, canvas, { enlarge: false });
-      cameraFrames = spec.beats.map((_, index) =>
-        renderWhiteboardFrame(spec, canvas, index, 0, icons, compact)
-      );
+      cameraFrames = whiteboardFrames(spec, canvas, icons, { enlarge: false, progress: 0 });
       cameraCache.set(canvas, cameraFrames);
     }
     if (cameraFrames.some(frame => frame.problems.some(problem => problem !== 'stage-coverage')))

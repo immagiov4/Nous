@@ -11,20 +11,17 @@ import { type WhiteboardDraft, WhiteboardDraftSchema, type WhiteboardSpec } from
 type Nodes = ReadonlyMap<string, WhiteboardSpec['nodes'][number]>;
 const spokenLabel = (value: string) => normalizeDiagramText(value).normalize('NFKC').toLowerCase();
 
-function distinctSpeakers(spec: WhiteboardSpec) {
+export function repeatedWhiteboardLabel<T extends { id: string; label: string }>(
+  nodes: readonly T[]
+) {
   const labels = new Map<string, string>();
-  const names = [
-    ...spec.nodes.map(node => ({ id: node.id, label: node.label })),
-    ...spec.beats.flatMap(beat =>
-      beat.kind === 'replace' ? [{ id: beat.target, label: beat.label }] : []
-    ),
-  ];
-  return names.every(({ id, label }) => {
+  for (const node of nodes) {
+    const { id, label } = node;
     const name = spokenLabel(label);
     const earlier = labels.get(name);
+    if (earlier !== undefined && earlier !== id) return node;
     labels.set(name, id);
-    return earlier === undefined || earlier === id;
-  });
+  }
 }
 
 function validParent(node: WhiteboardSpec['nodes'][number], nodes: Nodes) {
@@ -65,7 +62,14 @@ function validSequence(spec: WhiteboardSpec, dependencies: ReadonlyMap<string, r
 export function isPlayableWhiteboard(spec: WhiteboardSpec) {
   const nodes = new Map(spec.nodes.map(node => [node.id, node]));
   const links = new Set(spec.links.map(link => link.id));
-  if (!distinctSpeakers(spec) || spec.nodes.some(node => !validParent(node, nodes))) return false;
+  const repeatedLabel = repeatedWhiteboardLabel([
+    ...spec.nodes,
+    ...spec.beats.flatMap(beat =>
+      beat.kind === 'replace' ? [{ id: beat.target, label: beat.label }] : []
+    ),
+  ]);
+  if (repeatedLabel !== undefined || spec.nodes.some(node => !validParent(node, nodes)))
+    return false;
   if (
     spec.links.some(link => link.from === link.to || !nodes.has(link.from) || !nodes.has(link.to))
   )

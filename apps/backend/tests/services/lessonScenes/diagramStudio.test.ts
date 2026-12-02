@@ -831,6 +831,27 @@ test('gives a migration caption room beside the nested source region at desktop 
   expect(boxDistance(chip, region)).toBeGreaterThanOrEqual(MIN_TEXT_GAP_PX);
 });
 
+test('keeps a forked board readable when its saved column fits and fork columns do not', () => {
+  const spec = getBoard();
+  spec.layout = 'column';
+  spec.nodes = [
+    { id: 'plan', label: 'Produktionsplanung', shape: 'box' },
+    { id: 'store', label: 'Lagerbestandsführung', shape: 'box' },
+    { id: 'deliver', label: 'Auslieferungsplanung', shape: 'box' },
+  ];
+  spec.links = [
+    { id: 'reserve', from: 'plan', to: 'store', arrow: true },
+    { id: 'ship', from: 'plan', to: 'deliver', arrow: true },
+  ];
+  spec.beats = [...spec.nodes, ...spec.links].map(({ id }) => ({ kind: 'reveal', target: id }));
+  const viewport = { width: 250, height: 525 };
+  const cues = spec.beats.map((_, index) => index * 1000);
+  const board = buildDiagram(spec, viewport, cues);
+  expect(board.checks).toEqual([]);
+  board.seek(spec.beats.length, true);
+  expect(board.surface.children.filter(node => node.data.diagramPart === 'arrow')).toHaveLength(2);
+});
+
 test('preserves a checked cross-group route when the widest stage cannot pack it directly', () => {
   const spec = getBoard();
   spec.layout = 'grid';
@@ -935,6 +956,48 @@ test('routes around a box that is only in the way of the arrowhead', () => {
   expect(routeTouchesBox(detour, blocker, 2)).toBe(false);
   expect(routeTouchesBox(connectorArrowhead(detour), blocker, 2)).toBe(false);
   expect(connectorArrowhead(detour)[1]).toEqual([to.left, 50]);
+});
+
+test('routes through the open axis when the facing sides of two boxes are blocked', () => {
+  const from = { left: 20, top: 80, right: 100, bottom: 130 };
+  const to = { left: 180, top: 200, right: 260, bottom: 250 };
+  const blocker = { left: 102, top: 80, right: 125, bottom: 133 };
+  const route = connectorRoute(from, to, {
+    stage: { left: 0, top: 0, right: 280, bottom: 270 },
+    obstacles: [blocker],
+    existing: [],
+    arrow: true,
+  });
+  if (!route) throw new Error('Expected the connector to use the open vertical sides');
+  expect(route[0][1]).toBe(from.bottom);
+  expect(route.at(-1)?.[1]).toBe(to.top);
+  expect(routeTouchesBox(route, blocker, 0)).toBe(false);
+  expect(routeTouchesBox(connectorArrowhead(route), blocker, 0)).toBe(false);
+});
+
+test('winds an arrow between obstacles attached to opposite stage edges', () => {
+  const from = { left: 20, top: 100, right: 80, bottom: 140 };
+  const to = { left: 280, top: 100, right: 340, bottom: 140 };
+  const obstacles = [
+    { left: 110, top: 0, right: 160, bottom: 145 },
+    { left: 200, top: 75, right: 245, bottom: 220 },
+  ];
+  const route = connectorRoute(from, to, {
+    stage: { left: 0, top: 0, right: 360, bottom: 220 },
+    obstacles,
+    existing: [],
+    arrow: true,
+    allowOrthogonalDetour: true,
+  });
+  if (!route) throw new Error('Expected the connector to follow the open corridor');
+  for (const obstacle of obstacles) {
+    expect(routeTouchesBox(route, obstacle, 2)).toBe(false);
+    expect(routeTouchesBox(connectorArrowhead(route), obstacle, 2)).toBe(false);
+  }
+  const [x, y] = route.at(-1) ?? [];
+  expect(x === to.left || x === to.right || y === to.top || y === to.bottom).toBe(true);
+  const [wing, tip] = connectorArrowhead(route);
+  expect(Math.hypot(wing[0] - tip[0], wing[1] - tip[1])).toBeCloseTo(MIN_TEXT_GAP_PX);
 });
 
 test('draws a sketched connector with its endpoints anchored to the boxes', () => {

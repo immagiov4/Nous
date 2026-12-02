@@ -8,6 +8,7 @@ import { type DiagramSpec, isPlayableDiagram } from '@shared/lessonStudios/diagr
 import { NEUTRAL_DIAGRAM_ICON } from '@shared/lessonStudios/geometryStudioSpec';
 import { WhiteboardDrawingSpecSchema } from '@shared/lessonStudios/whiteboardDrawingSpec';
 import { preferredWhiteboardLayout } from '@shared/lessonStudios/whiteboardLayout';
+import { repeatedWhiteboardLabel } from '@shared/lessonStudios/whiteboardPlan';
 import type { WhiteboardSpec } from '@shared/lessonStudios/whiteboardSpec';
 import { whiteboardHasDeadStage } from '@shared/lessonStudios/whiteboardTiming';
 import {
@@ -147,9 +148,9 @@ const compositeWhiteboardGuide = [
   'Use an existing form whenever it can convey the same point: flowchart for a simple flow, a two-way decision, a single fork or convergence, or a simple loop; guided path or stack for steps; tree for a hierarchy; comparison or matrix for attributes. This applies even when the branch or convergence shows a real relationship. Preserve specialist and image routing.',
 ].join(' ');
 
-const visualValueReviewGuide = `Judge addsMeaning independently of factual support. Identify the central teaching point and apply these criteria to the actual drawing. ${compositeWhiteboardGuide} Set addsMeaning to false if a sentence or an existing form communicates the same point equally well. Consider only relationships and group memberships actually visible in the drawing. For example, two records with separate lists of attributes and a bare association between their headings are still a comparison plus a sentence about the association. Nested attributes and more labels do not change that verdict when their membership does not explain the association.`;
+const visualValueReviewGuide = `Judge addsMeaning independently of factual support. Identify the central teaching point and apply these criteria to the actual drawing. ${compositeWhiteboardGuide} Set addsMeaning to false if a sentence or an existing form communicates the same point equally well. Consider only relationships and group memberships actually visible in the drawing. For example, two records with separate lists of attributes and a bare association between their headings are still a comparison plus a sentence about the association. Nested attributes and more labels do not change that verdict when their membership does not explain the association. A single group listing files and workers, with an external scheduler connected to the workers by a "manages" arrow, is still a list plus one sentence. Give addsMeaning false when the grouping provides background but does not help explain the relationship.`;
 
-const visualValueGuide = `${compositeWhiteboardGuide} For a composite whiteboard, draw the necessary entities and relationships, up to ${MAX_COMPOSITE_BOARD_ENTITIES} entities including the group boxes. Use the shortest accurate labels and captions that make sense on a phone. Preserve distinct groups and cross-group flows when the teaching point needs them. Keep containment shallow where the extra boundary adds no meaning. On a layout repair, shorten captions, omit icons and remove incidental material while retaining each part of the mechanism. If the combined mechanism still cannot fit, use another route. Return route other: existing-form when a catalog visual works equally well, list-or-comparison for plain lists, steps or comparisons, no-visual-value when a sentence works equally well and no visual helps, and unsupported when useful structure cannot be drawn faithfully.`;
+const visualValueGuide = `${compositeWhiteboardGuide} Before choosing an existing form, consider what the learner needs to see together: which group each part belongs to, which part sends or receives each connection, and what the boundaries explain about that connection. For a composite whiteboard, draw the necessary entities and relationships, up to ${MAX_COMPOSITE_BOARD_ENTITIES} entities including the group boxes. Plan the full board for a wide reader and keep labels precise and concise. Keep containment shallow where the extra boundary adds no meaning. On a layout repair, shorten captions, omit icons and remove incidental material while retaining each part of the mechanism. If the combined mechanism still cannot fit, use another route. Return route other: existing-form when a catalog visual works equally well, list-or-comparison for plain lists, steps or comparisons, no-visual-value when a sentence works equally well and no visual helps, and unsupported when useful structure cannot be drawn faithfully.`;
 
 type DiagramRequest = {
   section: string;
@@ -540,11 +541,13 @@ async function chooseDiagramIcons(input: DiagramRequest, spec: ProposedScene['sp
   return icons;
 }
 
-function layoutChoices(spec: DiagramSpec): DiagramSpec[] {
+function layoutChoices(spec: DiagramSpec, allowColumnFallback: boolean): DiagramSpec[] {
   if (spec.kind === 'drawing') return [spec];
   const preferred = preferredWhiteboardLayout(spec);
-  if (preferred === 'two-sides') return [{ ...spec, layout: preferred }];
-  return [...new Set([preferred, 'column', 'grid'] as const)].map(layout => ({ ...spec, layout }));
+  const layouts: WhiteboardSpec['layout'][] = [preferred];
+  if (preferred !== 'two-sides' || allowColumnFallback) layouts.push('column');
+  if (preferred !== 'two-sides' && preferred !== 'grid') layouts.push('grid');
+  return layouts.map(layout => ({ ...spec, layout }));
 }
 
 function checkCandidateLayout(
@@ -683,6 +686,28 @@ function whiteboardStructureDecline(
   return requireWhiteboardValue ? { decline: 'existing-form' } : undefined;
 }
 
+function proposalFeedback(
+  planned: ProposedScene,
+  spec: ProposedScene['spec'],
+  section: string
+): Feedback | undefined {
+  const fields = displayFields(spec);
+  const invalid =
+    firstMissingValue(fields, section) ??
+    firstInvalidIdentifier(fields, section, planned.identifiers ?? []);
+  if (invalid) return invalid;
+  if (spec.kind !== 'whiteboard' || planned.spec.kind !== 'whiteboard') return;
+  const repeated = repeatedWhiteboardLabel(spec.entities);
+  if (repeated === undefined) return;
+  const index = planned.spec.entities.indexOf(repeated);
+  return {
+    stage: 'repeated-label',
+    field: `entities.${index}.label`,
+    reason:
+      'Give each entity a distinct display label. Use its named group to distinguish repeated labels.',
+  };
+}
+
 async function compileNarratedSpec(
   input: DiagramRequest,
   planned: ProposedScene,
@@ -697,10 +722,7 @@ async function compileNarratedSpec(
     proposed.kind === 'whiteboard'
       ? { ...proposed, entities: proposed.entities.filter(node => referenced?.has(node.id)) }
       : proposed;
-  const fields = displayFields(proposalSpec);
-  const invalid =
-    firstMissingValue(fields, section) ??
-    firstInvalidIdentifier(fields, section, planned.identifiers ?? []);
+  const invalid = proposalFeedback(planned, proposalSpec, section);
   if (invalid) return { feedback: invalid };
   const compiled = await compileSpec(input, proposalSpec);
   if ('feedback' in compiled) return compiled;
@@ -753,7 +775,7 @@ async function compile(
   if ('feedback' in compiled || 'decline' in compiled) return compiled;
   const { spec, studioCues } = compiled;
   let failedLayout: Feedback | undefined;
-  for (const candidate of layoutChoices(spec)) {
+  for (const candidate of layoutChoices(spec, input.requireWhiteboardValue === true)) {
     const scene: GeometryLessonScene = {
       type: 'geometry',
       geometryStudio: { id: 'diagram', spec: candidate },
