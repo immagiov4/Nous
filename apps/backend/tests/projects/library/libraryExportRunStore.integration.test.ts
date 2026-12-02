@@ -45,6 +45,46 @@ describe.skipIf(!shouldRun)('PostgresLibraryExportRunStore integration', () => {
     await sql.end({ timeout: 5 });
   });
 
+  test('keeps progress exact when checkpoints are retried and replaced', async () => {
+    if (!sql) throw new Error('Library export integration database is required.');
+    const store = new PostgresLibraryExportRunStore(databaseUrl, sql);
+    const runId = randomUUID();
+    await store.createRun({
+      id: runId,
+      userId,
+      correlationId: randomUUID(),
+      status: 'running',
+      phase: 'preparing',
+      bytesWritten: 0,
+      expectedProjects: [],
+      folders: [],
+      placements: [],
+    });
+    const first = {
+      projectId: 'checkpoint-first',
+      projectIndex: 0,
+      archivePath: 'projects/first.zip',
+      archiveBytes: 120,
+      archiveSha256: 'a'.repeat(64),
+    };
+    const second = {
+      ...first,
+      projectId: 'checkpoint-second',
+      projectIndex: 1,
+      archivePath: 'projects/second.zip',
+      archiveBytes: 80,
+    };
+    await Promise.all([
+      store.checkpointProject(runId, first),
+      store.checkpointProject(runId, second),
+      store.checkpointProject(runId, first),
+    ]);
+    expect((await store.getRun(userId, runId))?.bytesWritten).toBe(200);
+    const restarted = new PostgresLibraryExportRunStore(databaseUrl, sql);
+    await restarted.checkpointProject(runId, { ...first, archiveBytes: 40 });
+    expect((await restarted.getRun(userId, runId))?.bytesWritten).toBe(120);
+  });
+
   test('preserves issued tickets across completion and store restart, consuming each only once', async () => {
     if (!sql) throw new Error('Library export integration database is required.');
     const store = new PostgresLibraryExportRunStore(databaseUrl, sql);

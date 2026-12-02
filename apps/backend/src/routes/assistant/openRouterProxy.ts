@@ -1,4 +1,5 @@
 // Streams provider responses through the backend-owned AI proxy.
+import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 
@@ -320,19 +321,25 @@ const readCodexChatTools = (value: unknown): CodexTurnTool[] => {
   });
 };
 
-const writeCodexSseChunk = (
+const formatCodexSseChunk = (delta: Record<string, unknown>, finishReason: string | null): string =>
+  `data: ${JSON.stringify({
+    choices: [{ index: 0, delta, finish_reason: finishReason }],
+  })}\n\n`;
+
+const writeProxyChunk = (
   res: Response,
-  delta: Record<string, unknown>,
-  finishReason: string | null
-): void => {
-  res.write(
-    `data: ${JSON.stringify({
-      choices: [{ index: 0, delta, finish_reason: finishReason }],
-    })}\n\n`
-  );
+  chunk: string | Uint8Array,
+  signal: AbortSignal
+): Promise<void> | undefined => {
+  signal.throwIfAborted();
+  if (!res.write(chunk)) return once(res, 'drain', { signal }).then(() => undefined);
 };
 
-const sendCodexCompletion = async (body: Record<string, unknown>, res: Response): Promise<void> => {
+const sendCodexCompletion = async (
+  body: Record<string, unknown>,
+  res: Response,
+  signal: AbortSignal
+): Promise<void> => {
   const turnInput = buildCodexTurnInput(body);
   const tools = readCodexChatTools(body.tools);
   const toolCalls: CodexChatToolCall[] = [];
@@ -355,22 +362,39 @@ const sendCodexCompletion = async (body: Record<string, unknown>, res: Response)
     res.setHeader('Connection', 'keep-alive');
     const bufferStructuredOutput = turnInput.outputSchema !== undefined;
     let streamed = false;
+    let pendingWrite: Promise<void> | undefined;
+    const enqueue = (frame: string): void => {
+      if (signal.aborted || res.writableEnded) return;
+      const nextWrite = pendingWrite
+        ? pendingWrite.then(() => writeProxyChunk(res, frame, signal))
+        : writeProxyChunk(res, frame, signal);
+      if (!nextWrite) return;
+      pendingWrite = nextWrite;
+      void nextWrite.then(
+        () => {
+          if (pendingWrite === nextWrite) pendingWrite = undefined;
+        },
+        () => undefined // The route awaits the final write and handles the failure.
+      );
+    };
     const result = await runCodexAppServerTurn({
       ...turnInput,
       allowWebSearch,
       model,
+      readOutputDrain: () => pendingWrite,
       reasoningEffort,
       serviceTier,
+      signal,
       tools,
       onReasoningDelta: delta => {
-        writeCodexSseChunk(res, { reasoning: delta }, null);
+        enqueue(formatCodexSseChunk({ reasoning: delta }, null));
       },
       onTextDelta: delta => {
         if (bufferStructuredOutput) {
           return;
         }
         streamed = true;
-        writeCodexSseChunk(res, { content: delta }, null);
+        enqueue(formatCodexSseChunk({ content: delta }, null));
       },
       onToolStart: (callId, name, input, execution) => {
         if (execution !== 'client') {
@@ -382,21 +406,26 @@ const sendCodexCompletion = async (body: Record<string, unknown>, res: Response)
           function: { name, arguments: JSON.stringify(input ?? {}) },
         };
         toolCalls.push(toolCall);
-        writeCodexSseChunk(
-          res,
-          {
-            tool_calls: [{ index: toolCalls.length - 1, ...toolCall }],
-          },
-          null
+        enqueue(
+          formatCodexSseChunk(
+            {
+              tool_calls: [{ index: toolCalls.length - 1, ...toolCall }],
+            },
+            null
+          )
         );
       },
-    });
+    }).finally(() => pendingWrite);
+    signal.throwIfAborted();
     if ((bufferStructuredOutput || !streamed) && result) {
-      writeCodexSseChunk(res, { content: result }, null);
+      await writeProxyChunk(res, formatCodexSseChunk({ content: result }, null), signal);
     }
-    writeCodexSseChunk(res, {}, toolCalls.length > 0 ? 'tool_calls' : 'stop');
-    res.write('data: [DONE]\n\n');
-    res.end();
+    await writeProxyChunk(
+      res,
+      formatCodexSseChunk({}, toolCalls.length > 0 ? 'tool_calls' : 'stop'),
+      signal
+    );
+    res.end('data: [DONE]\n\n');
     return;
   }
 
@@ -406,6 +435,7 @@ const sendCodexCompletion = async (body: Record<string, unknown>, res: Response)
     model,
     reasoningEffort,
     serviceTier,
+    signal,
     tools,
     onToolStart: (callId, name, input, execution) => {
       if (execution === 'client') {
@@ -417,6 +447,7 @@ const sendCodexCompletion = async (body: Record<string, unknown>, res: Response)
       }
     },
   });
+  signal.throwIfAborted();
   res.status(200).json({
     id: 'codex-app-server',
     object: 'chat.completion',
@@ -434,7 +465,12 @@ const sendCodexCompletion = async (body: Record<string, unknown>, res: Response)
   });
 };
 
-const pipeAiResponse = (upstreamResponse: globalThis.Response, res: Response): void => {
+const pipeAiResponse = async (
+  upstreamResponse: globalThis.Response,
+  res: Response,
+  signal: AbortSignal
+): Promise<void> => {
+  signal.throwIfAborted();
   res.status(upstreamResponse.status);
 
   for (const headerName of AI_RESPONSE_HEADERS) {
@@ -444,12 +480,16 @@ const pipeAiResponse = (upstreamResponse: globalThis.Response, res: Response): v
     }
   }
 
-  if (!upstreamResponse.body) {
-    res.end();
-    return;
+  if (upstreamResponse.body) {
+    const upstream = Readable.fromWeb(
+      upstreamResponse.body as unknown as NodeReadableStream<Uint8Array>,
+      { signal }
+    );
+    for await (const chunk of upstream) {
+      await writeProxyChunk(res, chunk, signal);
+    }
   }
-
-  Readable.fromWeb(upstreamResponse.body as unknown as NodeReadableStream<Uint8Array>).pipe(res);
+  res.end();
 };
 
 const emitAiGenerationFailure = (input: {
@@ -478,22 +518,41 @@ const router = Router();
 
 router.post('/chat/completions', async (req: Request, res: Response) => {
   let resolvedRequest: Awaited<ReturnType<typeof buildProxyRequest>> | null = null;
+  const controller = new AbortController();
+  const { signal } = controller;
+  const onClose = () => {
+    if (res.writableFinished || signal.aborted) return;
+    controller.abort();
+    emitWorkflowLog(consoleWorkflowLogger, {
+      action: 'cancelled',
+      entity: 'lifecycle',
+      operation: 'ai_generation',
+      provider: resolvedRequest?.provider,
+    });
+  };
+  res.once('close', onClose);
   try {
+    if (res.destroyed) onClose();
+    signal.throwIfAborted();
     resolvedRequest = await buildProxyRequest(req);
+    signal.throwIfAborted();
     exposeResolvedAiRoute(resolvedRequest, res);
     if (resolvedRequest.provider === 'codex') {
       await assertUserCodexRequestAccess(req);
-      await sendCodexCompletion(resolvedRequest.body, res);
+      signal.throwIfAborted();
+      await sendCodexCompletion(resolvedRequest.body, res, signal);
       return;
     }
     const upstreamResponse = await fetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
       method: 'POST',
       headers: forwardOpenRouterHeaders(req),
       body: JSON.stringify(resolvedRequest.body),
+      signal,
     });
 
     if (!upstreamResponse.ok) {
       const detail = await readDiagnosticResponseText(upstreamResponse);
+      signal.throwIfAborted();
       emitAiGenerationFailure({
         code: `ai_provider_http_${upstreamResponse.status}`,
         ...(detail ? { diagnostic: toWorkflowErrorDiagnostic(new Error(detail)) } : {}),
@@ -507,8 +566,9 @@ router.post('/chat/completions', async (req: Request, res: Response) => {
       });
       return;
     }
-    pipeAiResponse(upstreamResponse, res);
+    await pipeAiResponse(upstreamResponse, res, signal);
   } catch (error) {
+    if (signal.aborted) return;
     const diagnostic = toWorkflowErrorDiagnostic(error, {
       trustedMessage: readTrustedProxyErrorMessage(error),
     });
@@ -539,17 +599,21 @@ router.post('/chat/completions', async (req: Request, res: Response) => {
       return;
     }
     if (res.headersSent) {
-      res.write(
-        `data: ${JSON.stringify({ error: { message: 'Il servizio AI non ha completato la richiesta.' } })}\n\n`
+      if (resolvedRequest?.provider === 'openrouter') {
+        res.destroy();
+        return;
+      }
+      res.end(
+        `data: ${JSON.stringify({ error: { message: 'Il servizio AI non ha completato la richiesta.' } })}\n\ndata: [DONE]\n\n`
       );
-      res.write('data: [DONE]\n\n');
-      res.end();
       return;
     }
     res.status(502).json({
       success: false,
       error: 'Il servizio AI non ha completato la richiesta. Riprova tra poco.',
     });
+  } finally {
+    res.off('close', onClose);
   }
 });
 

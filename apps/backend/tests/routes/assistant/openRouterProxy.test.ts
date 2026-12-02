@@ -1,3 +1,4 @@
+import { ServerResponse } from 'node:http';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -67,6 +68,73 @@ describe('/api/openrouter proxy', () => {
     process.env = { ...ORIGINAL_ENV };
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  test.each([
+    'openrouter',
+    'codex',
+  ] as const)('cancels %s when the HTTP client disconnects', async provider => {
+    const started = Promise.withResolvers<AbortSignal | undefined>();
+    const released = Promise.withResolvers<never>();
+    const waitForCancellation = (signal?: AbortSignal) => {
+      started.resolve(signal);
+      signal?.addEventListener('abort', () => released.reject(signal.reason), { once: true });
+      return released.promise;
+    };
+    if (provider === 'codex') {
+      codexMocks.runCodexAppServerTurn.mockImplementationOnce(({ signal }) =>
+        waitForCancellation(signal)
+      );
+    } else {
+      fetchMock.mockImplementationOnce((_url, options) => waitForCancellation(options?.signal));
+    }
+    const pending = request(createApp())
+      .post('/api/openrouter/chat/completions')
+      .set('authorization', `Bearer ${authenticateProvider(provider)}`)
+      .set('X-Nous-Model-Slot', 'artifact')
+      .send({ messages: [{ role: 'user', content: 'Hello' }], stream: true });
+    pending.end(() => {});
+    try {
+      const signal = await started.promise;
+      pending.abort();
+      await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+    } finally {
+      pending.abort();
+      released.reject(new Error('Test request ended.'));
+    }
+  });
+
+  test('waits for the response drain before writing the next Codex SSE frame', async () => {
+    const saturated = Promise.withResolvers<ServerResponse>();
+    const write = ServerResponse.prototype.write;
+    const writes = vi.spyOn(ServerResponse.prototype, 'write').mockImplementationOnce(function (
+      this: ServerResponse,
+      ...args: Parameters<typeof write>
+    ) {
+      Reflect.apply(write, this, args);
+      saturated.resolve(this);
+      return false;
+    });
+    codexMocks.runCodexAppServerTurn.mockImplementationOnce(async ({ onTextDelta }) => {
+      onTextDelta('First');
+      onTextDelta(' second');
+      return 'First second';
+    });
+    const completion = request(createApp())
+      .post('/api/openrouter/chat/completions')
+      .set('authorization', `Bearer ${authenticateProvider('codex')}`)
+      .set('X-Nous-Model-Slot', 'artifact')
+      .send({ messages: [{ role: 'user', content: 'Hello' }], stream: true })
+      .then(response => response);
+    const response = await saturated.promise;
+    try {
+      await new Promise(resolve => setImmediate(resolve));
+      expect(writes).toHaveBeenCalledTimes(1);
+    } finally {
+      response.emit('drain');
+      await completion;
+    }
+    expect((await completion).text).toContain('"content":" second"');
   });
 
   test.each([

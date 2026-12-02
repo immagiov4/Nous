@@ -131,6 +131,7 @@ describe.skipIf(!context.enabled)('account Postgres persistence and ownership', 
       (${runId}, 'step', 1, 'openrouter', 'test', 100, 20, 30, 0, null),
       (${runId}, 'step', 1, 'codex', 'test', null, null, null, null, null)`;
     const result = summarizeAccountUsage(await store.readUsage(context.userId), [], null);
+    expect(await store.readUsageSummary(context.userId)).toEqual(result);
     expect(result).toMatchObject({
       recordedCalls: 4,
       tokens: 360,
@@ -139,6 +140,7 @@ describe.skipIf(!context.enabled)('account Postgres persistence and ownership', 
     });
     expect(result.reportedCostUsd).toBeCloseTo(0.3);
     expect(await store.readUsage(otherUserId)).toEqual([]);
+    expect(await store.readUsageSummary(otherUserId)).toEqual(summarizeAccountUsage([], [], null));
     await sql`delete from public.projects where user_id = ${context.userId} and id = ${context.projectId}`;
     expect(summarizeAccountUsage(await store.readUsage(context.userId), [], null)).toEqual(result);
   });

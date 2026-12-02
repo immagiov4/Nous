@@ -153,6 +153,7 @@ export interface CodexTurnInput {
     execution: CodexToolExecution
   ) => void;
   outputSchema?: JsonObject;
+  readOutputDrain?: () => Promise<void> | undefined;
   reasoningEffort: ReasoningEffort;
   serviceTier?: 'fast';
   signal?: AbortSignal;
@@ -334,6 +335,24 @@ export class CodexJsonRpcClient {
   onNotification(listener: (method: string, params: unknown) => void): () => void {
     this.#notificationListeners.add(listener);
     return () => this.#notificationListeners.delete(listener);
+  }
+
+  /** Pause the dedicated process once the HTTP writer has queued its current output. */
+  pauseOutputWhen(readDrain: () => Promise<void> | undefined): void {
+    let activeDrain: Promise<void> | undefined;
+    this.#lineReader.on('line', () => {
+      const drain = readDrain();
+      if (!drain || drain === activeDrain || this.#closed) return;
+      activeDrain = drain;
+      this.#lineReader.pause();
+      const resume = () => {
+        if (drain !== activeDrain || this.#closed) return;
+        activeDrain = undefined;
+        this.#lineReader.resume();
+      };
+      // Aborting a write also releases the pipe so the interrupt can reach its terminal state.
+      void drain.then(resume, resume);
+    });
   }
 
   onFailure(listener: (error: unknown) => void): () => void {
@@ -1284,6 +1303,7 @@ const startCodexAppServerTurn = async (turn: CodexTurnInput): Promise<CodexTurnE
   } catch (error) {
     return failedCodexTurnStartup(turn, error);
   }
+  if (turn.readOutputDrain) client.pauseOutputWhen(turn.readOutputDrain);
   const execution = await startCodexAppServerTurnWithClient(turn, client);
   void execution.settled.then(() => client.close());
   return execution;
