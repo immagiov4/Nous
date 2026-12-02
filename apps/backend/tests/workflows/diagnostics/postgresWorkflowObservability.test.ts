@@ -37,6 +37,8 @@ const createScriptedSql = (...responses: unknown[][]) => {
   const transaction = Object.assign(
     async (strings: TemplateStringsArray | readonly unknown[][], ..._values: unknown[]) => {
       if (!Object.hasOwn(strings, 'raw')) return strings;
+      if (/^(exists \(|(?:node|undo)\.status )/u.test(String(strings[0]).trimStart()))
+        return strings;
       const response = responses.shift();
       if (!response) throw new Error('Unexpected workflow observability query.');
       return response;
@@ -629,6 +631,7 @@ describe('PostgreSQL workflow observability', () => {
       [{ '?column?': 1 }],
       [{ '?column?': 1 }],
       [{ '?column?': 1 }],
+      [], // Cleanup wake emitted by the run failure.
       []
     );
     const logs = captureLogs(database.isTransactionOpen);

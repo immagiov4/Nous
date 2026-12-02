@@ -276,6 +276,30 @@ describe.skipIf(!context.enabled)('PostgresWorkflowStore undo integration', () =
           })
         ).toEqual({ status: 'failed' });
 
+        // A later undo can remain queued even though this run's cleanup is terminal.
+        await sql`
+          update public.workflow_undo_runs
+          set status = 'queued', max_attempts = max_attempts + 1
+          where run_id = ${created.run.id}
+        `;
+        const probeOnly = new Proxy(sql, {
+          get(target, property, receiver) {
+            if (property === 'begin') {
+              return () => {
+                throw new Error('An ineligible undo started a claim transaction.');
+              };
+            }
+            return Reflect.get(target, property, receiver);
+          },
+        });
+        const claimStore = createStore(probeOnly, { enforceCurrentDefinitions: true });
+        await expect(claimNextUndo(claimStore, definition, 'worker-undo')).resolves.toBeNull();
+        await sql`
+          update public.workflow_undo_runs
+          set status = 'failed', max_attempts = max_attempts - 1
+          where run_id = ${created.run.id}
+        `;
+
         await sql`
       update public.workflow_undo_runs
       set error = ${sql.json(

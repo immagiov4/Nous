@@ -80,7 +80,7 @@ Sources: [apps/backend/src/workflows/persistence/postgresWorkflowStore.ts](https
 
 ## Task Claiming and Fencing
 
-The `PostgresWorkflowStepStore` distributes tasks with PostgreSQL row locks (`FOR UPDATE SKIP LOCKED`). Workers listen for committed changes, set timers from persisted due dates, and reconcile once per workflow lease to recover missed notifications. Steps and undo attempts check for candidates before taking the deployment authority locks.
+PostgreSQL owns workflow readiness and sends notifications when work changes. The worker uses persisted state to resume work after an interruption or a missed notification.
 
 ### The Fencing Mechanism
 To prevent "zombie" workers (those that have lost their lease but continue executing) from corrupting state, the engine uses fencing tokens:
@@ -155,6 +155,6 @@ The Postgres-Backed Workflow Engine provides a robust foundation for distributed
 
 ## Observability
 
-The backend event `[Workflow] Worker activity per minute.` reports wake signals, empty work checks, deadline reads, and SQL statements issued by worker drains. A quiet worker runs the safety reconciliation once per lease. A queue deadline, a new notification, or a reconnect can cause additional work within that window.
+The backend event `[Workflow] Worker activity per minute.` reports wake signals, empty work checks, deadline reads, and SQL statements issued by worker drains.
 
 Workflow attempt failures retain bounded technical diagnostics in failure details, projected into operational logs as `failureDiagnostic`. Model-call diagnostics include the last observed phase, elapsed milliseconds, current-phase milliseconds and durations by phase. At interruption, a workflow timeout snapshots the most recently started active call. If all calls have settled, it snapshots the most recently started call. Provider wrappers retain their bounded cause chain, class, code and technical error stage when supplied. Current planning and source-mapping fallback checkpoints retain the same technical observations. Historical workflow definitions remain resolvable for existing runs.

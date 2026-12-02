@@ -169,7 +169,11 @@ describe.skipIf(!shouldRun)('transactional project patch integration', () => {
     const locked = `${prefix}/locked/original`;
     const paths = [failed, missing, original, file, entry, locked];
     const hash = 'a'.repeat(64);
-    const worker = { leaseMs: DEFAULT_WORKFLOW_LEASE_MS, workerId: 'queue-test' };
+    const worker = {
+      leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+      objectPaths: paths,
+      workerId: 'queue-test',
+    };
     const deleted: string[] = [];
     const queue = new PostgresProjectSourceDeletionQueue(db, {
       delete: async path => {
@@ -224,6 +228,70 @@ describe.skipIf(!shouldRun)('transactional project patch integration', () => {
       await listening.unlisten();
       await db`delete from public.project_source_deletions where object_path = any(${paths}::text[])`;
       await db`delete from public.project_sources where user_id = ${userId} and project_id = ${projectId}`;
+    }
+  });
+
+  test('keeps the deletion queued when the last reference is removed during cleanup', async () => {
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const db = sql;
+    const deletionProject = `${projectId}-cleanup-race`;
+    const path = `${deletionProject}/original`;
+    const beforeAcknowledgement = createDeferred();
+    const acknowledge = createDeferred();
+    const delayedSql = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property !== 'reserve') return Reflect.get(target, property, receiver);
+        return async () =>
+          new Proxy(await db.reserve(), {
+            apply(reserved, thisArg, args) {
+              const query = Reflect.apply(reserved, thisArg, args);
+              if (!args[0].join('').includes('delete from public.project_source_deletions'))
+                return query;
+              beforeAcknowledgement.resolve();
+              return acknowledge.promise.then(() => query);
+            },
+          });
+      },
+    });
+    const deleted: string[] = [];
+    const cleanup = new PostgresProjectSourceDeletionQueue(delayedSql, {
+      delete: async objectPath => {
+        deleted.push(objectPath);
+      },
+    });
+    const claim = {
+      leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+      objectPaths: [path],
+      workerId: 'reference-race',
+    };
+    const store = new PostgresProjectStore(undefined, db);
+    await db.begin(async transaction => {
+      await transaction`
+        insert into public.projects (user_id, id, meta, updated_at, last_opened_at)
+        values (${userId}, ${deletionProject}, '{}'::jsonb, now(), now())
+      `;
+      await transaction`
+        insert into public.project_sources
+          (user_id, project_id, source_id, source_hash, name, mime_type, byte_size, object_path, source_kind)
+        values (${userId}, ${deletionProject}, 'source', ${'a'.repeat(64)}, 'source.txt', 'text/plain', 1, ${path}, 'file')
+      `;
+      await queueProjectSourceDeletions(transaction, [path]);
+    });
+
+    const firstCleanup = cleanup.cleanupNext(claim);
+    try {
+      await beforeAcknowledgement.promise;
+      await store.deleteProject(userId, deletionProject);
+      acknowledge.resolve();
+      await expect(firstCleanup).resolves.toBe(true);
+      expect(deleted).toEqual([]);
+      await expect(cleanup.cleanupNext(claim)).resolves.toBe(true);
+      expect(deleted).toEqual([path]);
+    } finally {
+      acknowledge.resolve();
+      await firstCleanup;
+      await db`delete from public.project_source_deletions where object_path = ${path}`;
+      await db`delete from public.projects where user_id = ${userId} and id = ${deletionProject}`;
     }
   });
 

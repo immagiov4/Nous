@@ -533,15 +533,17 @@ describeLocalSupabase('Supabase local integration', () => {
       .set('Authorization', `Bearer ${accessToken}`);
     expect(deleteResponse.status).toBe(200);
 
+    const objectPaths = sourceFileRows.map(row => row.object_path);
     const queued = await sql<Array<{ object_path: string }>>`
       select object_path from public.project_source_deletions
-      where object_path = any(${sourceFileRows.map(row => row.object_path)}::text[])
+      where object_path = any(${objectPaths}::text[])
     `;
     expect(queued).toHaveLength(sourceFileRows.length);
     const deletionQueue = new PostgresProjectSourceDeletionQueue(sql);
     while (
       await deletionQueue.cleanupNext({
         leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+        objectPaths,
         workerId: 'supabase-contract-source-cleanup',
       })
     ) {

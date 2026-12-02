@@ -17,14 +17,19 @@ export const queueProjectSourceDeletions = async (
   paths: readonly string[]
 ): Promise<void> => {
   if (paths.length === 0) return;
+  // Removal and requeue commit together. Fence any cleaner that saw the old reference.
   await measureRequestPhase(
     'query',
     () => sql`
     insert into public.project_source_deletions (object_path, created_at)
-    select queued.object_path, now()
+    select distinct queued.object_path, now()
     from jsonb_to_recordset(${sql.json(paths.map(object_path => ({ object_path })))})
       as queued(object_path text)
-    on conflict (object_path) do nothing
+    order by queued.object_path
+    on conflict (object_path) do update
+    set cleanup_worker_id = null,
+        cleanup_lease_expires_at = null,
+        cleanup_fencing_token = project_source_deletions.cleanup_fencing_token + 1
   `
   );
 };
@@ -42,16 +47,26 @@ export class PostgresProjectSourceDeletionQueue {
 
   async cleanupNext({
     leaseMs,
+    objectPaths,
     workerId,
   }: {
     leaseMs: number;
+    objectPaths?: readonly string[];
     workerId: string;
   }): Promise<boolean> {
+    if (!workerId.trim() || !Number.isSafeInteger(leaseMs) || leaseMs <= 0) {
+      throw new Error('Source cleanup requires a worker ID and a positive integer lease.');
+    }
+    const filter =
+      objectPaths === undefined
+        ? this.sql`true`
+        : this.sql`object_path = any(${this.sql.array([...objectPaths])}::text[])`;
     const [claim] = await this.sql<SourceDeletionClaim[]>`
       with candidate as (
         select object_path
         from public.project_source_deletions
-        where cleanup_lease_expires_at is null or cleanup_lease_expires_at <= clock_timestamp()
+        where (cleanup_lease_expires_at is null or cleanup_lease_expires_at <= clock_timestamp())
+          and ${filter}
         order by attempt_count, created_at, object_path
         for update skip locked
         limit 1

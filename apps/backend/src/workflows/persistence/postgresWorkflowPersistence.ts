@@ -22,6 +22,26 @@ export const toPostgresDefinitionBoundaryArrays = (
   workflowIds: definitions.map(definition => definition.workflowId),
 });
 
+/** SQL predicate for the workflow run joined as `run`. */
+export const matchesWorkflowDefinition = (
+  sql: postgres.Sql | postgres.TransactionSql,
+  definitions: readonly WorkflowDefinitionBoundary[]
+) => {
+  const { definitionHashes, definitionHashVersions, workflowIds } =
+    toPostgresDefinitionBoundaryArrays(definitions);
+  return sql`exists (
+    select 1
+    from unnest(
+      ${sql.array(workflowIds)}::text[],
+      ${sql.array(definitionHashes)}::text[],
+      ${sql.array(definitionHashVersions)}::integer[]
+    ) as supported(workflow_id, definition_hash, definition_hash_version)
+    where supported.workflow_id = run.workflow_id
+      and supported.definition_hash = run.definition_hash
+      and supported.definition_hash_version = run.definition_hash_version
+  )`;
+};
+
 export const insertMaterializedNode = async (
   sql: postgres.TransactionSql,
   runId: string,

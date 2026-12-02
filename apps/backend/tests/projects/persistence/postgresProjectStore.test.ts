@@ -1571,7 +1571,7 @@ describe('PostgresProjectStore', () => {
         begin: vi.fn(async (operation: (sql: typeof transactionSql) => Promise<unknown>) =>
           operation(transactionSql)
         ),
-        json: vi.fn((value: unknown) => value),
+        json: transactionSql.json,
       }
     );
     const storage = {
@@ -1622,6 +1622,10 @@ describe('PostgresProjectStore', () => {
     ];
     await store.saveProject('user-1', snapshot);
 
+    expect(transactionSql.json).toHaveBeenCalledWith([
+      { object_path: 'storage/old-primary' },
+      { object_path: 'storage/old-secondary' },
+    ]);
     expect(storage.delete).not.toHaveBeenCalled();
   });
 
@@ -1654,7 +1658,7 @@ describe('PostgresProjectStore', () => {
         const statement = strings.join('?');
         if (statement.includes('for update') && statement.includes('from public.project_source'))
           return refs.map(ref => ({ object_path: ref.objectPath }));
-        if (statement.includes('select queued.object_path')) queued.push(values[0]);
+        if (statement.includes('insert into public.project_source_deletions')) queued.push(values[0]);
         if (statement.includes('returning meta, revision'))
           return [{ meta: PROJECT_META, revision: 2 }];
         return [];
@@ -1783,7 +1787,7 @@ describe('PostgresProjectStore', () => {
       }
     );
     const storage = {
-      upload: vi.fn(async () => {
+      upload: vi.fn(async (_objectPath: string) => {
         controller.abort();
       }),
       download: vi.fn(),
@@ -1803,6 +1807,9 @@ describe('PostgresProjectStore', () => {
       )
     ).toBe(false);
     expect(storage.upload).toHaveBeenCalledTimes(1);
+    expect(transactionSql.json).toHaveBeenCalledWith([
+      { object_path: storage.upload.mock.calls[0]?.[0] },
+    ]);
     expect(storage.delete).not.toHaveBeenCalled();
   });
 

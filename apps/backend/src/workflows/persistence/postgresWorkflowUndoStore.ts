@@ -14,6 +14,7 @@ import type {
 import { lockAuthorizedWorkflowDefinitions } from '../shared/workflowDefinitionReconciler.js';
 import {
   asPostgresJson,
+  matchesWorkflowDefinition,
   toIsoString,
   toPostgresDefinitionBoundaryArrays,
 } from './postgresWorkflowPersistence.js';
@@ -181,6 +182,37 @@ const markWorkflowCleanupFailed = async (sql: TransactionSql, runId: string): Pr
   if (rows.length !== 1) throw new Error(`Workflow run ${runId} cleanup could not be failed.`);
 };
 
+const undoClaimEligibility = (
+  sql: Sql | TransactionSql,
+  definitions: readonly WorkflowDefinitionBoundary[]
+) => sql`
+  undo.status in ('queued', 'retrying')
+  and undo.available_at <= clock_timestamp()
+  and undo.attempt_count < undo.max_attempts
+  and run.status in ('failed', 'cancelled', 'expired')
+  and run.cleanup_status in ('pending', 'running')
+  and ${matchesWorkflowDefinition(sql, definitions)}
+  and not exists (
+    select 1
+    from public.workflow_undo_runs preceding
+    where preceding.run_id = undo.run_id
+      and preceding.status <> 'completed'
+      and (preceding.reverse_order, preceding.node_instance_id)
+        < (undo.reverse_order, undo.node_instance_id)
+  )
+`;
+
+const undoRecoveryEligibility = (
+  sql: Sql | TransactionSql,
+  definitions: readonly WorkflowDefinitionBoundary[]
+) => sql`
+  undo.status = 'running'
+  and undo.lease_expires_at <= clock_timestamp()
+  and run.status in ('failed', 'cancelled', 'expired')
+  and run.cleanup_status = 'running'
+  and ${matchesWorkflowDefinition(sql, definitions)}
+`;
+
 export class PostgresWorkflowUndoStore {
   constructor(
     private readonly sql: Sql,
@@ -278,8 +310,11 @@ export class PostgresWorkflowUndoStore {
 
     if (this.enforceCurrentDefinitions) {
       const [candidate] = await this.sql`
-        select 1 from public.workflow_undo_runs
-        where status in ('queued', 'retrying') and available_at <= clock_timestamp()
+        select 1 from public.workflow_undo_runs undo
+        join public.workflow_runs run on run.id = undo.run_id
+        join public.workflow_node_runs node
+          on node.run_id = undo.run_id and node.node_instance_id = undo.node_instance_id
+        where ${undoClaimEligibility(this.sql, input.supportedDefinitions)}
         limit 1
       `;
       if (!candidate) return null;
@@ -290,7 +325,6 @@ export class PostgresWorkflowUndoStore {
         ? await lockAuthorizedWorkflowDefinitions(sql, input.supportedDefinitions)
         : input.supportedDefinitions;
       if (authorizedDefinitions.length === 0) return null;
-      const supportedDefinitions = toPostgresDefinitionBoundaryArrays(authorizedDefinitions);
       const candidates = await sql<UndoCandidateRow[]>`
         select
           undo.run_id,
@@ -312,30 +346,7 @@ export class PostgresWorkflowUndoStore {
         join public.workflow_runs run on run.id = undo.run_id
         join public.workflow_node_runs node
           on node.run_id = undo.run_id and node.node_instance_id = undo.node_instance_id
-        where undo.status in ('queued', 'retrying')
-          and undo.available_at <= clock_timestamp()
-          and undo.attempt_count < undo.max_attempts
-          and run.status in ('failed', 'cancelled', 'expired')
-          and run.cleanup_status in ('pending', 'running')
-          and exists (
-            select 1
-            from unnest(
-              ${sql.array(supportedDefinitions.workflowIds)}::text[],
-              ${sql.array(supportedDefinitions.definitionHashes)}::text[],
-              ${sql.array(supportedDefinitions.definitionHashVersions)}::integer[]
-            ) as supported(workflow_id, definition_hash, definition_hash_version)
-            where supported.workflow_id = run.workflow_id
-              and supported.definition_hash = run.definition_hash
-              and supported.definition_hash_version = run.definition_hash_version
-          )
-          and not exists (
-            select 1
-            from public.workflow_undo_runs preceding
-            where preceding.run_id = undo.run_id
-              and preceding.status <> 'completed'
-              and (preceding.reverse_order, preceding.node_instance_id)
-                < (undo.reverse_order, undo.node_instance_id)
-          )
+        where ${undoClaimEligibility(sql, authorizedDefinitions)}
         order by undo.available_at, undo.created_at, undo.run_id,
                  undo.reverse_order, undo.node_instance_id
         for update of undo skip locked
@@ -624,8 +635,9 @@ export class PostgresWorkflowUndoStore {
     if (input.supportedDefinitions.length === 0) return null;
     if (this.enforceCurrentDefinitions) {
       const [candidate] = await this.sql`
-        select 1 from public.workflow_undo_runs
-        where status = 'running' and lease_expires_at <= clock_timestamp()
+        select 1 from public.workflow_undo_runs undo
+        join public.workflow_runs run on run.id = undo.run_id
+        where ${undoRecoveryEligibility(this.sql, input.supportedDefinitions)}
         limit 1
       `;
       if (!candidate) return null;
@@ -635,7 +647,6 @@ export class PostgresWorkflowUndoStore {
         ? await lockAuthorizedWorkflowDefinitions(sql, input.supportedDefinitions)
         : input.supportedDefinitions;
       if (authorizedDefinitions.length === 0) return null;
-      const supportedDefinitions = toPostgresDefinitionBoundaryArrays(authorizedDefinitions);
       const candidates = await sql<ExpiredUndoRow[]>`
         select
           undo.run_id,
@@ -647,21 +658,7 @@ export class PostgresWorkflowUndoStore {
           run.correlation_id
         from public.workflow_undo_runs undo
         join public.workflow_runs run on run.id = undo.run_id
-        where undo.status = 'running'
-          and undo.lease_expires_at <= clock_timestamp()
-          and run.status in ('failed', 'cancelled', 'expired')
-          and run.cleanup_status = 'running'
-          and exists (
-            select 1
-            from unnest(
-              ${sql.array(supportedDefinitions.workflowIds)}::text[],
-              ${sql.array(supportedDefinitions.definitionHashes)}::text[],
-              ${sql.array(supportedDefinitions.definitionHashVersions)}::integer[]
-            ) as supported(workflow_id, definition_hash, definition_hash_version)
-            where supported.workflow_id = run.workflow_id
-              and supported.definition_hash = run.definition_hash
-              and supported.definition_hash_version = run.definition_hash_version
-          )
+        where ${undoRecoveryEligibility(sql, authorizedDefinitions)}
         order by undo.lease_expires_at, undo.run_id, undo.node_instance_id
         for update of undo skip locked
         limit 1

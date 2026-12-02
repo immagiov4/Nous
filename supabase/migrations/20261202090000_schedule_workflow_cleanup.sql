@@ -1,5 +1,6 @@
+-- Let index builds finish at the size of the deployed tables. Bound lock acquisition separately.
+-- squawk-ignore-file require-statement-timeout
 set local lock_timeout = '1s';
-set local statement_timeout = '5s';
 
 create index project_assets_owner_project_idx
   on public.project_assets (user_id, project_id);
@@ -16,6 +17,10 @@ alter table public.project_source_deletions
   add column cleanup_lease_expires_at timestamptz,
   add column cleanup_fencing_token bigint not null default 0,
   add column last_error text,
+  add constraint project_source_deletions_attempt_count_check
+    check (attempt_count >= 0) not valid,
+  add constraint project_source_deletions_fencing_token_check
+    check (cleanup_fencing_token >= 0) not valid,
   add constraint project_source_deletions_lease_pair_check
     check ((cleanup_worker_id is null) = (cleanup_lease_expires_at is null)) not valid;
 
