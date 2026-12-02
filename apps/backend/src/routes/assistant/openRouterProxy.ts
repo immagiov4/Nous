@@ -25,6 +25,7 @@ import {
   runCodexAppServerTurn,
 } from '../../services/providers/codexAppServer.js';
 import { openRouterModelSupportsImages } from '../../services/providers/openRouterModelCapabilities.js';
+import { getCorrelationId } from '../../utils/requestObservability.js';
 import { readDiagnosticResponseText } from '../../utils/sanitizeDiagnosticText.js';
 import { isRecord } from '../../utils/validation.js';
 import {
@@ -415,7 +416,8 @@ const sendCodexCompletion = async (
           )
         );
       },
-    }).finally(() => pendingWrite);
+    });
+    await pendingWrite;
     signal.throwIfAborted();
     if ((bufferStructuredOutput || !streamed) && result) {
       await writeProxyChunk(res, formatCodexSseChunk({ content: result }, null), signal);
@@ -518,6 +520,7 @@ const router = Router();
 
 router.post('/chat/completions', async (req: Request, res: Response) => {
   let resolvedRequest: Awaited<ReturnType<typeof buildProxyRequest>> | null = null;
+  const correlationId = getCorrelationId();
   const controller = new AbortController();
   const { signal } = controller;
   const onClose = () => {
@@ -525,6 +528,7 @@ router.post('/chat/completions', async (req: Request, res: Response) => {
     controller.abort();
     emitWorkflowLog(consoleWorkflowLogger, {
       action: 'cancelled',
+      correlationId,
       entity: 'lifecycle',
       operation: 'ai_generation',
       provider: resolvedRequest?.provider,
@@ -569,6 +573,7 @@ router.post('/chat/completions', async (req: Request, res: Response) => {
     await pipeAiResponse(upstreamResponse, res, signal);
   } catch (error) {
     if (signal.aborted) return;
+    controller.abort();
     const diagnostic = toWorkflowErrorDiagnostic(error, {
       trustedMessage: readTrustedProxyErrorMessage(error),
     });
@@ -599,7 +604,7 @@ router.post('/chat/completions', async (req: Request, res: Response) => {
       return;
     }
     if (res.headersSent) {
-      if (resolvedRequest?.provider === 'openrouter') {
+      if (resolvedRequest?.provider === 'openrouter' || res.writableNeedDrain) {
         res.destroy();
         return;
       }

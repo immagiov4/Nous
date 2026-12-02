@@ -62,6 +62,7 @@ export class PostgresAccountStore implements AccountStore {
         usage.input_tokens as "inputTokens", usage.output_tokens as "outputTokens",
         usage.cache_read_tokens as "cacheReadTokens", usage.cache_write_tokens as "cacheWriteTokens",
         sum(usage.provider_cost)::double precision as "reportedCostUsd",
+        (sum(sum(usage.provider_cost)) over ())::double precision as "totalReportedCostUsd",
         count(*)::integer as calls
       from public.workflow_ai_usage usage
       join public.workflow_runs run on run.id = usage.run_id

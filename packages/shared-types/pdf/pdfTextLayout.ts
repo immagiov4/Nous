@@ -113,5 +113,17 @@ export const resolveChunkPageSpanFromLayout = (
   startOffset: number,
   endOffset: number,
   pageLayout: PdfPageTextLayout | null | undefined
-): { startPage: number; endPage: number } | null =>
-  createChunkPageSpanResolver(pageLayout)(startOffset, endOffset);
+): { startPage: number; endPage: number } | null => {
+  const normalizedEndOffset = Math.max(startOffset + 1, endOffset);
+  const pages = pageLayout?.pages.filter(page => page.endOffset > page.startOffset) ?? [];
+  const pageNumbers = pages
+    .filter(page => page.startOffset < normalizedEndOffset && page.endOffset > startOffset)
+    .map(page => page.pageNumber);
+  if (pageNumbers.length)
+    return { startPage: Math.min(...pageNumbers), endPage: Math.max(...pageNumbers) };
+  const midpoint = (startOffset + normalizedEndOffset) / 2;
+  const distance = (page: PdfPageLayoutEntry) => getPageDistanceFromOffset(page, midpoint);
+  pages.sort((left, right) => distance(left) - distance(right));
+  const [closest] = pages;
+  return closest ? { startPage: closest.pageNumber, endPage: closest.pageNumber } : null;
+};

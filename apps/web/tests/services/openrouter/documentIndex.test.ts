@@ -85,3 +85,14 @@ test('resolves PDF gaps to the closest nonempty page, preferring the earlier pag
     { startPage: 2, endPage: 8 }
   );
 });
+
+test('preserves exact start and end pages for a caller-supplied layout in reverse order', () => {
+  const layout = {
+    text: 'a\n\nb',
+    pages: [
+      { pageNumber: 2, startOffset: 3, endOffset: 4, text: 'b' },
+      { pageNumber: 1, startOffset: 0, endOffset: 1, text: 'a' },
+    ],
+  };
+  assert.deepEqual(resolveChunkPageSpanFromLayout(0, 4, layout), { startPage: 1, endPage: 2 });
+});

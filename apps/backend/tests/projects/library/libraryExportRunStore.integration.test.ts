@@ -74,15 +74,19 @@ describe.skipIf(!shouldRun)('PostgresLibraryExportRunStore integration', () => {
       archivePath: 'projects/second.zip',
       archiveBytes: 80,
     };
-    await Promise.all([
-      store.checkpointProject(runId, first),
-      store.checkpointProject(runId, second),
-      store.checkpointProject(runId, first),
-    ]);
-    expect((await store.getRun(userId, runId))?.bytesWritten).toBe(200);
-    const restarted = new PostgresLibraryExportRunStore(databaseUrl, sql);
-    await restarted.checkpointProject(runId, { ...first, archiveBytes: 40 });
-    expect((await restarted.getRun(userId, runId))?.bytesWritten).toBe(120);
+    try {
+      await Promise.all([
+        store.checkpointProject(runId, first),
+        store.checkpointProject(runId, second),
+        store.checkpointProject(runId, first),
+      ]);
+      expect((await store.getRun(userId, runId))?.bytesWritten).toBe(200);
+      const restarted = new PostgresLibraryExportRunStore(databaseUrl, sql);
+      await restarted.checkpointProject(runId, { ...first, archiveBytes: 40 });
+      expect((await restarted.getRun(userId, runId))?.bytesWritten).toBe(120);
+    } finally {
+      await sql`delete from public.library_export_runs where id = ${runId} and user_id = ${userId}`;
+    }
   });
 
   test('preserves issued tickets across completion and store restart, consuming each only once', async () => {

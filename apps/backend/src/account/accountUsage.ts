@@ -9,6 +9,7 @@ export interface AccountUsageGroup {
   cacheReadTokens: number | null;
   cacheWriteTokens: number | null;
   reportedCostUsd: number | null;
+  totalReportedCostUsd?: number | null;
   calls: number;
 }
 
@@ -128,5 +129,6 @@ export const summarizeAccountUsage = (
       else result.estimatedCostUsd = (result.estimatedCostUsd ?? 0) + estimated;
     }
   }
+  result.reportedCostUsd = groups[0]?.totalReportedCostUsd ?? result.reportedCostUsd;
   return result;
 };
