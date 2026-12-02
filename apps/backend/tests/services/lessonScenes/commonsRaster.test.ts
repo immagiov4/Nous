@@ -7,14 +7,20 @@ vi.mock('@napi-rs/canvas', async importOriginal => {
   return importOriginal();
 });
 
-test('loads the raster decoder only when inspecting image dimensions', async () => {
+test('loads the raster decoder on demand and retries a failed import', async () => {
   expect(canvasLoaded).not.toHaveBeenCalled();
   const bytes = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aMd0AAAAASUVORK5CYII=',
     'base64'
   );
-  await expect(
-    inspectCommonsRaster({ bytes, mediaType: 'image/png' }, new AbortController().signal)
-  ).resolves.toMatchObject({ width: 1, height: 1 });
+  const inspect = () =>
+    inspectCommonsRaster({ bytes, mediaType: 'image/png' }, new AbortController().signal);
+  const error = new Error('Canvas import failed');
+  canvasLoaded.mockImplementationOnce(() => {
+    throw error;
+  });
+  await expect(inspect()).rejects.toMatchObject({ cause: error });
   expect(canvasLoaded).toHaveBeenCalledOnce();
+  vi.doUnmock('@napi-rs/canvas');
+  await expect(inspect()).resolves.toMatchObject({ width: 1, height: 1 });
 });

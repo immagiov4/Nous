@@ -60,12 +60,17 @@ export async function inspectCommonsRaster(
   signal: AbortSignal
 ) {
   const started = performance.now();
-  canvasModule ??= import('@napi-rs/canvas').then(canvas => {
-    console.info('[lesson-scenes] Commons raster decoder loaded.', {
-      durationMs: performance.now() - started,
+  canvasModule ??= import('@napi-rs/canvas')
+    .then(canvas => {
+      console.info('[lesson-scenes] Commons raster decoder loaded.', {
+        durationMs: performance.now() - started,
+      });
+      return canvas;
+    })
+    .catch(error => {
+      canvasModule = undefined;
+      throw error;
     });
-    return canvas;
-  });
   const { loadImage } = await canvasModule;
   const { width, height } = await loadImage(thumbnail.bytes);
   signal.throwIfAborted();

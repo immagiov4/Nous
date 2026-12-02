@@ -45,7 +45,7 @@ test('returns the same best icons as a stable full sort, including ties at the c
     .map((icon, row) => ({ icon, score: (row % 29) - 2 * (row % 3) }))
     .sort((first, second) => second.score - first.score);
 
-  for (const count of [0, 1, 12, icons.length, icons.length + 1]) {
+  for (const count of [-icons.length - 1, -3, -1, 0, 1, 12, icons.length, icons.length + 1]) {
     expect(nearestIcons({ icons, vectors }, query, count)).toEqual(
       reference.slice(0, count).map(({ icon }) => icon)
     );

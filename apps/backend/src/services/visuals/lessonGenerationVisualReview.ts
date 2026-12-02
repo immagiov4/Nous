@@ -158,12 +158,17 @@ let svgRendererModule: Promise<typeof import('@resvg/resvg-js')> | undefined;
 const renderLessonSvgPreview = async (svgCode: string): Promise<string> => {
   readViewBox(svgCode);
   const started = performance.now();
-  svgRendererModule ??= import('@resvg/resvg-js').then(renderer => {
-    console.info('[lesson-visuals] SVG preview renderer loaded.', {
-      durationMs: performance.now() - started,
+  svgRendererModule ??= import('@resvg/resvg-js')
+    .then(renderer => {
+      console.info('[lesson-visuals] SVG preview renderer loaded.', {
+        durationMs: performance.now() - started,
+      });
+      return renderer;
+    })
+    .catch(error => {
+      svgRendererModule = undefined;
+      throw error;
     });
-    return renderer;
-  });
   const { Resvg } = await svgRendererModule;
   const png = new Resvg(svgCode, {
     background: '#ffffff',

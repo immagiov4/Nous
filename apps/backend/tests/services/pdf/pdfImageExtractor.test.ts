@@ -143,7 +143,7 @@ test('loads the PDF parser only when extracting images from a decoded PDF', () =
         assert.equal(typeof globalThis.DOMMatrix, 'function', 'Extraction did not load the parser');
       `,
     ],
-    { encoding: 'utf8', input: buildMinimalPdfDataUrl(), windowsHide: true }
+    { encoding: 'utf8', input: buildMinimalPdfDataUrl(), timeout: 60_000, windowsHide: true }
   );
   expect(probe.error).toBeUndefined();
   expect(probe.status, probe.stderr).toBe(0);

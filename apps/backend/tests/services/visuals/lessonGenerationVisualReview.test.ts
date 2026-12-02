@@ -11,7 +11,7 @@ vi.mock('@resvg/resvg-js', async importOriginal => {
   return importOriginal();
 });
 
-test('only loads the native renderer when an SVG needs a review preview', async () => {
+test('loads the native renderer only for SVG previews and retries a failed import', async () => {
   expect(rendererLoaded).not.toHaveBeenCalled();
   await expect(
     inspectLessonVisualForReview({
@@ -19,14 +19,21 @@ test('only loads the native renderer when an SVG needs a review preview', async 
     })
   ).resolves.toBeNull();
   expect(rendererLoaded).not.toHaveBeenCalled();
-  const result = await inspectLessonVisualForReview({
-    visual: {
-      code: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 200"><text x="100" y="100">Primo</text><text x="100" y="100">Secondo</text></svg>',
-      kind: 'svg',
-    },
+  const review = () =>
+    inspectLessonVisualForReview({
+      visual: {
+        code: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 200"><text x="100" y="100">Primo</text><text x="100" y="100">Secondo</text></svg>',
+        kind: 'svg',
+      },
+    });
+  const error = new Error('Resvg import failed');
+  rendererLoaded.mockImplementationOnce(() => {
+    throw error;
   });
-  expect(result?.preview).toMatch(/^data:image\/png;base64,iVBORw0KGgo/u);
+  await expect(review()).rejects.toMatchObject({ cause: error });
   expect(rendererLoaded).toHaveBeenCalledOnce();
+  vi.doUnmock('@resvg/resvg-js');
+  expect((await review())?.preview).toMatch(/^data:image\/png;base64,iVBORw0KGgo/u);
 });
 
 test('an SVG with overlapping labels requests review with a rendered preview', async () => {
