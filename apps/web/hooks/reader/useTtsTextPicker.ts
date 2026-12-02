@@ -175,6 +175,7 @@ export const useTtsTextPicker = ({
       rects.set(element, rect);
       frame ??= globalThis.requestAnimationFrame(() => {
         rects.clear();
+        highlighted = null;
         frame = undefined;
       });
       return rect;

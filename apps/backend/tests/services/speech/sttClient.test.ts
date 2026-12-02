@@ -115,6 +115,39 @@ describe('OpenRouter STT client', () => {
     ).rejects.toThrow('Il servizio STT non ha completato la richiesta. Riprova tra poco.');
   });
 
+  test('logs the provider error code and its standard reason without echoed audio or text', async () => {
+    const data = 'cHJpdmF0ZSBhdWRpbw==';
+    const privateText = 'private spoken phrase';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              error: {
+                code: 422,
+                message: `Invalid audio ${data}: ${privateText}`,
+                metadata: { raw: privateText },
+              },
+            }),
+            { status: 422 }
+          )
+      )
+    );
+
+    await expect(sttClient.transcribeAudio({ data, format: 'webm' })).rejects.toThrow();
+    expect(warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        failureClass: 'permanent',
+        providerError: { code: 422, reason: 'Unprocessable Entity' },
+      })
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(data);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(privateText);
+  });
+
   test.each([400, 401, 402, 403, 413, 422])('does not retry HTTP %i', async status => {
     const fetchMock = vi.fn(async () => new Response(null, { status }));
     vi.stubGlobal('fetch', fetchMock);

@@ -1048,7 +1048,7 @@ export function useLessonPlayback({
   }, [getAudio, start, stopPlayback]);
 
   useEffect(() => {
-    getAudio().changeSpeed(speed);
+    void getAudio().changeSpeed(speed);
     void refill.current();
   }, [getAudio, speed]);
   useEffect(() => {

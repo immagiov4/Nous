@@ -69,6 +69,33 @@ test('highlights the hovered reading part and selects its TTS chunk without chan
   expect(container.textContent).toContain('Seconda parte con un esempio.');
 });
 
+test('refreshes hover and confirmation geometry after a layout change between frames', async () => {
+  const container = document.createElement('div');
+  container.innerHTML = '<p>Readable text.</p>';
+  const paragraph = container.querySelector('p');
+  if (!paragraph) throw new Error('Missing fixture paragraph');
+  const readRect = vi.spyOn(paragraph, 'getBoundingClientRect').mockReturnValue(createRect(80, 40));
+  const options = {
+    chunkTexts: ['Readable text.'],
+    contentRef: { current: container },
+    onSelectChunk: vi.fn(),
+  };
+  const { result } = renderHook(() => useTtsTextPicker(options));
+  act(() => result.current.setIsActive(true));
+
+  act(() => paragraph.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientY: 90 })));
+  expect(result.current.overlayRects[0]?.top).toBe(80);
+  await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  readRect.mockReturnValue(createRect(140, 40));
+  act(() =>
+    paragraph.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientY: 150 }))
+  );
+  expect(result.current.overlayRects[0]?.top).toBe(140);
+  act(() => paragraph.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 150 })));
+  expect(result.current.confirmationRects[0]?.top).toBe(140);
+  expect(readRect).toHaveBeenCalledTimes(2);
+});
+
 test('selects rendered prose entities while retaining literal inline-code entities', async () => {
   const markdown = 'Consideriamo A &amp; B e `$x &amp; y$`.';
   const content = [{ type: 'markdown' as const, markdown }];

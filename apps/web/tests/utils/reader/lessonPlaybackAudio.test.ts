@@ -281,14 +281,14 @@ test('native append schedules the full opening while a speed change loads its wo
       })
   );
   clock.currentTime = 0.99;
-  audio.changeSpeed(1.5);
+  const transition = audio.changeSpeed(1.5);
   await audio.append([recording(1)]);
   clock.currentTime = 1.05;
   expect(sources.map(source => source.start.mock.calls)).toEqual([[[0, 0]], [[1, 0]]]);
   expect(audio.position?.index).toBe(1);
   audio.changeSpeed(1);
   release();
-  await Promise.resolve();
+  await transition;
   expect(stretch.schedule).not.toHaveBeenCalled();
 });
 
@@ -357,7 +357,7 @@ test('an error from a retired worklet cannot interrupt playback after retry', as
   const failed = vi.fn();
   audio.onError = failed;
   rejectStop(new Error('Retired context closed'));
-  await Promise.resolve();
+  await vi.advanceTimersByTimeAsync(0);
   expect(failed).not.toHaveBeenCalled();
   expect(audio.position?.index).toBe(0);
 });

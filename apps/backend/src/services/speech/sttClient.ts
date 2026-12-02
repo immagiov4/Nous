@@ -1,3 +1,5 @@
+import { STATUS_CODES } from 'node:http';
+import { readDiagnosticResponseText } from '../../utils/sanitizeDiagnosticText.js';
 import { isRecord } from '../../utils/validation.js';
 import { getOpenRouterJsonHeaders, OPENROUTER_API_BASE_URL } from '../providers/openRouterApi.js';
 
@@ -31,8 +33,28 @@ interface TranscriptionResult {
 
 const PERMANENT_STATUSES = new Set([400, 401, 402, 403, 413, 422]);
 
+async function readSttProviderError(response: Response) {
+  const detail = await readDiagnosticResponseText(response);
+  let payload: unknown;
+  try {
+    payload = JSON.parse(detail);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(payload) || !isRecord(payload.error) || typeof payload.error.code !== 'number')
+    return undefined;
+
+  // Provider prose and raw metadata can echo audio or a transcript.
+  const code = payload.error.code;
+  const reason = STATUS_CODES[code];
+  return reason ? { code, reason } : undefined;
+}
+
 class SttResponseError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly providerError: Awaited<ReturnType<typeof readSttProviderError>>
+  ) {
     super('Il servizio STT non ha completato la richiesta.');
   }
 }
@@ -58,11 +80,11 @@ async function transcribeAttempt(
     signal,
   });
   if (!response.ok) {
-    void response.body?.cancel().catch(() => {});
-    throw new SttResponseError(response.status);
+    const providerError = await readSttProviderError(response);
+    throw new SttResponseError(response.status, providerError);
   }
 
-  const payload: unknown = await response.json();
+  const payload: unknown = await response.json().catch(() => null);
   signal.throwIfAborted();
   if (!isRecord(payload) || typeof payload.text !== 'string' || !payload.text.trim()) {
     throw new Error('Il servizio STT non ha restituito una trascrizione valida.');
@@ -85,7 +107,13 @@ function reportAttemptFailure(
   const permanent = status !== undefined && PERMANENT_STATUSES.has(status);
   let failureClass = permanent ? 'permanent' : 'transient';
   if (signal?.aborted) failureClass = 'aborted';
-  console.warn('[Nous] OpenRouter STT request failed', { attempt, status, model, failureClass });
+  console.warn('[Nous] OpenRouter STT request failed', {
+    attempt,
+    status,
+    model,
+    failureClass,
+    providerError: cause instanceof SttResponseError ? cause.providerError : undefined,
+  });
   return failureClass;
 }
 
@@ -96,7 +124,7 @@ class STTClient {
   ): Promise<TranscriptionResult> {
     const headers = providerHeaders();
     let serialized: { model: string; body: string } | undefined;
-    for (const [attemptIndex, timeoutMs] of STT_ATTEMPT_TIMEOUTS_MS.entries()) {
+    const runAttempt = async (attemptIndex: number): Promise<TranscriptionResult> => {
       const isFinalAttempt = attemptIndex === STT_ATTEMPT_TIMEOUTS_MS.length - 1;
       const model = isFinalAttempt ? DEFAULT_STT_FALLBACK_MODEL : DEFAULT_STT_MODEL;
 
@@ -112,7 +140,7 @@ class STTClient {
             }),
           };
         }
-        const timeout = AbortSignal.timeout(timeoutMs);
+        const timeout = AbortSignal.timeout(STT_ATTEMPT_TIMEOUTS_MS[attemptIndex]);
         return await transcribeAttempt(
           headers,
           serialized.body,
@@ -125,10 +153,11 @@ class STTClient {
             cause,
           });
         }
+        return runAttempt(attemptIndex + 1);
       }
-    }
+    };
 
-    throw new Error('Il servizio STT non ha completato la richiesta. Riprova tra poco.');
+    return runAttempt(0);
   }
 }
 

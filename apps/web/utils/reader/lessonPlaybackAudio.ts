@@ -69,7 +69,7 @@ export class LessonPlaybackAudio {
   }
 
   private ensureStretcher() {
-    if (this.node) return this.node;
+    if (this.node !== null) return this.node;
     const pending = this.createNode(this.ensureContext());
     this.node = pending;
     void pending.catch(() => {
@@ -128,7 +128,7 @@ export class LessonPlaybackAudio {
     const keptBegin = this.recordings[0].begin;
     const generation = this.generation;
     const session = this.node;
-    if (!session || this.stretchOrigin === null) return;
+    if (session === null || this.stretchOrigin === null) return;
     void this.enqueue(async () => {
       if (generation !== this.generation || this.stretchOrigin === null) return;
       const node = await session;
@@ -283,7 +283,7 @@ export class LessonPlaybackAudio {
     this.disconnectProcessed();
     this.recordings = [];
     const session = this.node;
-    if (!session || this.failed) return;
+    if (session === null || this.failed) return;
     void this.enqueue(async () => {
       if (this.node === session && this.stretchOrigin !== null)
         await this.retireStretcher(await session);

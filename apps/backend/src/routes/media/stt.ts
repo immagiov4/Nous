@@ -77,8 +77,9 @@ router.post('/', async (req: Request, res: Response) => {
       text: transcription.text,
       usage: transcription.usage,
     });
-  } catch {
+  } catch (error) {
     if (controller.signal.aborted) return;
+    console.error('[STT Route] Error:', error);
     return res.status(502).json({
       success: false,
       error: 'Trascrizione non riuscita.',
