@@ -393,6 +393,8 @@ jobs:
 
   supabase-contract:
     runs-on: ubuntu-latest
+    env:
+      NOUS_CI_POSTGRES_MAJOR: '17'
     permissions:
       contents: read
       packages: read
@@ -433,7 +435,9 @@ jobs:
       - name: Start Local Supabase
         env:
           SUPABASE_AUTH_SMTP_PASS: ci-placeholder-not-used
-        run: bunx supabase start
+        run: |
+          sed -i -E "s/^major_version = [0-9]+$/major_version = $NOUS_CI_POSTGRES_MAJOR/" supabase/config.toml
+          bunx supabase start
 
       - name: Verify persisted application values
         id: persisted-values

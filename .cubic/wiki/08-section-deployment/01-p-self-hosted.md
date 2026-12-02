@@ -116,8 +116,8 @@ Use the deployment script with the following commands:
 | `redeploy` | Rebuilds images, runs database migrations, and restarts services. |
 | `status` | Displays the running status of application and Supabase containers. |
 | `smoke` | Performs an automated health check against frontend, backend, and auth endpoints. |
-| `backup` | Creates a timestamped `.dump` of the database and a `.tar` of project sources. |
-| `restore` | Restores the database and project sources from provided backup files. |
+| `backup` | Creates a timestamped `.dump` of the database and a `.tar` of private project Storage (`project-sources` and `project-assets`). |
+| `restore` | Restores the database and private project Storage (`project-sources` and `project-assets`) from provided backup files. |
 | `codex-login` | Triggers device authentication for the Codex app server if enabled. |
 
 Sources: [deploy/nous.sh](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/deploy/nous.sh), [deploy/nous.ps1](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/deploy/nous.ps1)
@@ -147,8 +147,8 @@ Sources: [deploy/supabase.override.yml](https://github.com/immagiov4/Nous/blob/2
 ## Data Management
 
 ### Backup and Restore
-The `backup` command utilizes `pg_dump` to export the database (excluding the `storage` schema) and uses a dedicated internal tool to archive project sources. 
-*   **Integrity**: The system generates a SHA256 hash of the database dump to verify project source artifacts during both backup and restoration.
+The `backup` command utilizes `pg_dump` to export the database (excluding the `storage` schema) and uses a dedicated internal tool to archive private project Storage across both `project-sources` and `project-assets` (generated images and prepared playback audio). Legacy v1 source-only archives remain readable with a partial-coverage warning.
+*   **Integrity**: The system generates a SHA256 hash of the database dump to verify project Storage artifacts by bucket and object path during both backup and restoration.
 *   **Storage**: Backups are stored in `deploy/backups/`.
 *   **Verification**: The `restore` command requires the `CONFIRM_RESTORE=nous-reader` environment variable to prevent accidental data loss.
 
