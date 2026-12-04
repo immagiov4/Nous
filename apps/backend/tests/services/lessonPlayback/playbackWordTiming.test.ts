@@ -1,3 +1,4 @@
+import { PlaybackWordAlignmentSchema } from '@shared/playback/lessonPlaybackSchema';
 import {
   alignedRangeTime,
   alignedWordIndex,
@@ -26,4 +27,26 @@ test.each([
   [0.1, Number.NaN],
 ])('declines unusable alignment %j so consumers retain their estimated clock', (...onsets) => {
   expect(alignedWordTimes('due parole', 2, { status: 'aligned', onsets })).toBeUndefined();
+});
+
+test('preserves optional word ends through the saved alignment schema and uses them across pauses', () => {
+  const alignment = PlaybackWordAlignmentSchema.parse({
+    status: 'aligned',
+    onsets: [0.1, 1.6],
+    ends: [0.4, 1.9],
+  });
+  expect(alignedWordTimes('due parole', 2, alignment)?.map(word => word.endTime)).toEqual([
+    0.4, 1.9,
+  ]);
+});
+
+test.each([
+  { ends: [0.4] },
+  { ends: [Number.NaN, 1.9] },
+  { ends: [0.05, 1.9] },
+  { ends: [0.4, 2.1] },
+  { ends: [1.7, 1.9] },
+])('rejects invalid explicit word ends (%j)', ({ ends }) => {
+  const alignment = { status: 'aligned' as const, onsets: [0.1, 1.6], ends };
+  expect(alignedWordTimes('due parole', 2, alignment)).toBeUndefined();
 });

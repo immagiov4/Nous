@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
 import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
 import { classifyWorkflowDefinitionDeployment } from '../../../src/workflows/shared/workflowDefinitionReconciler.js';
+import { playbackResult } from '../../helpers/lessonPlayback.js';
 import committedBaseline from '../fixtures/previousProductionWorkflowDeployment.fixture.js';
 import integratedContracts from '../fixtures/productionRegistryComparisonIntegration.json';
 import comparisonContracts from '../fixtures/productionRegistryComparisonRelations.json';
@@ -179,7 +180,7 @@ test('keeps the applied July bridge alongside versions reconstructed from the ch
   }
 });
 
-test('promotes only scene workflows and preserves every preceding durable fingerprint byte for byte', () => {
+test('promotes scene and recording workflows while preserving preceding fingerprints byte for byte', () => {
   const current = Object.fromEntries(
     registry
       .listDefinitionDeployments()
@@ -192,6 +193,7 @@ test('promotes only scene workflows and preserves every preceding durable finger
       .filter(boundary => current[boundary.workflowId] !== boundary.definitionHash)
       .map(boundary => boundary.workflowId)
   ).toEqual([
+    'align-playback-recording',
     'lesson-artifact-draft',
     'lesson-generation',
     'prepare-lesson-playback-block',
@@ -249,6 +251,36 @@ test('registers visual-only requests while preserving the historical input contr
   expect(current?.inputSchema.parse(input)).toEqual(input);
   const { visualOnly: _visualOnly, ...previousInput } = input;
   expect(historical?.inputSchema.parse(input)).toEqual(previousInput);
+});
+
+test('preserves word ends in new recording and playback results while reading legacy results', () => {
+  const playback = playbackResult();
+  const audio = playback.block.audio[0];
+  const legacyAlignment = { status: 'aligned', onsets: [0.1, 0.9] };
+  const alignment = { ...legacyAlignment, ends: [0.4, 1.5] };
+  const alignmentResult = {
+    target: { ...playback.target, assetId: audio.asset.id },
+    speech: playback.block.speech,
+  };
+  const currentAlignment = registry.current('align-playback-recording');
+  const previousAlignment = registry.resolve(
+    'align-playback-recording',
+    '9b66d8645614523c5d7aecd056d5b68d4100a954a92dc3489854243ca3eb40a7'
+  );
+  expect(currentAlignment?.outputSchema.parse({ ...alignmentResult, alignment })).toEqual({
+    ...alignmentResult,
+    alignment,
+  });
+  expect(
+    previousAlignment?.outputSchema.parse({ ...alignmentResult, alignment: legacyAlignment })
+  ).toEqual({ ...alignmentResult, alignment: legacyAlignment });
+
+  const currentPlayback = registry.current('prepare-lesson-playback-block');
+  const result = {
+    ...playback,
+    block: { ...playback.block, audio: [{ ...audio, wordAlignment: alignment }] },
+  };
+  expect(currentPlayback?.outputSchema.parse(result)).toEqual(result);
 });
 
 test('retains structural playback checkpoints predating visual-only requests', () => {

@@ -63,12 +63,12 @@ function prefersNewAlignment(
 
 function indexAcousticOnsets(spans: readonly (Span | undefined)[]) {
   // A later word with an earlier onset always wins. Keep only the onsets that can win.
-  const acousticOnsets: { startMs: number; wordIndex: number }[] = [];
+  const acousticOnsets: (Span & { wordIndex: number })[] = [];
   for (let wordIndex = spans.length - 1; wordIndex >= 0; wordIndex--) {
     const span = spans[wordIndex];
     const last = acousticOnsets.at(-1);
     if (span && !Number.isNaN(span.startMs) && (!last || span.startMs < last.startMs))
-      acousticOnsets.push({ startMs: span.startMs, wordIndex });
+      acousticOnsets.push({ ...span, wordIndex });
   }
   return acousticOnsets.reverse();
 }
@@ -82,7 +82,7 @@ export function createCaptionTiming(speech: string, request: TimingRequest) {
   let previousFillTime = 0;
   // Presentation can complete before an acoustic boundary is eligible for retention.
   const completedWords = new Set<number>();
-  let acousticOnsets: { startMs: number; wordIndex: number }[] = [];
+  let acousticOnsets: ReturnType<typeof indexAcousticOnsets> = [];
   let spokenWord: number | undefined;
   let previous: CaptionTimingClock | undefined;
   let result: {
@@ -221,7 +221,11 @@ export function createCaptionTiming(speech: string, request: TimingRequest) {
         if (acousticOnsets[middle].startMs <= heardMs) low = middle + 1;
         else high = middle;
       }
-      spokenWord = low > 0 ? acousticOnsets[low - 1].wordIndex : undefined;
+      const active = acousticOnsets[low - 1];
+      spokenWord =
+        active && (!current.aligned?.[0]?.hasExplicitEnd || heardMs < active.endMs)
+          ? active.wordIndex
+          : undefined;
       if (time < 0) return spans.map(() => 0);
       const lead = Math.min(CAPTION_FILL_LEAD_SECONDS * rate, Math.max(0, time - fillBoundary));
       const presentedMs = Math.max(0, time + lead) * 1000;

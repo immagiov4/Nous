@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { resolvePlaybackNarration } from '@shared/playback/lessonPlayback';
-import { PlaybackWordAlignmentSchema } from '@shared/playback/lessonPlaybackSchema';
+import {
+  LegacyPlaybackWordAlignmentSchema,
+  PlaybackWordAlignmentSchema,
+} from '@shared/playback/lessonPlaybackSchema';
 import * as z from 'zod';
 import type { ProjectAssetReader } from '../../projects/assets/projectAssetReader.js';
 import { readLessonPlayback } from '../../projects/lessons/lessonPlayback.js';
@@ -52,14 +55,20 @@ interface AlignmentServices {
   ): Promise<void>;
 }
 
-export function createRecordingAlignmentWorkflow(executionDefaults: WorkflowExecutionDefaults) {
+export function createRecordingAlignmentWorkflow(
+  executionDefaults: WorkflowExecutionDefaults,
+  wordEnds = true
+) {
+  const resultSchema = wordEnds
+    ? ResultSchema
+    : ResultSchema.extend({ alignment: LegacyPlaybackWordAlignmentSchema.nullable() });
   return workflow({
     id: RECORDING_ALIGNMENT_WORKFLOW_ID,
-    compatibilityId: 'align-playback-recording-v1',
+    compatibilityId: wordEnds ? 'align-playback-recording-v2' : 'align-playback-recording-v1',
     configSchema: WorkflowExecutionDefaultsSchema,
     executionDefaults,
     inputSchema: InputSchema,
-    outputSchema: ResultSchema,
+    outputSchema: resultSchema,
     events: {
       [LESSON_PROJECT_REVISION_EVENT]: {
         durability: 'durable',
@@ -69,13 +78,13 @@ export function createRecordingAlignmentWorkflow(executionDefaults: WorkflowExec
     },
     root: step<
       typeof InputSchema,
-      typeof ResultSchema,
+      typeof resultSchema,
       WorkflowExecutionDefaults,
       AlignmentServices
     >({
       id: 'align-recording',
       inputSchema: InputSchema,
-      outputSchema: ResultSchema,
+      outputSchema: resultSchema,
       run: context => context.services.alignPlaybackRecording(context),
       commit: context => context.services.persistRecordingAlignment(context),
     }),
@@ -152,6 +161,12 @@ export function createProductionRecordingAlignmentServices(
           language: readProjectLanguage(project.snapshot),
           durationSeconds: audio.durationSeconds,
           signal,
+        });
+        console.info('[recording-alignment] Aligned recording.', {
+          sectionId: target.sectionId,
+          blockId: target.blockId,
+          assetId: target.assetId,
+          hasWordEnds: alignment.ends !== undefined,
         });
         return { target, speech, alignment };
       } catch (error) {

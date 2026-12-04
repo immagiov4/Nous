@@ -47,7 +47,7 @@ export function trimWordSilence(
       frame < Math.min(energy.length, Math.ceil(end / frameSeconds));
       frame++
     ) {
-      if (energy[frame] > threshold) return Math.max(begin, frame * frameSeconds);
+      if (energy[frame] > threshold) return Math.min(end, Math.max(begin, frame * frameSeconds));
     }
     return begin;
   });

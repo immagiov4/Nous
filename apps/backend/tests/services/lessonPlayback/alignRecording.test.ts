@@ -78,10 +78,11 @@ test('constrains word alignment at explicit clauses without changing canonical w
   await expect(task.operation).resolves.toEqual({
     status: 'aligned',
     onsets: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7],
+    ends: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8],
   });
 });
 
-test('passes canonical words and recording bytes to the child and returns word onsets', async () => {
+test('passes canonical words and recording bytes to the child and returns word bounds', async () => {
   vi.stubEnv('AENEAS_PYTHON', 'configured-python');
   const task = await launch();
   expect(task.call.command).toBe('configured-python');
@@ -95,8 +96,26 @@ test('passes canonical words and recording bytes to the child and returns word o
   expect(await readFile(task.call.args[3], 'utf8')).toBe('Prima parola.');
   await writeFile(task.call.args[5], JSON.stringify({ fragments }));
   task.child.emit('close', 0);
-  await expect(task.operation).resolves.toEqual({ status: 'aligned', onsets: [0.1, 1.2] });
+  await expect(task.operation).resolves.toEqual({
+    status: 'aligned',
+    onsets: [0.1, 1.2],
+    ends: [1.2, 2],
+  });
   await expect(access(task.directory)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+test('bounds the last word to playback duration when the decoded MP3 includes trailing padding', async () => {
+  const task = await launch();
+  await writeFile(
+    task.call.args[5],
+    JSON.stringify({ fragments: [fragments[0], { ...fragments[1], end: '2.04' }] })
+  );
+  task.child.emit('close', 0);
+  await expect(task.operation).resolves.toEqual({
+    status: 'aligned',
+    onsets: [0.1, 1.2],
+    ends: [1.2, 2],
+  });
 });
 
 test.each([
