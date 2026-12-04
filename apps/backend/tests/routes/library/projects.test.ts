@@ -16,6 +16,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp } from '../../../src/index.js';
 import { LibrarySiblingSetChangedError } from '../../../src/projects/library/librarySiblingOrder.js';
+import { subscribeToProjectRevisions } from '../../../src/projects/persistence/projectEvents.js';
 import { setProjectStoreForTesting } from '../../../src/projects/persistence/projectStore.js';
 import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
 import {
@@ -2950,15 +2951,33 @@ describe('/api/projects', () => {
     expect(generationResponse.status).toBe(200);
     expect(generationResponse.body.meta.revision).toBe(2);
 
-    const staleNavigationResponse = await request(app)
-      .patch(`/api/projects/projects/${projectId}`)
-      .send({
-        expectedRevision: 1,
-        patch: { activeSectionId: 'lesson-1', state: 'READING' },
-        rebaseMode: PROJECT_PATCH_REBASE_MODE.navigation,
-      });
-    expect(staleNavigationResponse.status).toBe(200);
-    expect(staleNavigationResponse.body.meta.revision).toBe(3);
+    const onRevision = vi.fn();
+    const unsubscribe = subscribeToProjectRevisions('local-user', onRevision);
+    try {
+      const staleNavigationResponse = await request(app)
+        .patch(`/api/projects/projects/${projectId}`)
+        .send({
+          expectedRevision: 1,
+          patch: { activeSectionId: 'lesson-1', state: 'READING' },
+          rebaseMode: PROJECT_PATCH_REBASE_MODE.navigation,
+        });
+      expect(staleNavigationResponse.status).toBe(200);
+      expect(staleNavigationResponse.body.meta.revision).toBe(3);
+      const staleRename = await request(app)
+        .patch(`/api/projects/projects/${projectId}`)
+        .send({ expectedRevision: 2, patch: { title: 'Titolo scaduto' } });
+      expect(staleRename.status).toBe(409);
+      const rename = await request(app)
+        .patch(`/api/projects/projects/${projectId}`)
+        .send({ expectedRevision: 3, patch: { title: 'Nuovo titolo' } });
+      expect(rename.status).toBe(200);
+      expect(onRevision.mock.calls).toEqual([
+        [{ projectId, revision: 3 }],
+        [{ projectId, revision: 4 }],
+      ]);
+    } finally {
+      unsubscribe();
+    }
 
     const loadResponse = await request(app).get(`/api/projects/projects/${projectId}`);
     expect(loadResponse.body.project.activeSectionId).toBe('lesson-1');

@@ -62,11 +62,12 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
     if (!sql || !registry) throw new Error('Workflow integration database is required.');
     const definition = registry.current(LESSON_PLAYBACK_WORKFLOW_ID);
     const projectReader = new PostgresProjectStore(undefined, sql);
+    const upload = vi.fn(async () => {});
     const store = new PostgresWorkflowStore({
       sqlClient: sql,
       enforceCurrentDefinitions: false,
       projectAssetStorage: {
-        upload: async () => {},
+        upload,
         download: async () => {
           throw new Error('Preparation does not download staged audio.');
         },
@@ -80,8 +81,24 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       observations: store.playbackObservations,
       resolveTtsModel: async () => 'tts-model',
     });
-    const services = {
-      ...createProductionLessonPlaybackServices(store.projectAssets, projectReader),
+    const production = createProductionLessonPlaybackServices(store.projectAssets, projectReader);
+    const readAudioEffect = vi.fn(async (runId: string) => {
+      const [effect] = await sql`
+        select output from public.workflow_provider_effect_results
+        where run_id = ${runId} and output ? 'durationSeconds'
+      `;
+      return effect?.output;
+    });
+    const services: typeof production = {
+      ...production,
+      async preparePlayback(...args) {
+        const result = await production.preparePlayback(...args);
+        const { runId } = args[0].execution;
+        if (result.assetOwner && !result.target.visualOnly) {
+          expect(await readAudioEffect(runId)).toEqual(result.block.audio[0]);
+        }
+        return result;
+      },
       queueVisualPreparation: createLessonPlaybackVisualStarter({ registry, store }),
     };
     const section = playbackSection();
@@ -159,12 +176,18 @@ describe.skipIf(!context.enabled)('durable lesson playback stall diagnostics', (
       for (const _step of ['prepare-synchronized-block', 'persist-block']) {
         expect((await runStep()).status).toBe('checkpointed');
       }
+      expect(readAudioEffect).toHaveBeenCalledWith(runId);
+      expect(upload).toHaveBeenCalledOnce();
       expect(scene).not.toHaveBeenCalled();
       const during = await request(app)
         .post(`${url}/blocks/0/prepare`)
         .send({ lessonKey, voice: 'Kore' });
       expect(during.status).toBe(200);
       expect(during.body.block.audio).toHaveLength(1);
+      const [{ state }] = await sql`
+        select state from public.project_assets where id = ${during.body.block.audio[0].asset.id}
+      `;
+      expect(state).toBe('active');
       expect(during.body.block.prepared.scene).toBeUndefined();
       const waitingVisual = await request(app)
         .post(`${url}/blocks/0/prepare`)

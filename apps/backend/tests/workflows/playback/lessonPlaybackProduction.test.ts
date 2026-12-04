@@ -159,6 +159,25 @@ test('reuses a block completed between the API cache read and the run starting',
   expect(assets.stage).not.toHaveBeenCalled();
 });
 
+test('passes checkpointed audio to persist-block without staging it again', async () => {
+  const { assets, context, section, services } = setup();
+  const recording = {
+    ...playbackResult(section).block.audio[0],
+    voice: 'Puck',
+    asset: { ...playbackAsset, id: 'b'.repeat(64) },
+  };
+  prepare.mockResolvedValueOnce({ prepared: { motion: [] }, audio: recording });
+  const result = await services.preparePlayback({
+    ...context,
+    input: { ...context.input, voice: recording.voice },
+  });
+  expect(result).toMatchObject({
+    assetOwner: context.execution.nodeInstanceId,
+    block: { audio: [recording] },
+  });
+  expect(assets.stage).not.toHaveBeenCalled();
+});
+
 test('prepares audio for a composer image without taking ownership of that raster', async () => {
   const { section, assets, services, context } = setup();
   section.playback = undefined;

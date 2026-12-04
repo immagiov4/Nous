@@ -7,6 +7,7 @@ import {
   getPlaybackPassageContext,
   type LessonPlaybackBlock,
   motionTargets,
+  type PlaybackAudio,
   type PlaybackContentBlock,
   type PlaybackMotionEvent,
   resolvePlaybackNarration,
@@ -30,7 +31,7 @@ import {
   type PlaybackVisualSection,
   playbackVisualSections,
 } from '@shared/playback/playbackVisualSections';
-import type { ProjectLessonVisual } from '@shared/project/projectAsset';
+import type { ProjectAssetRef, ProjectLessonVisual } from '@shared/project/projectAsset';
 import { type FormulaSpotlightData, formulaSpotlightCovers } from '@shared/text/formulaSpotlight';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
@@ -71,6 +72,9 @@ interface PrepareLessonPlaybackBlockInput {
   readonly supportsBankGraphForms?: boolean;
   readonly studioLanguage?: string;
   readonly stageStudioImage?: GenerateLessonSceneInput['stageStudioImage'];
+  readonly stageAudio?: (
+    audio: Pick<PreparedPlaybackAudio, 'bytes' | 'mediaType'>
+  ) => Promise<ProjectAssetRef>;
   readonly useOrderedSceneSelection?: boolean;
   readonly useClosedLoopSelection?: boolean;
   readonly stackStageLimit?: number;
@@ -93,7 +97,7 @@ interface PrepareLessonPlaybackBlockInput {
 
 export interface PreparedLessonPlaybackBlock {
   readonly prepared: NonNullable<LessonPlaybackBlock['prepared']>;
-  readonly audio: PreparedPlaybackAudio;
+  readonly audio: PreparedPlaybackAudio | PlaybackAudio;
 }
 
 const existingScenes = ({
@@ -615,9 +619,17 @@ export const prepareLessonPlaybackVisuals = async (
   };
 };
 
+const storedAudioEffectSchema = z.union([
+  PlaybackAudioSchema,
+  PlaybackAudioSchema.omit({ asset: true }).extend({
+    data: z.string(),
+    mediaType: z.literal('audio/mpeg'),
+  }),
+]);
+
 const prepareAudio = async (
   input: PrepareLessonPlaybackBlockInput
-): Promise<PreparedPlaybackAudio> => {
+): Promise<PreparedLessonPlaybackBlock['audio']> => {
   const { block, voice, signal } = input;
   const generateAudio = () =>
     preparePlaybackAudio({
@@ -627,21 +639,24 @@ const prepareAudio = async (
       diagnostics: input.diagnostics,
       ...(input.ttsModel ? { model: input.ttsModel } : {}),
     });
-  let audio: PreparedPlaybackAudio;
+  let audio: PreparedLessonPlaybackBlock['audio'];
   if (input.providerEffect) {
     const stored = await input.providerEffect.run({
       key: 'audio',
-      outputSchema: PlaybackAudioSchema.omit({ asset: true }).extend({
-        data: z.string(),
-        mediaType: z.literal('audio/mpeg'),
-      }),
+      outputSchema: storedAudioEffectSchema,
       operation: async () => {
-        const { bytes, ...metadata } = await generateAudio();
-        return { ...metadata, data: Buffer.from(bytes).toString('base64') };
+        const { bytes, mediaType, ...metadata } = await generateAudio();
+        return input.stageAudio
+          ? { ...metadata, asset: await input.stageAudio({ bytes, mediaType }) }
+          : { ...metadata, mediaType, data: Buffer.from(bytes).toString('base64') };
       },
     });
-    const { data, ...metadata } = stored;
-    audio = { ...metadata, bytes: Buffer.from(data, 'base64') };
+    if ('data' in stored) {
+      const { data, ...metadata } = stored;
+      audio = { ...metadata, bytes: Buffer.from(data, 'base64') };
+    } else {
+      audio = stored;
+    }
   } else {
     audio = await generateAudio();
   }

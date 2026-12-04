@@ -442,6 +442,76 @@ describe.skipIf(!shouldRun)('transactional project patch integration', () => {
       await store.deleteProject(userId, id);
     }
   });
+  test.each([
+    true,
+    false,
+  ])('keeps canonical reads and exports after narrow writes (plan: %s)', async hasPlan => {
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const store = new PostgresProjectStore(undefined, sql);
+    const id = `project-fields-${randomUUID()}`;
+    const documentIndex = {
+      kind: 'pdf-text-index',
+      parsedAt: createdAt,
+      chunks: [],
+    };
+    const updatedAt = '2026-07-01T10:00:00.000Z';
+    try {
+      const { meta: before } = await store.saveProject(userId, {
+        ...projectSnapshot,
+        id,
+        source: null,
+        documentIndex,
+        learningPlan: hasPlan ? projectSnapshot.learningPlan : null,
+      });
+      await expect(
+        store.patchProject(randomUUID(), id, { activeSectionId: 'private' })
+      ).rejects.toBeInstanceOf(ProjectNotFoundError);
+      const renamed = await store.patchProject(
+        userId,
+        id,
+        { title: '  Nuovo titolo  ', updatedAt },
+        { expectedRevision: before.revision }
+      );
+      expect(renamed).toEqual({ ...before, title: 'Nuovo titolo', updatedAt, revision: 2 });
+      await expect(
+        store.patchProject(userId, id, { activeSectionId: 'stale' }, { expectedRevision: 1 })
+      ).rejects.toBeInstanceOf(ProjectRevisionConflictError);
+      const navigated = await store.patchProject(
+        userId,
+        id,
+        { activeSectionId: 'section-1', state: 'READING', updatedAt: createdAt },
+        { expectedRevision: 1, rebaseMode: PROJECT_PATCH_REBASE_MODE.navigation }
+      );
+      expect(navigated).toEqual({ ...renamed, revision: 3 });
+      await expect(store.loadProjectWithRevision(userId, id)).resolves.toMatchObject({
+        revision: 3,
+        snapshot: { activeSectionId: 'section-1', state: 'READING', updatedAt },
+      });
+      const cleared = await store.patchProject(userId, id, { activeSectionId: null, updatedAt });
+      expect(cleared.revision).toBe(4);
+      const loaded = await store.loadProjectWithRevision(userId, id);
+      expect(loaded).toMatchObject({
+        revision: 4,
+        snapshot: {
+          title: 'Nuovo titolo',
+          learningPlan: hasPlan ? { ...projectSnapshot.learningPlan, title: 'Nuovo titolo' } : null,
+          activeSectionId: null,
+          updatedAt,
+          documentIndex,
+        },
+      });
+      await expect(store.exportProject(userId, id)).resolves.toEqual(loaded?.snapshot);
+      const [row] = await sql`
+        select document_index, snapshot -> 'learningPlan' as learning_plan
+        from public.project_snapshots where user_id = ${userId} and id = ${id}
+      `;
+      expect(row.document_index).toEqual(documentIndex);
+      expect(row.learning_plan).toEqual(loaded?.snapshot.learningPlan);
+    } finally {
+      await store.deleteProject(userId, id);
+    }
+  });
+
   beforeAll(async () => {
     if (!sql) throw new Error('Workflow integration database is required.');
     await sql`

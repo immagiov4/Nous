@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   acknowledgeSectionPatch,
   buildAutosaveSignature,
   buildPersistenceSignature,
+  sameAutosaveSignature,
 } from '../../../services/projects/repository/persistenceSignature.ts';
 import { createEmptyWorkspaceDomainState } from '../../../services/workspace/domain.ts';
 import type { WorkspaceDomainState } from '../../../types.ts';
@@ -20,6 +21,36 @@ test('buildPersistenceSignature only depends on persisted workspace domain state
 
   assert.notEqual(signatureA, signatureB);
   assert.equal(signatureA, buildPersistenceSignature(createEmptyWorkspaceDomainState()));
+});
+
+test('acknowledging one section does not decode or encode an unrelated lesson', () => {
+  const unrelatedContent = 'This is an unrelated lesson.'.repeat(100);
+  const state = {
+    ...createEmptyWorkspaceDomainState(),
+    learningPlan: buildTestLearningPlan([
+      buildTestLesson({ id: 'first' }),
+      buildTestLesson({ id: 'second', content: unrelatedContent }),
+    ]),
+  };
+  const baseline = buildAutosaveSignature(state);
+  const parse = vi.spyOn(JSON, 'parse');
+  const stringify = vi.spyOn(JSON, 'stringify');
+  try {
+    acknowledgeSectionPatch(baseline, { sectionId: 'first', annotations: [] });
+    const parsedUnrelatedLesson = parse.mock.calls.some(([json]) =>
+      json.includes(unrelatedContent)
+    );
+    const serializedUnrelatedLesson = stringify.mock.results.some(
+      result => typeof result.value === 'string' && result.value.includes(unrelatedContent)
+    );
+    expect({ parsedUnrelatedLesson, serializedUnrelatedLesson }).toEqual({
+      parsedUnrelatedLesson: false,
+      serializedUnrelatedLesson: false,
+    });
+  } finally {
+    parse.mockRestore();
+    stringify.mockRestore();
+  }
 });
 
 test('buildPersistenceSignature detects persisted changes in large referenced state', () => {
@@ -93,15 +124,19 @@ test('internal signatures ignore object key order and omitted optional fields wh
   clone.learningPlan = Object.fromEntries(
     Object.entries(clone.learningPlan ?? {}).reverse()
   ) as WorkspaceDomainState['learningPlan'];
-  assert.equal(buildAutosaveSignature(state), buildAutosaveSignature(clone));
+  assert.ok(sameAutosaveSignature(buildAutosaveSignature(state), buildAutosaveSignature(clone)));
   assert.equal(buildPersistenceSignature(state), buildPersistenceSignature(clone));
   assert.ok(state.source);
-  assert.notEqual(
-    buildAutosaveSignature(state),
-    buildAutosaveSignature({ ...state, source: { ...state.source } })
+  assert.ok(
+    !sameAutosaveSignature(
+      buildAutosaveSignature(state),
+      buildAutosaveSignature({ ...state, source: { ...state.source } })
+    )
   );
   const reversed = { ...state, learningPlan: buildTestLearningPlan([second, first]) };
-  assert.notEqual(buildAutosaveSignature(state), buildAutosaveSignature(reversed));
+  assert.ok(
+    !sameAutosaveSignature(buildAutosaveSignature(state), buildAutosaveSignature(reversed))
+  );
   const reorderedAnswers = {
     ...state,
     learningPlan: buildTestLearningPlan([
@@ -116,27 +151,41 @@ test('internal signatures ignore object key order and omitted optional fields wh
       second,
     ]),
   };
-  assert.notEqual(
-    buildAutosaveSignature(reorderedAnswers),
-    buildAutosaveSignature(originalAnswers)
+  assert.ok(
+    !sameAutosaveSignature(
+      buildAutosaveSignature(reorderedAnswers),
+      buildAutosaveSignature(originalAnswers)
+    )
   );
   assert.ok(state.learningPlan);
-  const acknowledged = acknowledgeSectionPatch(buildAutosaveSignature(state), {
-    sectionId: 'first',
-    annotations: [],
+  const baseline = buildAutosaveSignature(state);
+  const patch = { sectionId: 'first', annotations: [] };
+  const expected = buildAutosaveSignature({
+    ...state,
+    learningPlan: {
+      ...state.learningPlan,
+      modules: updateLessons(state.learningPlan.modules, lesson =>
+        lesson.id === 'first' ? { ...lesson, annotations: [] } : lesson
+      ),
+    },
   });
-  assert.equal(
-    acknowledged,
-    buildAutosaveSignature({
-      ...state,
-      learningPlan: {
-        ...state.learningPlan,
-        modules: updateLessons(state.learningPlan.modules, lesson =>
-          lesson.id === 'first' ? { ...lesson, annotations: [] } : lesson
-        ),
-      },
-    })
-  );
+  assert.ok(sameAutosaveSignature(expected, baseline, patch));
+  assert.ok(!sameAutosaveSignature(expected, baseline));
+  acknowledgeSectionPatch(baseline, patch);
+  assert.ok(sameAutosaveSignature(expected, baseline));
+  assert.ok(!sameAutosaveSignature(buildAutosaveSignature(state), baseline));
+  const otherDirtyEdit = buildAutosaveSignature({
+    ...state,
+    learningPlan: {
+      ...state.learningPlan,
+      modules: updateLessons(state.learningPlan.modules, lesson =>
+        lesson.id === 'first'
+          ? { ...lesson, annotations: [] }
+          : { ...lesson, content: 'Unsaved change to the other lesson' }
+      ),
+    },
+  });
+  assert.ok(!sameAutosaveSignature(otherDirtyEdit, baseline));
   assert.equal(JSON.stringify(state), persistedPayload);
   assert.equal(Object.hasOwn(first, 'annotations'), true);
 });
