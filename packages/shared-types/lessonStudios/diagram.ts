@@ -5,7 +5,7 @@ import { type DiagramSpec, isPlayableDiagram } from './diagramSpec';
 import { MIN_TEXT_GAP_PX, type StudioCheck } from './layoutValidation';
 import { vectorBounds } from './vectorBounds';
 import { VectorNode } from './vectorScene';
-import { renderWhiteboardFrame } from './whiteboard';
+import { renderWhiteboardFrame, whiteboardFrameRenderer } from './whiteboard';
 import { planWhiteboardCamera, poseWhiteboardCamera } from './whiteboardCamera';
 import { renderWhiteboardDrawing } from './whiteboardDrawing';
 import { layoutWhiteboard } from './whiteboardLayout';
@@ -73,9 +73,8 @@ function whiteboardFrames(
 ) {
   const render = (useForkColumns: boolean) => {
     const placements = layoutWhiteboard(spec, viewport, { enlarge, useForkColumns });
-    return spec.beats.map((_, index) =>
-      renderWhiteboardFrame(spec, viewport, index, progress, icons, placements)
-    );
+    const renderFrame = whiteboardFrameRenderer(spec, viewport, icons, placements);
+    return spec.beats.map((_, index) => renderFrame(index, progress));
   };
   const fits = (frames: ReturnType<typeof render>) =>
     frames.every(frame =>

@@ -120,6 +120,34 @@ export function whiteboardStateAt(spec: WhiteboardSpec, index: number) {
 }
 
 type CalloutPlacement = { bounds: LayoutBounds; stem?: Route };
+type CaptionOrder = 'nearest' | 'midpoint';
+
+function adjacentCaptionSlots(
+  route: Route | undefined,
+  { width, height }: { width: number; height: number },
+  { columns, rows }: { columns: number[]; rows: number[] }
+): Point[] {
+  if (!route) return [];
+  const clearance = PAD / 2 + FLOATING_POINT_TOLERANCE;
+  return route.slice(1).flatMap(([x, y], index) => {
+    const [beforeX, beforeY] = route[index];
+    if (y === beforeY) {
+      const positions = [(x + beforeX - width) / 2, ...columns];
+      return positions.flatMap((left): Point[] => [
+        [left, y - height - clearance],
+        [left, y + clearance],
+      ]);
+    }
+    if (x === beforeX) {
+      const positions = [(y + beforeY - height) / 2, ...rows];
+      return positions.flatMap((top): Point[] => [
+        [x - width - clearance, top],
+        [x + clearance, top],
+      ]);
+    }
+    return [];
+  });
+}
 
 function putCallout(
   paint: DiagramInk,
@@ -133,6 +161,7 @@ function putCallout(
     heads = new Map<Route, Route>(),
     labelWidth,
     ownRoute,
+    captionOrder = 'nearest',
     enclosing = [],
   }: {
     available: LayoutBounds;
@@ -142,6 +171,7 @@ function putCallout(
     heads?: ReadonlyMap<Route, Route>;
     labelWidth?: number;
     ownRoute?: Route;
+    captionOrder?: CaptionOrder;
     enclosing?: readonly LayoutBounds[];
   }
 ): CalloutPlacement | undefined {
@@ -226,28 +256,34 @@ function putCallout(
     ];
     const candidates = [
       ...preferred,
+      ...adjacentCaptionSlots(
+        captionRoute(captionOrder, ownRoute),
+        { width, height },
+        { columns, rows }
+      ).map(boundsAt),
       ...columns.flatMap(left => rows.map(top => boundsAt([left, top]))),
     ].flatMap(bounds => {
       const placement = place(bounds);
       if (!placement) return [];
       const midpointGap = boxDistance(bounds, anchor);
-      if (!ownRoute) return [{ placement, gap: midpointGap, midpointGap }];
+      if (!ownRoute) return [{ placement, gap: midpointGap, arrowGap: midpointGap, midpointGap }];
       const glyphs = {
         left: bounds.left + labelInset,
         top: bounds.top + labelInset,
         right: bounds.right - labelInset,
         bottom: bounds.bottom - labelInset,
       };
-      const gap = arrowDistance(glyphs, ownRoute, heads.get(ownRoute));
+      const gap = boxRouteDistance(glyphs, ownRoute);
+      const arrowGap = arrowDistance(glyphs, ownRoute, heads.get(ownRoute));
       if (
         routes.some(
-          route => route !== ownRoute && arrowDistance(glyphs, route, heads.get(route)) <= gap
+          route => route !== ownRoute && arrowDistance(glyphs, route, heads.get(route)) <= arrowGap
         )
       )
         return [];
-      return [{ placement, gap, midpointGap }];
+      return [{ placement, gap, arrowGap, midpointGap }];
     });
-    candidates.sort((a, b) => a.midpointGap - b.midpointGap || a.gap - b.gap);
+    candidates.sort((a, b) => compareCaptionSlots(captionOrder, a, b));
     target = candidates[0]?.placement;
   }
   if (!target)
@@ -260,6 +296,7 @@ function putCallout(
           heads,
           labelWidth: stageWidth / 2,
           ownRoute,
+          captionOrder,
         })
       : undefined;
   const { bounds: placement, stem } = target;
@@ -270,6 +307,20 @@ function putCallout(
     data: style === 'number',
   });
   return target;
+}
+
+function captionRoute(order: CaptionOrder, route?: Route) {
+  return order === 'nearest' ? route : undefined;
+}
+
+function compareCaptionSlots(
+  order: CaptionOrder,
+  a: { gap: number; arrowGap: number; midpointGap: number },
+  b: { gap: number; arrowGap: number; midpointGap: number }
+) {
+  return order === 'nearest'
+    ? a.gap - b.gap || a.midpointGap - b.midpointGap
+    : a.midpointGap - b.midpointGap || a.arrowGap - b.arrowGap;
 }
 
 function arrowDistance(bounds: LayoutBounds, path: Route, head?: Route) {
@@ -376,37 +427,73 @@ function paintNodes(
   }
 }
 
-function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
-  const { paint, stageBounds, state, reserved, boxes, anchors, problems, routes } = frame;
-  const planned = links
-    .filter(link => state.revealed.has(link.id))
-    .map(link => {
-      const from = boxes.get(link.from);
-      const to = boxes.get(link.to);
-      if (!from || !to) return { link, path: undefined, obstacles: [], shared: [] };
-      // Connectors may cross an endpoint's own boundary and stay inside their shared regions.
-      const otherBoxes = [...boxes.values()].filter(box => box !== from && box !== to);
-      const shared = otherBoxes.filter(box => stageContains(box, from) && stageContains(box, to));
-      const obstacles = otherBoxes.filter(box => !shared.includes(box));
-      const routeObstacles = obstacles.filter(
-        box => !stageContains(box, from) && !stageContains(box, to)
-      );
-      const headers = reserved.filter(box => !stageContains(from, box) && !stageContains(to, box));
-      const path = connectorRoute(from, to, {
-        stage: intersectBounds(stageBounds, shared),
-        obstacles: [...routeObstacles, ...headers],
-        existing: routes,
-        arrow: link.arrow,
-        allowOrthogonalDetour: true,
-      });
-      if (path) routes.push(path);
-      return { link, path, obstacles, shared };
+function planLinks(
+  links: WhiteboardSpec['links'],
+  { stageBounds, reserved, boxes }: Pick<WhiteboardFrame, 'stageBounds' | 'reserved' | 'boxes'>
+) {
+  const routes: Route[] = [];
+  const heads: Route[] = [];
+  // Plan all links together so adding a revealed link cannot move an existing arrow.
+  return links.map(link => {
+    const from = boxes.get(link.from);
+    const to = boxes.get(link.to);
+    if (!from || !to) return { link, path: undefined, obstacles: [], shared: [] };
+    // Connectors may cross an endpoint's own boundary and stay inside their shared regions.
+    const otherBoxes = [...boxes.values()].filter(box => box !== from && box !== to);
+    const shared = otherBoxes.filter(box => stageContains(box, from) && stageContains(box, to));
+    const obstacles = otherBoxes.filter(box => !shared.includes(box));
+    const routeObstacles = obstacles.filter(
+      box => !stageContains(box, from) && !stageContains(box, to)
+    );
+    const headers = reserved.filter(box => !stageContains(from, box) && !stageContains(to, box));
+    const path = connectorRoute(from, to, {
+      stage: intersectBounds(stageBounds, shared),
+      obstacles: [...routeObstacles, ...headers],
+      existing: routes,
+      existingArrowheads: heads,
+      arrow: link.arrow,
+      allowOrthogonalDetour: true,
     });
-  const heads = new Map<Route, Route>();
-  for (const { link, path } of planned) {
-    if (path && link.arrow) heads.set(path, connectorArrowhead(path));
+    if (path) routes.push(path);
+    const head = path && link.arrow ? connectorArrowhead(path) : undefined;
+    if (head) heads.push(head);
+    return { link, path, obstacles, shared, head };
+  });
+}
+
+type PlannedLink = ReturnType<typeof planLinks>[number];
+
+function paintCaptions(
+  frame: WhiteboardFrame,
+  visible: readonly PlannedLink[],
+  heads: ReadonlyMap<Route, Route>,
+  captionOrder: CaptionOrder
+) {
+  const { stageBounds, reserved, routes, paint, anchors } = frame;
+  let fits = true;
+  for (const { link, path, obstacles, shared } of visible) {
+    const area = anchors.get(link.id);
+    if (!link.label || !path || !area) continue;
+    const caption = putCallout(paint, link.label, area, {
+      available: stageBounds,
+      reserved: [...reserved, ...obstacles, ...shared.flatMap(outline)],
+      style: 'connection',
+      routes,
+      heads,
+      ownRoute: path,
+      captionOrder,
+    });
+    if (caption) recordLabel(frame, link.id);
+    else fits = false;
   }
-  for (const { link, path, obstacles, shared } of planned) {
+  return fits;
+}
+
+function paintLinks(frame: WhiteboardFrame, planned: readonly PlannedLink[]) {
+  const { surface, paint, state, anchors, problems, routes } = frame;
+  const visible = planned.filter(({ link }) => state.revealed.has(link.id));
+  const heads = new Map<Route, Route>();
+  for (const { link, path, head } of visible) {
     const area = path && midpointArea(path);
     if (!path || !area) {
       problems.add('connector-placement');
@@ -415,18 +502,17 @@ function paintLinks(frame: WhiteboardFrame, links: WhiteboardSpec['links']) {
     paint.connector(path, link.arrow, state.active?.target === link.id);
     frame.linkRoutes.set(link.id, path);
     anchors.set(link.id, area);
-    if (link.label) {
-      const caption = putCallout(paint, link.label, area, {
-        available: stageBounds,
-        reserved: [...reserved, ...obstacles, ...shared.flatMap(outline)],
-        style: 'connection',
-        routes,
-        heads,
-        ownRoute: path,
-      });
-      if (caption) recordLabel(frame, link.id);
-      else problems.add('label-placement');
-    }
+    routes.push(path);
+    if (head) heads.set(path, head);
+  }
+  const labelCount = paint.labels.length;
+  const childCount = surface.children.length;
+  if (!paintCaptions(frame, visible, heads, 'nearest')) {
+    // Discard the partial pass so a near caption cannot reserve the only slot for a later one.
+    paint.labels.length = labelCount;
+    surface.children.length = childCount;
+    for (const { link } of visible) frame.labelElements.delete(link.id);
+    if (!paintCaptions(frame, visible, heads, 'midpoint')) problems.add('label-placement');
   }
   return heads;
 }
@@ -518,6 +604,73 @@ function cameraFocus(frame: WhiteboardFrame, spec: WhiteboardSpec) {
   return bounds.filter((box): box is LayoutBounds => box !== undefined);
 }
 
+export function whiteboardFrameRenderer(
+  spec: WhiteboardSpec,
+  viewport: StudioViewport,
+  icons: DiagramIconNodes = {},
+  placements = layoutWhiteboard(spec, viewport)
+) {
+  const stageBounds = { left: 0, top: 0, right: viewport.width, bottom: viewport.height };
+  const boxes = new Map([...placements].map(([id, placement]) => [id, boundsFor(placement)]));
+  const reserved = [...placements.values()].map(placement => {
+    const bounds = boundsFor(placement);
+    return { ...bounds, bottom: bounds.top + placement.headingHeight };
+  });
+  const planned = planLinks(spec.links, { stageBounds, boxes, reserved });
+  return (index: number, progress: number) => {
+    const root = new StageRoot('root', {}, viewport);
+    const surface = stage(root, spec.title);
+    surface.setAttribute('class', 'chart lesson-diagram');
+    const paint = diagramInk(surface);
+    const frame: WhiteboardFrame = {
+      surface,
+      paint,
+      stageBounds,
+      state: whiteboardStateAt(spec, index),
+      boxes,
+      reserved,
+      labelElements: new Map(),
+      anchors: new Map(),
+      problems: new Set(),
+      routes: [],
+      linkRoutes: new Map(),
+    };
+    paintNodes(frame, placements, icons);
+    const arrowheads = paintLinks(frame, planned);
+    paintCallouts(frame, spec.callouts, arrowheads);
+    paintFocus(frame);
+    if (index >= 0 && !placements.size) frame.problems.add('layout-unavailable');
+    if (index >= 0 && placements.size) {
+      const boxes = [...placements.values()].map(boundsFor);
+      const width =
+        Math.max(...boxes.map(box => box.right)) - Math.min(...boxes.map(box => box.left));
+      const height =
+        Math.max(...boxes.map(box => box.bottom)) - Math.min(...boxes.map(box => box.top));
+      if (
+        fillsWhiteboardStage(spec) &&
+        Math.max(width / viewport.width, height / viewport.height) <
+          MIN_WHITEBOARD_STAGE_SHARE - FLOATING_POINT_TOLERANCE
+      )
+        frame.problems.add('stage-coverage');
+      const checks = checkStudioLayout({
+        stage: stageBounds,
+        frames: [{ elements: paint.labels }],
+      });
+      for (const check of checks) frame.problems.add(check);
+    }
+    if (paint.motionOverlaps(stageBounds)) frame.problems.add('overlap');
+    surface.setAttribute('aria-label', humanDescription(spec, frame.state));
+    paint.pose(progress);
+    return {
+      surface,
+      pose: paint.pose,
+      problems: [...frame.problems],
+      crossings: countRouteCrossings(frame.routes),
+      cameraFocus: cameraFocus(frame, spec),
+    };
+  };
+}
+
 export function renderWhiteboardFrame(
   spec: WhiteboardSpec,
   viewport: StudioViewport,
@@ -526,55 +679,5 @@ export function renderWhiteboardFrame(
   icons: DiagramIconNodes = {},
   placements = layoutWhiteboard(spec, viewport)
 ) {
-  const root = new StageRoot('root', {}, viewport);
-  const surface = stage(root, spec.title);
-  surface.setAttribute('class', 'chart lesson-diagram');
-  const paint = diagramInk(surface);
-  const stageBounds = { left: 0, top: 0, right: viewport.width, bottom: viewport.height };
-  const frame: WhiteboardFrame = {
-    surface,
-    paint,
-    stageBounds,
-    state: whiteboardStateAt(spec, index),
-    boxes: new Map([...placements].map(([id, placement]) => [id, boundsFor(placement)])),
-    reserved: [...placements.values()].map(placement => {
-      const bounds = boundsFor(placement);
-      return { ...bounds, bottom: bounds.top + placement.headingHeight };
-    }),
-    labelElements: new Map(),
-    anchors: new Map(),
-    problems: new Set(),
-    routes: [],
-    linkRoutes: new Map(),
-  };
-  paintNodes(frame, placements, icons);
-  const arrowheads = paintLinks(frame, spec.links);
-  paintCallouts(frame, spec.callouts, arrowheads);
-  paintFocus(frame);
-  if (index >= 0 && !placements.size) frame.problems.add('layout-unavailable');
-  if (index >= 0 && placements.size) {
-    const boxes = [...placements.values()].map(boundsFor);
-    const width =
-      Math.max(...boxes.map(box => box.right)) - Math.min(...boxes.map(box => box.left));
-    const height =
-      Math.max(...boxes.map(box => box.bottom)) - Math.min(...boxes.map(box => box.top));
-    if (
-      fillsWhiteboardStage(spec) &&
-      Math.max(width / viewport.width, height / viewport.height) <
-        MIN_WHITEBOARD_STAGE_SHARE - FLOATING_POINT_TOLERANCE
-    )
-      frame.problems.add('stage-coverage');
-    const checks = checkStudioLayout({ stage: stageBounds, frames: [{ elements: paint.labels }] });
-    for (const check of checks) frame.problems.add(check);
-  }
-  if (paint.motionOverlaps(stageBounds)) frame.problems.add('overlap');
-  surface.setAttribute('aria-label', humanDescription(spec, frame.state));
-  paint.pose(progress);
-  return {
-    surface,
-    pose: paint.pose,
-    problems: [...frame.problems],
-    crossings: countRouteCrossings(frame.routes),
-    cameraFocus: cameraFocus(frame, spec),
-  };
+  return whiteboardFrameRenderer(spec, viewport, icons, placements)(index, progress);
 }

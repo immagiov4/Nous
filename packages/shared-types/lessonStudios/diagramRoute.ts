@@ -124,6 +124,32 @@ export function countRouteCrossings(routes: readonly ReadonlyRoute[]) {
   return crossings;
 }
 
+function segmentOverlap(start: Point, end: Point, otherStart: Point, otherEnd: Point) {
+  const along = direction(start, end);
+  const length = Math.hypot(...along);
+  if (length <= INTERSECTION_EPSILON) return 0;
+  const unit: Point = [along[0] / length, along[1] / length];
+  const first = direction(start, otherStart);
+  const last = direction(start, otherEnd);
+  if (Math.max(Math.abs(cross(unit, first)), Math.abs(cross(unit, last))) > INTERSECTION_EPSILON)
+    return 0;
+  const left = first[0] * unit[0] + first[1] * unit[1];
+  const right = last[0] * unit[0] + last[1] * unit[1];
+  return Math.max(0, Math.min(length, Math.max(left, right)) - Math.max(0, Math.min(left, right)));
+}
+
+function routeOverlap(first: ConnectorRoute, second: ConnectorRoute) {
+  let overlap = 0;
+  for (let a = 1; a < first.length; a++)
+    for (let b = 1; b < second.length; b++)
+      overlap += segmentOverlap(first[a - 1], first[a], second[b - 1], second[b]);
+  return overlap;
+}
+
+function samePoint(a: Point, b: Point) {
+  return Math.hypot(...direction(a, b)) <= INTERSECTION_EPSILON;
+}
+
 function facingRight(from: LayoutBounds, to: LayoutBounds): [Point, Point] {
   return [
     [from.right, (from.top + from.bottom) / 2],
@@ -150,7 +176,8 @@ export function routeTouchesBox(route: ConnectorRoute, box: LayoutBounds, cleara
 function detourRoutes(
   [start, end]: [Point, Point],
   horizontal: boolean,
-  obstructions: LayoutBounds[]
+  obstructions: LayoutBounds[],
+  trackOffset: number
 ): ConnectorRoute[] {
   const turn = ([x, y]: Point): Point => (horizontal ? [x, y] : [y, x]);
   const a = turn(start);
@@ -158,12 +185,12 @@ function detourRoutes(
   const forward = a[0] < b[0];
   const [first, last] = forward ? [a, b] : [b, a];
   const boxes = horizontal ? obstructions : obstructions.map(transpose);
-  const entry = (first[0] + Math.min(...boxes.map(box => box.left))) / 2;
-  const exit = (last[0] + Math.max(...boxes.map(box => box.right))) / 2;
-  if (entry <= first[0] || exit >= last[0]) return [];
+  const entry = (first[0] + Math.min(...boxes.map(box => box.left))) / 2 + trackOffset;
+  const exit = (last[0] + Math.max(...boxes.map(box => box.right))) / 2 + trackOffset;
+  if (entry <= first[0] || exit >= last[0] || entry >= exit) return [];
   const sides = [
-    Math.min(...boxes.map(box => box.top)) - MIN_TEXT_GAP_PX,
-    Math.max(...boxes.map(box => box.bottom)) + MIN_TEXT_GAP_PX,
+    Math.min(...boxes.map(box => box.top)) - MIN_TEXT_GAP_PX + trackOffset,
+    Math.max(...boxes.map(box => box.bottom)) + MIN_TEXT_GAP_PX + trackOffset,
   ];
   return sides.map(side => {
     const bends: Point[] = [
@@ -198,6 +225,41 @@ function boxPorts({ left, top, right, bottom }: LayoutBounds, distance: number):
     { tip: [x, top], outside: [x, top - distance] },
     { tip: [x, bottom], outside: [x, bottom + distance] },
   ];
+}
+
+function spreadPorts(box: LayoutBounds, distance: number): ConnectorPort[] {
+  const clearance = MIN_TEXT_GAP_PX / 2;
+  return boxPorts(box, distance).flatMap(port => {
+    const horizontal = port.tip[0] !== port.outside[0];
+    const span = horizontal ? box.bottom - box.top : box.right - box.left;
+    const offset = Math.min(clearance, span / 4);
+    return [
+      port,
+      ...[offset, -offset].map(shift => {
+        const move = ([x, y]: Point): Point => (horizontal ? [x, y + shift] : [x + shift, y]);
+        return { tip: move(port.tip), outside: move(port.outside) };
+      }),
+    ];
+  });
+}
+
+function occupiedTracks(routes: readonly ConnectorRoute[]) {
+  const horizontal = new Map<number, [number, number][]>();
+  const vertical = new Map<number, [number, number][]>();
+  for (const route of routes) {
+    for (const [index, [x, y]] of route.slice(1).entries()) {
+      const [beforeX, beforeY] = route[index];
+      if (y === beforeY) record(horizontal, y, x, beforeX);
+      if (x === beforeX) record(vertical, x, y, beforeY);
+    }
+  }
+  function record(tracks: typeof horizontal, at: number, a: number, b: number) {
+    if (Math.abs(a - b) <= INTERSECTION_EPSILON) return;
+    const intervals = tracks.get(at) ?? [];
+    intervals.push([Math.min(a, b), Math.max(a, b)]);
+    tracks.set(at, intervals);
+  }
+  return { horizontal, vertical };
 }
 
 function gridCoordinates(min: number, max: number, ports: number[], borders: number[]) {
@@ -284,7 +346,11 @@ function shortestGridPath(
 function orthogonalDetour(
   from: LayoutBounds,
   to: LayoutBounds,
-  { stage, obstacles, arrow }: RouteSpace
+  { stage, obstacles, arrow }: RouteSpace,
+  {
+    occupied = [],
+    avoidCrossings = false,
+  }: { occupied?: readonly ConnectorRoute[]; avoidCrossings?: boolean } = {}
 ): ConnectorRoute | undefined {
   const clearance = CONNECTOR_CLEARANCE;
   const offset = 2 * clearance;
@@ -294,10 +360,45 @@ function orthogonalDetour(
     x >= xLimits[0] && x <= xLimits[1] && y >= yLimits[0] && y <= yLimits[1];
   const clearRoute = (route: ConnectorRoute, blocked: readonly LayoutBounds[]) =>
     route.every(inside) && blocked.every(box => !routeTouchesBox(route, box, clearance));
-  const starts = boxPorts(from, offset).filter(({ tip, outside }) =>
+  const { horizontal, vertical } = occupiedTracks(occupied);
+  const occupiedSegments = avoidCrossings
+    ? occupied.flatMap(route =>
+        route.slice(1).map((end, index) => ({
+          start: route[index],
+          along: direction(route[index], end),
+        }))
+      )
+    : [];
+  const crossesOccupied = (start: Point, end: Point) => {
+    if (!occupiedSegments.length) return false;
+    const along = direction(start, end);
+    return occupiedSegments.some(segment =>
+      segmentIntersection(start, along, segment.start, segment.along)
+    );
+  };
+  const freeSegment = ([x, y]: Point, [nextX, nextY]: Point) => {
+    const tracks = y === nextY ? horizontal.get(y) : vertical.get(x);
+    const [a, b] = y === nextY ? [x, nextX] : [y, nextY];
+    return !tracks?.some(
+      ([low, high]) =>
+        Math.min(high, Math.max(a, b)) - Math.max(low, Math.min(a, b)) > INTERSECTION_EPSILON
+    );
+  };
+  const portsFor = (box: LayoutBounds) => {
+    if (!occupied.length) return boxPorts(box, offset);
+    return spreadPorts(box, offset).filter(
+      ({ tip, outside }) =>
+        freeSegment(tip, outside) &&
+        !crossesOccupied(tip, outside) &&
+        occupied.every(
+          route => !samePoint(tip, route[0]) && !samePoint(tip, route[route.length - 1])
+        )
+    );
+  };
+  const starts = portsFor(from).filter(({ tip, outside }) =>
     clearRoute([tip, outside], [to, ...obstacles])
   );
-  const ends = boxPorts(to, offset).filter(({ tip, outside }) => {
+  const ends = portsFor(to).filter(({ tip, outside }) => {
     const blocked = [from, ...obstacles];
     return (
       clearRoute([outside, tip], blocked) &&
@@ -307,23 +408,31 @@ function orthogonalDetour(
   if (!starts.length || !ends.length) return undefined;
   const ports = [...starts, ...ends];
   const blockers = [from, to, ...obstacles];
+  const beside = (tracks: typeof horizontal) =>
+    [...tracks.keys()].flatMap(at => [at - offset, at + offset]);
   // The rectilinear grid follows the clear corridors beside each obstacle and reaches every port.
   const xs = gridCoordinates(
     ...xLimits,
     ports.map(({ outside }) => outside[0]),
-    blockers.flatMap(box => [box.left - offset, box.right + offset])
+    [...blockers.flatMap(box => [box.left - offset, box.right + offset]), ...beside(vertical)]
   );
   const ys = gridCoordinates(
     ...yLimits,
     ports.map(({ outside }) => outside[1]),
-    blockers.flatMap(box => [box.top - offset, box.bottom + offset])
+    [...blockers.flatMap(box => [box.top - offset, box.bottom + offset]), ...beside(horizontal)]
   );
   const indexed = (side: ConnectorPort[]) =>
     new Map(
       side.map(({ tip, outside: [x, y] }) => [ys.indexOf(y) * xs.length + xs.indexOf(x), tip])
     );
-  const route = shortestGridPath(indexed(starts), indexed(ends), [xs, ys], (a, b) =>
-    blockers.every(box => !crossesLabel(a, b, box, clearance))
+  const route = shortestGridPath(
+    indexed(starts),
+    indexed(ends),
+    [xs, ys],
+    (a, b) =>
+      freeSegment(a, b) &&
+      !crossesOccupied(a, b) &&
+      blockers.every(box => !crossesLabel(a, b, box, clearance))
   );
   if (!route) return undefined;
   const whole = simplifyOrthogonalRoute(route);
@@ -346,11 +455,14 @@ function simplifyOrthogonalRoute(route: ConnectorRoute, keep?: number): Connecto
 function routesOnAxis(
   tips: [Point, Point],
   horizontal: boolean,
-  { stage, obstacles, arrow = false }: RouteSpace
+  { stage, obstacles, arrow = false }: RouteSpace,
+  trackOffset = 0
 ): ConnectorRoute[] {
   const [start, end] = tips;
   const axis = horizontal ? 0 : 1;
-  const middle = (start[axis] + end[axis]) / 2;
+  const halfGap = Math.abs(start[axis] - end[axis]) / 2;
+  const middle =
+    (start[axis] + end[axis]) / 2 + Math.max(-halfGap / 2, Math.min(halfGap / 2, trackOffset));
   const bend: ConnectorRoute = horizontal
     ? [start, [middle, start[1]], [middle, end[1]], end]
     : [start, [start[0], middle], [end[0], middle], end];
@@ -370,7 +482,8 @@ function routesOnAxis(
     const sign = Math.sign(end[axis] - start[axis]);
     return [wingA, wingB].every(wing => sign * (end[axis] - wing[axis]) > 0) && clearsBoxes(head);
   };
-  const primary = [tips, bend];
+  const straight = start[1 - axis] === end[1 - axis];
+  const primary = trackOffset && !straight ? [bend] : [tips, bend];
   const candidates = primary.filter(valid);
   if (candidates.length) return candidates;
   return primary.flatMap(route => {
@@ -380,8 +493,26 @@ function routesOnAxis(
         routeTouchesBox(route, box, CONNECTOR_CLEARANCE) ||
         (head && routeTouchesBox(head, box, CONNECTOR_CLEARANCE))
     );
-    return blockers.length ? detourRoutes(tips, horizontal, blockers).filter(valid) : [];
+    return blockers.length
+      ? detourRoutes(tips, horizontal, blockers, trackOffset).filter(valid)
+      : [];
   });
+}
+
+function primaryConnectorRoutes(
+  from: LayoutBounds,
+  to: LayoutBounds,
+  space: RouteSpace,
+  allowOrthogonalDetour: boolean
+) {
+  const horizontal = horizontalTips(from, to);
+  const across = horizontal ? routesOnAxis(horizontal, true, space) : [];
+  if (across.length) return across;
+  const vertical = horizontalTips(transpose(from), transpose(to));
+  const down = vertical ? routesOnAxis(flipTips(vertical), false, space) : [];
+  if (down.length) return down;
+  const detour = allowOrthogonalDetour && orthogonalDetour(from, to, space);
+  return detour ? [detour] : [];
 }
 
 export function connectorRoute(
@@ -389,28 +520,106 @@ export function connectorRoute(
   to: LayoutBounds,
   {
     existing,
+    existingArrowheads = [],
     allowOrthogonalDetour = false,
     ...space
-  }: RouteSpace & { existing: readonly ConnectorRoute[]; allowOrthogonalDetour?: boolean }
-): ConnectorRoute | undefined {
-  const horizontal = horizontalTips(from, to);
-  let candidates = horizontal ? routesOnAxis(horizontal, true, space) : [];
-  if (!candidates.length) {
-    const vertical = horizontalTips(transpose(from), transpose(to));
-    if (vertical) candidates = routesOnAxis(flipTips(vertical), false, space);
+  }: RouteSpace & {
+    existing: readonly ConnectorRoute[];
+    existingArrowheads?: readonly ConnectorRoute[];
+    allowOrthogonalDetour?: boolean;
   }
+): ConnectorRoute | undefined {
+  const candidates = primaryConnectorRoutes(from, to, space, allowOrthogonalDetour);
+  if (!candidates.length) return;
   const score = (route: ConnectorRoute) => ({
     route,
-    crossings: existing.reduce((count, drawn) => count + countRouteCrossings([drawn, route]), 0),
+    overlap: allowOrthogonalDetour
+      ? existing.reduce((total, drawn) => total + routeOverlap(drawn, route), 0)
+      : 0,
+    crossings: countRouteCrossingsWith(route, existing),
+    headCrossings:
+      space.arrow && existingArrowheads.length
+        ? countRouteCrossingsWith(connectorArrowhead(route), existingArrowheads)
+        : 0,
+    sharedPorts: allowOrthogonalDetour
+      ? existing.reduce((total, drawn) => total + sharedPorts(drawn, route), 0)
+      : 0,
     length: route
       .slice(1)
       .reduce((total, point, index) => total + Math.hypot(...direction(route[index], point)), 0),
   });
   const ranked = candidates.map(score);
-  ranked.sort((a, b) => a.crossings - b.crossings || a.length - b.length);
-  return (
-    ranked[0]?.route ?? (allowOrthogonalDetour ? orthogonalDetour(from, to, space) : undefined)
-  );
+  const compare = (a: ReturnType<typeof score>, b: ReturnType<typeof score>) =>
+    a.overlap - b.overlap ||
+    a.crossings - b.crossings ||
+    a.headCrossings - b.headCrossings ||
+    a.sharedPorts - b.sharedPorts ||
+    a.length - b.length;
+  ranked.sort(compare);
+  const best = ranked[0];
+  if (
+    !allowOrthogonalDetour ||
+    !(best.overlap || best.crossings || best.headCrossings || best.sharedPorts)
+  )
+    return best.route;
+  const nudged = nudgedRoutes(from, to, space)
+    .map(score)
+    .reduce((best, option) => (compare(option, best) < 0 ? option : best), best);
+  if (nudged.crossings > best.crossings) {
+    const clear = orthogonalDetour(from, to, space, { occupied: existing, avoidCrossings: true });
+    if (clear && compare(score(clear), nudged) < 0) return clear;
+  }
+  if (nudged.overlap <= INTERSECTION_EPSILON && !nudged.headCrossings && !nudged.sharedPorts)
+    return nudged.route;
+  const detour = orthogonalDetour(from, to, space, { occupied: existing });
+  if (detour && compare(score(detour), nudged) < 0) return detour;
+  return nudged.route;
+}
+
+function countRouteCrossingsWith(route: ConnectorRoute, existing: readonly ConnectorRoute[]) {
+  return existing.reduce((count, drawn) => count + routeCrossings(drawn, route), 0);
+}
+
+function sharedPorts(a: ConnectorRoute, b: ConnectorRoute) {
+  const ends = [a[0], a[a.length - 1]];
+  return [b[0], b[b.length - 1]].filter(port => ends.some(end => samePoint(port, end))).length;
+}
+
+function shiftPort([x, y]: Point, box: LayoutBounds, offset: number): Point {
+  const limit = Math.max(0, (box.bottom - box.top) / 2 - CONNECTOR_CLEARANCE);
+  return [x, y + Math.max(-limit, Math.min(limit, offset))];
+}
+
+// Separate occupied tracks and ports within the available corridor (Wybrow et al., GD 2009, §5).
+function nudgedRoutes(from: LayoutBounds, to: LayoutBounds, space: RouteSpace): ConnectorRoute[] {
+  const routes: ConnectorRoute[] = [];
+  for (const horizontal of [true, false]) {
+    const source = horizontal ? from : transpose(from);
+    const destination = horizontal ? to : transpose(to);
+    const facing = horizontalTips(source, destination);
+    if (!facing) continue;
+    const [start, end] = facing;
+    for (const shift of [
+      MIN_TEXT_GAP_PX / 2,
+      -MIN_TEXT_GAP_PX / 2,
+      MIN_TEXT_GAP_PX,
+      -MIN_TEXT_GAP_PX,
+    ]) {
+      const lead = shiftPort(start, source, shift);
+      const tip = shiftPort(end, destination, shift);
+      const ports: [Point, Point][] = [
+        [lead, tip],
+        [start, tip],
+        [lead, end],
+      ];
+      routes.push(
+        ...ports.flatMap(pair =>
+          routesOnAxis(horizontal ? pair : flipTips(pair), horizontal, space, shift)
+        )
+      );
+    }
+  }
+  return routes;
 }
 
 function flipTips([[y1, x1], [y2, x2]]: [Point, Point]): [Point, Point] {
