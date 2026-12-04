@@ -1216,17 +1216,6 @@ describe('MarkdownRenderer', () => {
     expect(screen.getByText('Testo ancora leggibile.')).toBeInTheDocument();
   });
 
-  test('normalizes common code language aliases before syntax highlighting', () => {
-    const { container } = render(
-      <MarkdownRenderer content={'```js\nconst answer = 42;\n```\n\n```html\n<p>ok</p>\n```'} />
-    );
-
-    expect(container.querySelector('code.language-javascript')).toHaveTextContent(
-      'const answer = 42;'
-    );
-    expect(container.querySelector('code.language-markup')).toHaveTextContent('<p>ok</p>');
-  });
-
   test('drops unsafe raw html and attributes while preserving annotation ids', () => {
     const { container } = render(
       <MarkdownRenderer

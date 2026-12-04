@@ -1,7 +1,6 @@
 /* @refresh reset */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { READER_MOBILE_LAYOUT_BREAKPOINT_PX } from '../../constants/layout.ts';
-import { readInitialDarkMode } from '../../services/preferences/documentTheme.ts';
 import { subscribeToMediaQuery } from '../../utils/mediaQuery.ts';
 import { type ExpandedModuleState, resolveExpandedModuleState } from '../../utils/reader/chrome.ts';
 import type { SidebarGroup } from '../../utils/reader/workspaceReader.ts';
@@ -16,6 +15,15 @@ const keepCurrentWhenEqual =
 interface UseReaderChromeArgs {
   activeSectionId: string | null;
   sidebarGroups: SidebarGroup[];
+  isDarkMode: boolean;
+  setIsDarkMode: (isDarkMode: boolean) => void;
+  initialPreferences?: ReaderChromePreferences;
+}
+
+export interface ReaderChromePreferences {
+  readonly activeSectionId: string | null;
+  readonly expandedModuleId: string | null;
+  readonly isSettingsOpen: boolean;
 }
 
 interface MobileSidebarState {
@@ -23,10 +31,17 @@ interface MobileSidebarState {
   sectionId: string | null;
 }
 
-export const useReaderChrome = ({ activeSectionId, sidebarGroups }: UseReaderChromeArgs) => {
+export const useReaderChrome = ({
+  activeSectionId,
+  sidebarGroups,
+  isDarkMode,
+  setIsDarkMode,
+  initialPreferences,
+}: UseReaderChromeArgs) => {
   const [isFocusMode, setIsFocusMode] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(readInitialDarkMode);
-  const [expandedModuleId, setExpandedModuleId] = useState<string | null>(null);
+  const [expandedModuleId, setExpandedModuleId] = useState(
+    initialPreferences?.expandedModuleId ?? null
+  );
   const [isMobileViewport, setIsMobileViewport] = useState(
     () =>
       typeof globalThis.window !== 'undefined' &&
@@ -36,9 +51,9 @@ export const useReaderChrome = ({ activeSectionId, sidebarGroups }: UseReaderChr
     isOpen: false,
     sectionId: null,
   });
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(initialPreferences?.isSettingsOpen ?? false);
 
-  const previousActiveSectionIdRef = useRef<string | null>(null);
+  const previousActiveSectionIdRef = useRef(initialPreferences?.activeSectionId ?? null);
   const shouldUseDesktopSidebar = !isMobileViewport && !isFocusMode;
   const isMobileSidebarOpen =
     isMobileViewport &&
@@ -71,14 +86,6 @@ export const useReaderChrome = ({ activeSectionId, sidebarGroups }: UseReaderChr
     },
     [activeSectionId, isMobileViewport]
   );
-
-  useEffect(() => {
-    if (isDarkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [isDarkMode]);
 
   useEffect(() => {
     if (typeof globalThis.window === 'undefined' || !globalThis.matchMedia) {
@@ -142,6 +149,7 @@ export const useReaderChrome = ({ activeSectionId, sidebarGroups }: UseReaderChr
       isSettingsOpen,
       shouldShowSidebar,
       shouldUseDesktopSidebar,
+      setIsDarkMode,
       setIsMobileSidebarOpen,
     ]
   );

@@ -13,6 +13,7 @@ vi.mock('../../../hooks/reader/useTtsPlayer.ts', () => ({
 }));
 vi.mock('../../../hooks/reader/useTtsTextPicker.ts', () => ({ useTtsTextPicker: () => ({}) }));
 const quiz = [{ question: 'Choose', options: ['A', 'B', 'C', 'D'], correctIndex: 1 }];
+const theme = { isDarkMode: false, setIsDarkMode: vi.fn() };
 
 describe('persisted inline quiz state', () => {
   test.each([
@@ -39,6 +40,7 @@ describe('persisted inline quiz state', () => {
         quiz: lesson.quiz ?? [],
         sectionContent: 'Text',
         syllabus: [],
+        theme,
         onQuizStateChange: (id, quizState) => {
           persist(id, quizState);
           saved = { ...lesson, quizState };
@@ -76,6 +78,7 @@ describe('persisted inline quiz state', () => {
         quiz: lessonId === lesson.id ? quiz : [],
         sectionContent: '',
         syllabus: [],
+        theme,
         onQuizStateChange: (id, quizState) => {
           persist(id, quizState);
           setLesson(saved);

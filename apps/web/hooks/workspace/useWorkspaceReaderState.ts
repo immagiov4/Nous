@@ -1,6 +1,6 @@
 import type { LessonQuizState } from '@shared/lesson/lessonQuizState';
 /* @refresh reset */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   AudioPanelTab,
   LearningPlan,
@@ -11,6 +11,7 @@ import type {
   SyllabusItem,
   UiPreferences,
 } from '../../types.ts';
+import type { ContextAnswerSize } from '../../utils/reader/chrome.ts';
 import {
   deriveQuizFromLessonContentBlocks,
   normalizeLessonContentBlocks,
@@ -20,13 +21,14 @@ import {
   buildLessonImageRefMap,
   buildSidebarGroups,
 } from '../../utils/reader/workspaceReader.ts';
-import { useReaderChrome } from '../reader/useReaderChrome.ts';
+import { type ReaderChromePreferences, useReaderChrome } from '../reader/useReaderChrome.ts';
 import { useReaderContext } from '../reader/useReaderContext.ts';
 import { useTtsPlayer } from '../reader/useTtsPlayer.ts';
 import { useTtsTextPicker } from '../reader/useTtsTextPicker.ts';
+import { useUiPreferencesPersistence } from './useUiPreferencesPersistence.ts';
+import type { useWorkspaceTheme } from './useWorkspaceTheme.ts';
 
 interface UseWorkspaceReaderStateArgs {
-  readerActive?: boolean;
   projectId?: string | null;
   activeSection: LearningSection | null;
   activeSectionId: string | null;
@@ -36,6 +38,16 @@ interface UseWorkspaceReaderStateArgs {
   onQuizStateChange: (sectionId: string, state: LessonQuizState) => void;
   sectionContent: string;
   syllabus: SyllabusItem[];
+  theme: ReturnType<typeof useWorkspaceTheme>;
+  initialSessionPreferences?: ReaderSessionPreferences | null;
+  onSessionPreferencesChange?: (preferences: ReaderSessionPreferences) => void;
+}
+
+export interface ReaderSessionPreferences {
+  readonly chrome: ReaderChromePreferences;
+  readonly contextAnswerSize: ContextAnswerSize;
+  readonly isMusicPlaying: boolean;
+  readonly musicVolume: number;
 }
 
 const areSettingsSectionsEqual = (
@@ -46,7 +58,6 @@ const areSettingsSectionsEqual = (
   currentSections.every((sectionId, index) => sectionId === nextSections[index]);
 
 export const useWorkspaceReaderState = ({
-  readerActive,
   projectId,
   activeSection,
   activeSectionId,
@@ -56,13 +67,18 @@ export const useWorkspaceReaderState = ({
   quiz,
   sectionContent,
   syllabus,
+  theme,
+  initialSessionPreferences,
+  onSessionPreferencesChange,
 }: UseWorkspaceReaderStateArgs) => {
   const sidebarGroups = useMemo(
     () => buildSidebarGroups(learningPlan, syllabus),
     [learningPlan, syllabus]
   );
-  const [isMusicPlaying, setIsMusicPlaying] = useState(false);
-  const [musicVolume, setMusicVolume] = useState(20);
+  const [isMusicPlaying, setIsMusicPlaying] = useState(
+    initialSessionPreferences?.isMusicPlaying ?? false
+  );
+  const [musicVolume, setMusicVolume] = useState(initialSessionPreferences?.musicVolume ?? 20);
   const effectiveQuiz = useMemo(() => {
     const blocks = normalizeLessonContentBlocks(activeSection?.contentBlocks);
     return blocks.length > 0 ? deriveQuizFromLessonContentBlocks(blocks) : quiz;
@@ -82,17 +98,37 @@ export const useWorkspaceReaderState = ({
   const readerChrome = useReaderChrome({
     activeSectionId,
     sidebarGroups,
+    ...theme,
+    initialPreferences: initialSessionPreferences?.chrome,
   });
+  const { expandedModuleId, isSettingsOpen } = readerChrome;
   const readerContext = useReaderContext({
     activeSectionId,
     contentRef,
+    initialContextAnswerSize: initialSessionPreferences?.contextAnswerSize,
     isMobileViewport: readerChrome.isMobileViewport,
     scrollContainerRef,
     sectionAnnotations: activeSection?.annotations,
     sectionContent,
   });
+  const { contextAnswerSize } = readerContext;
+  useLayoutEffect(() => {
+    onSessionPreferencesChange?.({
+      chrome: { activeSectionId, expandedModuleId, isSettingsOpen },
+      contextAnswerSize,
+      isMusicPlaying,
+      musicVolume,
+    });
+  }, [
+    activeSectionId,
+    contextAnswerSize,
+    expandedModuleId,
+    isMusicPlaying,
+    isSettingsOpen,
+    musicVolume,
+    onSessionPreferencesChange,
+  ]);
   const ttsPlayer = useTtsPlayer({
-    readerActive,
     projectId,
     contentBlocks: activeSection?.contentBlocks,
     activeSectionId,
@@ -103,15 +139,10 @@ export const useWorkspaceReaderState = ({
     contentRef,
     onSelectChunk: ttsPlayer.handleSelectChunk,
   });
-  const { setIsDarkMode } = readerChrome;
   const { handleSpeedChange, handleVoiceChange } = ttsPlayer;
 
   const applyUiPreferences = useCallback(
     (preferences: Partial<UiPreferences>) => {
-      if (typeof preferences.isDarkMode === 'boolean') {
-        setIsDarkMode(preferences.isDarkMode);
-      }
-
       const preferredVoice = preferences.preferredTtsVoice || preferences.preferredVoice;
       if (preferredVoice) {
         handleVoiceChange(preferredVoice);
@@ -133,12 +164,12 @@ export const useWorkspaceReaderState = ({
         );
       }
     },
-    [handleSpeedChange, handleVoiceChange, setIsDarkMode]
+    [handleSpeedChange, handleVoiceChange]
   );
 
   const uiPreferences = useMemo<UiPreferences>(
     () => ({
-      isDarkMode: readerChrome.isDarkMode,
+      isDarkMode: theme.isDarkMode,
       lastAudioTab,
       preferredVoice: ttsPlayer.audioState.currentVoice,
       playbackRate: ttsPlayer.audioState.playbackRate,
@@ -147,12 +178,13 @@ export const useWorkspaceReaderState = ({
     }),
     [
       lastAudioTab,
-      readerChrome.isDarkMode,
+      theme.isDarkMode,
       settingsPanelExpandedSections,
       ttsPlayer.audioState.currentVoice,
       ttsPlayer.audioState.playbackRate,
     ]
   );
+  useUiPreferencesPersistence({ uiPreferences, applyUiPreferences });
 
   const activeSidebarGroup = useMemo(
     () =>
@@ -206,7 +238,6 @@ export const useWorkspaceReaderState = ({
     activeSectionGeneratedVisualsById,
     activeSectionImageRefsById,
     activeSidebarGroup,
-    applyUiPreferences,
     contentRef,
     handleSelectQuizAnswer,
     isMusicPlaying,
@@ -226,6 +257,5 @@ export const useWorkspaceReaderState = ({
     sidebarGroups,
     ttsPlayer,
     ttsTextPicker,
-    uiPreferences,
   };
 };
