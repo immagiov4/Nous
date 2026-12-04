@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   getPlaybackFormulaMarkdown,
   type LessonPlaybackBlock,
+  type PlaybackAudio,
   playbackSceneImageAssets,
   resolvePlaybackNarration,
 } from '@shared/playback/lessonPlayback';
@@ -88,6 +89,17 @@ function prepareRecording(
 ) {
   return audioOnly ? prepareLessonPlaybackBlock(input, true) : prepareLessonPlaybackBlock(input);
 }
+
+async function resolveRecordingAsset(
+  audio: Awaited<ReturnType<typeof prepareRecording>>['audio'],
+  stageAudio: NonNullable<Parameters<typeof prepareRecording>[0]['stageAudio']>
+): Promise<PlaybackAudio> {
+  if ('asset' in audio) return audio;
+  // Old provider results carry the bytes and still need the original staging step.
+  const { bytes, mediaType, ...metadata } = audio;
+  return { ...metadata, asset: await stageAudio({ bytes, mediaType }) };
+}
+
 function newPlaybackImageAssetIds(
   block: LessonPlaybackBlock,
   prepared: LessonPlaybackBlock['prepared'],
@@ -228,8 +240,24 @@ export const createProductionLessonPlaybackServices = (
       targets: await lessonPlaybackTargetKeys(models, input),
       ...(input.visualOnly ? {} : { ttsProviderCost: null }),
     });
+    const stageAudio = ({
+      bytes,
+      mediaType,
+    }: Pick<Parameters<ProjectAssetWriter['stage']>[0], 'bytes' | 'mediaType'>) =>
+      diagnostics.run('stage-assets', () =>
+        assets.stage({
+          bytes,
+          mediaType,
+          idempotencyKey,
+          ...execution,
+          projectId: input.projectId,
+          userId: input.userId,
+          signal,
+        })
+      );
     const preparationInput: Parameters<typeof prepareLessonPlaybackVisuals>[0] = {
       diagnostics,
+      stageAudio,
       userId: input.userId,
       synchronizeAnimations,
       supportsVisualSections,
@@ -302,22 +330,11 @@ export const createProductionLessonPlaybackServices = (
       });
     }
     const prepared = await prepareRecording(preparationInput, phase === 'audio');
-    const { bytes, mediaType, ...audio } = prepared.audio;
+    const audio = await resolveRecordingAsset(prepared.audio, stageAudio);
     const imageAssetIds = newPlaybackImageAssetIds(
       block,
       prepared.prepared,
       lesson.generatedVisuals
-    );
-    const asset = await diagnostics.run('stage-assets', () =>
-      assets.stage({
-        bytes,
-        mediaType,
-        idempotencyKey,
-        ...execution,
-        projectId: input.projectId,
-        userId: input.userId,
-        signal,
-      })
     );
     return {
       target: input,
@@ -326,7 +343,7 @@ export const createProductionLessonPlaybackServices = (
       block: LessonPlaybackBlockSchema.parse({
         ...block,
         prepared: prepared.prepared,
-        audio: [{ ...audio, asset }],
+        audio: [audio],
       }),
     };
   },

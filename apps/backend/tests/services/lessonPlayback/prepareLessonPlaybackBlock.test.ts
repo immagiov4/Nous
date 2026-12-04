@@ -567,12 +567,45 @@ test('resumes recorded scene and motion after an audio failure without repeating
   await expect(prepareLessonPlaybackBlock(request)).rejects.toThrow('Audio unavailable');
   const result = await prepareLessonPlaybackBlock(request);
   expect(result.prepared).toEqual({ scene, motion: events });
-  expect([...result.audio.bytes]).toEqual([1]);
+  expect(result.audio).toMatchObject({ bytes: Buffer.from([1]) });
   expect(sceneGeneration).toHaveBeenCalledOnce();
   expect(motion).toHaveBeenCalledOnce();
   expect(audio).toHaveBeenCalledTimes(2);
   await prepareLessonPlaybackBlock(request);
   expect(audio).toHaveBeenCalledTimes(2);
+});
+
+test.each([false, true])('prepares and replays durable audio (legacy: %s)', async legacy => {
+  const { bytes, mediaType, ...metadata } = preparedAudio;
+  const asset = {
+    id: 'a'.repeat(64),
+    hash: 'b'.repeat(64),
+    byteSize: bytes.byteLength,
+    mediaType,
+  };
+  const stageAudio = vi.fn(async () => asset);
+  const recorded = new Map<string, unknown>();
+  if (legacy) recorded.set('audio', { ...metadata, mediaType, data: 'AQ==' });
+  const providerEffect: WorkflowProviderEffectExecutor = {
+    run: async ({ key, operation, outputSchema }) => {
+      if (!recorded.has(key)) recorded.set(key, JSON.parse(JSON.stringify(await operation())));
+      return outputSchema.parse(recorded.get(key));
+    },
+  };
+  const request = { ...input(), providerEffect, stageAudio };
+  const expectedAudio = legacy
+    ? { ...preparedAudio, bytes: Buffer.from(bytes) }
+    : { ...metadata, asset };
+  const first = await prepareLessonPlaybackBlock(request, true);
+  const replay = await prepareLessonPlaybackBlock(request, true);
+  expect(first.audio).toEqual(expectedAudio);
+  expect(replay.audio).toEqual(expectedAudio);
+  expect(audio).toHaveBeenCalledTimes(legacy ? 0 : 1);
+  expect(stageAudio).toHaveBeenCalledTimes(legacy ? 0 : 1);
+  if (!legacy) {
+    expect(stageAudio).toHaveBeenCalledWith({ bytes, mediaType });
+    expect(recorded.get('audio')).toEqual({ ...metadata, asset });
+  }
 });
 
 test('waits for audio still in flight when scene failure uses a source visual', async () => {

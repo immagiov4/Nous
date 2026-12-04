@@ -85,7 +85,9 @@ import { ProjectNotFoundError, ProjectRevisionConflictError } from './projectRev
 import { commitProjectRevision, writeProjectMetaRevision } from './projectRevisionWrite.js';
 import {
   ProjectTransactionTargetNotFoundError,
+  patchProjectFieldsInTransaction,
   patchProjectInTransaction,
+  selectProjectFieldPatch,
 } from './projectTransaction.js';
 import type {
   LibraryExportSnapshot,
@@ -1339,23 +1341,34 @@ export class PostgresProjectStore implements ProjectStore {
     patch: ProjectPatch,
     options: ProjectWriteOptions = {}
   ): Promise<SavedProjectMeta> {
-    if (options.rebaseMode !== undefined) {
+    const fieldPatch = selectProjectFieldPatch(patch, options);
+    if (fieldPatch || options.rebaseMode !== undefined) {
       try {
-        const saved = await this.withMeasuredConnection(sql =>
-          this.runReservedTransaction(sql, transaction =>
-            patchProjectInTransaction(transaction, {
+        return await this.withMeasuredConnection(sql =>
+          this.runReservedTransaction(sql, async transaction => {
+            const updatedAt = patch.updatedAt || timestampIso();
+            if (fieldPatch) {
+              return patchProjectFieldsInTransaction(transaction, {
+                ...options,
+                patch: fieldPatch,
+                projectId: id,
+                updatedAt,
+                userId,
+              });
+            }
+            const saved = await patchProjectInTransaction(transaction, {
               buildPatch: project => {
                 assertRebasedProjectPatch(project.snapshot, patch, options, project.revision);
                 return patch;
               },
               projectId: id,
-              updatedAt: patch.updatedAt || timestampIso(),
+              updatedAt,
               userId,
               waitForProjectLock: true,
-            })
-          )
+            });
+            return saved.meta;
+          })
         );
-        return saved.meta;
       } catch (error) {
         if (error instanceof ProjectTransactionTargetNotFoundError) {
           throw new ProjectNotFoundError();

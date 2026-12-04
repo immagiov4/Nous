@@ -9,6 +9,7 @@ import {
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
 } from '@shared/project/projectBackupArchive';
 import { InvalidProjectBackupAssetError } from '@shared/project/projectBackupAssets';
+import { PROJECT_PATCH_REBASE_MODE } from '@shared/project/projectContract';
 import JSZip from 'jszip';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -492,7 +493,79 @@ describe('PostgresProjectStore', () => {
     ).rejects.toBeInstanceOf(ProjectNotFoundError);
   });
 
-  test('does not recreate a project deleted between patch load and transactional lock', async () => {
+  test.each([
+    { patch: { activeSectionId: null }, revision: 4, title: PROJECT_META.title },
+    { patch: { title: '  Nuovo nome  ' }, revision: 4, title: 'Nuovo nome' },
+    { patch: { title: 'Nuovo nome' }, revision: 3, title: PROJECT_META.title },
+    {
+      patch: { activeSectionId: 'lesson-2', state: 'READING' },
+      rebaseMode: PROJECT_PATCH_REBASE_MODE.navigation,
+      revision: 3,
+      title: PROJECT_META.title,
+    },
+  ])('writes only project fields for $patch at expected revision $revision', async ({
+    patch,
+    rebaseMode,
+    revision,
+    title,
+  }) => {
+    const updatedAt = '2026-07-07T09:00:00.000Z';
+    const effectiveUpdatedAt = rebaseMode ? PROJECT_META.updatedAt : updatedAt;
+    const calls: string[] = [];
+    const sql = Object.assign(
+      vi.fn(async (strings: TemplateStringsArray, ...parameters: unknown[]) => {
+        const query = strings.join('?');
+        calls.push(query);
+        if (query.includes('document_index')) throw new Error('Read or wrote the document index');
+        if (query.includes('for update')) {
+          expect(parameters).toContain('user-1');
+          expect(parameters).toContain(PROJECT_META.id);
+          return [{ revision: '4', snapshot_updated_at: PROJECT_META.updatedAt }];
+        }
+        if (query.includes('update public.project_snapshots')) {
+          expect(parameters).toContainEqual(
+            patch.title === undefined
+              ? { ...patch, updatedAt: effectiveUpdatedAt }
+              : { title, updatedAt: effectiveUpdatedAt }
+          );
+          return [{ meta: { ...PROJECT_META, title, updatedAt: effectiveUpdatedAt }, revision: 5 }];
+        }
+        throw new Error(`Unexpected SQL: ${query}`);
+      }),
+      { json: vi.fn((value: unknown) => value) }
+    );
+    const sqlClient = Object.assign(vi.fn(), {
+      begin: vi.fn(async (operation: (value: typeof sql) => Promise<unknown>) => operation(sql)),
+      json: sql.json,
+    });
+    const store = createPostgresProjectStore(sqlClient);
+    const save = store.patchProject(
+      'user-1',
+      PROJECT_META.id,
+      { ...patch, updatedAt },
+      {
+        expectedRevision: revision,
+        rebaseMode,
+      }
+    );
+    if (revision !== 4 && !rebaseMode) {
+      await expect(save).rejects.toMatchObject({
+        code: 'project_revision_conflict',
+        revisions: { expectedRevision: revision, currentRevision: 4 },
+      });
+      expect(calls).toHaveLength(1);
+    } else {
+      await expect(save).resolves.toMatchObject({
+        title,
+        updatedAt: effectiveUpdatedAt,
+        revision: 5,
+      });
+      expect(calls).toHaveLength(2);
+    }
+    expect(sqlClient).not.toHaveBeenCalled();
+  });
+
+  test('does not recreate a project deleted before the transactional lock', async () => {
     const snapshot = { ...createMultiSourceSnapshot(), source: null };
     const transactionStatements: string[] = [];
     const transactionSql = Object.assign(

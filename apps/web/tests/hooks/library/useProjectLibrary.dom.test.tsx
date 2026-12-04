@@ -26,6 +26,7 @@ import * as openRouter from '../../../services/openrouter/index.ts';
 import { createLibraryArchiveBlob } from '../../../services/projects/archive/libraryArchive.ts';
 import { createProjectArchiveBlob } from '../../../services/projects/archive/projectArchive.ts';
 import { acquireProjectImageUrl } from '../../../services/projects/assets/projectImageUrls.ts';
+import * as persistenceSignature from '../../../services/projects/repository/persistenceSignature.ts';
 import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
 import { normalizeStoredProject } from '../../../services/projects/repository/projectSnapshot.ts';
 import { getSyncState, setSyncState } from '../../../services/projects/repository/syncState.ts';
@@ -2981,9 +2982,16 @@ describe('useProjectLibrary', () => {
       });
 
       expect(repositoryMocks.saveProject).not.toHaveBeenCalled();
-      await act(async () => {
-        await result.current.patchCurrentProject({ activeSectionId: 'lesson-1' });
-      });
+      const buildSignature = vi.spyOn(persistenceSignature, 'buildAutosaveSignature');
+      try {
+        await act(async () => {
+          const save = result.current.patchCurrentProject({ activeSectionId: 'lesson-1' });
+          expect(buildSignature).not.toHaveBeenCalled();
+          await save;
+        });
+      } finally {
+        buildSignature.mockRestore();
+      }
       expect(repositoryMocks.patchProject).toHaveBeenCalledWith(
         'project-1',
         expect.objectContaining({ activeSectionId: 'lesson-1' }),
