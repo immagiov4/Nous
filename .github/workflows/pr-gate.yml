@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: immagiov4/Geppetto
-          ref: f1a34e5d58dd6ba1b70cf3fb290c13334793d305
+          ref: 0bfc5f7fca4ba1aae9e05d16c5fa3bdddf7ceaf4
           path: geppetto
           persist-credentials: false
       - name: Check required sections
