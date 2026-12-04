@@ -119,7 +119,7 @@ export const PlaybackWordAlignmentSchema = z.discriminatedUnion('status', [
 export const PlaybackAudioOnsetsSchema = LegacyPlaybackAudioSchema.extend({
   wordAlignment: LegacyPlaybackWordAlignmentSchema.optional(),
 });
-export const PlaybackAudioSchema = PlaybackAudioOnsetsSchema.extend({
+const PlaybackAudioSchema = PlaybackAudioOnsetsSchema.extend({
   wordAlignment: PlaybackWordAlignmentSchema.optional(),
 });
 

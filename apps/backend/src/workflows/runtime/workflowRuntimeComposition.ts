@@ -892,6 +892,7 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   registry.register({
     current: createWhiteboardPlayback(stackSceneSchemas[0], true, true),
     previous: [
+      ...stackSceneSchemas.slice(1).map(schema => createWhiteboardPlayback(schema, true, true)),
       ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema, true)),
       ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema)),
       ...stackSceneSchemas.map(createStackPlayback),

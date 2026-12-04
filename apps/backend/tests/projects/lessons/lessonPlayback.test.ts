@@ -388,6 +388,23 @@ describe('playback persistence and assets', () => {
     expect(collectProjectAssetReferences(after)).toEqual([playbackAsset]);
   });
 
+  test('keeps a legacy recording without preparation after a title edit', () => {
+    const section = playbackSection();
+    const saved = preparedPlayback(section);
+    section.playback = {
+      ...saved,
+      blocks: saved.blocks.map(({ prepared: _prepared, ...block }) => block),
+    };
+    const renamed = { ...section, title: 'Updated lesson title' };
+    const after = playbackProject(renamed);
+    reconcileLessonPlayback(after, playbackProject(section));
+    const updated = after.learningPlan?.sections?.[0];
+    expect(updated?.playback?.blocks.map(block => block.audio)).toEqual(
+      saved.blocks.map(block => block.audio)
+    );
+    expect(collectProjectAssetReferences(after)).toEqual([playbackAsset]);
+  });
+
   test('keeps moved recordings and alignment when only one passage changes', () => {
     const section = playbackSection();
     const content = (markdown: string) => [{ type: 'markdown', markdown }];

@@ -157,9 +157,7 @@ function reusePassageRecordings(
   }
   const updated = blocks.map(block => {
     const savedBlock = bySource.get(passageSourceKey(block))?.pop();
-    return savedBlock?.prepared && savedBlock.audio.length
-      ? carryRecording(block, savedBlock)
-      : block;
+    return savedBlock?.audio.length ? carryRecording(block, savedBlock) : block;
   });
   const reusedPassages = updated.filter(block => block.audio.length).length;
   console.info('[lesson-playback] Reconciled recordings across lesson revisions.', {
