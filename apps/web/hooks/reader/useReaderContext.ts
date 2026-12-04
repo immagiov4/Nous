@@ -58,6 +58,7 @@ interface ContextAnswerLessonRetention {
 interface UseReaderContextArgs {
   activeSectionId: string | null;
   contentRef: RefObject<HTMLDivElement | null>;
+  initialContextAnswerSize?: ContextAnswerSize;
   isMobileViewport: boolean;
   scrollContainerRef?: RefObject<HTMLElement | null>;
   sectionAnnotations?: SectionAnnotation[];
@@ -95,9 +96,24 @@ const canOpenLessonContextMenu = (target: EventTarget | null, contentElement: HT
   return !targetElement.closest(LESSON_CONTEXT_INTERACTIVE_SELECTOR);
 };
 
+const clampContextAnswerSize = (size: ContextAnswerSize): ContextAnswerSize => {
+  if (typeof globalThis.window === 'undefined') {
+    return clampContextAnswerPanelSize(size, {
+      width: CONTEXT_ANSWER_DEFAULT_SIZE.width + 32,
+      height: CONTEXT_ANSWER_DEFAULT_SIZE.height + 32,
+    });
+  }
+
+  return clampContextAnswerPanelSize(size, {
+    width: globalThis.innerWidth,
+    height: globalThis.innerHeight,
+  });
+};
+
 export const useReaderContext = ({
   activeSectionId,
   contentRef,
+  initialContextAnswerSize,
   isMobileViewport,
   scrollContainerRef,
   sectionAnnotations,
@@ -107,8 +123,10 @@ export const useReaderContext = ({
   const [enteredContextMenu, setEnteredContextMenu] = useState<ContextMenuState | null>(null);
   const [contextAnswer, setContextAnswer] = useState<ContextAnswerState | null>(null);
   const [contextMenuOwnerSectionId, setContextMenuOwnerSectionId] = useState<string | null>(null);
-  const [contextAnswerSize, setContextAnswerSize] = useState<ContextAnswerSize>(
-    CONTEXT_ANSWER_DEFAULT_SIZE
+  const [contextAnswerSize, setContextAnswerSize] = useState<ContextAnswerSize>(() =>
+    initialContextAnswerSize
+      ? clampContextAnswerSize(initialContextAnswerSize)
+      : CONTEXT_ANSWER_DEFAULT_SIZE
   );
   const canShowContextMenuWithAnswer = contextMenu.visible && contextMenu.type === 'annotation';
   const visibleContextMenu =
@@ -132,7 +150,7 @@ export const useReaderContext = ({
   } | null>(null);
   const pendingDesktopSelectionContextMenuRef = useRef<{ x: number; y: number } | null>(null);
   const contextAnswerResizeRef = useRef<ContextAnswerResizeState | null>(null);
-  const contextAnswerDraftSizeRef = useRef<ContextAnswerSize>(CONTEXT_ANSWER_DEFAULT_SIZE);
+  const contextAnswerDraftSizeRef = useRef<ContextAnswerSize>(contextAnswerSize);
   const contextAnswerLessonRetentionRef = useRef<ContextAnswerLessonRetention | null>(null);
   const previousActiveSectionIdRef = useRef(activeSectionId);
   // Mirror of contextMenu state consumed from callbacks that must keep a stable
@@ -225,20 +243,6 @@ export const useReaderContext = ({
   const resetContextAnswerResizeStyles = useCallback(() => {
     document.body.style.removeProperty('user-select');
     document.body.style.removeProperty('cursor');
-  }, []);
-
-  const clampContextAnswerSize = useCallback((size: ContextAnswerSize): ContextAnswerSize => {
-    if (typeof globalThis.window === 'undefined') {
-      return clampContextAnswerPanelSize(size, {
-        width: CONTEXT_ANSWER_DEFAULT_SIZE.width + 32,
-        height: CONTEXT_ANSWER_DEFAULT_SIZE.height + 32,
-      });
-    }
-
-    return clampContextAnswerPanelSize(size, {
-      width: globalThis.innerWidth,
-      height: globalThis.innerHeight,
-    });
   }, []);
 
   const applyContextAnswerPanelSize = useCallback(
@@ -726,7 +730,7 @@ export const useReaderContext = ({
       contextAnswerDraftSizeRef.current = nextSize;
       applyContextAnswerResizePreview(nextSize);
     },
-    [applyContextAnswerResizePreview, clampContextAnswerSize]
+    [applyContextAnswerResizePreview]
   );
 
   const handleContextAnswerResizeEnd = useCallback(
@@ -752,12 +756,7 @@ export const useReaderContext = ({
       );
       resetContextAnswerResizeStyles();
     },
-    [
-      applyContextAnswerPanelSize,
-      applyContextAnswerResizePreview,
-      clampContextAnswerSize,
-      resetContextAnswerResizeStyles,
-    ]
+    [applyContextAnswerPanelSize, applyContextAnswerResizePreview, resetContextAnswerResizeStyles]
   );
 
   const syncMobileContextMenu = useCallback(
@@ -831,7 +830,7 @@ export const useReaderContext = ({
     return () => {
       globalThis.removeEventListener('resize', handleResize);
     };
-  }, [applyContextAnswerPanelSize, clampContextAnswerSize]);
+  }, [applyContextAnswerPanelSize]);
 
   useEffect(() => {
     const contextAnswerPanelElement = contextAnswerPanelRef.current;
@@ -862,7 +861,7 @@ export const useReaderContext = ({
     const nextSize = clampContextAnswerSize(contextAnswerSize);
     applyContextAnswerPanelSize(nextSize);
     contextAnswerDraftSizeRef.current = nextSize;
-  }, [applyContextAnswerPanelSize, clampContextAnswerSize, contextAnswerSize]);
+  }, [applyContextAnswerPanelSize, contextAnswerSize]);
 
   useEffect(() => {
     if (!contextMenu.visible) {

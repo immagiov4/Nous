@@ -1,27 +1,142 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, test, vi } from 'vitest';
 import AppContent from '../../app/AppContent.tsx';
+import type { useReaderShellProps } from '../../app/useReaderShellProps.ts';
+import { getFeedbackDiagnosticsSnapshot } from '../../services/feedback/browserDiagnostics.ts';
+import {
+  readUiPreferences,
+  UI_PREFERENCES_KEY,
+} from '../../services/preferences/uiPreferencesStorage.ts';
 import { AppState } from '../../types.ts';
 
-const { loadReader } = vi.hoisted(() => ({ loadReader: vi.fn() }));
+const {
+  closeAnswer,
+  loadContext,
+  loadPicker,
+  loadTts,
+  mountContext,
+  mountPicker,
+  mountTts,
+  stopAudio,
+} = vi.hoisted(() => ({
+  closeAnswer: vi.fn(),
+  loadContext: vi.fn(),
+  loadPicker: vi.fn(),
+  loadTts: vi.fn(),
+  mountContext: vi.fn(),
+  mountPicker: vi.fn(),
+  mountTts: vi.fn(),
+  stopAudio: vi.fn(),
+}));
 
-vi.mock('../../components/workspace/ReadingScreenContainer.tsx', () => {
-  loadReader();
+vi.mock('../../hooks/reader/useReaderContext.ts', async importOriginal => {
+  loadContext();
+  const { useReaderContext } =
+    await importOriginal<typeof import('../../hooks/reader/useReaderContext.ts')>();
   return {
-    ReadingScreenContainer: ({ controller }: { controller: { goToLibrary(): void } }) => (
-      <button type="button" onClick={controller.goToLibrary}>
-        Back to Home
-      </button>
-    ),
+    useReaderContext: (args: Parameters<typeof useReaderContext>[0]) => {
+      mountContext();
+      const state = useReaderContext(args);
+      return {
+        ...state,
+        closeContextAnswer: () => {
+          closeAnswer();
+          state.closeContextAnswer();
+        },
+      };
+    },
   };
 });
+vi.mock('../../hooks/reader/useTtsPlayer.ts', () => {
+  loadTts();
+  return {
+    useTtsPlayer: () => {
+      mountTts();
+      const [currentVoice, handleVoiceChange] = useState('Zephyr');
+      const [playbackRate, handleSpeedChange] = useState(1);
+      return {
+        audioState: { currentVoice, playbackRate },
+        handleSpeedChange,
+        handleVoiceChange,
+        stopAudio,
+      };
+    },
+  };
+});
+vi.mock('../../hooks/reader/useTtsTextPicker.ts', () => {
+  loadPicker();
+  return { useTtsTextPicker: () => mountPicker() };
+});
+
+type ReaderShellInputs = Parameters<typeof useReaderShellProps>[0];
+
+vi.mock('../../app/useReaderShellProps.ts', () => ({
+  useReaderShellProps: (inputs: ReaderShellInputs) => inputs,
+}));
+vi.mock('../../components/workspace/WorkspaceReaderShell.tsx', () => ({
+  default: ({ handleBackToLibrary, readerState }: ReaderShellInputs) => (
+    <>
+      <button type="button" onClick={handleBackToLibrary}>
+        Back to Home
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          readerState.readerContext.openContextAnswer({
+            initialQuestion: 'Question',
+            selectedText: '',
+          })
+        }
+      >
+        Open answer
+      </button>
+      <button type="button" onClick={() => readerState.ttsPlayer.handleSpeedChange(1)}>
+        Reset playback rate
+      </button>
+      <button type="button" onClick={() => readerState.setMusicVolume(40)}>
+        Set music volume
+      </button>
+      <button
+        type="button"
+        onPointerDown={readerState.readerContext.handleContextAnswerResizeStart}
+      >
+        Resize answer panel
+      </button>
+      <output>
+        {readerState.ttsPlayer.audioState.currentVoice} at{' '}
+        {readerState.ttsPlayer.audioState.playbackRate}
+      </output>
+      <output>Music volume {readerState.musicVolume}</output>
+      <output>
+        Answer panel {readerState.readerContext.contextAnswerSize.width} ×{' '}
+        {readerState.readerContext.contextAnswerSize.height}
+      </output>
+    </>
+  ),
+}));
 vi.mock('../../components/library/LibraryScreenContainer.tsx', () => ({
-  LibraryScreenContainer: ({ controller }: { controller: { openProject(): void } }) => (
-    <button type="button" onClick={controller.openProject}>
-      Open course
-    </button>
+  LibraryScreenContainer: ({
+    navigation,
+    theme,
+  }: Pick<
+    import('react').ComponentProps<
+      typeof import('../../components/library/LibraryScreenContainer.tsx').LibraryScreenContainer
+    >,
+    'navigation' | 'theme'
+  >) => (
+    <>
+      <button
+        type="button"
+        onClick={() => void navigation.handleOpenProject('course', { source: 'library' })}
+      >
+        Open course
+      </button>
+      <button type="button" onClick={() => theme.setIsDarkMode(!theme.isDarkMode)}>
+        Toggle theme
+      </button>
+    </>
   ),
 }));
 vi.mock('../../components/newHome/NewHomeView.tsx', () => ({
@@ -33,21 +148,40 @@ vi.mock('../../hooks/workspace/controller/state.ts', () => ({
 vi.mock('../../hooks/workspace/useWorkspaceController.ts', () => ({
   useWorkspaceController: ({
     controllerState: [screenState, setScreenState],
+    stopAudio: stopReaderAudio,
   }: {
     controllerState: [AppState, (screen: AppState) => void];
-  }) => ({
-    assessmentMessages: [],
-    currentProjectId: 'course',
-    savedProjects: [],
-    screenState,
-    workflowState: {
-      assessment: { status: 'idle' },
-      planning: { status: 'idle' },
-      syllabus: { status: 'idle' },
-    },
-    openProject: () => setScreenState(AppState.READING),
-    goToLibrary: () => setScreenState(AppState.LIBRARY),
-  }),
+    stopAudio: (reset: boolean) => void;
+  }) => {
+    const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+    return {
+      activeSection: null,
+      activeSectionId: null,
+      assessmentMessages: [],
+      currentProjectId,
+      learningPlan: null,
+      quiz: [],
+      savedProjects: [],
+      screenState,
+      sectionContent: '',
+      syllabus: [],
+      workflowState: {
+        assessment: { status: 'idle' },
+        loadSection: { status: 'idle' },
+        planning: { status: 'idle' },
+        syllabus: { status: 'idle' },
+      },
+      openProject: async () => {
+        setCurrentProjectId('course');
+        setScreenState(AppState.READING);
+        return { outcome: 'opened' };
+      },
+      goToLibrary: async () => {
+        stopReaderAudio(true);
+        setScreenState(AppState.LIBRARY);
+      },
+    };
+  },
 }));
 vi.mock('../../hooks/workspace/useWorkspaceDomain.ts', () => ({ useWorkspaceDomain: () => ({}) }));
 vi.mock('../../hooks/library/useProjectLibrary.ts', () => ({
@@ -56,36 +190,93 @@ vi.mock('../../hooks/library/useProjectLibrary.ts', () => ({
 vi.mock('../../hooks/library/useLibraryAssistantChat.ts', () => ({
   useLibraryAssistantChat: () => ({}),
 }));
-vi.mock('../../hooks/workspace/useWorkspaceReaderState.ts', () => ({
-  useWorkspaceReaderState: () => ({ readerChrome: {}, readerContext: {}, ttsPlayer: {} }),
-}));
-vi.mock('../../hooks/workspace/useUiPreferencesPersistence.ts', () => ({
-  useUiPreferencesPersistence: () => undefined,
+vi.mock('../../app/useInitialSectionAutoOpen.ts', () => ({
+  useInitialSectionAutoOpen: () => ({ isNotesDialogOpen: false }),
 }));
 vi.mock('../../hooks/workspace/useWorkspaceFileActions.ts', () => ({
   useWorkspaceFileActions: () => ({}),
 }));
-vi.mock('../../hooks/workspace/useWorkspaceNavigation.ts', () => ({
-  useWorkspaceNavigation: () => ({}),
+vi.mock('../../hooks/workspace/useWorkspaceReaderActions.ts', () => ({
+  useWorkspaceReaderActions: () => ({}),
+}));
+vi.mock('../../hooks/library/useLearningActivity.ts', () => ({
+  useStudyTimeTracking: () => undefined,
+}));
+vi.mock('../../hooks/workspace/useSyncIndicator.ts', () => ({
+  useSyncIndicator: () => ({ syncState: null }),
 }));
 vi.mock('../../services/workspace/workflow.ts', () => ({
   selectBlockingProgress: () => undefined,
   selectBlockingReasoning: () => undefined,
 }));
 
-test('loads the reader when opening a course and returns to Home', async () => {
-  const scrollTo = vi.spyOn(globalThis, 'scrollTo').mockImplementation(() => {});
-  try {
-    render(<AppContent />);
+test('preserves preferences and activates Reader hooks only while a course is open', async () => {
+  vi.stubGlobal('matchMedia', () => new EventTarget());
+  document.documentElement.classList.remove('dark');
+  localStorage.setItem(
+    UI_PREFERENCES_KEY,
+    JSON.stringify({
+      isDarkMode: false,
+      preferredTtsVoice: 'Puck',
+      playbackRate: 1.25,
+      lastAudioTab: 'ambiente',
+      settingsPanelExpandedSections: [],
+    })
+  );
+  const app = render(<AppContent />);
 
-    const openCourse = screen.getByRole('button', { name: 'Open course' });
-    expect(loadReader).not.toHaveBeenCalled();
+  const openCourse = screen.getByRole('button', { name: 'Open course' });
+  const readerModules = [loadContext, loadTts, loadPicker];
+  const readerHooks = [mountContext, mountTts, mountPicker];
+  for (const load of [...readerModules, ...readerHooks]) expect(load).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Toggle theme' }));
+  expect(document.documentElement).toHaveClass('dark');
+  expect(readUiPreferences(localStorage)).toEqual({
+    isDarkMode: true,
+    preferredTtsVoice: 'Puck',
+    playbackRate: 1.25,
+    lastAudioTab: 'ambiente',
+    settingsPanelExpandedSections: [],
+  });
 
-    fireEvent.click(openCourse);
-    fireEvent.click(await screen.findByRole('button', { name: 'Back to Home' }));
-    expect(loadReader).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Open course' })).toBeVisible();
-  } finally {
-    scrollTo.mockRestore();
-  }
+  fireEvent.click(openCourse);
+  await act(async () => vi.dynamicImportSettled());
+  expect(await screen.findByText('Puck at 1.25')).toBeVisible();
+  for (const load of readerModules) expect(load).toHaveBeenCalledTimes(1);
+  for (const mount of readerHooks) expect(mount).toHaveBeenCalled();
+  expect(getFeedbackDiagnosticsSnapshot().productContext?.surface).toBe('reader');
+  fireEvent.click(screen.getByRole('button', { name: 'Open answer' }));
+  await waitFor(() =>
+    expect(getFeedbackDiagnosticsSnapshot().productContext?.surface).toBe('contextual-chat')
+  );
+  const resizeHandle = screen.getByRole('button', { name: 'Resize answer panel' });
+  Object.assign(resizeHandle, { setPointerCapture: vi.fn() });
+  fireEvent.pointerDown(resizeHandle, { pointerId: 1, clientX: 200, clientY: 200 });
+  fireEvent.pointerMove(globalThis.window, { pointerId: 1, clientX: 160, clientY: 230 });
+  fireEvent.pointerUp(globalThis.window, { pointerId: 1 });
+  expect(screen.getByText('Answer panel 552 × 574')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Reset playback rate' }));
+  expect(readUiPreferences(localStorage)?.playbackRate).toBe(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Set music volume' }));
+
+  const readerRenderCounts = readerHooks.map(mount => mount.mock.calls.length);
+  fireEvent.click(screen.getByRole('button', { name: 'Back to Home' }));
+  expect(await screen.findByRole('button', { name: 'Open course' })).toBeVisible();
+  expect(closeAnswer).toHaveBeenCalledTimes(1);
+  expect(stopAudio).toHaveBeenCalledWith(true);
+  expect(readerHooks.map(mount => mount.mock.calls.length)).toEqual(readerRenderCounts);
+  expect(getFeedbackDiagnosticsSnapshot().productContext?.surface).toBe('home');
+  expect(document.documentElement).toHaveClass('dark');
+  vi.stubGlobal('innerHeight', 580);
+  fireEvent.click(screen.getByRole('button', { name: 'Open course' }));
+  expect(await screen.findByText('Music volume 40')).toBeVisible();
+  expect(screen.getByText('Answer panel 552 × 548')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to Home' }));
+
+  app.unmount();
+  render(<AppContent />);
+  expect(document.documentElement).toHaveClass('dark');
+  expect(readUiPreferences(localStorage)?.preferredTtsVoice).toBe('Puck');
+  globalThis.history.replaceState({}, '', '/');
+  document.documentElement.classList.remove('dark');
 });
