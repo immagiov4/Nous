@@ -250,7 +250,7 @@ describe.skipIf(!shouldRun)('project asset reconciliation integration', () => {
     ).toEqual(statesBeforeFailure);
   });
 
-  test('a same-text regeneration clears playback and queues its adopted MP3 atomically', async () => {
+  test('a same-text regeneration keeps its adopted MP3 until the spoken text changes', async () => {
     if (!sql) throw new Error('Project asset integration database is required.');
     const assetStore = new PostgresProjectAssetStore(sql, createMemoryStorage());
     const asset = await assetStore.stage({
@@ -294,7 +294,11 @@ describe.skipIf(!shouldRun)('project asset reconciliation integration', () => {
                 ...playback,
                 blocks: playback.blocks.map(block => ({
                   ...block,
-                  audio: block.audio.map(audio => ({ ...audio, asset })),
+                  audio: block.audio.map(audio => ({
+                    ...audio,
+                    asset,
+                    wordAlignment: { status: 'aligned', onsets: [0, 0.8], ends: [0.4, 1.6] },
+                  })),
                 })),
               },
             },
@@ -316,12 +320,36 @@ describe.skipIf(!shouldRun)('project asset reconciliation integration', () => {
         }),
       })
     );
-    expect(saved.snapshot.learningPlan?.sections?.[0]?.playback).toBeUndefined();
+    expect(saved.snapshot.learningPlan?.sections?.[0]?.playback?.blocks[0]?.audio[0]).toMatchObject(
+      {
+        asset,
+        wordAlignment: { status: 'aligned', ends: [0.4, 1.6] },
+      }
+    );
     expect(await sql`select state from public.project_assets where id = ${asset.id}`).toEqual([
-      { state: 'deletion-pending' },
+      { state: 'active' },
     ]);
     const persisted =
       await sql`select snapshot from public.project_snapshots where user_id = ${userId} and id = ${projectId}`;
-    expect(persisted[0]?.snapshot.learningPlan.sections[0]).not.toHaveProperty('playback');
+    expect(persisted[0]?.snapshot.learningPlan.sections[0].playback).toEqual(
+      saved.snapshot.learningPlan?.sections?.[0]?.playback
+    );
+    const replaced = await sql.begin(transaction =>
+      patchProjectInTransaction(transaction, {
+        projectId,
+        userId,
+        updatedAt: createdAt,
+        buildPatch: () => ({
+          section: {
+            sectionId: 'section-1',
+            contentBlocks: [{ type: 'markdown', markdown: 'Testo diverso.' }],
+          },
+        }),
+      })
+    );
+    expect(replaced.snapshot.learningPlan?.sections?.[0]?.playback).toBeUndefined();
+    expect(await sql`select state from public.project_assets where id = ${asset.id}`).toEqual([
+      { state: 'deletion-pending' },
+    ]);
   });
 });

@@ -192,7 +192,7 @@ const DEFAULT_WORKFLOW_POLL_INTERVAL_MS = 1_000;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 31;
+export const WORKFLOW_SET_VERSION = 32;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -844,11 +844,20 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     prepareStudios = false,
     stackStageLimit?: number,
     requireWhiteboardValue = false,
-    audioFirst = false
+    audioFirst = false,
+    wordEnds = false
   ) =>
     createLessonPlaybackWorkflow(
       playbackExecutionDefaults,
-      createLessonPlaybackBlockSchema(catalog, true, true, true, false, true, true),
+      createLessonPlaybackBlockSchema(
+        catalog,
+        true,
+        true,
+        true,
+        wordEnds ? 'word-ends' : false,
+        true,
+        true
+      ),
       true,
       true,
       true,
@@ -864,7 +873,11 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     ...createTextOnlyPlayback(schema, true, true, true, true, STACK_SCENE_MAX_STAGES_V29),
     compatibilityId: 'prepare-lesson-playback-block-v5',
   });
-  const createWhiteboardPlayback = (schema: typeof LessonSceneSchema, audioFirst = false) =>
+  const createWhiteboardPlayback = (
+    schema: typeof LessonSceneSchema,
+    audioFirst = false,
+    wordEnds = false
+  ) =>
     createTextOnlyPlayback(
       schema,
       true,
@@ -873,15 +886,13 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       true,
       STACK_SCENE_MAX_STAGES_V29,
       true,
-      audioFirst
+      audioFirst,
+      wordEnds
     );
-  const [audioFirstPlayback, ...previousAudioFirstPlayback] = stackSceneSchemas.map(schema =>
-    createWhiteboardPlayback(schema, true)
-  );
   registry.register({
-    current: audioFirstPlayback,
+    current: createWhiteboardPlayback(stackSceneSchemas[0], true, true),
     previous: [
-      ...previousAudioFirstPlayback,
+      ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema, true)),
       ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema)),
       ...stackSceneSchemas.map(createStackPlayback),
       ...profiledSceneSchemas.map(schema => createTextOnlyPlayback(schema, true, true, true, true)),
@@ -922,7 +933,10 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       ...historicalScenes.map(definition => definition.legacyVisualPlayback),
     ],
   });
-  registry.register({ current: createRecordingAlignmentWorkflow(playbackExecutionDefaults) });
+  registry.register({
+    current: createRecordingAlignmentWorkflow(playbackExecutionDefaults),
+    previous: [createRecordingAlignmentWorkflow(playbackExecutionDefaults, false)],
+  });
   return registry;
 };
 

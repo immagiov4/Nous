@@ -14,7 +14,7 @@ import {
 } from '@shared/playback/lessonPlayback';
 import {
   LessonSceneSchema,
-  PlaybackAudioSchema,
+  PlaybackAudioOnsetsSchema,
   PlaybackPreparedSchema,
 } from '@shared/playback/lessonPlaybackSchema';
 import {
@@ -620,8 +620,8 @@ export const prepareLessonPlaybackVisuals = async (
 };
 
 const storedAudioEffectSchema = z.union([
-  PlaybackAudioSchema,
-  PlaybackAudioSchema.omit({ asset: true }).extend({
+  PlaybackAudioOnsetsSchema,
+  PlaybackAudioOnsetsSchema.omit({ asset: true }).extend({
     data: z.string(),
     mediaType: z.literal('audio/mpeg'),
   }),

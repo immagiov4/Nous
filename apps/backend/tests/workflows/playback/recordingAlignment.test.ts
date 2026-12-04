@@ -1,5 +1,6 @@
 import { resolvePlaybackNarration } from '@shared/playback/lessonPlayback';
 import { expect, test, vi } from 'vitest';
+import { buildLessonPlaybackKey } from '../../../src/projects/lessons/lessonPlayback.js';
 import { applyProjectPatch } from '../../../src/projects/persistence/projectPatch.js';
 import { createLessonPlaybackApi } from '../../../src/workflows/playback/lessonPlaybackApi.js';
 import {
@@ -16,9 +17,13 @@ import {
 
 const registry = createProductionRegistry();
 
-test('returns a cached recording while alignment remains pending', async () => {
+test.each([
+  false,
+  true,
+])('returns cached audio while alignment remains pending (lesson edited: %s)', async edited => {
   const section = playbackSection();
   section.playback = preparedPlayback(section);
+  if (edited) section.title = 'Updated title';
   const snapshot = playbackProject(section);
   let finish: (() => void) | undefined;
   const alignment = new Promise<void>(resolve => {
@@ -39,8 +44,8 @@ test('returns a cached recording while alignment remains pending', async () => {
     resolveTtsModel: async () => 'tts-model',
     alignRecording,
   });
-  const { target } = playbackResult(section);
-  const result = await api.prepare(target);
+  const { target } = playbackResult();
+  const result = await api.prepare({ ...target, lessonKey: buildLessonPlaybackKey(section) });
   expect(result).toHaveProperty(
     'block.audio.0.asset.id',
     target && section.playback.blocks[0].audio[0].asset.id
@@ -50,7 +55,7 @@ test('returns a cached recording while alignment remains pending', async () => {
   finish?.();
 });
 
-test('stores onsets only on the matching asset, preserving other voices and notes', () => {
+test('stores word bounds only on the matching asset, preserving other voices and notes', () => {
   const section = playbackSection();
   section.playback = preparedPlayback(section);
   section.annotations = [{ id: 'note', text: 'Concurrent note' }];
@@ -77,7 +82,7 @@ test('stores onsets only on the matching asset, preserving other voices and note
   const result = {
     target: { ...target, assetId: first.audio[0].asset.id },
     speech: resolvePlaybackNarration(first).speech,
-    alignment: { status: 'aligned' as const, onsets: [0.1, 0.8] },
+    alignment: { status: 'aligned' as const, onsets: [0.1, 0.8], ends: [0.5, 1.6] },
   };
   const locked = { snapshot, incarnationId: target.incarnationId, revision: 1 };
   const patch = buildRecordingAlignmentPatch(locked, result);
