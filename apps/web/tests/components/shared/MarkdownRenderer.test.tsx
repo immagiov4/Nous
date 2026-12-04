@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { ProjectDocumentImageAsset } from '@shared/project/projectAsset';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import MarkdownRenderer from '../../../components/shared/MarkdownRenderer.tsx';
 import SectionAnnotationProjectionFeedback from '../../../components/shared/SectionAnnotationProjectionFeedback.tsx';
@@ -22,35 +22,56 @@ vi.mock('../../../utils/markdown/render.ts', async original => {
   return { ...module, normalizeMarkdownForRendering: vi.fn(module.normalizeMarkdownForRendering) };
 });
 
-test('keeps a completed lesson cached through more than 80 streaming prefixes', () => {
+test('keeps a completed lesson cached through more than 80 completed streaming blocks', () => {
   const lesson = 'A finished lesson with **bold text**.';
   render(<MarkdownRenderer content={lesson} />).unmount();
   vi.mocked(normalizeMarkdownForRendering).mockClear();
-  let prefix = 'A streaming response.';
-  for (let index = 0; index < 81; index++) {
-    prefix += ' More text.';
-    render(<StreamingMarkdownRenderer content={prefix} isStreaming />).unmount();
-  }
+  const paragraphs = Array.from({ length: 81 }, (_, index) => `Streaming paragraph ${index}`);
+  const streamed = render(
+    <StreamingMarkdownRenderer
+      content={`${paragraphs.join('\n\n')}\n\nActive tail\n`}
+      isStreaming
+    />
+  );
+  expect(streamed.container.querySelectorAll('article')).toHaveLength(82);
+  streamed.unmount();
   render(<MarkdownRenderer content={lesson} />);
   expect(screen.getByText('bold text')).toBeInTheDocument();
   expect(normalizeMarkdownForRendering).not.toHaveBeenCalledWith(lesson);
 });
 
 test('settles streamed Markdown to the same DOM as a direct render', () => {
-  const markdown = [
-    'A **completed** paragraph.',
-    '## A second block\n\nText with $x^2$.',
-    '<div>Allowed HTML with <script>unsafe()</script></div>',
-    'See [the reference].\n\n[the reference]: https://example.com',
-  ].join('\n\n');
-  const streamed = render(<StreamingMarkdownRenderer content={markdown} isStreaming />);
-  expect(streamed.container.querySelectorAll('article').length).toBeGreaterThan(1);
+  vi.useFakeTimers();
+  try {
+    const first = 'A **completed** paragraph.';
+    const second = `${first}\n\n## A second block\n`;
+    const third = `${second}\nText with $x^2$.\n`;
+    const markdown = `${third}\n<div>Allowed HTML with <script>unsafe()</script></div>\n\nSee [the reference].\n\n[the reference]: https://example.com`;
+    const streamed = render(<StreamingMarkdownRenderer content={first} isStreaming />);
+    const articleTexts = () =>
+      Array.from(streamed.container.querySelectorAll('article'), article => article.textContent);
+    expect(articleTexts()).toEqual(['A completed paragraph.']);
 
-  streamed.rerender(<StreamingMarkdownRenderer content={markdown} />);
-  const direct = render(<MarkdownRenderer content={markdown} />);
-  expect(streamed.container.innerHTML).toBe(direct.container.innerHTML);
-  expect(streamed.container.querySelector('.katex')).toBeInTheDocument();
-  expect(streamed.container.querySelector('script')).toBeNull();
+    streamed.rerender(<StreamingMarkdownRenderer content={second} isStreaming />);
+    act(() => vi.advanceTimersByTime(140));
+    expect(articleTexts()).toEqual(['A completed paragraph.', 'A second block']);
+
+    streamed.rerender(<StreamingMarkdownRenderer content={third} isStreaming />);
+    act(() => vi.advanceTimersByTime(140));
+    expect(articleTexts()).toEqual([
+      'A completed paragraph.',
+      'A second block',
+      expect.stringContaining('Text with'),
+    ]);
+
+    streamed.rerender(<StreamingMarkdownRenderer content={markdown} />);
+    const direct = render(<MarkdownRenderer content={markdown} />);
+    expect(streamed.container.innerHTML).toBe(direct.container.innerHTML);
+    expect(streamed.container.querySelector('.katex')).toBeInTheDocument();
+    expect(streamed.container.querySelector('script')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 vi.mock(

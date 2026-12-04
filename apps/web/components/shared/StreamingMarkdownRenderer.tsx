@@ -12,7 +12,7 @@ const STREAMING_MARKDOWN_MAX_STALENESS_MS = 140;
 const STREAMING_MARKDOWN_MIN_BATCH_CHARS = 12;
 
 const CompletedMarkdownBlock = memo(function CompletedMarkdownBlock(props: MarkdownRendererProps) {
-  return <MarkdownRenderer {...props} cacheNormalization />;
+  return <MarkdownRenderer {...props} cacheNormalization={false} />;
 });
 
 const hasStreamingBoundary = (nextContent: string, committedContent: string): boolean => {
@@ -129,29 +129,25 @@ const StreamingMarkdownRenderer = ({
     [clearPendingFlush]
   );
 
-  if (!splitStreamingBlocks || committed.completed.length === 0) {
-    return (
-      <MarkdownRenderer
-        {...markdownProps}
-        content={isStreaming ? committedContent : content}
-        cacheNormalization={!isStreaming}
-      />
-    );
+  if (!isStreaming) {
+    return <MarkdownRenderer {...markdownProps} content={content} cacheNormalization />;
   }
 
+  const completed = splitStreamingBlocks ? committed.completed : [];
+  const tailStart = splitStreamingBlocks ? committed.tailStart : 0;
   return (
-    <>
-      {committed.completed.map((block, index) => (
+    <div>
+      {completed.map((block, index) => (
         // The position is stable as the stream appends, including repeated identical blocks.
         // biome-ignore lint/suspicious/noArrayIndexKey: Streaming blocks are positional.
         <CompletedMarkdownBlock key={index} {...markdownProps} content={block} />
       ))}
       <MarkdownRenderer
         {...markdownProps}
-        content={committedContent.slice(committed.tailStart)}
+        content={committedContent.slice(tailStart)}
         cacheNormalization={false}
       />
-    </>
+    </div>
   );
 };
 

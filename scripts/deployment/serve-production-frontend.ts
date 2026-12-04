@@ -1,4 +1,5 @@
-import { cpSync, mkdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -85,10 +86,40 @@ export const getFrontendApiMisrouteResponse = (requestPath: string): Response | 
   );
 };
 
+const viteAssetHashSuffix = /-[a-zA-Z0-9_-]{8,}\.[a-z0-9]+$/u;
+
+const copyRetainedAsset = (sourcePath: string, destinationPath: string): void => {
+  if (viteAssetHashSuffix.test(destinationPath)) {
+    const retained = statSync(destinationPath, { throwIfNoEntry: false });
+    if (retained?.isFile() && retained.size === statSync(sourcePath).size) return;
+  }
+
+  const temporaryPath = resolve(dirname(destinationPath), `.${randomUUID()}.tmp`);
+  try {
+    copyFileSync(sourcePath, temporaryPath);
+    renameSync(temporaryPath, destinationPath);
+  } catch (error) {
+    rmSync(temporaryPath, { force: true });
+    throw error;
+  }
+};
+
+const cacheAssetDirectory = (sourceDirectory: string, destinationDirectory: string): void => {
+  mkdirSync(destinationDirectory, { recursive: true });
+  for (const entry of readdirSync(sourceDirectory, { withFileTypes: true })) {
+    const sourcePath = resolve(sourceDirectory, entry.name);
+    const destinationPath = resolve(destinationDirectory, entry.name);
+    if (entry.isDirectory()) {
+      cacheAssetDirectory(sourcePath, destinationPath);
+    } else {
+      copyRetainedAsset(sourcePath, destinationPath);
+    }
+  }
+};
+
 export const cacheFrontendAssets = (publicDirectory: string, assetDirectory: string): void => {
-  mkdirSync(assetDirectory, { recursive: true });
   // ponytail: hashed assets are retained without pruning; add an approved retention policy when storage needs it.
-  cpSync(resolve(publicDirectory, 'assets'), assetDirectory, { recursive: true, force: false });
+  cacheAssetDirectory(resolve(publicDirectory, 'assets'), assetDirectory);
 };
 
 // Use the same request budget as the Compose health probes.
@@ -150,7 +181,9 @@ export const createFrontendRequestHandler = ({
     if (filePath) {
       const file = openFile(filePath);
       if (await file.exists()) {
-        if (filePath.startsWith(assetPathPrefix)) return new Response(file, { headers: immutable });
+        if (filePath.startsWith(assetPathPrefix) && viteAssetHashSuffix.test(filePath)) {
+          return new Response(file, { headers: immutable });
+        }
         const headers = filePath === indexPath ? revalidate : undefined;
         return new Response(file, { headers });
       }
@@ -163,9 +196,8 @@ export const createFrontendRequestHandler = ({
     );
     if (!retainedPath) return null;
     const retainedFile = openFile(retainedPath);
-    return (await retainedFile.exists())
-      ? new Response(retainedFile, { headers: immutable })
-      : null;
+    const headers = viteAssetHashSuffix.test(retainedPath) ? immutable : undefined;
+    return (await retainedFile.exists()) ? new Response(retainedFile, { headers }) : null;
   };
 
   return async request => {

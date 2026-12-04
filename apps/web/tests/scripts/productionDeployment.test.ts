@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
@@ -15,6 +23,11 @@ import {
   resolveStaticFilePath,
 } from '../../../../scripts/deployment/serve-production-frontend.ts';
 import { bootstrapAdmin } from '../../../../scripts/development/bootstrap-admin.ts';
+
+vi.mock('node:fs', async importOriginal => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  return { ...fs, copyFileSync: vi.fn(fs.copyFileSync) };
+});
 
 const DEPLOYMENT_ENV = {
   ADMIN_EMAIL: 'admin@example.com',
@@ -265,15 +278,22 @@ describe('production deployment boundaries', () => {
       mkdirSync(assets, { recursive: true });
       writeFileSync(resolve(assets, 'diagram-old.js'), 'old diagram');
       writeFileSync(resolve(assets, 'shared-AB12cd34.js'), 'cached bytes');
+      writeFileSync(resolve(assets, 'logo.svg'), 'old logo');
       cacheFrontendAssets(publicDirectory, cache);
       rmSync(assets, { recursive: true });
-      mkdirSync(assets);
+      mkdirSync(resolve(assets, 'nested'), { recursive: true });
       writeFileSync(resolve(assets, 'diagram-new.js'), 'new diagram');
-      writeFileSync(resolve(assets, 'shared-AB12cd34.js'), 'must not replace cached bytes');
+      writeFileSync(resolve(assets, 'shared-AB12cd34.js'), 'staged bytes');
+      writeFileSync(resolve(assets, 'logo.svg'), 'new logo');
+      writeFileSync(resolve(assets, 'nested/font-AbCd1234.woff2'), 'nested font');
       cacheFrontendAssets(publicDirectory, cache);
       expect(readFileSync(resolve(cache, 'diagram-old.js'), 'utf8')).toBe('old diagram');
       expect(readFileSync(resolve(cache, 'diagram-new.js'), 'utf8')).toBe('new diagram');
       expect(readFileSync(resolve(cache, 'shared-AB12cd34.js'), 'utf8')).toBe('cached bytes');
+      expect(readFileSync(resolve(cache, 'logo.svg'), 'utf8')).toBe('new logo');
+      expect(readFileSync(resolve(cache, 'nested/font-AbCd1234.woff2'), 'utf8')).toBe(
+        'nested font'
+      );
       expect(resolveStaticFilePath(cache, '/%2e%2e/private.txt')).toBeNull();
       expect(APP_COMPOSE.services.frontend.volumes).toContain(
         'frontend-assets:/var/lib/nous/frontend-assets'
@@ -281,6 +301,40 @@ describe('production deployment boundaries', () => {
       expect(APP_COMPOSE.services.frontend.environment?.FRONTEND_ASSET_ROOT).toBe(
         '/var/lib/nous/frontend-assets'
       );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test('repairs a partial retained asset and removes temporary files after a failed publish', () => {
+    const root = mkdtempSync(resolve(tmpdir(), 'nous-frontend-copy-'));
+    const publicDirectory = resolve(root, 'dist');
+    const assets = resolve(publicDirectory, 'assets');
+    const cache = resolve(root, 'retained');
+    const asset = 'app-GhIj5678.js';
+    const retained = resolve(cache, asset);
+    try {
+      mkdirSync(assets, { recursive: true });
+      mkdirSync(cache);
+      writeFileSync(resolve(assets, asset), 'complete asset');
+      writeFileSync(retained, 'partial');
+      cacheFrontendAssets(publicDirectory, cache);
+      expect(readFileSync(retained, 'utf8')).toBe('complete asset');
+      expect(readdirSync(cache)).toEqual([asset]);
+
+      writeFileSync(resolve(assets, asset), 'longer replacement asset');
+      vi.mocked(copyFileSync).mockImplementationOnce((_source, destination) => {
+        writeFileSync(destination, 'interrupted');
+        throw new Error('simulated interrupted copy');
+      });
+      expect(() => cacheFrontendAssets(publicDirectory, cache)).toThrow(
+        'simulated interrupted copy'
+      );
+      expect(readFileSync(retained, 'utf8')).toBe('complete asset');
+      expect(readdirSync(cache)).toEqual([asset]);
+
+      cacheFrontendAssets(publicDirectory, cache);
+      expect(readFileSync(retained, 'utf8')).toBe('longer replacement asset');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -304,8 +358,10 @@ describe('production deployment boundaries', () => {
     const assetDirectory = resolve('retained');
     const files = new Map([
       [resolve(publicDirectory, 'index.html'), 'app shell'],
-      [resolve(publicDirectory, 'assets/app-current.js'), 'current asset'],
-      [resolve(assetDirectory, 'app-previous.js'), 'retained asset'],
+      [resolve(publicDirectory, 'assets/index-AbCd1234.js'), 'current asset'],
+      [resolve(publicDirectory, 'assets/logo.svg'), 'unhashed asset'],
+      [resolve(assetDirectory, 'app-Previous.js'), 'retained asset'],
+      [resolve(assetDirectory, 'old-logo.svg'), 'unhashed retained asset'],
     ]);
     const serve = createFrontendRequestHandler({
       publicDirectory,
@@ -318,16 +374,19 @@ describe('production deployment boundaries', () => {
     });
 
     const immutable = 'public, max-age=31536000, immutable';
-    for (const [path, cacheControl, body] of [
-      ['/assets/app-current.js', immutable, 'current asset'],
-      ['/assets/app-previous.js', immutable, 'retained asset'],
+    const cases = [
+      ['/assets/index-AbCd1234.js', immutable, 'current asset'],
+      ['/assets/logo.svg', null, 'unhashed asset'],
+      ['/assets/app-Previous.js', immutable, 'retained asset'],
+      ['/assets/old-logo.svg', null, 'unhashed retained asset'],
       ['/index.html', 'no-cache', 'app shell'],
       ['/', 'no-cache', 'app shell'],
       ['/newhome/library', 'no-cache', 'app shell'],
       ['/assets/removed.js', 'no-cache', 'app shell'],
       ['/config.js', 'no-store', 'runtime configuration'],
       ['/health', 'no-store', '{"status":"ok"}'],
-    ]) {
+    ] as const;
+    for (const [path, cacheControl, body] of cases) {
       const request = new Request(`https://nous.example${path}`, {
         headers: { Accept: 'text/html' },
       });

@@ -73,7 +73,10 @@ describe('StreamingMarkdownRenderer', () => {
   ])('keeps %j intact and does not render it again when the tail grows', (block, close) => {
     vi.useFakeTimers();
     try {
-      const { rerender } = render(<StreamingMarkdownRenderer content={block} isStreaming />);
+      const { container, rerender } = render(
+        <StreamingMarkdownRenderer content={block} isStreaming />
+      );
+      const streamingRoot = container.firstElementChild;
       expect(renderMarkdown).toHaveBeenLastCalledWith(
         expect.objectContaining({ content: block, cacheNormalization: false })
       );
@@ -88,8 +91,10 @@ describe('StreamingMarkdownRenderer', () => {
 
       renderMarkdown.mockClear();
       append('Active tail\n');
+      expect(container.children).toHaveLength(1);
+      expect(container.firstElementChild).toBe(streamingRoot);
       expect(renderMarkdown).toHaveBeenCalledWith(
-        expect.objectContaining({ content: prefix, cacheNormalization: true })
+        expect.objectContaining({ content: prefix, cacheNormalization: false })
       );
       renderMarkdown.mockClear();
       append('Active tail\ncontinues');
@@ -98,6 +103,7 @@ describe('StreamingMarkdownRenderer', () => {
       );
 
       append('Active tail\ncontinues', false);
+      expect(container.children).toHaveLength(1);
       expect(screen.getAllByTestId('markdown-renderer')).toHaveLength(1);
       expect(renderMarkdown).toHaveBeenLastCalledWith(
         expect.objectContaining({
