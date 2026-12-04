@@ -36,6 +36,23 @@ test('keeps a completed lesson cached through more than 80 streaming prefixes', 
   expect(normalizeMarkdownForRendering).not.toHaveBeenCalledWith(lesson);
 });
 
+test('settles streamed Markdown to the same DOM as a direct render', () => {
+  const markdown = [
+    'A **completed** paragraph.',
+    '## A second block\n\nText with $x^2$.',
+    '<div>Allowed HTML with <script>unsafe()</script></div>',
+    'See [the reference].\n\n[the reference]: https://example.com',
+  ].join('\n\n');
+  const streamed = render(<StreamingMarkdownRenderer content={markdown} isStreaming />);
+  expect(streamed.container.querySelectorAll('article').length).toBeGreaterThan(1);
+
+  streamed.rerender(<StreamingMarkdownRenderer content={markdown} />);
+  const direct = render(<MarkdownRenderer content={markdown} />);
+  expect(streamed.container.innerHTML).toBe(direct.container.innerHTML);
+  expect(streamed.container.querySelector('.katex')).toBeInTheDocument();
+  expect(streamed.container.querySelector('script')).toBeNull();
+});
+
 vi.mock(
   '../../../services/projects/assets/projectDocumentImageResolver.ts',
   async importOriginal => ({

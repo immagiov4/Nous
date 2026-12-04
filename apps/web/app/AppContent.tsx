@@ -3,12 +3,11 @@ import type {
   FeedbackProductSurface,
 } from '@shared/account/feedbackDiagnosticsContract';
 import type { LessonQuizState } from '@shared/lesson/lessonQuizState';
-import { useCallback, useEffect } from 'react';
+import { lazy, Suspense, useCallback, useEffect } from 'react';
 import { LibraryScreenContainer } from '../components/library/LibraryScreenContainer.tsx';
 import { getNewHomePageFromPathname } from '../components/newHome/NewHomeView.tsx';
 import LoadingScreen from '../components/shared/LoadingScreen';
 import SurfaceErrorBoundary from '../components/shared/SurfaceErrorBoundary.tsx';
-import { ReadingScreenContainer } from '../components/workspace/ReadingScreenContainer.tsx';
 import { useLibraryAssistantChat } from '../hooks/library/useLibraryAssistantChat.ts';
 import { useProjectLibrary } from '../hooks/library/useProjectLibrary.ts';
 import { useWorkspaceControllerState } from '../hooks/workspace/controller/state.ts';
@@ -23,6 +22,13 @@ import { setFeedbackProductContext } from '../services/feedback/browserDiagnosti
 import { selectBlockingProgress, selectBlockingReasoning } from '../services/workspace/workflow.ts';
 import { AppState } from '../types';
 import { useAppDialogs } from './useAppDialogs.tsx';
+
+const ReadingScreenContainer = lazy(async () => {
+  const { ReadingScreenContainer } = await import(
+    '../components/workspace/ReadingScreenContainer.tsx'
+  );
+  return { default: ReadingScreenContainer };
+});
 
 export const getFeedbackProductSurface = ({
   hasContextAnswer,
@@ -228,15 +234,24 @@ const AppContent = () => {
       )}
       {screenState === AppState.READING && (
         <SurfaceErrorBoundary resetKey={controller.currentProjectId} surface="reader">
-          <ReadingScreenContainer
-            controller={controller}
-            readerState={readerState}
-            projectLibrary={projectLibrary}
-            fileActions={fileActions}
-            navigation={navigation}
-            notify={notify}
-            screenState={screenState}
-          />
+          <Suspense
+            fallback={
+              <LoadingScreen
+                message={loadingStatus}
+                isDarkMode={readerState.readerChrome.isDarkMode}
+              />
+            }
+          >
+            <ReadingScreenContainer
+              controller={controller}
+              readerState={readerState}
+              projectLibrary={projectLibrary}
+              fileActions={fileActions}
+              navigation={navigation}
+              notify={notify}
+              screenState={screenState}
+            />
+          </Suspense>
         </SurfaceErrorBoundary>
       )}
       {appOverlays}

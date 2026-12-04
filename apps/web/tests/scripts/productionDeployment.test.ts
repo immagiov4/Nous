@@ -10,6 +10,7 @@ import { checkHealthEndpoints } from '../../../../deploy/health-smoke.mjs';
 import {
   buildRuntimeConfigScript,
   cacheFrontendAssets,
+  createFrontendRequestHandler,
   getFrontendApiMisrouteResponse,
   resolveStaticFilePath,
 } from '../../../../scripts/deployment/serve-production-frontend.ts';
@@ -263,13 +264,16 @@ describe('production deployment boundaries', () => {
     try {
       mkdirSync(assets, { recursive: true });
       writeFileSync(resolve(assets, 'diagram-old.js'), 'old diagram');
+      writeFileSync(resolve(assets, 'shared-AB12cd34.js'), 'cached bytes');
       cacheFrontendAssets(publicDirectory, cache);
       rmSync(assets, { recursive: true });
       mkdirSync(assets);
       writeFileSync(resolve(assets, 'diagram-new.js'), 'new diagram');
+      writeFileSync(resolve(assets, 'shared-AB12cd34.js'), 'must not replace cached bytes');
       cacheFrontendAssets(publicDirectory, cache);
       expect(readFileSync(resolve(cache, 'diagram-old.js'), 'utf8')).toBe('old diagram');
       expect(readFileSync(resolve(cache, 'diagram-new.js'), 'utf8')).toBe('new diagram');
+      expect(readFileSync(resolve(cache, 'shared-AB12cd34.js'), 'utf8')).toBe('cached bytes');
       expect(resolveStaticFilePath(cache, '/%2e%2e/private.txt')).toBeNull();
       expect(APP_COMPOSE.services.frontend.volumes).toContain(
         'frontend-assets:/var/lib/nous/frontend-assets'
@@ -293,6 +297,49 @@ describe('production deployment boundaries', () => {
       success: false,
       error: 'API requests must use the configured backend URL.',
     });
+  });
+
+  test('serves current and retained assets as immutable and revalidates the app shell', async () => {
+    const publicDirectory = resolve('dist');
+    const assetDirectory = resolve('retained');
+    const files = new Map([
+      [resolve(publicDirectory, 'index.html'), 'app shell'],
+      [resolve(publicDirectory, 'assets/app-current.js'), 'current asset'],
+      [resolve(assetDirectory, 'app-previous.js'), 'retained asset'],
+    ]);
+    const serve = createFrontendRequestHandler({
+      publicDirectory,
+      assetDirectory,
+      runtimeConfigScript: 'runtime configuration',
+      openFile: path => {
+        const body = files.get(path);
+        return Object.assign(new Blob([body ?? '']), { exists: async () => body !== undefined });
+      },
+    });
+
+    const immutable = 'public, max-age=31536000, immutable';
+    for (const [path, cacheControl, body] of [
+      ['/assets/app-current.js', immutable, 'current asset'],
+      ['/assets/app-previous.js', immutable, 'retained asset'],
+      ['/index.html', 'no-cache', 'app shell'],
+      ['/', 'no-cache', 'app shell'],
+      ['/newhome/library', 'no-cache', 'app shell'],
+      ['/assets/removed.js', 'no-cache', 'app shell'],
+      ['/config.js', 'no-store', 'runtime configuration'],
+      ['/health', 'no-store', '{"status":"ok"}'],
+    ]) {
+      const request = new Request(`https://nous.example${path}`, {
+        headers: { Accept: 'text/html' },
+      });
+      const response = await serve(request);
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get('Cache-Control'), path).toBe(cacheControl);
+      await expect(response.text(), path).resolves.toBe(body);
+    }
+
+    const missingAsset = await serve(new Request('https://nous.example/assets/removed.js'));
+    expect(missingAsset.status).toBe(404);
+    expect(missingAsset.headers.has('Cache-Control')).toBe(false);
   });
 
   test('creates a confirmed admin when the account does not exist', async () => {
