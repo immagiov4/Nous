@@ -8,6 +8,7 @@ import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSectio
 import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/project/projectAsset';
 import type { ProjectAssetWriter } from '../../projects/assets/projectAsset.js';
 import {
+  anchorPlaybackPanelRange,
   lessonPlaybackContent,
   playbackPassageKey,
   readLessonPlayback,
@@ -46,16 +47,21 @@ function portableBankPanelPatch(
   const scenes = prepared.sections?.length
     ? prepared.sections
     : [{ scene: prepared.scene, range: undefined }];
+  const narration = resolvePlaybackNarration(block);
   const panels = scenes.flatMap(({ scene, range }): ProjectLessonVisual[] => {
     const asset = scene && lessonSceneImageAsset(scene);
     if (!scene || !asset || !bankPanelAssetIds.includes(asset.id)) return [];
-    const id = `bank-panel:${key}:${range?.start ?? 'whole'}`;
+    const sourceRange = range && anchorPlaybackPanelRange(narration, range);
+    if (range && !sourceRange) return [];
+    const start = sourceRange?.start;
+    const location = start ? `${start.sourceBlockIndex}:${start.offset}` : 'whole';
+    const id = `bank-panel:${key}:${location}`;
     return [
       {
         id,
         slotId: id,
         createdAt: previous.find(visual => visual.id === id)?.createdAt ?? createdAt,
-        playbackPassage: { key, ...(range && { range }) },
+        playbackPassage: { key, ...(sourceRange && { sourceRange }) },
         render: { kind: 'scene', scene },
       },
     ];

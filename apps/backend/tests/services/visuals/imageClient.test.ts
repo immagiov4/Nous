@@ -277,6 +277,34 @@ describe('ImageClient', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  test.each([
+    'openai',
+    'openrouter',
+  ] as const)('records %s usage when a successful response contains an invalid raster', async provider => {
+    process.env.OPENAI_IMAGE_ENABLED = 'true';
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          data: [{ b64_json: '???', media_type: 'image/png' }],
+          usage: { cost: 0.02, input_tokens: 11, output_tokens: 7 },
+        })
+      )
+    );
+    const record = vi.fn(async () => undefined);
+
+    await expect(
+      runWithWorkflowAttemptMetering(
+        { attemptNumber: 1, nodeInstanceId: 'root/image', record, runId: 'run-image' },
+        () => imageClient.generateImage({ provider, model: 'gpt-image-2', prompt: 'A diagram' })
+      )
+    ).rejects.toThrow('Il servizio immagini non ha restituito un risultato valido.');
+    expect(record).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ provider, inputTokens: 11, outputTokens: 7, providerCost: 0.02 })
+    );
+  });
+
   test('uses the authenticated Codex image capability without an API fetch', async () => {
     modelConfigMocks.getResolvedGlobalModelConfig.mockResolvedValue({
       aiProvider: 'codex',

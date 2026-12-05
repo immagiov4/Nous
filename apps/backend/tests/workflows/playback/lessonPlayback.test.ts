@@ -1,9 +1,22 @@
+import { createHash } from 'node:crypto';
 import type { LessonScene } from '@shared/playback/lessonScene';
 import { playbackVisualSections } from '@shared/playback/playbackVisualSections';
-import { collectProjectAssetReferences } from '@shared/project/projectBackupAssets';
+import {
+  createProjectBackupArchive,
+  decodeProjectBackupArchive,
+  PROJECT_BACKUP_MAX_ENTRIES,
+  PROJECT_BACKUP_MAX_MANIFEST_BYTES,
+  PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
+} from '@shared/project/projectBackupArchive';
+import {
+  collectProjectAssetReferences,
+  remapProjectAssetReferences,
+} from '@shared/project/projectBackupAssets';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
+import { readLessonPlayback } from '../../../src/projects/lessons/lessonPlayback.js';
+import { normalizeProjectSnapshot } from '../../../src/projects/persistence/projectMeta.js';
 import { applyProjectPatch } from '../../../src/projects/persistence/projectPatch.js';
 import {
   buildLessonPlaybackCommitPatch,
@@ -79,6 +92,118 @@ test.each([
 });
 
 describe('playback block commit', () => {
+  test('restores a bank illustration at the current narration range after an archive round trip', async () => {
+    const markdown =
+      '> Consider $x^2$ in this illustration.\n>\n> - First decision.\n> - Second decision.';
+    const sources = [{ type: 'markdown' as const, markdown }];
+    const section = { ...playbackSection(), content: markdown, contentBlocks: sources };
+    const result = playbackResult(section);
+    const bytes = Uint8Array.of(1, 2, 3);
+    const asset = {
+      id: 'e'.repeat(64),
+      hash: createHash('sha256').update(bytes).digest('hex'),
+      byteSize: bytes.length,
+      mediaType: 'image/png',
+    };
+    const spec = imageAnnotateGold[0];
+    const scene: LessonScene = {
+      type: 'geometry',
+      title: spec.title,
+      body: '',
+      quote: '',
+      note: '',
+      items: [],
+      groups: [],
+      narration: 'Il viale prosegue. Le rette convergono. Le file si stringono.',
+      autoplay: true,
+      studioCues: [
+        { anchor: 'Il viale' },
+        { anchor: 'Le rette convergono' },
+        { anchor: 'Le file' },
+      ],
+      geometryStudio: { id: 'image-annotate', asset, spec },
+    };
+    const narrated = {
+      ...result.block,
+      prepared: { motion: [], spokenMath: [{ formula: '$x^2$', spoken: 'the square of x' }] },
+    };
+    const [spokenIntro] = playbackVisualSections(narrated, sources);
+    const [sourceIntro] = playbackVisualSections(result.block, sources);
+    expect(spokenIntro.range.end).toBeGreaterThan(sourceIntro.range.end);
+    const snapshot = playbackProject({
+      ...section,
+      playback: { ...readLessonPlayback(section), blocks: [narrated] },
+    });
+    const patch = buildLessonPlaybackCommitPatch(
+      { snapshot, incarnationId: 'incarnation-1', revision: 1 },
+      {
+        ...result,
+        assetOwner: undefined,
+        bankPanelAssetIds: [asset.id],
+        target: { ...result.target, visualOnly: true },
+        block: {
+          ...narrated,
+          audio: [],
+          prepared: { ...narrated.prepared, scene, sections: [{ ...spokenIntro, scene }] },
+        },
+      },
+      true
+    );
+    const project = applyProjectPatch(snapshot, patch ?? {}, snapshot.updatedAt);
+    expect(project.learningPlan?.sections?.[0]?.playback?.blocks[0]?.prepared?.sections).toEqual([
+      { ...spokenIntro, scene },
+    ]);
+    const limits = {
+      invalidArchiveMessage: 'Invalid project archive',
+      maxEntries: PROJECT_BACKUP_MAX_ENTRIES,
+      maxManifestBytes: PROJECT_BACKUP_MAX_MANIFEST_BYTES,
+      maxTotalAttachmentBytes: PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
+    };
+    const archive = await createProjectBackupArchive(
+      { project: normalizeProjectSnapshot(project), assets: [{ bytes, ref: asset }] },
+      limits
+    );
+    const decoded = await decodeProjectBackupArchive(archive, limits);
+    const remappedId = 'c'.repeat(64);
+    const imported = remapProjectAssetReferences(
+      decoded.project,
+      new Map([[asset.id, remappedId]])
+    );
+    const restored = normalizeProjectSnapshot(imported, true).learningPlan?.sections?.[0];
+    if (!restored) throw new Error('Missing imported lesson');
+    expect(restored.playback).toBeUndefined();
+    const restoredScene = {
+      ...scene,
+      geometryStudio: { id: 'image-annotate', asset: { ...asset, id: remappedId }, spec },
+    };
+    const playback = readLessonPlayback(restored);
+    expect(playback.blocks[0].prepared?.sections).toEqual([
+      { ...sourceIntro, scene: restoredScene },
+    ]);
+
+    const newlyNarrated = {
+      ...narrated,
+      prepared: { motion: [], spokenMath: [{ formula: '$x^2$', spoken: 'x squared' }] },
+    };
+    const [newIntro] = playbackVisualSections(newlyNarrated, sources);
+    const importedSnapshot = playbackProject(restored);
+    const recordingPatch = buildLessonPlaybackCommitPatch(
+      { snapshot: importedSnapshot, incarnationId: 'incarnation-1', revision: 1 },
+      {
+        ...result,
+        target: { ...result.target, lessonKey: playback.lessonKey },
+        block: newlyNarrated,
+      },
+      true
+    );
+    const rebuilt = applyProjectPatch(importedSnapshot, recordingPatch ?? {}, snapshot.updatedAt)
+      .learningPlan?.sections?.[0];
+    if (!rebuilt) throw new Error('Missing rebuilt lesson');
+    expect(readLessonPlayback(rebuilt).blocks[0].prepared?.sections).toEqual([
+      { ...newIntro, scene: restoredScene },
+    ]);
+  });
+
   test('saves the narration used to synthesize audio despite a concurrent visual write', () => {
     const section = playbackSection();
     section.contentBlocks = [{ type: 'markdown', markdown: 'Il valore è $x$.' }];

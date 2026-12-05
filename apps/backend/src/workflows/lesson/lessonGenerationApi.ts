@@ -17,6 +17,7 @@ import { WorkflowRuntimeUnavailableError } from '../runtime/workflowRuntimeApi.j
 import type { WorkflowRun } from '../shared/types.js';
 import { COURSE_VISUAL_BANK_WORKFLOW_ID } from '../visuals/courseVisualBank/workflow.js';
 import type { LessonVisualRetryStarter } from '../visuals/lessonVisualRetryStart.js';
+import { LESSON_VISUAL_RETRY_WORKFLOW_ID } from '../visuals/lessonVisualWorkflow.js';
 import { readCompletedResult } from './lessonGenerationStageServices.js';
 import type { LessonGenerationStarter } from './lessonGenerationStart.js';
 import { LESSON_GENERATION_WORKFLOW_ID } from './lessonGenerationStart.js';
@@ -294,16 +295,56 @@ export const createLessonGenerationApi = (
         });
       });
 
+  const resumeReaderVisual = async (
+    starter: LessonVisualRetryStarter,
+    input: OpenLessonRequest,
+    {
+      bankId,
+      generationRunId,
+      slotId,
+    }: { bankId: string; generationRunId: unknown; slotId: string }
+  ) => {
+    const identity = [
+      COURSE_VISUAL_BANK_WORKFLOW_ID,
+      bankId,
+      generationRunId,
+      input.sectionId,
+      slotId,
+    ];
+    let requestKey = JSON.stringify(identity);
+    // Keep each successor stable so concurrent opens share the same attempt.
+    while (true) {
+      const previous = await dependencies.runReader.getRunByRequestKey({
+        requestKey,
+        userId: input.userId,
+        workflowId: LESSON_VISUAL_RETRY_WORKFLOW_ID,
+      });
+      if (!previous) break;
+      if (previous.status !== 'failed' || !previous.error || previous.error.kind === 'permanent') {
+        return;
+      }
+      requestKey = JSON.stringify([...identity, previous.id]);
+    }
+    await starter.start({
+      ...input,
+      modelProfileId: input.modelProfileId ?? undefined,
+      slotId,
+      requestKey,
+    });
+  };
+
   const openLesson = async (input: OpenLessonRequest) => {
-    const { project, section } = await loadLesson(input);
+    const { project, section: initialSection } = await loadLesson(input);
     const bank = await startBank(project, input);
-    if (!bank || !section.content) return;
+    if (!bank || !initialSection.content) return;
     const status = mapRunStatus(bank.status);
     if (status === 'queued' || status === 'running') return { waitForRunId: bank.id };
-    if (status !== 'completed' || !dependencies.visualRetryStarter) return;
+    const starter = dependencies.visualRetryStarter;
+    if (status !== 'completed' || !starter) return;
 
-    const generationRunId = section.lastGenerationRunId;
-    const slotIds = pendingReaderBankSlots(section.generationWarnings);
+    const generationRunId = initialSection.lastGenerationRunId;
+    let section = initialSection;
+    let slotIds = pendingReaderBankSlots(section.generationWarnings);
     if (slotIds.length === 0 && typeof generationRunId === 'string') {
       // Reviewed text can be visible before the visual fan-in has saved its deferred slots.
       const run = await dependencies.runReader.getRun({
@@ -312,33 +353,27 @@ export const createLessonGenerationApi = (
       });
       const status = run && mapRunStatus(run.status);
       if (status === 'queued' || status === 'running') return { waitForRunId: generationRunId };
+      if (status) {
+        ({ section } = await loadLesson(input));
+        slotIds = pendingReaderBankSlots(section.generationWarnings);
+      }
     }
 
-    const visualRetryStarter = dependencies.visualRetryStarter;
     await Promise.all(
       slotIds.map(slotId =>
-        visualRetryStarter
-          .start({
-            ...input,
-            modelProfileId: input.modelProfileId ?? undefined,
+        resumeReaderVisual(starter, input, {
+          bankId: bank.id,
+          generationRunId: section.lastGenerationRunId,
+          slotId,
+        }).catch(error => {
+          console.warn('[course-visual-bank] Reader visual resume failed', {
+            projectId: input.projectId,
+            sectionId: input.sectionId,
             slotId,
-            requestKey: JSON.stringify([
-              COURSE_VISUAL_BANK_WORKFLOW_ID,
-              bank.id,
-              generationRunId,
-              input.sectionId,
-              slotId,
-            ]),
-          })
-          .catch(error => {
-            console.warn('[course-visual-bank] Reader visual resume failed', {
-              projectId: input.projectId,
-              sectionId: input.sectionId,
-              slotId,
-              runId: bank.id,
-              cause: toWorkflowErrorDiagnostic(error, { includeContent: false }),
-            });
-          })
+            runId: bank.id,
+            cause: toWorkflowErrorDiagnostic(error, { includeContent: false }),
+          });
+        })
       )
     );
   };

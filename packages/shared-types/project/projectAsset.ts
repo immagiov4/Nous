@@ -134,10 +134,26 @@ export interface ProjectLessonVisual {
   readonly anchorHeading?: string;
   readonly createdAt: string;
   readonly id: string;
-  readonly playbackPassage?: { readonly key: string; readonly range?: PlaybackRange };
+  readonly playbackPassage?: {
+    readonly key: string;
+    /** Narration offsets in older saved panels. */
+    readonly range?: PlaybackRange;
+    readonly sourceRange?: PlaybackPanelSourceRange;
+  };
   readonly render: ProjectVisual;
   readonly slotId: string;
   readonly title?: string;
+}
+
+interface PlaybackSourcePosition {
+  readonly sourceBlockIndex: number;
+  readonly offset: number;
+}
+
+/** UTF-16 offsets in the authored content blocks, with an exclusive end. */
+export interface PlaybackPanelSourceRange {
+  readonly start: PlaybackSourcePosition;
+  readonly end: PlaybackSourcePosition;
 }
 
 const isNonEmptyString = (value: unknown): value is string =>
@@ -165,9 +181,28 @@ const isValidProjectVisual = (value: unknown): value is ProjectVisual => {
 const isOptionalNonEmptyString = (value: unknown): boolean =>
   value === undefined || isNonEmptyString(value);
 
+const isSourcePosition = (value: unknown): value is PlaybackSourcePosition =>
+  isRecord(value) &&
+  typeof value.sourceBlockIndex === 'number' &&
+  Number.isSafeInteger(value.sourceBlockIndex) &&
+  value.sourceBlockIndex >= 0 &&
+  typeof value.offset === 'number' &&
+  Number.isSafeInteger(value.offset) &&
+  value.offset >= 0;
+
+const isSourceRange = (value: unknown): boolean =>
+  isRecord(value) &&
+  isSourcePosition(value.start) &&
+  isSourcePosition(value.end) &&
+  (value.start.sourceBlockIndex < value.end.sourceBlockIndex ||
+    (value.start.sourceBlockIndex === value.end.sourceBlockIndex &&
+      value.start.offset <= value.end.offset));
+
 const isPlaybackPassage = (value: unknown): boolean =>
   isRecord(value) &&
   isProjectAssetId(value.key) &&
+  (value.sourceRange === undefined ||
+    (value.range === undefined && isSourceRange(value.sourceRange))) &&
   (value.range === undefined ||
     (isRecord(value.range) &&
       typeof value.range.start === 'number' &&

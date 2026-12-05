@@ -752,14 +752,22 @@ function PlaybackPassage({
     if (hasPreparedVisualSections(visualBlock, sources)) return prepared;
     if (!visualBlock.prepared?.sections?.length) return null;
 
-    // Imported panels cover individual sections while the rest of the passage is rebuilt.
-    return playbackVisualSections(visualBlock, sources).map(section => ({
-      ...section,
-      scene:
-        prepared.find(
-          ({ range }) => range.start === section.range.start && range.end === section.range.end
-        )?.scene ?? null,
-    }));
+    // Source-anchored panels can cover part of a section when narration merges it with a list.
+    const available = prepared
+      .filter(({ range }) => range.end <= visualBlock.speech.length)
+      .sort((left, right) => left.range.start - right.range.start);
+    const missing = playbackVisualSections(visualBlock, sources).flatMap(({ range }) => {
+      let start = range.start;
+      const gaps: PlaybackRange[] = [];
+      for (const { range: covered } of available) {
+        if (covered.end <= start || covered.start >= range.end) continue;
+        if (covered.start > start) gaps.push({ start, end: covered.start });
+        start = covered.end;
+      }
+      if (start < range.end) gaps.push({ start, end: range.end });
+      return gaps.map(gap => ({ range: gap, items: undefined, scene: null }));
+    });
+    return [...available, ...missing].sort((left, right) => left.range.start - right.range.start);
   }, [visualBlock, sources]);
   const formulaCard = useMemo(() => getPlaybackFormulaCard(block, sources), [block, sources]);
   const formulaFallback = useMemo(

@@ -317,6 +317,10 @@ class ImageClient {
       return null;
     });
     const payloadRecord = isRecord(payload) ? payload : null;
+    const usage = isRecord(payloadRecord?.usage) ? payloadRecord.usage : undefined;
+    const meteredUsage = normalizeImageUsage(requestedProvider, model, usage);
+    await recordWorkflowAiUsage(meteredUsage);
+
     const firstImage =
       payloadRecord && Array.isArray(payloadRecord.data) && isRecord(payloadRecord.data[0])
         ? payloadRecord.data[0]
@@ -327,10 +331,6 @@ class ImageClient {
     if (!mediaType || !isValidImageBase64(imageBase64)) {
       throw new Error('Il servizio immagini non ha restituito un risultato valido.');
     }
-
-    const usage = isRecord(payloadRecord?.usage) ? payloadRecord.usage : undefined;
-    const meteredUsage = normalizeImageUsage(requestedProvider, model, usage);
-    await recordWorkflowAiUsage(meteredUsage);
 
     return {
       bytes: new Uint8Array(Buffer.from(imageBase64, 'base64')),

@@ -5,6 +5,8 @@ import {
   createLessonGenerationApi,
   LessonGenerationTargetNotFoundError,
 } from '../../../src/workflows/lesson/lessonGenerationApi.js';
+import type { WorkflowRun } from '../../../src/workflows/shared/types.js';
+import type { LessonVisualRetryStarter } from '../../../src/workflows/visuals/lessonVisualRetryStart.js';
 
 const project: ProjectSnapshot = {
   createdAt: '2026-07-29T20:00:00.000Z',
@@ -86,6 +88,22 @@ const state = (
 
 const revisionedProject = { snapshot: project, revision: 1, incarnationId: 'incarnation-1' };
 
+const deferredReaderWarning = {
+  code: 'lesson_visual_generation_incomplete',
+  stage: 'visuals',
+  sourceId: 'course-visual-bank',
+  subjectId: 'pending-slot',
+};
+
+const savedReaderLesson = () => {
+  const saved = structuredClone(project);
+  const lesson = saved.learningPlan?.modules?.[0]?.children?.[0];
+  if (!lesson) throw new Error('Expected the lesson fixture.');
+  lesson.lastGenerationRunId = 'lesson-run';
+  lesson.content = 'Reviewed lesson';
+  return { saved, lesson };
+};
+
 const dependencies = (overrides: Record<string, unknown> = {}) => ({
   createSectionId: vi.fn(() => 'sublesson-1'),
   projectReader: { loadProjectWithRevision: vi.fn().mockResolvedValue(revisionedProject) },
@@ -120,17 +138,14 @@ describe('lesson generation workflow API', () => {
   });
 
   test('reopening waits for the bank and lesson save, then resumes only the deferred reader slot', async () => {
-    const saved = structuredClone(project);
-    const lesson = saved.learningPlan?.modules?.[0]?.children?.[0];
-    if (!lesson) throw new Error('Expected the lesson fixture.');
-    lesson.lastGenerationRunId = 'lesson-run';
-    lesson.content = 'Reviewed lesson';
+    const { saved, lesson } = savedReaderLesson();
     const deps = dependencies();
     deps.projectReader.loadProjectWithRevision.mockResolvedValue({
       ...revisionedProject,
       snapshot: saved,
     });
     deps.runReader.getRun.mockResolvedValue(run({ id: 'lesson-run', status: 'running' }));
+    deps.runReader.getRunByRequestKey.mockResolvedValue(null);
     const startCourseVisualBank = vi
       .fn()
       .mockResolvedValueOnce({ id: 'bank-run', status: 'running' })
@@ -150,12 +165,7 @@ describe('lesson generation workflow API', () => {
     deps.runReader.getRun.mockResolvedValue(run({ id: 'lesson-run', status: 'completed' }));
     lesson.generationWarnings = [
       { code: 'lesson_visual_generation_incomplete', stage: 'visuals', subjectId: 'manual-only' },
-      {
-        code: 'lesson_visual_generation_incomplete',
-        stage: 'visuals',
-        sourceId: 'course-visual-bank',
-        subjectId: 'pending-slot',
-      },
+      deferredReaderWarning,
     ];
     await expect(api.openLesson?.(target)).resolves.toBeUndefined();
     expect(startVisualRetry).toHaveBeenCalledExactlyOnceWith(
@@ -171,6 +181,89 @@ describe('lesson generation workflow API', () => {
         ]),
       })
     );
+  });
+
+  test('resumes a deferred slot saved while opening the lesson waits for the bank', async () => {
+    const { saved, lesson } = savedReaderLesson();
+    const deps = dependencies();
+    deps.projectReader.loadProjectWithRevision.mockResolvedValue({
+      ...revisionedProject,
+      snapshot: structuredClone(saved),
+    });
+    deps.runReader.getRun.mockResolvedValue(run({ id: 'lesson-run', status: 'running' }));
+    deps.runReader.getRunByRequestKey.mockResolvedValue(null);
+    const startVisualRetry = vi.fn().mockResolvedValue({ created: true, run: run() });
+    const api = createLessonGenerationApi({
+      ...deps,
+      async startCourseVisualBank() {
+        lesson.generationWarnings = [deferredReaderWarning];
+        deps.projectReader.loadProjectWithRevision.mockResolvedValue({
+          ...revisionedProject,
+          revision: 2,
+          snapshot: saved,
+        });
+        deps.runReader.getRun.mockResolvedValue(run({ id: 'lesson-run', status: 'completed' }));
+        return { id: 'bank-run', status: 'completed' };
+      },
+      visualRetryStarter: { start: startVisualRetry },
+    });
+
+    await expect(
+      api.openLesson?.({ projectId: saved.id, sectionId: 'lesson-1', userId: 'user-1' })
+    ).resolves.toBeUndefined();
+    expect(startVisualRetry).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ slotId: 'pending-slot' })
+    );
+  });
+
+  test('reopening after retryable failures advances the retry without duplicating active work', async () => {
+    const { saved, lesson } = savedReaderLesson();
+    lesson.generationWarnings = [deferredReaderWarning];
+    const deps = dependencies();
+    deps.projectReader.loadProjectWithRevision.mockResolvedValue({
+      ...revisionedProject,
+      snapshot: saved,
+    });
+    const retries = new Map<string, WorkflowRun>();
+    deps.runReader.getRunByRequestKey.mockImplementation(async ({ requestKey, workflowId }) =>
+      workflowId === 'retry-lesson-visual' ? (retries.get(requestKey) ?? null) : null
+    );
+    const startVisualRetry = vi.fn<LessonVisualRetryStarter['start']>(async ({ requestKey }) => {
+      const existing = retries.get(requestKey);
+      if (existing) return { created: false, run: existing };
+      const queued = run({ id: `retry-${retries.size + 1}`, requestKey, status: 'queued' });
+      retries.set(requestKey, queued);
+      return { created: true, run: queued };
+    });
+    const api = createLessonGenerationApi({
+      ...deps,
+      startCourseVisualBank: async () => ({ id: 'bank-run', status: 'completed' }),
+      visualRetryStarter: { start: startVisualRetry },
+    });
+    const target = { projectId: saved.id, sectionId: 'lesson-1', userId: 'user-1' };
+
+    await api.openLesson?.(target);
+    expect(retries.size).toBe(1);
+
+    for (const [retryId, failure, expectedCount] of [
+      ['retry-1', { kind: 'operational' }, 2],
+      ['retry-2', { kind: 'corrective', feedback: 'Revise.' }, 3],
+      ['retry-3', { kind: 'permanent' }, 3],
+    ] as const) {
+      const previous = [...retries.values()].find(retry => retry.id === retryId);
+      if (!previous) throw new Error(`Expected ${retryId}.`);
+      retries.set(
+        previous.requestKey,
+        run({
+          ...previous,
+          status: 'failed',
+          error: { code: 'VISUAL_FAILURE', message: 'Visual failed.', ...failure },
+        })
+      );
+      await Promise.all([api.openLesson?.(target), api.openLesson?.(target)]);
+      await api.openLesson?.(target);
+      expect(retries.size).toBe(expectedCount);
+    }
   });
 
   test('returns committed reviewed text while the optional renderer is still running', async () => {

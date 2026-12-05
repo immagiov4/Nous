@@ -1616,7 +1616,13 @@ test.each([
   }
 });
 
-test('confines an imported section panel to its passage range during visual preparation', async () => {
+test.each([
+  ['standalone', '> Prima frase.\n>\n> - Primo punto.\n> - Secondo punto.\n>\n> Ultima frase.'],
+  [
+    'merged with a list after spoken math is removed',
+    '## Prima frase $x$\n- Primo punto.\n- Secondo punto.',
+  ],
+])('confines an imported section panel to its passage range (%s introduction)', async (_kind, markdown) => {
   vi.mocked(useShouldAnimate).mockReturnValue(false);
   const frames = new Map<number, FrameRequestCallback>();
   let frameId = 0;
@@ -1628,14 +1634,9 @@ test('confines an imported section panel to its passage range during visual prep
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
     width: 100,
   } as DOMRect);
-  const sources = [
-    {
-      type: 'markdown' as const,
-      markdown: '> Prima frase.\n>\n> - Primo punto.\n> - Secondo punto.\n>\n> Ultima frase.',
-    },
-  ];
+  const sources = [{ type: 'markdown' as const, markdown }];
   const block = segmentLessonPlayback(sources)[0];
-  const [intro] = playbackVisualSections(block, sources);
+  const range = { start: 0, end: block.speech.indexOf('Primo punto.') };
   const scene: LessonScene = {
     type: 'parts',
     title: 'Pannello importato',
@@ -1648,7 +1649,7 @@ test('confines an imported section panel to its passage range during visual prep
   let heard = 1;
   const { container } = render(
     <LessonPlaybackStage
-      block={{ ...block, prepared: { motion: [], sections: [{ range: intro.range, scene }] } }}
+      block={{ ...block, prepared: { motion: [], sections: [{ range, scene }] } }}
       content={
         {
           isDarkMode: false,
