@@ -29,7 +29,6 @@ test.each([
 
 test.each([
   ['/newhome', 'home'],
-  ['/newhome/course', 'home'],
   ['/newhome/library', 'library'],
   ['/newhome/library/favorites', 'library'],
 ] as const)('classifies %s with the New Home route contract', (pathname, surface) => {

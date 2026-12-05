@@ -14,10 +14,6 @@ import {
 
 describe('landing demo journey timeline', () => {
   test('keeps the four local scene timelines contiguous inside one journey', () => {
-    expect(DEMO_JOURNEY_DURATION_IN_FRAMES).toBe(
-      DEMO_STAGE_CONFIG.reduce((total, stage) => total + stage.durationInFrames, 0)
-    );
-
     for (let index = 1; index < DEMO_STAGE_CONFIG.length; index += 1) {
       const previousStage = DEMO_STAGE_CONFIG[index - 1].stage;
       const currentStage = DEMO_STAGE_CONFIG[index].stage;

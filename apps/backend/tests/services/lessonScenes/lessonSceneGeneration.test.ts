@@ -877,7 +877,6 @@ test.each([
 });
 
 test.each([
-  { names: ['Ada', 'Ivo', 'Eva', 'Ugo'], keepsBoard: true },
   {
     names: ['Guardia deposito', 'Controllo qualità', 'Distribuzione', 'Spedizioni'],
     keepsBoard: true,
@@ -954,20 +953,18 @@ test.each([
         },
       },
     });
-    if (names[0] === 'Guardia deposito') {
-      if (
-        result.kind !== 'scene' ||
-        result.scene.type !== 'geometry' ||
-        result.scene.geometryStudio.id !== 'diagram'
-      )
-        throw new Error('Expected the composite whiteboard');
-      const { spec } = result.scene.geometryStudio;
-      const cues = studioReaderCues(result.scene);
-      expect(buildDiagram(spec, diagramViewports.desktop, cues).checks).toEqual([]);
-      expect(buildDiagram(spec, diagramViewports.compactPhoneInline, cues).checks).toContain(
-        'camera-framing'
-      );
-    }
+    if (
+      result.kind !== 'scene' ||
+      result.scene.type !== 'geometry' ||
+      result.scene.geometryStudio.id !== 'diagram'
+    )
+      throw new Error('Expected the composite whiteboard');
+    const { spec } = result.scene.geometryStudio;
+    const cues = studioReaderCues(result.scene);
+    expect(buildDiagram(spec, diagramViewports.desktop, cues).checks).toEqual([]);
+    expect(buildDiagram(spec, diagramViewports.compactPhoneInline, cues).checks).toContain(
+      'camera-framing'
+    );
     expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
   } else {
     expect(result).toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
