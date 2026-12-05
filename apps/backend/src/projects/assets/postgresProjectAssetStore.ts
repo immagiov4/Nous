@@ -3,7 +3,10 @@ import { isProjectAssetId, type ProjectAssetRef } from '@shared/project/projectA
 import type { Sql, TransactionSql } from 'postgres';
 
 import { measureRequestPhase } from '../../utils/requestObservability.js';
-import { ProjectSourceStorageError } from '../sources/projectSourceStorage.js';
+import {
+  ProjectSourceStorageError,
+  verifyProjectSourceBytes,
+} from '../sources/projectSourceStorage.js';
 import {
   type AdoptProjectNodeAssetsInput,
   buildProjectAssetDescriptor,
@@ -14,6 +17,7 @@ import {
   type ProjectAssetObjectStorage,
   ProjectAssetStoreError,
   type ProjectAssetWriter,
+  type RecoverStagedProjectAssetInput,
   type StageProjectAssetInput,
 } from './projectAsset.js';
 import type { ProjectAssetDownload, ProjectAssetReader } from './projectAssetReader.js';
@@ -105,6 +109,46 @@ export class PostgresProjectAssetStore implements ProjectAssetReader, ProjectAss
     const row = await this.insertStagedMetadata(input, descriptor);
     await this.uploadStagedObject(input, descriptor);
     return mapRef(row);
+  }
+
+  async recoverStaged(input: RecoverStagedProjectAssetInput) {
+    const rows = await this.sql<ProjectAssetRow[]>`
+      select *
+      from public.project_assets
+      where workflow_run_id = ${input.runId}
+        and node_instance_id = ${input.nodeInstanceId}
+        and idempotency_key = ${input.idempotencyKey}
+        and user_id = ${input.userId}
+        and project_id = ${input.projectId}
+        and origin_kind = 'workflow'
+        and state = 'staged'
+      order by id
+    `;
+    for (const row of rows) {
+      const assetRef = mapRef(row);
+      const expected = {
+        byteSize: assetRef.byteSize,
+        hash: assetRef.hash,
+        mimeType: assetRef.mediaType,
+      };
+      try {
+        const bytes = await this.storage.download(row.object_path, expected, input.signal);
+        verifyProjectSourceBytes(bytes, expected);
+        input.signal.throwIfAborted();
+        return { assetRef, bytes };
+      } catch (error) {
+        input.signal.throwIfAborted();
+        // Metadata is inserted before upload. A missing object has no image to recover.
+        if (
+          !(
+            error instanceof ProjectSourceStorageError &&
+            (error.status === 404 || error.storageStatus === 404)
+          )
+        )
+          throw error;
+      }
+    }
+    return null;
   }
 
   private async insertStagedMetadata(

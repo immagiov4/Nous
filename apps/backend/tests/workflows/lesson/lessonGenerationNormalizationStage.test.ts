@@ -77,7 +77,10 @@ const lesson = LessonAidsStateSchema.parse({
 });
 
 describe('durable lesson normalization', () => {
-  test('delivers the reviewed passage without a retry slot for a Luna rejection', async () => {
+  test.each([
+    'lesson_visual_bank_dropped',
+    'lesson_visual_bank_text_fallback',
+  ])('delivers the reviewed passage without a retry slot after %s', async code => {
     const normalize = createLessonNormalizationStage({ now: () => '2026-07-29T22:00:00.000Z' });
     const output = await normalize({
       attemptNumber: 1,
@@ -93,7 +96,7 @@ describe('durable lesson normalization', () => {
           {
             slotId: 'failed',
             status: 'failed',
-            failure: { kind: 'permanent', code: 'lesson_visual_bank_dropped', message: 'Rejected' },
+            failure: { kind: 'permanent', code, message: 'Editorial decision' },
           },
         ],
       },

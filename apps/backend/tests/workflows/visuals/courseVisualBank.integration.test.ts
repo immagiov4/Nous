@@ -1,10 +1,17 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { reconcileProjectAssets } from '../../../src/projects/assets/projectAssetReconciliation.js';
+import { ProjectSourceStorageError } from '../../../src/projects/sources/projectSourceStorage.js';
+import * as structuredGeneration from '../../../src/services/providers/structuredGeneration.js';
+import {
+  recordWorkflowAiUsage,
+  runWithWorkflowAttemptMetering,
+} from '../../../src/workflows/diagnostics/workflowAiMetering.js';
 import { PostgresWorkflowStore } from '../../../src/workflows/persistence/postgresWorkflowStore.js';
 import { runWorkflowStepClaim } from '../../../src/workflows/runtime/workflowStepRunner.js';
 import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
 import { createCourseVisualBankApi } from '../../../src/workflows/visuals/courseVisualBank/api.js';
+import { createCourseBankConsumers } from '../../../src/workflows/visuals/courseVisualBank/consumers.js';
 import {
   atlasHash,
   type CourseVisualBankServices,
@@ -111,10 +118,12 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
     expect(starts.filter(result => result.created)).toHaveLength(1);
     expect(await api.read(input)).toBeNull();
 
+    let planningNodeId = '';
     async function runNext(expectedStep: string, workerId = 'before-restart') {
       const claim = await claimNextStep(store, definition, workerId);
       expect(claim?.nodeDefinitionId).toBe(expectedStep);
       if (!claim) throw new Error('Expected a workflow step.');
+      if (expectedStep === 'plan-visual-briefs') planningNodeId = claim.nodeInstanceId;
       return runWorkflowStepClaim({ claim, registry, services, store });
     }
     await expect(runNext('plan-visual-briefs')).resolves.toMatchObject({ status: 'checkpointed' });
@@ -164,6 +173,62 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
       updatedAt: '2026-12-01',
       lastOpenedAt: '2026-12-01',
     };
+    const consumer = createCourseBankConsumers(api, store.projectAssets, {
+      loadProject: async () => project,
+    });
+    const provider = vi
+      .spyOn(structuredGeneration, 'generateStructuredOutput')
+      .mockImplementationOnce(async () => {
+        await recordWorkflowAiUsage({
+          model: 'luna-alignment',
+          provider: 'openrouter',
+          inputTokens: 7,
+        });
+        return { chosen: 0 };
+      });
+    const logs = vi.spyOn(console, 'info');
+    try {
+      await runWithWorkflowAttemptMetering(
+        {
+          runId,
+          nodeInstanceId: planningNodeId,
+          attemptNumber: 1,
+          record: usage => store.recordAiUsage(usage),
+        },
+        () =>
+          consumer.annotateBankPanel({
+            target: { projectId, userId, sectionId: 'first' },
+            consumerRunId: runId,
+            entry: panel,
+            narration: 'An example',
+            visualTarget: 'Example',
+            provider: 'openrouter',
+            signal: new AbortController().signal,
+          })
+      );
+      const usage = await sql`
+        select decision_id, call_role, input_tokens
+        from public.workflow_ai_usage where run_id = ${runId} and model = 'luna-alignment'
+      `;
+      expect(usage).toEqual([
+        {
+          decision_id: expect.stringMatching(/^[a-f0-9-]{36}$/u),
+          call_role: 'studio-selection',
+          input_tokens: 7,
+        },
+      ]);
+      expect(logs).toHaveBeenCalledWith(
+        '[course-visual-bank] Panel alignment',
+        expect.objectContaining({
+          runId,
+          briefId: panel.briefId,
+          decisionId: usage[0]?.decision_id,
+        })
+      );
+    } finally {
+      provider.mockRestore();
+      logs.mockRestore();
+    }
     const previousSnapshot = {
       ...project,
       learningPlan: {
@@ -203,6 +268,58 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
     expect(
       await sql`select receipt from public.workflow_course_visual_atlases where run_id = ${runId}`
     ).toHaveLength(0);
+  });
+
+  test('recovers only the verified image staged for the same run, node and role', async () => {
+    const { sql, projectId, userId } = context;
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const objects = new Map<string, Uint8Array>();
+    const store = new PostgresWorkflowStore({
+      sqlClient: sql,
+      enforceCurrentDefinitions: false,
+      projectAssetStorage: {
+        upload: vi
+          .fn(async (path: string, raster: Uint8Array) => {
+            objects.set(path, raster);
+          })
+          .mockRejectedValueOnce(new ProjectSourceStorageError('upload-failed', 503)),
+        download: async path => {
+          const object = objects.get(path);
+          if (!object) throw new ProjectSourceStorageError('download-failed', 404);
+          return object;
+        },
+        delete: async () => {},
+      },
+    });
+    const { run } = await createCourseVisualBankApi(registry, store).start({
+      ...input,
+      planRevision: 3,
+    });
+    const claim = await claimNextStep(store, definition, 'stage-asset');
+    if (!claim || claim.runId !== run.id) throw new Error('Expected the new bank claim.');
+    const owner = {
+      runId: run.id,
+      nodeInstanceId: claim.nodeInstanceId,
+      projectId,
+      userId,
+      idempotencyKey: 'embedded-image',
+      signal: new AbortController().signal,
+    };
+
+    await expect(
+      store.projectAssets.stage({ ...owner, bytes, mediaType: 'image/png' })
+    ).rejects.toMatchObject({ code: 'upload-failed' });
+    await expect(store.projectAssets.recoverStaged(owner)).resolves.toBeNull();
+
+    const assetRef = await store.projectAssets.stage({ ...owner, bytes, mediaType: 'image/png' });
+    await expect(store.projectAssets.recoverStaged(owner)).resolves.toEqual({ assetRef, bytes });
+    await expect(
+      store.projectAssets.recoverStaged({ ...owner, idempotencyKey: 'another-role' })
+    ).resolves.toBeNull();
+    for (const path of objects.keys()) objects.set(path, new Uint8Array([0]));
+    await expect(store.projectAssets.recoverStaged(owner)).rejects.toMatchObject({
+      code: 'integrity-mismatch',
+    });
   });
 
   test('reclaims transient bytes when a run ends and rejects a late stage', async () => {

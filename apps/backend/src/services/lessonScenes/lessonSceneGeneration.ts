@@ -123,6 +123,7 @@ export type GenerateLessonSceneInput = Omit<RenderResolvedLessonVisualInput, 'pl
   readonly simpleDiagramsOnly?: boolean;
   readonly skipDiagram?: boolean;
   readonly commonsOrTextOnly?: boolean;
+  readonly decisionId?: string;
   readonly skipCommons?: boolean;
   readonly narration?: string;
   /** Canonical speech of this planned visual's owning playback block during lesson generation. */
@@ -1383,7 +1384,7 @@ function studioSelection(
   const allowsAlgorithm = input.allowedSceneTypes?.includes('algorithm');
   const allowsGeometry = input.allowedSceneTypes?.includes('geometry');
   if (!narration || !(allowsAlgorithm || allowsGeometry)) return undefined;
-  const decisionId = randomUUID();
+  const decisionId = input.decisionId ?? randomUUID();
   const skip = (reason: string): undefined => {
     console.info('[lesson-scene] studio selection skipped', {
       decisionId,
@@ -1588,9 +1589,7 @@ async function tryImageStudio(
     console.info('[lesson-studio] proposed', {
       decisionId: studio.decisionId,
       studio: 'image-annotate',
-      subject: subject.concept,
       targetWiki: subject.targetWiki,
-      query: subject.query,
     });
     const result = await resolveImageAnnotation({
       ...studio,
@@ -2114,7 +2113,7 @@ async function generateCatalogScene(
     return outcome;
   };
   const diagramDecisionId = diagram && 'decisionId' in diagram ? diagram.decisionId : undefined;
-  const decisionId = offered?.decisionId ?? diagramDecisionId;
+  const decisionId = offered?.decisionId ?? diagramDecisionId ?? input.decisionId;
   const role = studio ? 'studio-selection' : 'catalog-fallback';
   const attribution: WorkflowAiCallAttribution | undefined = decisionId
     ? { decisionId, role }

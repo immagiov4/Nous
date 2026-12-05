@@ -3878,9 +3878,7 @@ test('a stalled Commons request releases the step to the catalog within five sec
     expect(log).toHaveBeenCalledWith('[lesson-studio] proposed', {
       decisionId: offered.decisionId,
       studio: 'image-annotate',
-      subject: commonsSceneProposal.concept,
       targetWiki: commonsSceneProposal.targetWiki,
-      query: commonsSceneProposal.query,
     });
     expect(log).toHaveBeenCalledWith(
       '[lesson-studio] Commons retrieval',

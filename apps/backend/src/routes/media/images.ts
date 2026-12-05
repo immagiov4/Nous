@@ -8,6 +8,7 @@ import {
 import {
   DEFAULT_IMAGE_MODEL,
   imageClient,
+  openAIImageAvailability,
   toGeneratedImageDataUrl,
 } from '../../services/visuals/imageClient.js';
 
@@ -22,7 +23,7 @@ router.get('/models', async (req: Request, res: Response) => {
     if (provider !== 'openrouter') {
       return res.json({
         success: true,
-        available: true,
+        available: provider !== 'openai' || openAIImageAvailability() === 'enabled',
         defaultModel: model,
         selectedModel: model,
         models: [{ id: model, name: model }],

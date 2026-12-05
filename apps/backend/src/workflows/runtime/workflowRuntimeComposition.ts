@@ -1069,14 +1069,10 @@ const readStepConcurrency = (): number => {
 const createProductionWorker = (
   store: PostgresWorkflowStore,
   registry: WorkflowRegistry,
+  bankConsumers: ReturnType<typeof createCourseBankConsumers>,
   publishTransientEvent?: WorkflowTransientEventPublisher
 ): WorkflowRuntimeLifecycle => {
   const projectStore = getProjectStore();
-  const bankConsumers = createCourseBankConsumers(
-    createCourseVisualBankApi(registry, store),
-    store.projectAssets,
-    projectStore
-  );
   const services = {
     ...createProductionCourseInterviewServices({
       projectStore: getProjectStore(),
@@ -1174,14 +1170,22 @@ export const createWorkflowRuntimeComposition = (
   if (!store) throw new Error('Workflow runtime store is required.');
   const registry = options.registry ?? createProductionRegistry();
   const publishTransientEvent = options.publishTransientEvent ?? publishWorkflowTransientEvent;
-  const worker =
-    options.worker ??
-    (productionStore
-      ? createProductionWorker(productionStore, registry, publishTransientEvent)
-      : undefined);
   const courseVisualBank = productionStore
     ? createCourseVisualBankApi(registry, productionStore)
     : undefined;
+  const bankConsumers =
+    productionStore && courseVisualBank
+      ? createCourseBankConsumers(
+          courseVisualBank,
+          productionStore.projectAssets,
+          getProjectStore()
+        )
+      : undefined;
+  const worker =
+    options.worker ??
+    (productionStore && bankConsumers
+      ? createProductionWorker(productionStore, registry, bankConsumers, publishTransientEvent)
+      : undefined);
   const lessonVisualRetryStarter =
     options.lessonVisualRetryStarter ??
     (productionStore
@@ -1293,6 +1297,7 @@ export const createWorkflowRuntimeComposition = (
         ? createLessonPlaybackApi({
             projectReader: getProjectStore(),
             observations: productionStore.playbackObservations,
+            readLessonBank: bankConsumers?.readLessonBank,
             registry,
             store: productionStore,
             publishTransientEvent,

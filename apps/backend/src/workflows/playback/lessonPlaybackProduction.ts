@@ -34,13 +34,9 @@ import type {
 } from '../diagnostics/workflowSubstageDiagnostics.js';
 import { failPermanently } from '../runtime/retryPolicy.js';
 import { resolveLiveWorkflowModels } from '../shared/profiledWorkflowModels.js';
-import {
-  type AnnotateBankPanel,
-  approvedBankPanels,
-  hasLunaDrop,
-  type ReadLessonBank,
-} from '../visuals/courseVisualBank/consumers.js';
+import type { AnnotateBankPanel, ReadLessonBank } from '../visuals/courseVisualBank/consumers.js';
 import { isPlaybackBlockReady, isPlaybackVisualReady } from './lessonPlaybackApi.js';
+import { readPlaybackBankState } from './lessonPlaybackBankState.js';
 import { createLessonPlaybackPersistence } from './lessonPlaybackPersistence.js';
 import { lessonPlaybackTargetKeys } from './lessonPlaybackTargets.js';
 import type {
@@ -206,30 +202,9 @@ async function readPlaybackTarget(
   return { project, section, block, lesson };
 }
 
-async function readPlaybackBankState(options: {
-  bank?: { readLessonBank: ReadLessonBank };
-  block: LessonPlaybackBlock;
-  input: LessonPlaybackInput;
-  phase?: PlaybackPreparationPhase;
-  project: Parameters<ReadLessonBank>[1];
-  sourceImage: boolean;
-}) {
-  const { bank, sourceImage, input, phase, project, block } = options;
-  const inspectBank = bank && !sourceImage && (phase === 'visual' || phase === 'visual-followup');
-  const bankEntries = inspectBank ? await bank.readLessonBank(input, project) : [];
-  const bankPanels = approvedBankPanels(bankEntries);
-  const bankPanelDropped = hasLunaDrop(bankEntries);
-  const bankAssetIds = bankPanels.map(entry => entry.approved.asset.id);
-  const storedPanel = playbackSceneImageAssets(block.prepared).some(asset =>
-    bankAssetIds.includes(asset.id)
-  );
-  const refreshBankVisual = !storedPanel && (bankPanels.length > 0 || bankPanelDropped);
-  return { sourceImage, bankPanels, bankPanelDropped, bankAssetIds, refreshBankVisual };
-}
-
 function resolvePlaybackBankPanel(
   bank: { annotateBankPanel: AnnotateBankPanel },
-  panels: ReturnType<typeof approvedBankPanels>,
+  panels: Awaited<ReturnType<typeof readPlaybackBankState>>['bankPanels'],
   target: {
     input: LessonPlaybackInput;
     blockId: string;
@@ -243,6 +218,7 @@ function resolvePlaybackBankPanel(
     for (const entry of panels) {
       const result = await bank.annotateBankPanel({
         entry,
+        consumerRunId: target.runId,
         narration,
         target: target.input,
         visualTarget: target.title,
@@ -302,7 +278,7 @@ async function prepareVisualOnly(
   );
   return {
     target,
-    ...((request.bankPanelDropped || reusesBank) && { replaceBankVisual: true as const }),
+    ...((request.bankFallbackForPassage || reusesBank) && { replaceBankVisual: true as const }),
     ...(imageAssetIds.length && { assetOwner: options.nodeInstanceId, imageAssetIds }),
     block: LessonPlaybackBlockSchema.parse({ ...block, prepared }),
   };
@@ -360,14 +336,16 @@ export const createProductionLessonPlaybackServices = (
       (!supportsTextOnlyVisuals &&
         Boolean(candidate.prepared && getPlaybackFormulaMarkdown(candidate, lesson.sources)) &&
         hasPreparedVisualSections(candidate, visualSources));
-    const { sourceImage, bankPanels, bankPanelDropped, bankAssetIds, refreshBankVisual } =
+    const sourceImage = Array.isArray(section.imageRefs) && section.imageRefs.length > 0;
+    const { bankPanels, bankFallbackForPassage, bankAssetIds, refreshBankVisual } =
       await readPlaybackBankState({
-        bank: useVisualBank ? bank : undefined,
+        readLessonBank: useVisualBank ? bank?.readLessonBank : undefined,
+        phase,
         block,
         input,
-        phase,
         project: project.snapshot,
-        sourceImage: Array.isArray(section.imageRefs) && section.imageRefs.length > 0,
+        sources: visualSources,
+        sourceImage,
       });
     if (!refreshBankVisual && canReusePreparation(input, block, visualReady, phase)) {
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
@@ -418,7 +396,7 @@ export const createProductionLessonPlaybackServices = (
       stackStageLimit,
       requireWhiteboardValue,
       simpleDiagramsOnly: useVisualBank,
-      bankPanelDropped,
+      bankFallbackForPassage,
       resolveBankScene:
         bank && bankPanels.length
           ? resolvePlaybackBankPanel(bank, bankPanels, {

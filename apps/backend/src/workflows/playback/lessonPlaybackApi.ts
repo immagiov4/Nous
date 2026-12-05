@@ -22,6 +22,8 @@ import {
 } from '../runtime/workflowStart.js';
 import type { WorkflowRegistry } from '../shared/definition.js';
 import { snapshotProfiledLiveModels } from '../shared/profiledWorkflowModels.js';
+import type { ReadLessonBank } from '../visuals/courseVisualBank/consumers.js';
+import { readPlaybackBankState } from './lessonPlaybackBankState.js';
 import {
   LESSON_PLAYBACK_WORKFLOW_ID,
   type PlaybackObservationStore,
@@ -142,6 +144,7 @@ function pendingPlayback(
 export const createLessonPlaybackApi = (dependencies: {
   projectReader: Pick<ProjectStore, 'loadProjectWithRevision'>;
   resolveTtsModel: () => Promise<string>;
+  readLessonBank?: ReadLessonBank;
   resolveModels?: (assignment: ModelProfileAssignment) => Promise<GlobalModelConfig>;
   registry: WorkflowRegistry;
   store: WorkflowRunCreator;
@@ -162,6 +165,7 @@ export const createLessonPlaybackApi = (dependencies: {
     return {
       project,
       sources: lessonPlaybackContent(section),
+      sourceImage: Array.isArray(section.imageRefs) && section.imageRefs.length > 0,
       playback: readLessonPlayback(section),
     };
   };
@@ -185,7 +189,7 @@ export const createLessonPlaybackApi = (dependencies: {
       if (!ttsClient.getVoiceProfiles().some(profile => profile.id === input.voice)) {
         throw new LessonPlaybackVoiceError();
       }
-      const { project, playback, sources } = await load(input);
+      const { project, playback, sources, sourceImage } = await load(input);
       if (playback.lessonKey !== input.lessonKey) throw new LessonPlaybackStaleError();
       const block = playback.blocks.find(candidate => candidate.id === input.blockId);
       if (!block) throw new LessonPlaybackTargetError();
@@ -215,7 +219,21 @@ export const createLessonPlaybackApi = (dependencies: {
       const recording = { block, voice, model };
       if (
         input.visualOnly
-          ? isPlaybackVisualReady(block, sources)
+          ? isPlaybackVisualReady(block, sources) &&
+            !(
+              dependencies.readLessonBank &&
+              (
+                await readPlaybackBankState({
+                  readLessonBank: dependencies.readLessonBank,
+                  input,
+                  project: project.snapshot,
+                  block,
+                  sources,
+                  sourceImage,
+                  phase: 'visual',
+                })
+              ).refreshBankVisual
+            )
           : isPlaybackBlockReady(block, voice, model)
       ) {
         recordDecision();

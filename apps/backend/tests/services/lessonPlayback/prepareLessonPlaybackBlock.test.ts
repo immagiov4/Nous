@@ -201,7 +201,7 @@ test('rebuilding playback retains text after a Luna rejection', async () => {
     {
       ...request,
       block: { ...request.block, prepared: { scene, motion: events } },
-      bankPanelDropped: true,
+      bankFallbackForPassage: () => 'none',
     },
     true
   );

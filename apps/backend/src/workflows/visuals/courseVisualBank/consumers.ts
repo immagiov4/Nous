@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { ProjectSnapshot } from '../../../projects/persistence/types.js';
 import { annotateCourseBankPanel } from '../../../services/lessonScenes/lessonImageAnnotation.js';
 import { toWorkflowErrorDiagnostic } from '../../diagnostics/workflowErrorDiagnostics.js';
@@ -23,6 +24,7 @@ export type AnnotateBankPanel = (input: {
   narration: string;
   visualTarget: string;
   provider: BankConfig['textProvider'];
+  consumerRunId?: string;
   signal: AbortSignal;
 }) => ReturnType<typeof annotateCourseBankPanel>;
 
@@ -69,10 +71,14 @@ export function createCourseBankConsumers(
     narration,
     visualTarget,
     provider,
+    consumerRunId,
     signal,
   }) => {
     const { userId, projectId, sectionId } = target;
+    const decisionId = randomUUID();
     const diagnostic = {
+      runId: consumerRunId,
+      decisionId,
       projectId,
       sectionId,
       briefId: entry.briefId,
@@ -97,7 +103,7 @@ export function createCourseBankConsumers(
         raster,
         narration,
         target: visualTarget,
-        decisionId: entry.briefId,
+        decisionId,
         language: entry.targetLanguage,
         model: lunaVisualModel(provider),
         signal,
@@ -121,8 +127,18 @@ export function createCourseBankConsumers(
   return { readLessonBank, annotateBankPanel };
 }
 
-export const hasLunaDrop = (entries: readonly BankEntry[]) =>
-  entries.some(entry => entry.status === 'dropped' && entry.luna?.verdict === 'drop');
+export function lunaPassageDecision(
+  entries: readonly BankEntry[],
+  passageNames: readonly (string | undefined)[]
+) {
+  const identities = new Set(passageNames.map(name => name?.trim()).filter(Boolean));
+  const matches = entries.filter(entry => identities.has(entry.subjectEn.trim()));
+  // A terminal decision requires an unambiguous brief for this passage.
+  if (matches.length !== 1) return undefined;
+  const [entry] = matches;
+  if (entry.status !== 'dropped' || entry.luna?.verdict !== 'drop') return undefined;
+  return { briefId: entry.briefId, medium: entry.luna.suggestedMedium };
+}
 
 export const approvedBankPanels = (entries: readonly BankEntry[]) =>
   entries.filter(

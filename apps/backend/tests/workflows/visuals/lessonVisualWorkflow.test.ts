@@ -10,6 +10,7 @@ import { readWorkflowErrorDiagnostic } from '../../../src/workflows/diagnostics/
 import { WorkflowLeaseLostError } from '../../../src/workflows/diagnostics/workflowErrors.js';
 import { createSceneLessonVisualContractSchemas } from '../../../src/workflows/lesson/lessonGenerationWorkflowSchemas.js';
 import { parseStepFailure } from '../../../src/workflows/runtime/retryPolicy.js';
+import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
 import {
   runWorkflowStepClaim,
   type WorkflowStepRunnerStore,
@@ -30,6 +31,7 @@ import {
   type LessonVisualWorkflowResult,
   type LessonVisualWorkflowServices,
 } from '../../../src/workflows/visuals/lessonVisualWorkflow.js';
+import workflowSets from '../fixtures/productionWorkflowContracts.json';
 
 const FIRST_ASSET_ID = 'a'.repeat(64);
 const SECOND_ASSET_ID = 'b'.repeat(64);
@@ -176,7 +178,7 @@ describe('lesson visual workflows', () => {
     route: 'generated',
     fallbackRoute: 'none',
     reason: 'Shows the crossing threads',
-    subjectEn: 'woven threads',
+    subjectEn: input.plan.concept,
     promptEn: 'Show two crossing threads',
     gridLayout: '4x4',
   } as const;
@@ -275,6 +277,67 @@ describe('lesson visual workflows', () => {
     );
     expect(services.generateEmbeddedImage).not.toHaveBeenCalled();
     expect(services.generateRaster).not.toHaveBeenCalled();
+  });
+
+  test('keeps the diagram in a separate passage after Luna drops an illustration', async () => {
+    const log = vi.spyOn(console, 'info');
+    try {
+      const dropped: BankEntry = {
+        ...bankEntry,
+        status: 'dropped',
+        luna: {
+          verdict: 'drop',
+          suggestedMedium: 'none',
+          reasonCode: 'accuracy',
+          reason: 'Wrong geometry',
+          bleedDetected: false,
+        },
+      };
+      const services = makeServices({ readLessonBank: async () => [dropped] });
+      await expect(
+        runHybrid(services, {
+          ...input,
+          plan: { ...input.plan, visualType: 'illustrative_image' },
+        })
+      ).rejects.toMatchObject({ failure: { code: 'lesson_visual_bank_dropped' } });
+      expect(log).toHaveBeenCalledWith(
+        '[course-visual-bank] Visual fallback',
+        expect.objectContaining({
+          briefId: dropped.briefId,
+          decisionId: expect.stringMatching(/^[a-f0-9-]{36}$/u),
+          runId: RUN_ID,
+          reason: 'luna-drop',
+        })
+      );
+      await expect(
+        runHybrid(services, {
+          ...input,
+          plan: {
+            ...input.plan,
+            concept: 'Bobbin winding',
+            slotId: 'winding',
+            visualType: 'lesson_scene',
+            complexity: 'simple',
+          },
+        })
+      ).resolves.toMatchObject({ visual: { render: { kind: 'scene' }, slotId: 'winding' } });
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  test('keeps an invalid scene eligible for technical retry', async () => {
+    const services = makeServices({
+      generateScene: async () => ({ kind: 'invalid', problems: ['The scene is malformed'] }),
+    });
+    await expect(
+      runHybrid(services, {
+        ...input,
+        plan: { ...input.plan, visualType: 'illustrative_image' },
+      })
+    ).rejects.toMatchObject({
+      failure: { kind: 'corrective', code: 'lesson_visual_generation_incomplete' },
+    });
   });
 
   test('retains contextual-artifact scene diagnostics through the public runner failure checkpoint', async () => {
@@ -484,15 +547,18 @@ describe('lesson visual workflows', () => {
     'fresh',
     'legacy',
     'stage failure',
+    'receipt failure',
+    'embedded receipt failure',
   ] as const)('checkpoints and resumes raster generation with a %s provider effect', async scenario => {
     const registry = createWorkflowRegistry();
     const definition = registry.register({
       current: createLessonVisualWorkflows(config, undefined, legacySceneContract).retry,
     }).current;
-    const entry = [...indexWorkflowNodes(definition)].find(
-      ([, entry]) => entry.node.id === 'render-raster'
-    );
-    if (!entry) throw new Error('Expected the raster node.');
+    const embedded = scenario === 'embedded receipt failure';
+    const receiptFails = scenario === 'receipt failure' || embedded;
+    const stepId = embedded ? 'render-embedded-image' : 'render-raster';
+    const entry = [...indexWorkflowNodes(definition)].find(([, entry]) => entry.node.id === stepId);
+    if (!entry) throw new Error('Expected the image node.');
     const [nodeDefinitionId] = entry;
     const bytes = rasterBytes();
     const mediaType = 'image/png' as const;
@@ -505,11 +571,20 @@ describe('lesson visual workflows', () => {
     });
     if (scenario === 'stage failure') stage.mockRejectedValueOnce(new Error('Upload failed'));
     const usage = { model: 'image', outputTokens: 25, provider: 'openrouter' };
-    const generateRaster = vi.fn(async () => {
+    const generateImage = vi.fn(async () => {
       await recordWorkflowAiUsage(usage);
       return { bytes, mediaType };
     });
-    const services = makeServices({ assets: { stage }, generateRaster });
+    const recoverStaged = vi.fn(async () => {
+      const [asset] = stage.mock.results.filter(result => result.type === 'return');
+      const assetRef = await asset?.value;
+      return assetRef ? { assetRef, bytes } : null;
+    });
+    const services = makeServices({
+      assets: { stage, recoverStaged },
+      generateRaster: generateImage,
+      generateEmbeddedImage: generateImage,
+    });
     const providerResults = new Map<string, JsonValue>();
     const getResult = vi.fn<WorkflowStepRunnerStore['providerEffects']['getResult']>(
       async ({ idempotencyKey }) =>
@@ -521,6 +596,7 @@ describe('lesson visual workflows', () => {
         return output;
       }
     );
+    if (receiptFails) recordResult.mockRejectedValueOnce(new WorkflowLeaseLostError());
     const checkpointStep = vi.fn<WorkflowStepRunnerStore['checkpointStep']>(async () => ({
       status: 'checkpointed',
       transientEvents: [],
@@ -542,6 +618,10 @@ describe('lesson visual workflows', () => {
         recordFailure,
       },
     };
+    const rasterInput = { ...input, plan: { ...input.plan, visualType: 'illustrative_image' } };
+    const stepInput = embedded
+      ? { input: rasterInput, request: { id: 'hero', alt: 'Hero', prompt: 'A leaf' } }
+      : rasterInput;
     const run = (attemptNumber: number) =>
       runWorkflowStepClaim({
         claim: {
@@ -549,7 +629,7 @@ describe('lesson visual workflows', () => {
           definitionHash: definition.definitionHash,
           definitionHashVersion: definition.definitionHashVersion,
           fencingToken: String(attemptNumber),
-          input: { ...input, plan: { ...input.plan, visualType: 'illustrative_image' } },
+          input: stepInput,
           kind: 'step',
           leaseExpiresAt,
           maxAttempts: config.maxAttempts,
@@ -589,6 +669,17 @@ describe('lesson visual workflows', () => {
       return;
     }
 
+    if (receiptFails) {
+      await expect(run(1)).resolves.toMatchObject({ status: 'failure-recorded' });
+      expect(stage).toHaveBeenCalledOnce();
+      expect(providerResults.size).toBe(0);
+      await expect(run(2)).resolves.toMatchObject({ status: 'checkpointed' });
+      expect(generateImage).toHaveBeenCalledOnce();
+      expect(stage).toHaveBeenCalledOnce();
+      expect(providerResults.size).toBe(1);
+      return;
+    }
+
     await expect(run(1)).resolves.toMatchObject({
       status: scenario === 'fresh' ? 'lease-lost' : 'checkpointed',
     });
@@ -601,7 +692,7 @@ describe('lesson visual workflows', () => {
     });
 
     if (scenario === 'legacy') {
-      expect(generateRaster).not.toHaveBeenCalled();
+      expect(generateImage).not.toHaveBeenCalled();
       expect(recordResult).not.toHaveBeenCalled();
       expect(stage).toHaveBeenCalledOnce();
       return;
@@ -631,9 +722,118 @@ describe('lesson visual workflows', () => {
     // The workflow's step checkpoint was lost. The next worker only has the provider row.
     await expect(run(2)).resolves.toMatchObject({ status: 'checkpointed' });
     expect(checkpointStep.mock.calls[1]?.[0].output).toEqual(output);
-    expect(generateRaster).toHaveBeenCalledOnce();
+    expect(generateImage).toHaveBeenCalledOnce();
     expect(stage).toHaveBeenCalledOnce();
     expect(recordResult).toHaveBeenCalledOnce();
+  });
+
+  test.each([
+    34, 35,
+  ])('prevents fresh direct OpenAI image spend in retry workflow set %s', async version => {
+    const registry = createProductionRegistry();
+    const workflowId = 'retry-lesson-visual';
+    const boundary = workflowSets
+      .find(set => set.version === version)
+      ?.current.find(entry => entry.workflowId === workflowId);
+    const definition = boundary && registry.resolve(workflowId, boundary.definitionHash);
+    if (!definition) throw new Error('Expected the deployed retry workflow.');
+    const directConfig: LessonVisualWorkflowConfig = {
+      ...config,
+      visual: { ...config.visual, image: { model: 'gpt-image-2', provider: 'openai' } },
+    };
+    vi.stubEnv('OPENAI_IMAGE_ENABLED', 'true');
+    vi.stubEnv('OPENAI_API_KEY', 'test-key');
+    try {
+      const services = makeServices({
+        generateRaster: vi.fn(async () => ({ bytes: rasterBytes(), mediaType: 'image/png' })),
+        generateEmbeddedImage: vi.fn(async () => ({
+          bytes: rasterBytes(),
+          mediaType: 'image/png',
+        })),
+      });
+      const request = { ...input, plan: { ...input.plan, visualType: 'illustrative_image' } };
+      const entry = [...indexWorkflowNodes(definition)].find(
+        ([, { node }]) => node.id === (version === 34 ? 'render-raster' : 'render-scene')
+      );
+      const embedded = [...indexWorkflowNodes(definition)].find(
+        ([, { node }]) => node.id === 'render-embedded-image'
+      );
+      if (!entry || !embedded) throw new Error('Expected the deployed image steps.');
+      let receipt: JsonValue | undefined;
+      const store: WorkflowStepRunnerStore = {
+        cancellation: { releaseClaim: vi.fn() },
+        checkpointStep: vi.fn(async () => ({ status: 'checkpointed', transientEvents: [] })),
+        providerEffects: {
+          getResult: vi.fn(async () => receipt),
+          recordResult: vi.fn(async ({ output }) => output),
+        },
+        recordAiUsage: vi.fn(),
+        steps: {
+          heartbeat: vi.fn(async () => ({
+            status: 'renewed',
+            leaseExpiresAt: '2026-12-05T12:00:00.000Z',
+          })),
+          recordDefinitionUnavailable: vi.fn(),
+          recordFailure: vi.fn(async () => ({ status: 'failed', transientEvents: [] })),
+        },
+      };
+      const run = (nodeDefinitionId: string, value: unknown) =>
+        runWorkflowStepClaim({
+          claim: {
+            attemptNumber: 1,
+            definitionHash: definition.definitionHash,
+            definitionHashVersion: definition.definitionHashVersion,
+            fencingToken: '1',
+            input: value,
+            kind: 'step',
+            leaseExpiresAt: '2026-12-05T12:00:00.000Z',
+            maxAttempts: config.maxAttempts,
+            nodeDefinitionId,
+            nodeInstanceId: nodeDefinitionId,
+            retryFeedback: '',
+            runId: RUN_ID,
+            stepPolicies: {
+              [nodeDefinitionId]: {
+                config: directConfig,
+                maxAttempts: config.maxAttempts,
+                timeoutMs: config.timeoutMs,
+              },
+            },
+            stepPoliciesVersion: 1,
+            timeoutMs: config.timeoutMs,
+            userId: input.userId,
+            workerId: 'worker',
+            workflowId,
+          },
+          registry,
+          services,
+          store,
+        });
+
+      await expect(run(entry[0], request)).resolves.toMatchObject({
+        status: version === 34 ? 'failure-recorded' : 'checkpointed',
+      });
+      expect(services.generateRaster).not.toHaveBeenCalled();
+      const embeddedInput = {
+        input: request,
+        request: { id: 'hero', alt: 'Hero', prompt: 'A leaf' },
+      };
+      await expect(run(embedded[0], embeddedInput)).resolves.toMatchObject({
+        status: 'failure-recorded',
+      });
+      expect(services.generateEmbeddedImage).not.toHaveBeenCalled();
+      receipt = { assetRef: assetRef(FIRST_ASSET_ID), width: 64, height: 64 };
+      if (version === 34) {
+        await expect(run(entry[0], request)).resolves.toMatchObject({ status: 'checkpointed' });
+        expect(services.generateRaster).not.toHaveBeenCalled();
+      }
+      await expect(run(embedded[0], embeddedInput)).resolves.toMatchObject({
+        status: 'checkpointed',
+      });
+      expect(services.generateEmbeddedImage).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   test('moves invalid artifact correction to the next durable attempt with feedback', async () => {

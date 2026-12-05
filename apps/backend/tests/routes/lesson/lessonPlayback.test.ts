@@ -6,7 +6,9 @@ import { describe, expect, test, vi } from 'vitest';
 import { createApp } from '../../../src/index.js';
 import { ttsClient } from '../../../src/services/speech/ttsClient.js';
 import { createLessonPlaybackApi } from '../../../src/workflows/playback/lessonPlaybackApi.js';
+import { createProductionLessonPlaybackServices } from '../../../src/workflows/playback/lessonPlaybackProduction.js';
 import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
+import type { ReadLessonBank } from '../../../src/workflows/visuals/courseVisualBank/consumers.js';
 import {
   playbackProject,
   playbackSection,
@@ -79,7 +81,7 @@ test.each([
   expect(cached.body.block.audio).toEqual(original.blocks[0].audio);
   expect(createRun).toHaveBeenCalledTimes(1);
 });
-const setup = (ready = false, owner = 'local-user') => {
+const setup = (ready = false, owner = 'local-user', readLessonBank?: ReadLessonBank) => {
   const section = playbackSection();
   if (ready) section.playback = preparedPlayback(section);
   const projectReader = {
@@ -96,6 +98,7 @@ const setup = (ready = false, owner = 'local-user') => {
   };
   const api = createLessonPlaybackApi({
     projectReader,
+    readLessonBank,
     registry,
     store: { createRun },
     resolveTtsModel: async () => 'tts-model',
@@ -109,6 +112,119 @@ const setup = (ready = false, owner = 'local-user') => {
     observations,
   };
 };
+
+test('refreshes a cached visual after Luna rejects its brief, preserving saved audio', async () => {
+  const readLessonBank = vi.fn<ReadLessonBank>().mockResolvedValue([]);
+  const { app, section, createRun, projectReader } = setup(true, 'local-user', readLessonBank);
+  const original = preparedPlayback(section);
+  const [first, second] = original.blocks;
+  const scene = {
+    type: 'checklist' as const,
+    title: 'Steps',
+    body: '',
+    quote: '',
+    note: '',
+    groups: [],
+    items: [
+      { label: 'First', detail: '', icon: '' },
+      { label: 'Second', detail: '', icon: '' },
+    ],
+  };
+  section.playback = {
+    ...original,
+    blocks: [{ ...first, prepared: { motion: [], scene } }, second],
+  };
+  const requestVisual = (blockId: string) =>
+    request(app)
+      .post(`${url}/blocks/${blockId}/prepare`)
+      .send({ lessonKey: original.lessonKey, voice: 'Kore', visualOnly: true });
+
+  expect((await requestVisual(first.id)).status).toBe(200);
+  expect(createRun).not.toHaveBeenCalled();
+  readLessonBank.mockResolvedValue([
+    {
+      lessonId: 'section-1',
+      briefId: '["section-1",0]',
+      targetLanguage: 'it',
+      route: 'generated',
+      fallbackRoute: 'none',
+      reason: 'One passage',
+      subjectEn: first.speech,
+      promptEn: 'Illustrate it',
+      gridLayout: '4x4',
+      status: 'dropped',
+      luna: {
+        verdict: 'drop',
+        reason: 'Incorrect',
+        reasonCode: 'accuracy',
+        suggestedMedium: 'none',
+        bleedDetected: false,
+      },
+    },
+  ]);
+  const pending = await requestVisual(first.id);
+  expect(pending.status).toBe(202);
+  expect(pending.body.recorded.block.audio).toEqual(first.audio);
+
+  const stage = vi.fn();
+  const services = createProductionLessonPlaybackServices(
+    { adoptNodeAssets: vi.fn(), stage },
+    projectReader,
+    { readLessonBank, annotateBankPanel: vi.fn() }
+  );
+  const target = createRun.mock.calls[0][0].input;
+  const result = await services.preparePlayback(
+    {
+      input: target,
+      services,
+      config: { maxAttempts: 3, timeoutMs: 60000 },
+      execution: { runId: 'run-1', nodeInstanceId: 'prepare-visual' },
+      idempotencyKey: 'prepare-visual',
+      retryFeedback: '',
+      attemptNumber: 1,
+      providerEffect: { run: ({ operation }) => operation() },
+      signal: new AbortController().signal,
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    'visual',
+    true
+  );
+  expect(result.block.prepared?.scene).toBeUndefined();
+  expect(result.block.prepared?.textOnlyRanges).toEqual([{ start: 0, end: first.speech.length }]);
+  expect(result.block.audio).toEqual(first.audio);
+  expect(stage).not.toHaveBeenCalled();
+
+  section.playback = {
+    ...original,
+    blocks: [result.block, { ...second, prepared: { motion: [], scene } }],
+  };
+  const refreshed = await requestVisual(first.id);
+  expect(refreshed.status).toBe(200);
+  expect(refreshed.body.block).toMatchObject({
+    prepared: { textOnlyRanges: result.block.prepared?.textOnlyRanges },
+    audio: first.audio,
+  });
+  expect(refreshed.body.block.prepared).not.toHaveProperty('scene');
+  const unrelated = await requestVisual(second.id);
+  expect(unrelated.status).toBe(200);
+  expect(unrelated.body.block.prepared.scene).toEqual(scene);
+  expect(createRun).toHaveBeenCalledOnce();
+});
 
 const sessionId = '33b25fa6-1ba9-4f20-99f8-44c444c49fcd';
 const decision = {

@@ -9,7 +9,8 @@ const imageClientMocks = vi.hoisted(() => ({
 }));
 const ORIGINAL_ENV = { ...process.env };
 
-vi.mock('../../../src/services/visuals/imageClient.js', () => ({
+vi.mock('../../../src/services/visuals/imageClient.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../src/services/visuals/imageClient.js')>()),
   imageClient: {
     generateImage: imageClientMocks.generateImage,
     listModels: imageClientMocks.listModels,
@@ -43,6 +44,7 @@ describe('POST /api/images/generate', () => {
 
   afterEach(() => {
     process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -57,6 +59,32 @@ describe('POST /api/images/generate', () => {
       selectedModel: expect.any(String),
       models: [{ id: 'google/gemini-3.1-flash-lite-image', name: 'Nano Banana 2 Lite' }],
     });
+  });
+
+  test.each([
+    { flag: 'false', key: 'test-key', available: false },
+    { flag: 'true', key: undefined, available: false },
+    { flag: 'true', key: 'test-key', available: true },
+  ])('reports direct OpenAI availability with flag=$flag and key=$key', async ({
+    flag,
+    key,
+    available,
+  }) => {
+    vi.stubEnv('OPENAI_IMAGE_ENABLED', flag);
+    vi.stubEnv('OPENAI_API_KEY', key ?? '');
+    const resolved = await modelConfig.getResolvedModelConfigForUser({});
+    const [profile] = modelConfig.migrateFlatModelConfig(resolved).profiles;
+    const image = { provider: 'openai' as const, model: 'gpt-image-2' };
+    vi.spyOn(modelConfig, 'getResolvedModelConfigForUser').mockResolvedValue({
+      ...resolved,
+      modelProfile: { ...profile, image },
+    });
+
+    const response = await request(createApp()).get('/api/images/models');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ available, selectedModel: image.model });
+    expect(imageClientMocks.listModels).not.toHaveBeenCalled();
   });
 
   test('reports the resolved OpenRouter image target when the flat field differs', async () => {

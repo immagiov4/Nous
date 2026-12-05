@@ -80,7 +80,7 @@ interface PrepareLessonPlaybackBlockInput {
   readonly stackStageLimit?: number;
   readonly requireWhiteboardValue?: boolean;
   readonly simpleDiagramsOnly?: boolean;
-  readonly bankPanelDropped?: boolean;
+  readonly bankFallbackForPassage?: (speech: string) => 'none' | 'simple_diagram' | undefined;
   readonly resolveBankScene?: (narration: string) => Promise<LessonScene | undefined>;
   readonly allowedSceneTypes?: readonly LessonSceneType[];
   readonly providerEffect?: WorkflowProviderEffectExecutor;
@@ -271,6 +271,7 @@ const generateNarratedScene = async (
       stackStageLimit: input.stackStageLimit,
       requireWhiteboardValue: input.requireWhiteboardValue,
       simpleDiagramsOnly: input.simpleDiagramsOnly,
+      skipCommons: input.bankFallbackForPassage?.(input.block.speech) === 'simple_diagram',
       config: resolveLessonVisualModelConfig(config),
       ...(config.liveModelTargets || config.modelProfile ? { models: config } : {}),
       lessonMarkdown,
@@ -314,7 +315,7 @@ const prepareScene = async (
   const { block } = input;
   const bankScene = await input.resolveBankScene?.(block.speech);
   if (bankScene) return { scene: bankScene };
-  if (input.bankPanelDropped) return { textOnly: true };
+  if (input.bankFallbackForPassage?.(block.speech) === 'none') return { textOnly: true };
   const formulas = getPlaybackFormulaMarkdown(block, input.lesson.sources);
   const scenes = existingScenes(input);
   if (!formulas && (scenes.length || hasNonSceneSourceVisual(input))) {
@@ -541,7 +542,9 @@ const prepareSectionVisual = async (
   const speech = input.block.speech.slice(section.range.start, section.range.end);
   const scene = await input.resolveBankScene?.(speech);
   if (scene) return { scene };
-  return input.bankPanelDropped ? {} : generateSectionScene(input, section);
+  return input.bankFallbackForPassage?.(speech) === 'none'
+    ? {}
+    : generateSectionScene(input, section);
 };
 
 const generateSectionScene = async (
@@ -569,6 +572,7 @@ const generateSectionScene = async (
       stackStageLimit: input.stackStageLimit,
       requireWhiteboardValue: input.requireWhiteboardValue,
       simpleDiagramsOnly: input.simpleDiagramsOnly,
+      skipCommons: input.bankFallbackForPassage?.(speech) === 'simple_diagram',
       lessonMarkdown: speech,
       narration: speech,
       ...playbackStudioContext(input, speech),
