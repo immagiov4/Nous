@@ -1616,6 +1616,69 @@ test.each([
   }
 });
 
+test('confines an imported section panel to its passage range during visual preparation', async () => {
+  vi.mocked(useShouldAnimate).mockReturnValue(false);
+  const frames = new Map<number, FrameRequestCallback>();
+  let frameId = 0;
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
+    frames.set(++frameId, callback);
+    return frameId;
+  });
+  vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(id => frames.delete(id));
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    width: 100,
+  } as DOMRect);
+  const sources = [
+    {
+      type: 'markdown' as const,
+      markdown: '> Prima frase.\n>\n> - Primo punto.\n> - Secondo punto.\n>\n> Ultima frase.',
+    },
+  ];
+  const block = segmentLessonPlayback(sources)[0];
+  const [intro] = playbackVisualSections(block, sources);
+  const scene: LessonScene = {
+    type: 'parts',
+    title: 'Pannello importato',
+    body: '',
+    note: '',
+    quote: '',
+    groups: [],
+    items: [{ label: 'Sintesi', detail: '', icon: '' }],
+  };
+  let heard = 1;
+  const { container } = render(
+    <LessonPlaybackStage
+      block={{ ...block, prepared: { motion: [], sections: [{ range: intro.range, scene }] } }}
+      content={
+        {
+          isDarkMode: false,
+          sectionContentBlocks: sources,
+          projectId: 'project',
+          activeSectionId: 'section',
+        } as WorkspaceReaderContentModel
+      }
+      duration={12}
+      alignment={{ status: 'aligned', onsets: [0, 1, 3, 4, 6, 7, 9, 10] }}
+      time={0}
+      readTime={() => heard}
+    />
+  );
+  const flush = () =>
+    act(() => {
+      const pending = [...frames.values()];
+      frames.clear();
+      for (const callback of pending) callback(0);
+    });
+  flush();
+  expect(container.querySelector('.scene-host h2')?.textContent).toBe('Pannello importato');
+  await waitFor(() => expect(prepareLessonPlaybackVisual).toHaveBeenCalledOnce());
+  for (const time of [4, 10]) {
+    heard = time;
+    flush();
+    expect(container.querySelector('.scene-host h2')).toBeNull();
+  }
+});
+
 test('keeps authored mathematics beside a prepared list visual', () => {
   const questionContextRef = createRef<(() => PlaybackQuestionContext) | null>();
   const sources = [

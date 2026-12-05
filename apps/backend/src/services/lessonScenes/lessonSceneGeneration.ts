@@ -1416,7 +1416,7 @@ function studioSelection(
       ? input.stageStudioImage
       : undefined;
   if (!(algorithm || geometry || imageAnnotate)) return skip('no-compatible-studio');
-  const phrases = segmentStudioPhrases(narration);
+  const phrases = segmentStudioPhrases(narration, language);
   if (!phrases.length) return skip('no-numbered-phrases');
   const numbered = phrases.map((phrase, index) => `${index + 1}. ${phrase}`).join('\n');
   const offered = [
@@ -1687,6 +1687,7 @@ async function evaluateStudioDraft(
     ? await checkStudioCandidate(candidate, draft, phrases, {
         section: authored ? section : narration,
         decisionId: studio.decisionId,
+        language: studio.language,
         requireCitations: !authored,
       })
     : { failedChecks: [], rejectedField: undefined, operandEvidence: [] };

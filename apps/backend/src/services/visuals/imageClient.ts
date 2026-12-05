@@ -129,9 +129,19 @@ class OpenAIImageConfigurationError extends Error {
 }
 
 export class ImageProviderHttpError extends Error {
-  constructor(readonly status: number) {
+  readonly responseHeaders: Record<string, string>;
+
+  constructor(
+    readonly status: number,
+    headers?: Headers
+  ) {
     super('Il servizio immagini non ha completato la richiesta. Riprova tra poco.');
     this.name = 'ImageProviderHttpError';
+    this.responseHeaders = {};
+    for (const name of ['retry-after', 'retry-after-ms']) {
+      const value = headers?.get(name);
+      if (value) this.responseHeaders[name] = value;
+    }
   }
 
   get definitelyRejected(): boolean {
@@ -294,7 +304,7 @@ class ImageClient {
           ? { generationId }
           : { details: await readOpenRouterErrorDetails(response) }),
       });
-      throw new ImageProviderHttpError(response.status);
+      throw new ImageProviderHttpError(response.status, response.headers);
     }
 
     const payload: unknown = await response.json().catch((error: unknown) => {

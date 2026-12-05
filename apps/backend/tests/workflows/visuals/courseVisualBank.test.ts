@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest';
 import { buildProjectAssetDescriptor } from '../../../src/projects/assets/projectAsset.js';
 import { imageClient } from '../../../src/services/visuals/imageClient.js';
 import { runWithWorkflowAttemptMetering } from '../../../src/workflows/diagnostics/workflowAiMetering.js';
+import { getRetryDecision, toStepFailure } from '../../../src/workflows/runtime/retryPolicy.js';
 import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
 import type {
   WorkflowProviderEffectExecutor,
@@ -571,7 +572,10 @@ test('retries an atlas after a definite HTTP 429 and stages the successful respo
   const fetchMock = vi
     .spyOn(globalThis, 'fetch')
     .mockResolvedValueOnce(
-      Response.json({ error: { code: 'rate_limit_exceeded' } }, { status: 429 })
+      Response.json(
+        { error: { code: 'rate_limit_exceeded' } },
+        { status: 429, headers: { 'Retry-After': '30' } }
+      )
     )
     .mockResolvedValueOnce(Response.json({ data: [{ b64_json: bytes.toString('base64') }] }));
   onTestFinished(() => {
@@ -593,8 +597,15 @@ test('retries an atlas after a definite HTTP 429 and stages the successful respo
         })
     );
 
-  await expect(run(1)).rejects.toMatchObject({
-    failure: { code: 'course_visual_atlas_failed', details: { diagnostic: { status: 429 } } },
+  const failure = await run(1).then(() => undefined, toStepFailure);
+  expect(failure).toMatchObject({
+    code: 'course_visual_atlas_failed',
+    details: { diagnostic: { status: 429 } },
+  });
+  if (!failure) throw new Error('Expected the rate-limited attempt to fail.');
+  expect(getRetryDecision({ attemptNumber: 1, failure, maxAttempts: 3, random: () => 0 })).toEqual({
+    retry: true,
+    delayMs: 30_000,
   });
   await expect(run(2)).resolves.toMatchObject({ entries: [{ status: 'ready' }] });
   expect(fetchMock).toHaveBeenCalledTimes(2);

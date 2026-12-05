@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { playbackVisualSections } from '@shared/playback/playbackVisualSections';
 import {
   LIBRARY_ARCHIVE_FORMAT,
   LIBRARY_ARCHIVE_MANIFEST_PATH,
@@ -251,11 +252,17 @@ afterEach(async () => {
 });
 
 test.each([
-  false,
-  true,
-])('round-trips an import-compatible library archive (bank panel attached by playback: %s)', async bankOnly => {
+  'authored',
+  'bank-passage',
+  'bank-section',
+] as const)('round-trips an import-compatible library archive (%s)', async visualSource => {
+  const bankOnly = visualSource !== 'authored';
   const projectStore = new InMemoryProjectStore();
   const section = playbackSection();
+  if (visualSource === 'bank-section') {
+    section.content = '> Prima frase.\n>\n> - Primo punto.\n> - Secondo punto.\n>\n> Ultima frase.';
+    section.contentBlocks = [{ type: 'markdown', markdown: section.content }];
+  }
   section.playback = preparedPlayback(section);
   const bytes = new Uint8Array([1, 2, 3]);
   const imageAsset = {
@@ -348,7 +355,37 @@ test.each([
     };
     section.generatedVisuals = [];
     const result = playbackResult(section);
-    const prepared = { motion: [], scene: bankScene };
+    const [intro, list, closing] = playbackVisualSections(
+      result.block,
+      lessonPlaybackContent(section)
+    );
+    const prepared =
+      visualSource === 'bank-section'
+        ? {
+            motion: [],
+            scene: bankScene,
+            sections: [
+              { ...intro, scene: bankScene },
+              {
+                ...list,
+                scene: {
+                  type: 'parts' as const,
+                  title: 'Elenco',
+                  quote: '',
+                  body: '',
+                  note: '',
+                  items: ['Primo punto', 'Secondo punto'].map(label => ({
+                    label,
+                    detail: '',
+                    icon: '',
+                  })),
+                  groups: [],
+                },
+              },
+            ],
+            textOnlyRanges: [closing.range],
+          }
+        : { motion: [], scene: bankScene };
     const patch = buildLessonPlaybackCommitPatch(
       { snapshot, incarnationId: 'incarnation-1', revision: 1 },
       {
@@ -473,13 +510,25 @@ test.each([
       if (bankOnly && restored) {
         const [passage, nextPassage] = readLessonPlayback(restored).blocks;
         const [importedAsset] = collectProjectAssetReferences(imported);
-        expect(isPlaybackVisualReady(passage, lessonPlaybackContent(restored))).toBe(true);
-        expect(passage.prepared?.scene?.geometryStudio).toMatchObject({
-          id: 'image-annotate',
-          asset: importedAsset,
-          spec: { image: bankProvenance },
-        });
-        expect(nextPassage.prepared).toBeUndefined();
+        if (visualSource === 'bank-section') {
+          const sources = lessonPlaybackContent(restored);
+          expect(isPlaybackVisualReady(passage, sources)).toBe(false);
+          expect(passage.prepared?.scene).toBeUndefined();
+          expect(passage.prepared?.sections).toMatchObject([
+            {
+              range: { start: 0, end: 14 },
+              scene: { geometryStudio: { asset: importedAsset, spec: { image: bankProvenance } } },
+            },
+          ]);
+        } else {
+          expect(isPlaybackVisualReady(passage, lessonPlaybackContent(restored))).toBe(true);
+          expect(passage.prepared?.scene?.geometryStudio).toMatchObject({
+            id: 'image-annotate',
+            asset: importedAsset,
+            spec: { image: bankProvenance },
+          });
+          expect(nextPassage.prepared).toBeUndefined();
+        }
       }
     } else {
       expect(projectManifest.attachments.assets).toEqual([]);

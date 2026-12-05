@@ -480,6 +480,25 @@ describe('lesson visual workflows', () => {
     expect(services.generateRaster).not.toHaveBeenCalled();
   });
 
+  test('tries Commons or text on manual retry while the visual bank is pending', async () => {
+    const services = makeServices({
+      readReaderLessonBank: async () => ({ pending: true, entries: [] }),
+      generateScene: vi.fn(async () => ({ kind: 'text' }) as const),
+    });
+    await expect(
+      runHybrid(services, {
+        ...input,
+        retrySlotIndex: 1,
+        plan: { ...input.plan, visualType: 'illustrative_image', complexity: 'complex' },
+      })
+    ).resolves.toMatchObject({ visual: null, textFallback: { slotIndex: 1 } });
+    expect(services.generateScene).toHaveBeenCalledWith(
+      expect.objectContaining({ commonsOrTextOnly: true, skipDiagram: true })
+    );
+    expect(services.generateEmbeddedImage).not.toHaveBeenCalled();
+    expect(services.generateRaster).not.toHaveBeenCalled();
+  });
+
   test('keeps the diagram in a separate passage after Luna drops an illustration', async () => {
     const log = vi.spyOn(console, 'info');
     try {

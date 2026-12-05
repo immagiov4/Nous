@@ -747,11 +747,20 @@ function PlaybackPassage({
     visualBlock.prepared?.scene && !isRetiredLessonScene(visualBlock.prepared.scene)
       ? visualBlock.prepared.scene
       : undefined;
-  const visualTimeline = useMemo(
-    () =>
-      hasPreparedVisualSections(visualBlock, sources) ? preparedVisualTimeline(visualBlock) : null,
-    [visualBlock, sources]
-  );
+  const visualTimeline = useMemo(() => {
+    const prepared = preparedVisualTimeline(visualBlock);
+    if (hasPreparedVisualSections(visualBlock, sources)) return prepared;
+    if (!visualBlock.prepared?.sections?.length) return null;
+
+    // Imported panels cover individual sections while the rest of the passage is rebuilt.
+    return playbackVisualSections(visualBlock, sources).map(section => ({
+      ...section,
+      scene:
+        prepared.find(
+          ({ range }) => range.start === section.range.start && range.end === section.range.end
+        )?.scene ?? null,
+    }));
+  }, [visualBlock, sources]);
   const formulaCard = useMemo(() => getPlaybackFormulaCard(block, sources), [block, sources]);
   const formulaFallback = useMemo(
     () => formulaCard && { kind: 'markdown' as const, markdown: formulaCard.markdown },
@@ -833,7 +842,12 @@ function PlaybackPassage({
   const needsVisual =
     !visualTimeline?.length && (visualCandidates.length === 0 || hasOnlyFormulaFallback);
   const checkVisual =
-    needsVisual || Boolean(block.prepared?.scene || block.prepared?.textOnlyRanges?.length);
+    needsVisual ||
+    Boolean(
+      block.prepared?.scene ||
+        block.prepared?.sections?.length ||
+        block.prepared?.textOnlyRanges?.length
+    );
   const { projectId, activeSectionId: sectionId } = content;
   const { id: blockId, speech: narrationSpeech } = block;
   const deferVisual = useRef(deferNewVisual);

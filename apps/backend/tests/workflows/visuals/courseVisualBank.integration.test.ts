@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createCanvas } from '@napi-rs/canvas';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { reconcileProjectAssets } from '../../../src/projects/assets/projectAssetReconciliation.js';
@@ -25,7 +26,10 @@ import {
   claimNextStep,
   createPostgresWorkflowIntegrationContext,
   createStore,
+  definitionBoundary,
+  registeredStepWorkflow,
   setupPostgresWorkflowIntegrationContext,
+  stepMaterialization,
   teardownPostgresWorkflowIntegrationContext,
 } from '../persistence/postgresWorkflowStore.integration.fixture.js';
 
@@ -140,6 +144,45 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
     await expect(api.start(originalPlan)).rejects.toMatchObject({ name: 'ProjectNotFoundError' });
   });
 
+  test('reserves the fourth worker slot for lesson text while atlas batches are queued', async () => {
+    const { sql, projectId, userId } = context;
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const store = createStore(sql);
+    const atlas = registeredStepWorkflow(COURSE_VISUAL_BANK_WORKFLOW_ID, 'render-and-review-atlas');
+    const lesson = registeredStepWorkflow('lesson-generation', 'generate-lesson');
+    const queueStep = async (workflow: typeof atlas, stepId: string) => {
+      const id = randomUUID();
+      const payload = { content: stepId };
+      await store.createRun({
+        id,
+        input: payload,
+        config: workflow.executionDefaults,
+        definitionHash: workflow.definitionHash,
+        definitionHashVersion: workflow.definitionHashVersion,
+        materialization: stepMaterialization(payload, stepId),
+        projectId,
+        requestKey: id,
+        userId,
+        workflowId: workflow.id,
+      });
+      return id;
+    };
+    for (let index = 0; index < 4; index += 1) await queueStep(atlas, 'render-and-review-atlas');
+    const claimOptions = {
+      leaseMs: 60_000,
+      supportedDefinitions: [definitionBoundary(atlas), definitionBoundary(lesson)],
+      workerId: 'atlas-capacity-worker',
+    };
+    for (let index = 0; index < 3; index += 1) {
+      expect((await store.steps.claimNext(claimOptions))?.workflowId).toBe(atlas.id);
+    }
+    const claimReservedSlot = () =>
+      store.steps.claimNext({ ...claimOptions, playbackPreparation: 'skip-visuals' });
+    await expect(claimReservedSlot()).resolves.toBeNull();
+    const lessonRunId = await queueStep(lesson, 'generate-lesson');
+    await expect(claimReservedSlot()).resolves.toMatchObject({ runId: lessonRunId });
+  });
+
   test('deduplicates starts, resumes after atlas staging and adopts only the approved crop', async () => {
     const { sql, projectId, userId } = context;
     if (!sql) throw new Error('Workflow integration database is required.');
@@ -169,18 +212,17 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
         ],
       })),
       imageAvailability: () => 'enabled',
-      generateAtlas: vi.fn(async () => ({ bytes, mediaType: 'image/png' as const })),
+      generateAtlas: vi.fn(async () => {
+        await recordWorkflowAiUsage({ model: 'test-image', provider: 'openai', outputTokens: 7 });
+        return { bytes, mediaType: 'image/png' as const };
+      }),
       resolveCommons: async () => undefined,
       stageCrop: store.projectAssets.stage.bind(store.projectAssets),
       stageAtlas: vi
         .fn(persistence.stageAtlas)
         .mockRejectedValueOnce(
           Object.assign(new Error('Atlas transaction rolled back'), { code: '40001' })
-        )
-        .mockImplementationOnce(async staged => {
-          await persistence.stageAtlas(staged);
-          throw new Error('Simulated interruption after durable atlas insert');
-        }),
+        ),
       review: vi.fn<CourseVisualBankServices['review']>().mockResolvedValue({
         verdict: 'keep',
         suggestedMedium: 'generated',
@@ -208,9 +250,22 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
     }
     await expect(runNext('plan-visual-briefs')).resolves.toMatchObject({ status: 'checkpointed' });
     await expect(runNext('pack-atlases')).resolves.toMatchObject({ status: 'checkpointed' });
+    const recordResult = store.providerEffects.recordResult.bind(store.providerEffects);
+    const resultWrite = vi
+      .spyOn(store.providerEffects, 'recordResult')
+      .mockImplementation(result => {
+        if (result.idempotencyKey.endsWith(':provider:generate-atlas')) {
+          throw new Error('Simulated interruption after durable atlas insert');
+        }
+        return recordResult(result);
+      });
+    // A hard process exit also loses the in-memory buffer the runner would otherwise flush.
+    const flush = vi.spyOn(store, 'recordAiUsage').mockResolvedValue(undefined);
     await expect(runNext('render-and-review-atlas')).resolves.toMatchObject({
       status: 'failure-recorded',
     });
+    resultWrite.mockRestore();
+    flush.mockRestore();
     const [atlas] = await sql`
       select receipt, octet_length(bytes) as byte_size
       from public.workflow_course_visual_atlases where run_id = ${runId}
@@ -226,9 +281,18 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
     expect(JSON.stringify(failure?.error)).not.toContain('Simulated interruption');
     await sql`update public.workflow_node_runs set available_at = now() where run_id = ${runId} and status = 'retrying'`;
 
+    const readAtlasUsage = () => sql`
+      select id, attempt_number, output_tokens::float8
+      from public.workflow_ai_usage where run_id = ${runId} and model = 'test-image'
+    `;
+    const usageAfterInterruption = await readAtlasUsage();
     await expect(runNext('render-and-review-atlas', 'after-restart')).resolves.toMatchObject({
       status: 'checkpointed',
     });
+    await expect(readAtlasUsage()).resolves.toEqual([
+      { id: expect.any(String), attempt_number: 1, output_tokens: 7 },
+    ]);
+    await expect(readAtlasUsage()).resolves.toEqual(usageAfterInterruption);
     await expect(runNext('commit-visual-bank', 'after-restart')).resolves.toMatchObject({
       status: 'checkpointed',
     });

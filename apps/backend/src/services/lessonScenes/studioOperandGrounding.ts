@@ -11,6 +11,7 @@ import { italianStudioNumber, readItalianStudioNumber } from './italianStudioNum
 
 const writtenNumber = String.raw`[-−+]?(?:\d+(?:[.,]\d+)?|\.\d+)(?:[eE][+−-]?\d+)?`;
 const unsignedGroupedNumber = String.raw`[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?`;
+const italianLiteral = String.raw`(?:${unsignedGroupedNumber}|(?:\d+(?:[.,]\d+)?|\.\d+)(?:[eE][+-]?\d+)?)`;
 const italianGroupedNumber = `[-−+]?${unsignedGroupedNumber}`;
 const operand = `(?:${italianGroupedNumber}|${writtenNumber}|${italianStudioNumber})`;
 const boundary = String.raw`[\p{L}\p{N}]`;
@@ -18,7 +19,6 @@ const spokenMinusPrefix = String.raw`meno\s+`;
 const spokenMinus = new RegExp(`^${spokenMinusPrefix}`, 'iu');
 const entry = `(?<!${boundary})(?:${spokenMinusPrefix})?${operand}(?!${boundary})`;
 const listSeparator = String.raw`(?:[,;]\s+(?:(?:e|and)\s+)?|\s+(?:e|and)\s+)`;
-const operandList = new RegExp(`${entry}(?:${listSeparator}${entry})+`, 'giu');
 const operandToken = new RegExp(entry, 'giu');
 const bracketedList = /(?<!\\)\[[^\]\r\n]*(?:\]|$)/gu;
 const displayMath = /\\\[([\s\S]*?)\\\]/gu;
@@ -37,10 +37,170 @@ const negation =
 const rejectedInitialList =
   /\b(?:non|never|not)\s+(?:(?:dobbiamo|dovremmo|possiamo|si\s+(?:deve|può)|è\s+(?:necessario|consentito))\s+)?(?:partiamo|partire|usiamo|usare|prendiamo|prendere|scegliamo|scegliere|consideriamo|considerare|sono|use|start|choose|pick)\b/iu;
 
-function continuesOperand(after: string) {
+const englishDigits = 'zero one two three four five six seven eight nine'.split(' ');
+const englishSmall = [
+  ...englishDigits,
+  ...'ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '),
+];
+const englishTens = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+const englishUnits = englishDigits.slice(1).join('|');
+const englishUnderHundred = String.raw`(?:(?:${englishTens.join('|')})(?:[-\s](?:${englishUnits}))?|${englishSmall.join('|')})`;
+const englishHundreds = String.raw`(?:${englishUnits})\s+hundred(?:\s+(?:and\s+)?${englishUnderHundred})?`;
+const englishUnderThousand = `(?:${englishHundreds}|${englishUnderHundred})`;
+const englishCardinal = String.raw`(?:${englishUnderThousand}\s+thousand(?:\s+(?:and\s+)?${englishUnderThousand})?|${englishUnderThousand})`;
+const englishNumber = String.raw`${englishCardinal}(?:\s+point(?:\s+(?:${englishDigits.join('|')}))+)?`;
+const englishNumberToken = new RegExp(`^${englishNumber}$`, 'iu');
+const englishNumberSuffix =
+  /^(?:hundred|thousand|millions?|billions?|trillions?|point|halves|half|thirds?|quarters?|fourths?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?)\b/iu;
+
+function readEnglishCardinal(words: string): number {
+  for (const [unit, scale] of [
+    [' thousand', 1000],
+    [' hundred', 100],
+  ] as const) {
+    const [head, rest] = words.split(unit);
+    if (rest !== undefined)
+      return (
+        readEnglishCardinal(head) * scale +
+        (rest ? readEnglishCardinal(rest.trimStart().replace(/^and /u, '')) : 0)
+      );
+  }
+  const [head, unit] = words.split(/[- ]/u);
+  const tens = englishTens.indexOf(head);
+  if (tens < 0) return englishSmall.indexOf(head);
+  return (tens + 2) * 10 + (unit ? englishDigits.indexOf(unit) : 0);
+}
+
+function readEnglishStudioNumber(token: string) {
+  const normalized = token.toLowerCase().replaceAll(/\s+/gu, ' ');
+  if (!englishNumberToken.test(normalized)) return NaN;
+  const [integer, decimals] = normalized.split(' point ');
+  const cardinal = readEnglishCardinal(integer);
+  if (!decimals) return cardinal;
+  return Number(
+    `${cardinal}.${decimals
+      .split(' ')
+      .map(word => englishDigits.indexOf(word))
+      .join('')}`
+  );
+}
+
+export type StudioOperandSyntax = {
+  unsignedLiteral: string;
+  list: RegExp;
+  token: RegExp;
+  read: (token: string) => number;
+  listPrefix: RegExp;
+  listSuffix: RegExp;
+  numberSuffix?: RegExp;
+};
+
+const italianOperandSyntax: StudioOperandSyntax = {
+  unsignedLiteral: italianLiteral,
+  list: new RegExp(`${entry}(?:${listSeparator}${entry})+`, 'giu'),
+  token: operandToken,
+  read: readOperand,
+  listPrefix: bareListPrefix,
+  listSuffix: bareListSuffix,
+  numberSuffix: unsupportedNumberSuffix,
+};
+
+const lessonLocaleNames = new Map([
+  ['italiano', 'it'],
+  ['italian', 'it'],
+  ['english', 'en'],
+  ['inglese', 'en'],
+  ['deutsch', 'de'],
+  ['german', 'de'],
+  ['tedesco', 'de'],
+  ['español', 'es'],
+  ['spanish', 'es'],
+  ['spagnolo', 'es'],
+  ['français', 'fr'],
+  ['french', 'fr'],
+  ['francese', 'fr'],
+  ['português', 'pt'],
+  ['portuguese', 'pt'],
+  ['português (brasil)', 'pt-BR'],
+]);
+
+function lessonNumberLocale(language: string) {
+  const name = language.trim().toLowerCase();
+  try {
+    return Intl.NumberFormat.supportedLocalesOf(lessonLocaleNames.get(name) ?? name)[0];
+  } catch {
+    // Lesson language metadata can be a free-form name.
+    return undefined;
+  }
+}
+
+function escapeOperandPattern(text: string) {
+  return text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+}
+
+function localeNumberPatterns(locale: string) {
+  const parts = new Intl.NumberFormat(locale, { numberingSystem: 'latn' }).formatToParts(
+    1234567890.5
+  );
+  const decimal = parts.find(part => part.type === 'decimal')?.value ?? '.';
+  const group = parts.find(part => part.type === 'group')?.value;
+  const fraction = String.raw`${escapeOperandPattern(decimal)}\d+`;
+  const plain = String.raw`(?:\d+(?:${fraction})?|${fraction})(?:[eE][+−-]?\d+)?`;
+  if (!group) return { decimal, group, plain, grouped: undefined };
+  const groups = parts.filter(part => part.type === 'integer').map(part => part.value.length);
+  const primary = groups.at(-1) ?? 3;
+  const secondary = groups.at(-2) ?? primary;
+  const separator = escapeOperandPattern(group);
+  const grouped = String.raw`[1-9]\d{0,${secondary - 1}}(?:${separator}\d{${secondary}})*${separator}\d{${primary}}(?:${fraction})?`;
+  return { decimal, group, plain, grouped };
+}
+
+export function studioOperandSyntax(language?: string): StudioOperandSyntax {
+  const locale = language ? lessonNumberLocale(language) : 'it';
+  if (locale?.split('-')[0] === 'it') return italianOperandSyntax;
+  const english = locale?.split('-')[0] === 'en';
+  const { decimal, group, plain, grouped } = localeNumberPatterns(locale ?? 'en');
+  const unsignedLiteral = grouped ? `(?:${grouped}|${plain})` : plain;
+  const numeric = `[-−+]?${unsignedLiteral}`;
+  const digitToken = new RegExp(`^${numeric}$`, 'u');
+  const groupToken = grouped ? new RegExp(`^[-−+]?${grouped}$`, 'u') : undefined;
+  const minus = /^(?:minus|negative)\s+/iu;
+  const body = english
+    ? String.raw`(?:(?:minus|negative)\s+)?(?:${numeric}|${englishNumber})`
+    : `(?:${numeric})`;
+  const token = `(?<!${boundary})${body}(?!${boundary})`;
+  const conjunction = new Intl.ListFormat(locale ?? 'en', { type: 'conjunction' })
+    .formatToParts(['0', '1'])
+    .find(part => part.type === 'literal')
+    ?.value.trim();
+  const join = conjunction ? escapeOperandPattern(conjunction) : 'and';
+  const separator = String.raw`(?:[,;]\s+(?:${join}\s+)?|\s+${join}\s+)`;
+  return {
+    unsignedLiteral,
+    list: new RegExp(`${token}(?:${separator}${token})+`, 'giu'),
+    token: new RegExp(token, 'giu'),
+    read(value) {
+      const negative = english && minus.test(value);
+      const magnitude = negative ? value.replace(minus, '') : value;
+      const sign = negative ? -1 : 1;
+      if (!digitToken.test(magnitude))
+        return english ? sign * readEnglishStudioNumber(magnitude) : NaN;
+      const digits =
+        group && groupToken?.test(magnitude) ? magnitude.replaceAll(group, '') : magnitude;
+      return sign * Number(digits.replaceAll('−', '-').replace(decimal, '.'));
+    },
+    listPrefix: new RegExp(String.raw`(?:[,;*/⁄^×÷+−-]|(?<!${boundary})${join})\s*$`, 'iu'),
+    listSuffix: new RegExp(`^(?:[,;]|${join}(?!${boundary}))`, 'iu'),
+    numberSuffix: english ? englishNumberSuffix : undefined,
+  };
+}
+
+function continuesOperand(after: string, syntax = italianOperandSyntax) {
   const [line] = after.split('\n', 1);
   const continuation = line.trimStart();
-  return expressionContinuation.test(continuation) || unsupportedNumberSuffix.test(continuation);
+  return (
+    expressionContinuation.test(continuation) || syntax.numberSuffix?.test(continuation) === true
+  );
 }
 
 function readOperand(token: string): number {
@@ -54,20 +214,20 @@ function readOperand(token: string): number {
   return spokenMinus.test(token) ? -value : value;
 }
 
-function bracketOperands(list: string) {
+function bracketOperands(list: string, syntax = italianOperandSyntax) {
   if (!list.endsWith(']')) return [];
   const contents = list.slice(1, -1).trim();
-  const scalar = readOperand(contents);
+  const scalar = syntax.read(contents);
   if (Number.isFinite(scalar)) return [scalar];
   // Spaced commas and semicolons separate entries without consuming decimal commas.
   const commaSeparator = /,\s/u.test(list) ? /,\s+/u : ',';
   const separator = list.includes(';') ? ';' : commaSeparator;
-  return contents.split(separator).map(token => readOperand(token.trim()));
+  return contents.split(separator).map(token => syntax.read(token.trim()));
 }
 
-export function statedStudioOperandLists(narration: string) {
+export function statedStudioOperandLists(narration: string, syntax = italianOperandSyntax) {
   const bracketed = [...narration.matchAll(bracketedList)];
-  const bareLists = [...narration.matchAll(operandList)].filter(
+  const bareLists = [...narration.matchAll(syntax.list)].filter(
     match =>
       !bracketed.some(
         list => match.index >= list.index && match.index < list.index + list[0].length
@@ -79,7 +239,9 @@ export function statedStudioOperandLists(narration: string) {
       return {
         index: match.index,
         end,
-        values: continuesOperand(narration.slice(end)) ? [] : bracketOperands(match[0]),
+        values: continuesOperand(narration.slice(end), syntax)
+          ? []
+          : bracketOperands(match[0], syntax),
       };
     }),
     ...bareLists.map(match => {
@@ -87,13 +249,15 @@ export function statedStudioOperandLists(narration: string) {
       const before = narration.slice(0, match.index);
       const after = narration.slice(end).trimStart();
       const fragment =
-        bareListPrefix.test(before) || bareListSuffix.test(after) || continuesOperand(after);
+        syntax.listPrefix.test(before) ||
+        syntax.listSuffix.test(after) ||
+        continuesOperand(after, syntax);
       return {
         index: match.index,
         end,
         values: fragment
           ? []
-          : [...match[0].matchAll(operandToken)].map(([token]) => readOperand(token)),
+          : [...match[0].matchAll(syntax.token)].map(([token]) => syntax.read(token)),
       };
     }),
   ].sort((left, right) => left.index - right.index);
@@ -104,13 +268,14 @@ export function matchesStatedStudioOperands(
   input: readonly number[],
   phrase: string,
   initial = false,
-  source = { text: phrase, start: 0 }
+  source: { text: string; start: number; syntax?: StudioOperandSyntax } = { text: phrase, start: 0 }
 ): boolean {
-  const lists = statedStudioOperandLists(phrase);
+  const syntax = source.syntax ?? italianOperandSyntax;
+  const lists = statedStudioOperandLists(phrase, syntax);
   const matches = ({ values }: (typeof lists)[number]) =>
     values.length === input.length && values.every((value, i) => value === input[i]);
   if (!lists.length && input.length === 1)
-    return readOperand(phrase.trim().replace(/[.!?]$/u, '')) === input[0];
+    return syntax.read(phrase.trim().replace(/[.!?]$/u, '')) === input[0];
   if (!initial) return lists.some(matches);
   const [list] = lists;
   if (!list || !matches(list)) return false;
@@ -132,14 +297,14 @@ const countedSteps = new RegExp(
 );
 const containsValues = (values: number[]) => values.length > 0 && values.every(Number.isFinite);
 
-export function hasStatedArrayInput(passage: string) {
+export function hasStatedArrayInput(passage: string, syntax = italianOperandSyntax) {
   return (
-    statedStudioOperandLists(passage).some(
+    statedStudioOperandLists(passage, syntax).some(
       ({ values, index, end }) =>
         containsValues(values) && (passage[index] === '[' || !countedSteps.test(passage.slice(end)))
     ) ||
     [...passage.matchAll(markdownTableRows)].some(([, row]) =>
-      containsValues(statedTableOperands(row))
+      containsValues(statedTableOperands(row, syntax))
     ) ||
     writtenOperandSequence.test(passage) ||
     singletonArray.test(passage) ||
@@ -381,10 +546,7 @@ function isUnusableInitialList(source: string, start: number, end: number) {
   );
 }
 
-const unsignedLiteral = String.raw`(?:${unsignedGroupedNumber}|(?:\d+(?:[.,]\d+)?|\.\d+)(?:[eE][+-]?\d+)?)`;
 const power = String.raw`(?:\^\d+)?`;
-const term = `(?:(?:${unsignedLiteral})?[a-z]${power}|${unsignedLiteral})`;
-const formula = new RegExp(`^[a-z](?:[₀-₉]+)?=([+-]?${term}(?:[+-]${term})*)$`, 'iu');
 const superscripts = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 
 function normalizeOperandNotation(quote: string) {
@@ -405,6 +567,11 @@ function normalizeOperandEquation(quote: string) {
     .replaceAll(/(?<=\d)[×·*](?=[a-z])/giu, '');
 }
 
+function operandEquationRhs(equation: string, { unsignedLiteral }: StudioOperandSyntax) {
+  const term = `(?:(?:${unsignedLiteral})?[a-z]${power}|${unsignedLiteral})`;
+  return new RegExp(`^[a-z](?:[₀-₉]+)?=([+-]?${term}(?:[+-]${term})*)$`, 'iu').exec(equation)?.[1];
+}
+
 const statedPlaneEquation = /[\p{L}₀-₉)$]\s*=\s*[+-]?\s*[\p{L}\\($]/u;
 
 export function hasStatedPlaneInputs(passage: string) {
@@ -415,30 +582,35 @@ export function hasStatedPlaneInputs(passage: string) {
 /** Parse written x terms, including coefficients and zero terms implied by the syntax. */
 export function polynomialCoefficients(
   quote: string,
-  axis = 'x'
+  axis = 'x',
+  syntax = italianOperandSyntax
 ): [number, number, number] | undefined {
   if (/\d\s+\d/u.test(quote)) return undefined;
   const equation = normalizeOperandEquation(quote).replace(/^f\(x\)=/iu, 'y=');
-  const rhs = formula.exec(equation)?.[1];
+  const rhs = operandEquationRhs(equation, syntax);
   if (!rhs) return undefined;
   const parts = rhs.matchAll(
-    new RegExp(String.raw`([+-]?)(${unsignedLiteral})?(?:([a-z])(?:\^(\d+))?)?`, 'giu')
+    new RegExp(String.raw`([+-]?)(${syntax.unsignedLiteral})?(?:([a-z])(?:\^(\d+))?)?`, 'giu')
   );
   const coefficients: [number, number, number] = [0, 0, 0];
   for (const match of parts) {
     if (!match[0]) continue;
-    const term = polynomialTerm(match, axis);
+    const term = polynomialTerm(match, axis, syntax);
     if (!term) return undefined;
     coefficients[2 - term.degree] += term.value;
   }
   return coefficients.every(Number.isFinite) ? coefficients : undefined;
 }
 
-function polynomialTerm([, sign, literal, variable, exponent]: RegExpMatchArray, axis: string) {
+function polynomialTerm(
+  [, sign, literal, variable, exponent]: RegExpMatchArray,
+  axis: string,
+  syntax: StudioOperandSyntax
+) {
   if (variable && variable.toLowerCase() !== axis) return undefined;
   const degree = variable ? Number(exponent ?? 1) : 0;
   if (degree > 2) return undefined;
-  const value = literal === undefined ? 1 : readOperand(literal);
+  const value = literal === undefined ? 1 : syntax.read(literal);
   return { degree, value: sign === '-' ? -value : value };
 }
 
@@ -588,16 +760,16 @@ export function matchesStatedSecantSteps(quote: string, values: readonly number[
   return stated.length === values.length && stated.every((value, index) => value === values[index]);
 }
 
-function statedFormulaOperands(quote: string, coefficients: boolean) {
+function statedFormulaOperands(quote: string, coefficients: boolean, syntax: StudioOperandSyntax) {
   if (/\d\s+\d/u.test(quote)) return [];
   const equation = normalizeOperandEquation(quote);
-  const rhs = formula.exec(equation)?.[1];
+  const rhs = operandEquationRhs(equation, syntax);
   if (!rhs) return [];
   const terms = rhs.matchAll(
-    new RegExp(String.raw`([+-]?)(${unsignedLiteral})?(?:[a-z](?:\^(\d+))?)?`, 'giu')
+    new RegExp(String.raw`([+-]?)(${syntax.unsignedLiteral})?(?:[a-z](?:\^(\d+))?)?`, 'giu')
   );
   return [...terms].flatMap(([, sign, literal, exponent]) => [
-    ...(literal === undefined ? [] : [readOperand(sign + literal)]),
+    ...(literal === undefined ? [] : [syntax.read(sign + literal)]),
     ...(!coefficients && exponent !== undefined ? [Number(exponent)] : []),
   ]);
 }
@@ -609,38 +781,44 @@ const markdownTableSpan = new RegExp(
 );
 const markdownTableRows = new RegExp(String.raw`^[ \t]*(${markdownTableRow})[ \t]*\r?$`, 'gmu');
 
-function statedTableOperands(quote: string) {
+function statedTableOperands(quote: string, syntax = italianOperandSyntax) {
   return quote.split(/\r?\n/u).flatMap(row =>
     row
       .slice(1, -1)
       .split('|')
       .flatMap(cell => {
-        const value = readOperand(cell.trim());
+        const value = syntax.read(cell.trim());
         if (Number.isFinite(value)) return [value];
-        return /\d/u.test(cell) || cell.match(operandToken) ? [NaN] : [];
+        return /\d/u.test(cell) || cell.match(syntax.token) ? [NaN] : [];
       })
   );
 }
 
 /** Resolve a unique quotation and reject a slice of a larger operand expression. */
-export function sectionOperandSpan(section: string, quote: string) {
+export function sectionOperandSpan(section: string, quote: string, syntax = italianOperandSyntax) {
   if (!quote) return undefined;
   let complete: { start: number; end: number } | undefined;
   for (let start = section.indexOf(quote); start >= 0; start = section.indexOf(quote, start + 1)) {
     const end = start + quote.length;
-    if (!isCompleteOperandSpan(section, start, end)) continue;
+    if (!isCompleteOperandSpan(section, start, end, syntax)) continue;
     if (complete) return undefined;
     complete = { start, end };
   }
   return complete;
 }
 
-function cutsOperandStructure(source: string, start: number, end: number) {
+function cutsOperandStructure(
+  source: string,
+  start: number,
+  end: number,
+  syntax: StudioOperandSyntax
+) {
   const partial = (from: number, to: number) =>
     from < end && to > start && (from < start || to > end);
-  if (statedStudioOperandLists(source).some(span => partial(span.index, span.end))) return true;
+  if (statedStudioOperandLists(source, syntax).some(span => partial(span.index, span.end)))
+    return true;
   if (
-    [...source.matchAll(operandToken)].some(match =>
+    [...source.matchAll(syntax.token)].some(match =>
       partial(match.index, match.index + match[0].length)
     )
   )
@@ -660,7 +838,12 @@ function cutsOperandStructure(source: string, start: number, end: number) {
   });
 }
 
-export function isCompleteOperandSpan(source: string, start: number, end: number) {
+export function isCompleteOperandSpan(
+  source: string,
+  start: number,
+  end: number,
+  syntax = italianOperandSyntax
+) {
   if (start < 0) return false;
   const before = source.slice(0, start);
   const after = source.slice(end);
@@ -668,16 +851,16 @@ export function isCompleteOperandSpan(source: string, start: number, end: number
   const wordJoin = /^[\p{L}\p{N}\p{M}]/u;
   if (wordJoin.test(before.at(-1) ?? '') && wordJoin.test(quote)) return false;
   if (wordJoin.test(after) && wordJoin.test(quote.at(-1) ?? '')) return false;
-  if (continuesOperand(after)) return false;
-  if (cutsOperandStructure(source, start, end)) return false;
+  if (continuesOperand(after, syntax)) return false;
+  if (cutsOperandStructure(source, start, end, syntax)) return false;
   if (
     markdownTableSpan.test(quote) &&
     (!/^\s*$/u.test(before.split('\n').at(-1) ?? '') || !/^\s*$/u.test(after.split('\n', 1)[0]))
   )
     return false;
   if (
-    Number.isFinite(readOperand(quote)) &&
-    (bareListPrefix.test(before) || bareListSuffix.test(after.trimStart()))
+    Number.isFinite(syntax.read(quote)) &&
+    (syntax.listPrefix.test(before) || syntax.listSuffix.test(after.trimStart()))
   )
     return false;
   return true;
@@ -688,22 +871,29 @@ export function matchesSectionStudioOperands(
   section: string,
   quote: string,
   span: { start: number; end: number },
-  options: { initial?: boolean; formula?: 'coefficients' | 'literals' }
+  options: {
+    initial?: boolean;
+    formula?: 'coefficients' | 'literals';
+    syntax?: StudioOperandSyntax;
+  }
 ) {
+  const syntax = options.syntax ?? italianOperandSyntax;
   if (options.initial && isUnusableInitialList(section, span.start, span.end)) return false;
   const table = markdownTableSpan.test(quote);
-  const source = { text: section, start: span.start };
+  const source = { text: section, start: span.start, syntax };
   if (!table && matchesStatedStudioOperands(values, quote, options.initial, source)) return true;
   if (!table && !options.formula) return false;
   const implied =
-    !table && options.formula === 'coefficients' ? polynomialCoefficients(quote) : undefined;
+    !table && options.formula === 'coefficients'
+      ? polynomialCoefficients(quote, 'x', syntax)
+      : undefined;
   if (implied && values.length === 3)
     return implied.every((value, index) => value === values[index]);
   if (implied && values.length === 2 && implied[0] === 0)
     return implied[1] === values[0] && implied[2] === values[1];
   const stated = table
-    ? statedTableOperands(quote)
-    : statedFormulaOperands(quote, options.formula === 'coefficients');
+    ? statedTableOperands(quote, syntax)
+    : statedFormulaOperands(quote, options.formula === 'coefficients', syntax);
   return values.length === stated.length && stated.every((value, index) => value === values[index]);
 }
 

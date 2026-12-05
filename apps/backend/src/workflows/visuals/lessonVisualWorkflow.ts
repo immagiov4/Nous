@@ -492,7 +492,7 @@ export const createLessonVisualWorkflows = <
         }
       }
     }
-    if (bank?.pending) {
+    if (bank?.pending && input.retrySlotIndex === undefined) {
       throw failPermanently({
         code: LESSON_VISUAL_BANK_PENDING,
         message: 'The course visual bank is still preparing illustrations.',

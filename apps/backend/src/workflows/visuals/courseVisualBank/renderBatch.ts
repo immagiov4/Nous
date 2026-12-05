@@ -43,9 +43,32 @@ function batchDiagnostics(context: BatchContext) {
   };
 }
 
+async function generateAtlasForDispatch(
+  context: BatchContext,
+  providerEffect: ReturnType<typeof requireProviderEffect>,
+  dispatchId: string
+) {
+  const { config, input, services, signal } = context;
+  try {
+    return await services.generateAtlas({
+      model: config.imageModel,
+      prompt: atlasPrompt(input.batch, input.target.targetLanguage),
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof ImageProviderHttpError && error.definitelyRejected) {
+      await providerEffect.run({
+        key: `atlas-rejection:${dispatchId}`,
+        outputSchema: atlasRejectionSchema,
+        operation: async () => ({ status: error.status }),
+      });
+    }
+    throw error;
+  }
+}
+
 async function obtainAtlas(context: BatchContext) {
-  const { config, services, signal, input } = context;
-  const { batch, target } = input;
+  const { config, services, signal } = context;
   const base = batchDiagnostics(context);
   const scope = { runId: base.runId, batchId: base.batchId };
   const startedAt = performance.now();
@@ -89,39 +112,31 @@ async function obtainAtlas(context: BatchContext) {
         // A persisted rejection lets retries compete for the same successor reservation.
         dispatchKey = `dispatch-atlas:${dispatch.dispatchId}`;
       }
+      let bytes: Uint8Array | undefined;
+      // Commit the receipt and its metering together before the staged bytes can be reused.
+      const generatedReceipt = await providerEffect.run({
+        key: `atlas-metering:${dispatchId}`,
+        outputSchema: AtlasReceiptSchema,
+        operation: async () => {
+          signal.throwIfAborted();
+          calledProvider = true;
+          const image = await generateAtlasForDispatch(context, providerEffect, dispatchId);
+          if (image.meteredUsage?.providerCost !== undefined) costProvenance = 'provider-reported';
+          else if (image.meteredUsage?.costSource === 'estimated') costProvenance = 'estimated';
+          bytes = image.bytes;
+          const { width, height } = await loadImage(Buffer.from(bytes));
+          return {
+            assetRef: JSON.stringify([scope.runId, scope.batchId]),
+            sha256: atlasHash(bytes),
+            mediaType: image.mediaType,
+            width,
+            height,
+          };
+        },
+      });
+      if (!bytes) throw new AtlasDispatchUncertainError();
       signal.throwIfAborted();
-      calledProvider = true;
-      const image = await services
-        .generateAtlas({
-          model: config.imageModel,
-          prompt: atlasPrompt(batch, target.targetLanguage),
-          signal,
-        })
-        .catch(async (error: unknown) => {
-          if (error instanceof ImageProviderHttpError && error.definitelyRejected) {
-            await providerEffect.run({
-              key: `atlas-rejection:${dispatchId}`,
-              outputSchema: atlasRejectionSchema,
-              operation: async () => ({ status: error.status }),
-            });
-          }
-          throw error;
-        });
-      if (image.meteredUsage?.providerCost !== undefined) costProvenance = 'provider-reported';
-      else if (image.meteredUsage?.costSource === 'estimated') costProvenance = 'estimated';
-      const { width, height } = await loadImage(Buffer.from(image.bytes));
-      signal.throwIfAborted();
-      const stagedAtlas = {
-        ...scope,
-        bytes: image.bytes,
-        receipt: AtlasReceiptSchema.parse({
-          assetRef: JSON.stringify([scope.runId, scope.batchId]),
-          sha256: atlasHash(image.bytes),
-          mediaType: image.mediaType,
-          width,
-          height,
-        }),
-      };
+      const stagedAtlas = { ...scope, bytes, receipt: generatedReceipt };
       return executeWorkflowCheckpointWithRetry(() => services.stageAtlas(stagedAtlas), signal);
     },
   });

@@ -10,6 +10,7 @@ import {
   projectLessonPlayback,
   resolvePlaybackNarration,
 } from '@shared/playback/lessonPlayback';
+import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
 import {
   buildProjectAssetPlaceholder,
   isValidProjectLessonVisual,
@@ -103,7 +104,8 @@ export const playbackPassageKey = ({ id, speech }: LessonPlaybackBlock): string 
 
 function restoreBankPanelPreparation(
   block: LessonPlaybackBlock,
-  panels: readonly ProjectLessonVisual[]
+  panels: readonly ProjectLessonVisual[],
+  sources: readonly PlaybackContentBlock[]
 ): LessonPlaybackBlock {
   if (!panels.length || block.prepared?.scene || block.prepared?.textOnlyRanges?.length)
     return block;
@@ -118,10 +120,12 @@ function restoreBankPanelPreparation(
   }
   if (!sections.length) return block;
   sections.sort((a, b) => a.range.start - b.range.start);
-  return {
+  const restored = {
     ...block,
-    prepared: { ...block.prepared, motion: [], scene: sections[0].scene, sections },
+    prepared: { ...block.prepared, motion: [], sections },
   };
+  if (hasPreparedVisualSections(restored, sources)) restored.prepared.scene = sections[0].scene;
+  return restored;
 }
 
 /** Index passages before applying the recorded pronunciations and fence decisions. */
@@ -205,7 +209,8 @@ function reusePassageRecordings(
 }
 
 export const readLessonPlayback = (section: LearningPlanNodeSnapshot): LessonPlayback => {
-  const projection = projectLessonPlayback(lessonPlaybackContent(section));
+  const sources = lessonPlaybackContent(section);
+  const projection = projectLessonPlayback(sources);
   const visuals = lessonPlaybackVisuals(section, projection.referencedVisualIds);
   const byId = new Map(visuals.map(visual => [visual.id, visual]));
   const lessonKey = lessonPlaybackKey(section, projection, visuals);
@@ -247,7 +252,7 @@ export const readLessonPlayback = (section: LearningPlanNodeSnapshot): LessonPla
   return {
     version: 1,
     lessonKey,
-    blocks: restored.map(block => restoreBankPanelPreparation(block, panels)),
+    blocks: restored.map(block => restoreBankPanelPreparation(block, panels, sources)),
   };
 };
 

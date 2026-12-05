@@ -2182,6 +2182,57 @@ test.each([
 });
 
 test.each([
+  { language: 'English', phrase: 'Start with 1.250 and 2.5.', input: [1.25, 2.5] },
+  { language: 'English', phrase: 'Start with 1.250 and 2.5.', input: [1250, 2.5], rejected: true },
+  { language: 'en-US', phrase: 'Start with [1,250, 2.5].', input: [1250, 2.5] },
+  { language: 'English', phrase: 'Start with three, one, and two.', input: [3, 1, 2] },
+  {
+    language: 'English',
+    phrase: 'Start with minus one hundred and two, and twenty-one point zero five.',
+    input: [-102, 21.05],
+  },
+  { language: 'Italiano', phrase: 'Partiamo da 1.250 e 2,5.', input: [1250, 2.5] },
+  { language: 'Italiano', phrase: 'Partiamo da tre, uno e due.', input: [3, 1, 2] },
+  { language: 'de-DE', phrase: 'Beginnen wir mit [1.250; 2,5].', input: [1250, 2.5] },
+  { language: 'fr-FR', phrase: 'Commençons avec [1\u202f250; 2,5].', input: [1250, 2.5] },
+])('grounds $phrase with $language and proposed input $input', async ({
+  language,
+  phrase,
+  input,
+  rejected,
+}) => {
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({
+      ...bubbleDraft,
+      operandsAt: 1,
+      spec: { ...bubbleDraft.spec, input, callouts: [] },
+    })
+    .mockResolvedValue(null);
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    await generateLessonScene({
+      ...studioRequest,
+      ...italianStudioInput(phrase),
+      studioLanguage: language,
+    });
+    const outcome = log.mock.calls.find(([event]) =>
+      ['[lesson-studio] selected', '[lesson-studio] fallback'].includes(event)
+    )?.[1];
+    expect(outcome).toMatchObject(
+      rejected
+        ? { reason: 'operand-grounding', rejectedField: 'spec.input' }
+        : {
+            operandEvidence: [
+              { field: 'spec.input', source: 'narration', start: 0, end: phrase.length },
+            ],
+          }
+    );
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test.each([
   { section: 'Partiamo da [3, 4].', quote: '[3, 4]', accepted: true },
   { section: 'Partiamo da [3, 4, 5].', quote: '3, 4', accepted: false },
   { section: 'Partiamo da [3, 4, 5].', quote: '[3, 4]', accepted: false },
