@@ -56,8 +56,8 @@ import {
   resolveLiveWorkflowModels,
 } from '../shared/profiledWorkflowModels.js';
 import type {
+  StepExecutionContext,
   WorkflowExecutionDefaults,
-  WorkflowProviderEffectExecutor,
   WorkflowStepExecutionIdentity,
 } from '../shared/types.js';
 
@@ -211,10 +211,19 @@ const EmbeddedImageOutputSchema = z.object({
   nodeInstanceId: z.string().min(1),
 });
 
-const GeneratedImageProviderResultSchema = z.object({
-  data: z.string(),
-  mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+const RasterDimensionsSchema = z.object({
+  height: z.number().int().positive(),
+  width: z.number().int().positive(),
 });
+
+const GeneratedImageProviderResultSchema = z.union([
+  RasterDimensionsSchema.extend({ assetRef: ProjectAssetRefSchema }),
+  // In-flight runs may still have the original provider result under this effect key.
+  z.object({
+    data: z.string(),
+    mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  }),
+]);
 
 const assetIdempotencyKey = (stepKey: string, role: string): string =>
   JSON.stringify(['lesson-visual', stepKey, role]);
@@ -236,21 +245,6 @@ const visualServiceInput = (
   signal,
 });
 
-const runDurableImageProvider = async (
-  providerEffect: WorkflowProviderEffectExecutor | undefined,
-  operation: () => Promise<GeneratedLessonVisualImage>
-): Promise<z.infer<typeof GeneratedImageProviderResultSchema>> => {
-  if (!providerEffect) throw new Error('Provider effect persistence is required.');
-  return providerEffect.run({
-    key: 'generate-image',
-    operation: async () => {
-      const image = await operation();
-      return { data: Buffer.from(image.bytes).toString('base64'), mediaType: image.mediaType };
-    },
-    outputSchema: GeneratedImageProviderResultSchema,
-  });
-};
-
 const stageAsset = (input: {
   bytes: Uint8Array;
   execution: WorkflowStepExecutionIdentity;
@@ -271,6 +265,53 @@ const stageAsset = (input: {
     signal: input.signal,
     userId: input.stepInput.userId,
   });
+
+const runDurableImageProvider = async (
+  context: Pick<
+    StepExecutionContext<unknown, LessonVisualWorkflowConfig, LessonVisualWorkflowServices>,
+    'diagnostics' | 'providerEffect'
+  >,
+  staging: Omit<Parameters<typeof stageAsset>[0], 'bytes' | 'mediaType'>,
+  generate: () => Promise<GeneratedLessonVisualImage>
+): Promise<ProjectAssetRef> => {
+  const { diagnostics, providerEffect } = context;
+  if (!providerEffect) throw new Error('Provider effect persistence is required.');
+  const stage = (image: GeneratedLessonVisualImage) => {
+    const upload = () => stageAsset({ ...staging, ...image });
+    return diagnostics ? diagnostics.run('stage-assets', upload) : upload();
+  };
+  let providerCalled = false;
+  const result = await providerEffect.run({
+    key: 'generate-image',
+    operation: async () => {
+      providerCalled = true;
+      const image = await generate();
+      const { loadImage } = await import('@napi-rs/canvas');
+      const dimensions = RasterDimensionsSchema.parse(await loadImage(image.bytes));
+      staging.signal.throwIfAborted();
+      const assetRef = await stage(image);
+      return { ...dimensions, assetRef };
+    },
+    outputSchema: GeneratedImageProviderResultSchema,
+  });
+  const asset =
+    'assetRef' in result
+      ? result.assetRef
+      : await stage({
+          bytes: new Uint8Array(Buffer.from(result.data, 'base64')),
+          mediaType: result.mediaType,
+        });
+  console.info('[lesson-visual] Provider image ready.', {
+    ...staging.execution,
+    assetId: asset.id,
+    byteSize: asset.byteSize,
+    hash: asset.hash,
+    mediaType: asset.mediaType,
+    providerCalled,
+    source: 'assetRef' in result ? 'staged-reference' : 'legacy-base64',
+  });
+  return asset;
+};
 
 const buildStoredVisual = (
   input: LessonVisualWorkflowInput,
@@ -345,20 +386,13 @@ export const createLessonVisualWorkflows = <
     id: 'render-raster',
     inputSchema: LessonVisualWorkflowInputSchema,
     outputSchema: LessonVisualWorkflowResultSchema,
-    run: async ({ config, execution, idempotencyKey, input, providerEffect, services, signal }) => {
-      const image = await runDurableImageProvider(providerEffect, () =>
-        services.generateRaster(visualServiceInput(config, input, signal))
+    run: async context => {
+      const { config, execution, idempotencyKey, input, services, signal } = context;
+      const asset = await runDurableImageProvider(
+        context,
+        { execution, role: 'image', services, signal, stepInput: input, stepKey: idempotencyKey },
+        () => services.generateRaster(visualServiceInput(config, input, signal))
       );
-      const asset = await stageAsset({
-        bytes: new Uint8Array(Buffer.from(image.data, 'base64')),
-        execution,
-        mediaType: image.mediaType,
-        role: 'image',
-        services,
-        signal,
-        stepInput: input,
-        stepKey: idempotencyKey,
-      });
       return buildResult({
         assetOwners: [{ assetIds: [asset.id], nodeInstanceId: execution.nodeInstanceId }],
         createdAt: services.now(),
@@ -449,23 +483,24 @@ export const createLessonVisualWorkflows = <
     id: 'render-embedded-image',
     inputSchema: EmbeddedImageInputSchema,
     outputSchema: EmbeddedImageOutputSchema,
-    run: async ({ config, execution, idempotencyKey, input, providerEffect, services, signal }) => {
-      const image = await runDurableImageProvider(providerEffect, () =>
-        services.generateEmbeddedImage({
-          ...visualServiceInput(config, input.input, signal),
-          request: input.request,
-        })
+    run: async context => {
+      const { config, execution, idempotencyKey, input, services, signal } = context;
+      const asset = await runDurableImageProvider(
+        context,
+        {
+          execution,
+          role: input.request.id,
+          services,
+          signal,
+          stepInput: input.input,
+          stepKey: idempotencyKey,
+        },
+        () =>
+          services.generateEmbeddedImage({
+            ...visualServiceInput(config, input.input, signal),
+            request: input.request,
+          })
       );
-      const asset = await stageAsset({
-        bytes: new Uint8Array(Buffer.from(image.data, 'base64')),
-        execution,
-        mediaType: image.mediaType,
-        role: input.request.id,
-        services,
-        signal,
-        stepInput: input.input,
-        stepKey: idempotencyKey,
-      });
       return { asset, id: input.request.id, nodeInstanceId: execution.nodeInstanceId };
     },
   });

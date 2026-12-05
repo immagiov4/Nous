@@ -1,10 +1,14 @@
+import { createCanvas } from '@napi-rs/canvas';
 import { HistoricalLessonSceneSchemas } from '@shared/playback/lessonScene';
 import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
+import { buildProjectAssetDescriptor } from '../../../src/projects/assets/projectAsset.js';
 import { createArtifactDraftWorkflow } from '../../../src/workflows/artifacts/artifactDraftWorkflow.js';
+import { recordWorkflowAiUsage } from '../../../src/workflows/diagnostics/workflowAiMetering.js';
 import { readWorkflowErrorDiagnostic } from '../../../src/workflows/diagnostics/workflowErrorDiagnostics.js';
+import { WorkflowLeaseLostError } from '../../../src/workflows/diagnostics/workflowErrors.js';
 import { createSceneLessonVisualContractSchemas } from '../../../src/workflows/lesson/lessonGenerationWorkflowSchemas.js';
 import { parseStepFailure } from '../../../src/workflows/runtime/retryPolicy.js';
 import {
@@ -13,6 +17,7 @@ import {
 } from '../../../src/workflows/runtime/workflowStepRunner.js';
 import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
 import type {
+  JsonValue,
   WorkflowProviderEffectExecutor,
   WorkflowStepClaim,
 } from '../../../src/workflows/shared/types.js';
@@ -128,6 +133,19 @@ const makeServices = (
 const execution = (nodeInstanceId: string) => Object.freeze({ nodeInstanceId, runId: RUN_ID });
 const providerEffect: WorkflowProviderEffectExecutor = {
   run: ({ operation }) => operation(),
+};
+
+const rasterBytes = () => {
+  const canvas = createCanvas(64, 64);
+  const context = canvas.getContext('2d');
+  const pixels = context.createImageData(64, 64);
+  let state = 1;
+  for (let index = 0; index < pixels.data.length; index += 1) {
+    state = Math.imul(1664525, state) + 1013904223;
+    pixels.data[index] = index % 4 === 3 ? 255 : state >>> 24;
+  }
+  context.putImageData(pixels, 0, 0);
+  return Uint8Array.from(canvas.toBuffer('image/png'));
 };
 
 const getRenderRoute = (workflowConfig = config) => {
@@ -353,45 +371,160 @@ describe('lesson visual workflows', () => {
     });
   });
 
-  test('raster generation stages bytes before checkpointing the asset reference', async () => {
-    const raster = getRenderRoute(config).cases.raster;
-    if (raster?.kind !== 'step') throw new TypeError('Expected the raster step.');
-    const stage = vi.fn(async () => assetRef(FIRST_ASSET_ID));
-    const generateRaster = vi.fn(async () => ({
-      bytes: new Uint8Array([1, 2, 3, 4]),
-      mediaType: 'image/png' as const,
-    }));
-    const services = makeServices({ assets: { stage }, generateRaster });
-    const signal = new AbortController().signal;
-    const rasterInput = {
-      ...input,
-      plan: { ...input.plan, visualType: 'illustrative_image' as const },
-    };
-
-    const result = await raster.run({
-      attemptNumber: 1,
-      config,
-      execution: execution('route-visual-format/raster'),
-      idempotencyKey: 'raster-key',
-      input: rasterInput,
-      providerEffect,
-      retryFeedback: '',
-      services,
-      signal,
-    });
-
-    expect(result).toMatchObject({
-      assetOwners: [{ assetIds: [FIRST_ASSET_ID], nodeInstanceId: 'route-visual-format/raster' }],
-      visual: { render: { asset: assetRef(FIRST_ASSET_ID), kind: 'image' } },
-    });
-    expect(JSON.stringify(result)).not.toContain('[1,2,3,4]');
-    expect(stage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        bytes: new Uint8Array([1, 2, 3, 4]),
-        nodeInstanceId: 'route-visual-format/raster',
-        signal,
-      })
+  test.each([
+    'fresh',
+    'legacy',
+    'stage failure',
+  ] as const)('checkpoints and resumes raster generation with a %s provider effect', async scenario => {
+    const registry = createWorkflowRegistry();
+    const definition = registry.register({
+      current: createLessonVisualWorkflows(config).retry,
+    }).current;
+    const entry = [...indexWorkflowNodes(definition)].find(
+      ([, entry]) => entry.node.id === 'render-raster'
     );
+    if (!entry) throw new Error('Expected the raster node.');
+    const [nodeDefinitionId] = entry;
+    const bytes = rasterBytes();
+    const mediaType = 'image/png' as const;
+    const base64 = Buffer.from(bytes).toString('base64');
+    const staged = new Map<string, Uint8Array>();
+    const stage = vi.fn<LessonVisualWorkflowServices['assets']['stage']>(async request => {
+      const { id, hash, byteSize } = buildProjectAssetDescriptor(request);
+      staged.set(id, request.bytes);
+      return { id, hash, byteSize, mediaType: request.mediaType };
+    });
+    if (scenario === 'stage failure') stage.mockRejectedValueOnce(new Error('Upload failed'));
+    const usage = { model: 'image', outputTokens: 25, provider: 'openrouter' };
+    const generateRaster = vi.fn(async () => {
+      await recordWorkflowAiUsage(usage);
+      return { bytes, mediaType };
+    });
+    const services = makeServices({ assets: { stage }, generateRaster });
+    const providerResults = new Map<string, JsonValue>();
+    const getResult = vi.fn<WorkflowStepRunnerStore['providerEffects']['getResult']>(
+      async ({ idempotencyKey }) =>
+        scenario === 'legacy' ? { data: base64, mediaType } : providerResults.get(idempotencyKey)
+    );
+    const recordResult = vi.fn<WorkflowStepRunnerStore['providerEffects']['recordResult']>(
+      async ({ idempotencyKey, output }) => {
+        providerResults.set(idempotencyKey, JSON.parse(JSON.stringify(output)));
+        return output;
+      }
+    );
+    const checkpointStep = vi.fn<WorkflowStepRunnerStore['checkpointStep']>(async () => ({
+      status: 'checkpointed',
+      transientEvents: [],
+    }));
+    if (scenario === 'fresh') checkpointStep.mockRejectedValueOnce(new WorkflowLeaseLostError());
+    const recordFailure = vi.fn<WorkflowStepRunnerStore['steps']['recordFailure']>(async () => ({
+      status: 'failed',
+      transientEvents: [],
+    }));
+    const leaseExpiresAt = '2026-10-30T12:00:00.000Z';
+    const store: WorkflowStepRunnerStore = {
+      cancellation: { releaseClaim: vi.fn() },
+      checkpointStep,
+      providerEffects: { getResult, recordResult },
+      recordAiUsage: vi.fn(),
+      steps: {
+        heartbeat: vi.fn(async () => ({ status: 'renewed', leaseExpiresAt })),
+        recordDefinitionUnavailable: vi.fn(),
+        recordFailure,
+      },
+    };
+    const run = (attemptNumber: number) =>
+      runWorkflowStepClaim({
+        claim: {
+          attemptNumber,
+          definitionHash: definition.definitionHash,
+          definitionHashVersion: definition.definitionHashVersion,
+          fencingToken: String(attemptNumber),
+          input: { ...input, plan: { ...input.plan, visualType: 'illustrative_image' } },
+          kind: 'step',
+          leaseExpiresAt,
+          maxAttempts: config.maxAttempts,
+          nodeDefinitionId,
+          nodeInstanceId: nodeDefinitionId,
+          retryFeedback: '',
+          runId: RUN_ID,
+          stepPolicies: {
+            [nodeDefinitionId]: {
+              config,
+              maxAttempts: config.maxAttempts,
+              timeoutMs: config.timeoutMs,
+            },
+          },
+          stepPoliciesVersion: 1,
+          timeoutMs: config.timeoutMs,
+          userId: input.userId,
+          workerId: 'worker-1',
+          workflowId: definition.id,
+        },
+        registry,
+        services,
+        store,
+      });
+
+    if (scenario === 'stage failure') {
+      await expect(run(1)).resolves.toMatchObject({ status: 'failure-recorded' });
+      expect(recordResult).not.toHaveBeenCalled();
+      expect(checkpointStep).not.toHaveBeenCalled();
+      expect(parseStepFailure(recordFailure.mock.calls[0]?.[0].failure)).toMatchObject({
+        details: {
+          substages: expect.arrayContaining([
+            expect.objectContaining({ name: 'stage-assets', outcome: 'failed' }),
+          ]),
+        },
+      });
+      return;
+    }
+
+    await expect(run(1)).resolves.toMatchObject({
+      status: scenario === 'fresh' ? 'lease-lost' : 'checkpointed',
+    });
+    const output = checkpointStep.mock.calls[0]?.[0].output;
+    const asset = [...staged.keys()][0];
+    expect(staged.get(asset)).toEqual(bytes);
+    expect(output).toMatchObject({
+      assetOwners: [{ assetIds: [asset], nodeInstanceId: nodeDefinitionId }],
+      visual: { render: { asset: { id: asset }, kind: 'image' } },
+    });
+
+    if (scenario === 'legacy') {
+      expect(generateRaster).not.toHaveBeenCalled();
+      expect(recordResult).not.toHaveBeenCalled();
+      expect(stage).toHaveBeenCalledOnce();
+      return;
+    }
+
+    const providerOutput = recordResult.mock.calls[0]?.[0].output;
+    const payload = JSON.stringify(providerOutput);
+    expect(Buffer.byteLength(payload)).toBeLessThan(2_000);
+    expect(payload).not.toContain(base64);
+    expect(providerOutput).toMatchObject({
+      assetRef: {
+        id: asset,
+        byteSize: bytes.byteLength,
+        hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+        mediaType,
+      },
+      width: 64,
+      height: 64,
+    });
+    expect(stage.mock.invocationCallOrder[0]).toBeLessThan(
+      recordResult.mock.invocationCallOrder[0]
+    );
+    expect(recordResult.mock.calls[0]?.[0].aiUsage).toEqual([
+      expect.objectContaining({ ...usage, attemptNumber: 1 }),
+    ]);
+
+    // The workflow's step checkpoint was lost. The next worker only has the provider row.
+    await expect(run(2)).resolves.toMatchObject({ status: 'checkpointed' });
+    expect(checkpointStep.mock.calls[1]?.[0].output).toEqual(output);
+    expect(generateRaster).toHaveBeenCalledOnce();
+    expect(stage).toHaveBeenCalledOnce();
+    expect(recordResult).toHaveBeenCalledOnce();
   });
 
   test('moves invalid artifact correction to the next durable attempt with feedback', async () => {
@@ -475,8 +608,14 @@ describe('lesson visual workflows', () => {
       })),
       generateEmbeddedImage: vi
         .fn()
-        .mockResolvedValueOnce({ bytes: new Uint8Array([1]), mediaType: 'image/png' })
-        .mockResolvedValueOnce({ bytes: new Uint8Array([2]), mediaType: 'image/webp' }),
+        .mockResolvedValueOnce({
+          bytes: createCanvas(1, 1).toBuffer('image/png'),
+          mediaType: 'image/png',
+        })
+        .mockResolvedValueOnce({
+          bytes: createCanvas(1, 1).toBuffer('image/webp'),
+          mediaType: 'image/webp',
+        }),
       reviseArtifact,
     });
     const signal = new AbortController().signal;
