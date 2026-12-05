@@ -245,6 +245,9 @@ function resolvePlaybackBankPanel(
   };
   return {
     resolveScene,
+    markUnavailable: () => {
+      unavailable = true;
+    },
     get unavailable() {
       return unavailable;
     },
@@ -436,6 +439,8 @@ export const createProductionLessonPlaybackServices = (
       simpleDiagramsOnly: useVisualBank,
       bankFallbackForPassage,
       resolveBankScene: bankEvaluation?.resolveScene,
+      isBankUnavailable: () => Boolean(bankEvaluation?.unavailable),
+      onBankUnavailable: () => bankEvaluation?.markUnavailable(),
       allowedSceneTypes,
       ...(prepareStudios && {
         studioLanguage: readProjectLanguage(project.snapshot),

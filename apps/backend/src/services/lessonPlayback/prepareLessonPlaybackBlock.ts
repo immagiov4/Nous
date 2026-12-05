@@ -82,6 +82,8 @@ interface PrepareLessonPlaybackBlockInput {
   readonly simpleDiagramsOnly?: boolean;
   readonly bankFallbackForPassage?: (speech: string) => 'none' | 'simple_diagram' | undefined;
   readonly resolveBankScene?: (narration: string) => Promise<LessonScene | undefined>;
+  readonly isBankUnavailable?: () => boolean;
+  readonly onBankUnavailable?: () => void;
   readonly allowedSceneTypes?: readonly LessonSceneType[];
   readonly providerEffect?: WorkflowProviderEffectExecutor;
   readonly ttsModel?: string;
@@ -327,18 +329,22 @@ function keepsTextOnly(
 const prepareScene = async (
   input: PrepareLessonPlaybackBlockInput,
   onValidatedScene?: (scene: LessonScene) => void
-): Promise<{ scene?: LessonScene; textOnly?: true }> => {
+): Promise<{ scene?: LessonScene; textOnly?: true; bankUnavailable?: true }> => {
   const { block } = input;
   const bankScene = await input.resolveBankScene?.(block.speech);
   if (bankScene) return { scene: bankScene };
+  const withBankUnavailable = <T extends { scene?: LessonScene; textOnly?: true }>(result: T) =>
+    input.isBankUnavailable?.() ? { ...result, bankUnavailable: true as const } : result;
   if (keepsTextOnly(input, block.speech, { start: 0, end: block.speech.length }))
-    return { textOnly: true };
+    return withBankUnavailable({ textOnly: true });
   const formulas = getPlaybackFormulaMarkdown(block, input.lesson.sources);
   const scenes = existingScenes(input);
   if (!formulas && (scenes.length || hasNonSceneSourceVisual(input))) {
     // Motion events carry no scene id, so a block with several scenes shows them without motion.
     const [scene] = scenes;
-    return scene && scenes.length === 1 && !isAttachedImageAnnotation(scene) ? { scene } : {};
+    return withBankUnavailable(
+      scene && scenes.length === 1 && !isAttachedImageAnnotation(scene) ? { scene } : {}
+    );
   }
   const lessonMarkdown = playbackSceneMarkdown(input, formulas);
   // A prepared block must cover its complete speech, not silently inherit the lesson excerpt cut.
@@ -348,7 +354,7 @@ const prepareScene = async (
   if (targetLength > MAX_VISUAL_LESSON_CHARS) {
     throw new Error('Playback block speech exceeds the scene generation text limit.');
   }
-  return generateNarratedScene(input, lessonMarkdown, onValidatedScene);
+  return withBankUnavailable(await generateNarratedScene(input, lessonMarkdown, onValidatedScene));
 };
 
 /** Prepares one block's visual cues and audio; the caller owns its eventual asset reference. */
@@ -489,7 +495,7 @@ const prepareVisuals = async (
       void prepareMotion(scene).catch(() => {});
     };
     try {
-      const { scene, textOnly } = input.providerEffect
+      const { scene, textOnly, bankUnavailable } = input.providerEffect
         ? await input.providerEffect.run({
             key: 'scene',
             outputSchema: z.object({
@@ -497,10 +503,12 @@ const prepareVisuals = async (
               ...(input.supportsTextOnlyVisuals === false
                 ? {}
                 : { textOnly: z.literal(true).optional() }),
+              bankUnavailable: z.literal(true).optional(),
             }),
             operation: () => prepareScene(input, onValidatedScene),
           })
         : await prepareScene(input, onValidatedScene);
+      if (bankUnavailable) input.onBankUnavailable?.();
       const savedMotion = input.providerEffect
         ? await input.providerEffect.run({
             key: 'motion',
@@ -554,13 +562,15 @@ const sectionSceneRequest = (
 const prepareSectionVisual = async (
   input: PrepareLessonPlaybackBlockInput,
   section: PlaybackVisualSection
-): Promise<{ scene?: LessonScene }> => {
+): Promise<{ scene?: LessonScene; bankUnavailable?: true }> => {
   if (section.items) return generateSectionScene(input, section);
   const speech = input.block.speech.slice(section.range.start, section.range.end);
   const scene = await input.resolveBankScene?.(speech);
   if (scene) return { scene };
-  if (keepsTextOnly(input, speech, section.range)) return {};
-  return generateSectionScene(input, section);
+  const withBankUnavailable = (result: { scene?: LessonScene }) =>
+    input.isBankUnavailable?.() ? { ...result, bankUnavailable: true as const } : result;
+  if (keepsTextOnly(input, speech, section.range)) return withBankUnavailable({});
+  return withBankUnavailable(await generateSectionScene(input, section));
 };
 
 const generateSectionScene = async (
@@ -640,10 +650,14 @@ export const prepareLessonPlaybackVisuals = async (
     const result = input.providerEffect
       ? await input.providerEffect.run({
           key: `visual-section:${index}`,
-          outputSchema: z.object({ scene: LessonSceneSchema.optional() }),
+          outputSchema: z.object({
+            scene: LessonSceneSchema.optional(),
+            bankUnavailable: z.literal(true).optional(),
+          }),
           operation: () => prepareSectionVisual(input, section),
         })
       : await prepareSectionVisual(input, section);
+    if (result.bankUnavailable) input.onBankUnavailable?.();
     if (!result.scene) {
       if (section.items || input.supportsTextOnlyVisuals === false)
         throw new Error('A required visual section has no scene.');

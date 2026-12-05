@@ -1559,3 +1559,52 @@ test.each([
   expect(structured).toHaveBeenCalledOnce();
   expect(audio).toHaveBeenCalledOnce();
 });
+
+test('replaying a checkpointed text-only scene preserves transient bank unavailability', async () => {
+  const recorded = new Map<string, string>();
+  const providerEffect: WorkflowProviderEffectExecutor = {
+    run: async ({ key, outputSchema, operation }) => {
+      const existing = recorded.get(key);
+      if (existing) return outputSchema.parse(JSON.parse(existing));
+      const result = outputSchema.parse(JSON.parse(JSON.stringify(await operation())));
+      recorded.set(key, JSON.stringify(result));
+      return result;
+    },
+  };
+  let bankUnavailable = false;
+  const resolveBankScene = vi.fn(async () => {
+    bankUnavailable = true;
+    return undefined;
+  });
+  sceneGeneration.mockResolvedValueOnce({ kind: 'text' });
+
+  const firstUnavailable = vi.fn();
+  await prepareLessonPlaybackVisuals(
+    {
+      ...input(),
+      providerEffect,
+      resolveBankScene,
+      isBankUnavailable: () => bankUnavailable,
+      onBankUnavailable: firstUnavailable,
+    },
+    true
+  );
+  expect(resolveBankScene).toHaveBeenCalledOnce();
+  expect(firstUnavailable).toHaveBeenCalledOnce();
+
+  // Simulate crash-resume: fresh attempt replays the checkpointed scene without re-calling resolveBankScene.
+  bankUnavailable = false;
+  const resumedUnavailable = vi.fn();
+  await prepareLessonPlaybackVisuals(
+    {
+      ...input(),
+      providerEffect,
+      resolveBankScene,
+      isBankUnavailable: () => bankUnavailable,
+      onBankUnavailable: resumedUnavailable,
+    },
+    true
+  );
+  expect(resolveBankScene).toHaveBeenCalledOnce();
+  expect(resumedUnavailable).toHaveBeenCalledOnce();
+});
