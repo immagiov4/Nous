@@ -26,7 +26,10 @@ export type AnnotateBankPanel = (input: {
   provider: BankConfig['textProvider'];
   consumerRunId?: string;
   signal: AbortSignal;
-}) => ReturnType<typeof annotateCourseBankPanel>;
+}) => Promise<
+  | Awaited<ReturnType<typeof annotateCourseBankPanel>>
+  | { aligned: false; unavailable: true; scene?: never }
+>;
 
 export function createCourseBankConsumers(
   api: ReturnType<typeof createCourseVisualBankApi>,
@@ -121,7 +124,7 @@ export function createCourseBankConsumers(
         reason: 'alignment-unavailable',
         cause: toWorkflowErrorDiagnostic(error, { includeContent: false }),
       });
-      return { aligned: false };
+      return { aligned: false, unavailable: true };
     }
   };
   return { readLessonBank, annotateBankPanel };

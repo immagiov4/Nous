@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import {
   type LessonPlaybackBlock,
   type PlaybackContentBlock,
-  playbackSceneImageAssets,
   resolvePlaybackNarration,
 } from '@shared/playback/lessonPlayback';
 import { playbackVisualSections } from '@shared/playback/playbackVisualSections';
@@ -32,9 +31,6 @@ export async function readPlaybackBankState(options: {
     readLessonBank && !sourceImage && inspectBank ? await readLessonBank(input, project) : [];
   const bankPanels = approvedBankPanels(entries);
   const bankAssetIds = bankPanels.map(entry => entry.approved.asset.id);
-  const storedPanel = playbackSceneImageAssets(block.prepared).some(asset =>
-    bankAssetIds.includes(asset.id)
-  );
 
   const decisions = entries.some(
     entry => entry.status === 'dropped' && entry.luna?.verdict === 'drop'
@@ -68,7 +64,7 @@ export async function readPlaybackBankState(options: {
     refreshBankVisual:
       evaluatedBankSignature !== undefined &&
       evaluatedBankSignature !== previousSignature &&
-      (Boolean(previousSignature) || refreshFallback || (!storedPanel && bankPanels.length > 0)),
+      (Boolean(previousSignature) || refreshFallback || bankPanels.length > 0),
     bankFallbackForPassage: decisions.length
       ? (speech: string) => decisions.find(decision => decision.speech === speech)?.medium
       : undefined,

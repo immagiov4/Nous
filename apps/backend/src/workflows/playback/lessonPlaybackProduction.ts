@@ -214,7 +214,9 @@ function resolvePlaybackBankPanel(
     runId: string;
   }
 ) {
-  return async (narration: string) => {
+  let unavailable = false;
+  const resolveScene = async (narration: string) => {
+    let panelUnavailable = false;
     for (const entry of panels) {
       const result = await bank.annotateBankPanel({
         entry,
@@ -225,7 +227,10 @@ function resolvePlaybackBankPanel(
         provider: resolveLessonVisualModelConfig(target.models).artifact.provider,
         signal: target.signal,
       });
-      if (!result.scene) continue;
+      if (!result.scene) {
+        panelUnavailable ||= 'unavailable' in result;
+        continue;
+      }
       console.info('[course-visual-bank] Playback reused panel', {
         runId: target.runId,
         projectId: target.input.projectId,
@@ -235,7 +240,14 @@ function resolvePlaybackBankPanel(
       });
       return result.scene;
     }
+    unavailable ||= panelUnavailable;
     return undefined;
+  };
+  return {
+    resolveScene,
+    get unavailable() {
+      return unavailable;
+    },
   };
 }
 
@@ -247,6 +259,7 @@ async function prepareVisualOnly(
     preserveSavedAudio: boolean;
     bankAssetIds: string[];
     evaluatedBankSignature?: string;
+    bankEvaluation?: ReturnType<typeof resolvePlaybackBankPanel>;
     visualReady: (block: LessonPlaybackBlock) => boolean;
     nodeInstanceId: string;
   }
@@ -283,7 +296,12 @@ async function prepareVisualOnly(
     ...(imageAssetIds.length && { assetOwner: options.nodeInstanceId, imageAssetIds }),
     block: LessonPlaybackBlockSchema.parse({
       ...block,
-      prepared: { ...prepared, evaluatedBankSignature: options.evaluatedBankSignature },
+      prepared: {
+        ...prepared,
+        evaluatedBankSignature: options.bankEvaluation?.unavailable
+          ? undefined
+          : options.evaluatedBankSignature,
+      },
     }),
   };
 }
@@ -389,6 +407,17 @@ export const createProductionLessonPlaybackServices = (
           signal,
         })
       );
+    const bankEvaluation =
+      bank && bankPanels.length
+        ? resolvePlaybackBankPanel(bank, bankPanels, {
+            input,
+            blockId: block.id,
+            title: lesson.title,
+            models,
+            signal,
+            runId: execution.runId,
+          })
+        : undefined;
     const preparationInput: Parameters<typeof prepareLessonPlaybackVisuals>[0] = {
       diagnostics,
       stageAudio,
@@ -406,17 +435,7 @@ export const createProductionLessonPlaybackServices = (
       requireWhiteboardValue,
       simpleDiagramsOnly: useVisualBank,
       bankFallbackForPassage,
-      resolveBankScene:
-        bank && bankPanels.length
-          ? resolvePlaybackBankPanel(bank, bankPanels, {
-              input,
-              blockId: block.id,
-              title: lesson.title,
-              models,
-              signal,
-              runId: execution.runId,
-            })
-          : undefined,
+      resolveBankScene: bankEvaluation?.resolveScene,
       allowedSceneTypes,
       ...(prepareStudios && {
         studioLanguage: readProjectLanguage(project.snapshot),
@@ -460,6 +479,7 @@ export const createProductionLessonPlaybackServices = (
           preserveSavedAudio: phase === 'visual',
           bankAssetIds,
           evaluatedBankSignature,
+          bankEvaluation,
           visualReady,
           nodeInstanceId: execution.nodeInstanceId,
         })

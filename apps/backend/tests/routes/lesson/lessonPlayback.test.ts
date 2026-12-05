@@ -4,12 +4,17 @@ import request from 'supertest';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createApp } from '../../../src/index.js';
+import * as structuredGeneration from '../../../src/services/providers/structuredGeneration.js';
 import { ttsClient } from '../../../src/services/speech/ttsClient.js';
 import { createLessonPlaybackApi } from '../../../src/workflows/playback/lessonPlaybackApi.js';
 import { buildLessonPlaybackCommitPatch } from '../../../src/workflows/playback/lessonPlaybackPersistence.js';
 import { createProductionLessonPlaybackServices } from '../../../src/workflows/playback/lessonPlaybackProduction.js';
 import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
-import type { ReadLessonBank } from '../../../src/workflows/visuals/courseVisualBank/consumers.js';
+import {
+  createCourseBankConsumers,
+  type ReadLessonBank,
+} from '../../../src/workflows/visuals/courseVisualBank/consumers.js';
+import type { CourseVisualBank } from '../../../src/workflows/visuals/courseVisualBank/contracts.js';
 import {
   playbackProject,
   playbackSection,
@@ -113,6 +118,138 @@ const setup = (ready = false, owner = 'local-user', readLessonBank?: ReadLessonB
     observations,
   };
 };
+
+async function prepareBankVisual(
+  services: ReturnType<typeof createProductionLessonPlaybackServices>,
+  target: Parameters<typeof services.preparePlayback>[0]['input']
+) {
+  return services.preparePlayback(
+    {
+      input: target,
+      services,
+      config: { maxAttempts: 3, timeoutMs: 60000 },
+      execution: { runId: 'run-1', nodeInstanceId: 'prepare-visual' },
+      idempotencyKey: 'prepare-visual',
+      retryFeedback: '',
+      attemptNumber: 1,
+      providerEffect: { run: ({ operation }) => operation() },
+      signal: new AbortController().signal,
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    'visual',
+    true
+  );
+}
+
+test('retries playback preparation when the bank panel store recovers', async () => {
+  const asset = { id: 'c'.repeat(64), hash: 'd'.repeat(64), byteSize: 1, mediaType: 'image/png' };
+  const output: CourseVisualBank = {
+    courseId: 'project-1',
+    planRevision: 1,
+    atlasCleanup: [],
+    entries: [
+      {
+        lessonId: 'section-1',
+        briefId: 'first',
+        targetLanguage: 'Italiano',
+        route: 'generated',
+        fallbackRoute: 'none',
+        reason: 'One passage',
+        subjectEn: 'An example',
+        subjectTarget: 'Un esempio',
+        promptEn: 'Show an example',
+        gridLayout: '4x4',
+        status: 'ready',
+        approved: {
+          asset,
+          width: 640,
+          height: 480,
+          provenance: {
+            kind: 'generated',
+            provider: 'openai',
+            model: 'sunburst',
+            credit: 'AI illustration',
+          },
+        },
+      },
+    ],
+  };
+  const readActive = vi
+    .fn<Parameters<typeof createCourseBankConsumers>[1]['readActive']>()
+    .mockRejectedValueOnce(new Error('Asset store unavailable'))
+    .mockResolvedValue({ bytes: new Uint8Array([0]), mediaType: 'image/png' });
+  const bank = createCourseBankConsumers(
+    {
+      lookup: async () => ({ status: 'completed', runId: 'bank', output }),
+      start: vi.fn(),
+      read: vi.fn(),
+    },
+    { readActive },
+    { loadProject: async () => null }
+  );
+  const { app, section, createRun, projectReader } = setup(true, 'local-user', bank.readLessonBank);
+  const original = preparedPlayback(section);
+  const [first, ...otherBlocks] = original.blocks;
+  const textOnlyRanges = [{ start: 0, end: first.speech.length }];
+  section.playback = {
+    ...original,
+    blocks: [{ ...first, prepared: { motion: [], textOnlyRanges } }, ...otherBlocks],
+  };
+  const requestVisual = () =>
+    request(app)
+      .post(`${url}/blocks/${first.id}/prepare`)
+      .send({ lessonKey: original.lessonKey, voice: 'Kore', visualOnly: true });
+  const services = createProductionLessonPlaybackServices(
+    { adoptNodeAssets: vi.fn(), stage: vi.fn() },
+    projectReader,
+    bank
+  );
+  const save = async (call: number) => {
+    const result = await prepareBankVisual(services, createRun.mock.calls[call][0].input);
+    const patch = buildLessonPlaybackCommitPatch(
+      { snapshot: playbackProject(section), incarnationId: 'incarnation-1', revision: 1 },
+      result,
+      true
+    );
+    if (patch?.section?.playback) section.playback = patch.section.playback;
+    return result.block.prepared;
+  };
+  const provider = vi.spyOn(structuredGeneration, 'generateStructuredOutput').mockResolvedValue({
+    chosen: 1,
+    annotation: {
+      title: 'Esempio',
+      alt: 'Un esempio',
+      beats: [{ at: 'b1', region: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 } }],
+    },
+  });
+  try {
+    expect((await requestVisual()).status).toBe(202);
+    expect(await save(0)).toMatchObject({ textOnlyRanges });
+    expect((await requestVisual()).status).toBe(202);
+    await save(1);
+    const cached = await requestVisual();
+    expect(cached.status).toBe(200);
+    expect(cached.body.block.prepared.scene.geometryStudio.asset).toEqual(asset);
+    expect(readActive).toHaveBeenCalledTimes(2);
+  } finally {
+    provider.mockRestore();
+  }
+});
 
 test.each([
   { visualOnly: true, localized: true, unrelatedPanel: false },
@@ -221,37 +358,7 @@ test.each([
     { readLessonBank, annotateBankPanel: vi.fn(async () => ({ aligned: false })) }
   );
   const target = createRun.mock.calls[0][0].input;
-  const result = await services.preparePlayback(
-    {
-      input: target,
-      services,
-      config: { maxAttempts: 3, timeoutMs: 60000 },
-      execution: { runId: 'run-1', nodeInstanceId: 'prepare-visual' },
-      idempotencyKey: 'prepare-visual',
-      retryFeedback: '',
-      attemptNumber: 1,
-      providerEffect: { run: ({ operation }) => operation() },
-      signal: new AbortController().signal,
-    },
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    'visual',
-    true
-  );
+  const result = await prepareBankVisual(services, target);
   expect(result.block.prepared?.scene).toBeUndefined();
   expect(result.block.prepared?.textOnlyRanges).toEqual([{ start: 0, end: first.speech.length }]);
   expect(result.block.audio).toEqual(first.audio);

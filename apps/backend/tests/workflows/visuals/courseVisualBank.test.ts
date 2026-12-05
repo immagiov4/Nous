@@ -1,9 +1,19 @@
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { expect, test, vi } from 'vitest';
 import { buildProjectAssetDescriptor } from '../../../src/projects/assets/projectAsset.js';
-import type { WorkflowProviderEffectExecutor } from '../../../src/workflows/shared/types.js';
+import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
+import type {
+  WorkflowProviderEffectExecutor,
+  WorkflowRun,
+} from '../../../src/workflows/shared/types.js';
+import { createCourseVisualBankApi } from '../../../src/workflows/visuals/courseVisualBank/api.js';
+import { lunaPassageDecision } from '../../../src/workflows/visuals/courseVisualBank/consumers.js';
 import type { CourseVisualBankServices } from '../../../src/workflows/visuals/courseVisualBank/services.js';
-import { createCourseVisualBankSteps } from '../../../src/workflows/visuals/courseVisualBank/workflow.js';
+import {
+  COURSE_VISUAL_BANK_WORKFLOW_ID,
+  createCourseVisualBankSteps,
+  createCourseVisualBankWorkflow,
+} from '../../../src/workflows/visuals/courseVisualBank/workflow.js';
 
 const defaults = {
   maxAttempts: 3,
@@ -43,6 +53,87 @@ ctx.fillRect(0, 0, 40, 40);
 ctx.fillStyle = '#0000ff';
 ctx.fillRect(40, 0, 40, 40);
 const bytes = canvas.toBuffer('image/png');
+
+test('replaces an Italian v1 bank with a localized bank and then reuses that bank', async () => {
+  const registry = createWorkflowRegistry();
+  const { current, previous: legacy } = registry.register({
+    current: createCourseVisualBankWorkflow(defaults),
+    previous: createCourseVisualBankWorkflow(defaults, false),
+  });
+  if (!legacy) throw new Error('Expected the registered legacy bank.');
+  const requestKey = JSON.stringify([input.projectId, input.courseId, input.planRevision]);
+  const entry = {
+    ...generated,
+    lessonId: '0',
+    briefId: '["0",0]',
+    targetLanguage: input.targetLanguage,
+    subjectEn: 'Water condensation',
+    status: 'dropped',
+    luna: {
+      verdict: 'drop',
+      suggestedMedium: 'none',
+      reason: 'Inaccurate',
+      reasonCode: 'accuracy',
+      bleedDetected: false,
+    },
+  };
+  const output = {
+    courseId: input.courseId,
+    planRevision: input.planRevision,
+    atlasCleanup: [],
+    entries: [entry],
+  };
+  const legacyRun: WorkflowRun = {
+    id: 'legacy',
+    definitionHash: legacy.definitionHash,
+    definitionHashVersion: legacy.definitionHashVersion,
+    requestKey,
+    input,
+    output: legacy.outputSchema.parse(output),
+    workflowId: COURSE_VISUAL_BANK_WORKFLOW_ID,
+    projectId: input.projectId,
+    userId: input.userId,
+    createdAt: '2026-12-01',
+    updatedAt: '2026-12-01',
+    resolvedConfig: defaults,
+    status: 'completed',
+    cancellationRequested: false,
+    cleanupStatus: 'not-required',
+    stepPolicies: {},
+    stepPoliciesVersion: 1,
+  };
+  const runs = new Map([[requestKey, legacyRun]]);
+  const createRun = vi.fn<Parameters<typeof createCourseVisualBankApi>[1]['createRun']>(
+    async run => {
+      const saved: WorkflowRun = {
+        ...legacyRun,
+        ...run,
+        output: current.outputSchema.parse({
+          ...output,
+          entries: [{ ...entry, subjectTarget: "condensazione dell'acqua" }],
+        }),
+      };
+      runs.set(run.requestKey, saved);
+      return { created: true, run: saved };
+    }
+  );
+  const api = createCourseVisualBankApi(registry, {
+    createRun,
+    getRunByRequestKey: async key => runs.get(key.requestKey) ?? null,
+  });
+
+  await expect(api.read(input)).resolves.toBeNull();
+  const replacement = await api.start(input);
+  expect(replacement.created).toBe(true);
+  expect(replacement.run.definitionHash).toBe(current.definitionHash);
+  const bank = await api.read(input);
+  expect(lunaPassageDecision(bank?.entries ?? [], ["La condensazione dell'acqua."])).toEqual({
+    briefId: entry.briefId,
+    medium: 'none',
+  });
+  await expect(api.start(input)).resolves.toEqual({ created: false, run: replacement.run });
+  expect(createRun).toHaveBeenCalledOnce();
+});
 
 function fixture() {
   const effects = new Map<string, unknown>();

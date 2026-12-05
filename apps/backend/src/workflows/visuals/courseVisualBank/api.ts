@@ -15,22 +15,40 @@ import {
 } from './contracts.js';
 import { COURSE_VISUAL_BANK_WORKFLOW_ID, DEFAULT_ATLAS_IMAGE_MODEL } from './workflow.js';
 
-type Identity = Pick<BankTarget, 'courseId' | 'planRevision' | 'projectId' | 'userId'>;
-const requestKey = ({ projectId, courseId, planRevision }: Identity) =>
-  JSON.stringify([projectId, courseId, planRevision]);
+type Identity = Pick<
+  BankTarget,
+  'courseId' | 'planRevision' | 'projectId' | 'targetLanguage' | 'userId'
+>;
 
 export function createCourseVisualBankApi(
   registry: WorkflowRegistry,
   store: Pick<PostgresWorkflowStore, 'createRun' | 'getRunByRequestKey'>
 ) {
-  const lookup = (target: Identity) =>
+  const lookupRun = (target: Identity, key: string) =>
     store.getRunByRequestKey({
-      requestKey: requestKey(target),
+      requestKey: key,
       userId: target.userId,
       workflowId: COURSE_VISUAL_BANK_WORKFLOW_ID,
     });
+  const lookup = async (target: Identity) => {
+    const identity = [target.projectId, target.courseId, target.planRevision];
+    const key = JSON.stringify(identity);
+    const run = await lookupRun(target, key);
+    const english = /^(?:english|en(?:-[a-z0-9]+)*)$/iu.test(target.targetLanguage.trim());
+    if (
+      run?.status !== 'completed' ||
+      english ||
+      registry.resolve(COURSE_VISUAL_BANK_WORKFLOW_ID, run.definitionHash)?.compatibilityId !==
+        'course-visual-bank-v1'
+    )
+      return { key, run };
+
+    // The historical run owns its request key and cannot supply localized passage subjects.
+    const localizedKey = JSON.stringify([...identity, 'localized-subjects']);
+    return { key: localizedKey, run: await lookupRun(target, localizedKey) };
+  };
   const inspect = async (target: Identity) => {
-    const run = await lookup(target);
+    const { run } = await lookup(target);
     return {
       status: run?.status ?? 'missing',
       runId: run?.id,
@@ -40,11 +58,10 @@ export function createCourseVisualBankApi(
   return {
     async start(input: BankInput, modelProfileId?: string) {
       const plan = BankInputSchema.parse(input);
-      const existing = await lookup(plan);
+      const { key, run: existing } = await lookup(plan);
       if (existing) return { created: false, run: existing };
       const models = await getResolvedModelConfigForUser({ modelProfileId });
       const image = resolveImageModelConfig(models);
-      const key = requestKey(plan);
       return startWorkflowRun({
         configOverride: {
           textProvider: resolveAiProviderForSlot(models, 'scene'),
