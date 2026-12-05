@@ -6,6 +6,7 @@ import {
   toWorkflowErrorDiagnostic,
   type WorkflowErrorDiagnostic,
 } from '../../apps/backend/src/workflows/diagnostics/workflowErrorDiagnostics.js';
+import { MODEL_EXCHANGE_PROVIDERS } from '../../apps/backend/src/workflows/shared/modelExchanges.js';
 import { reviewRecordedTrace } from './xray-reviewer.js';
 
 const text = z.string().regex(/\S/);
@@ -45,7 +46,7 @@ const WorkflowIdentitySchema = z.strictObject({
   attemptNumber: z.number().int().nonnegative(),
 });
 const ExchangeSchema = z.looseObject({
-  provider: z.enum(['codex', 'openrouter']),
+  provider: z.enum(MODEL_EXCHANGE_PROVIDERS),
   model: text,
   serviceTier: text,
   request: z.unknown(),

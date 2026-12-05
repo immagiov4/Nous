@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { runWithWorkflowAttemptMetering } from '../../../src/workflows/diagnostics/workflowAiMetering.js';
 import { toWorkflowErrorDiagnostic } from '../../../src/workflows/diagnostics/workflowErrorDiagnostics.js';
+import {
+  type ModelExchange,
+  withModelExchanges,
+} from '../../../src/workflows/shared/modelExchanges.js';
 
 const modelConfigMocks = vi.hoisted(() => ({
   getResolvedGlobalModelConfig: vi.fn(),
@@ -158,18 +162,20 @@ describe('ImageClient', () => {
     process.env.OPENAI_API_KEY = key;
     const fetchMock = vi.fn(async () => Response.json({}, { status: 500 }));
     vi.stubGlobal('fetch', fetchMock);
-    const diagnostic = await imageClient
-      .generateImage({
+    const exchanges: ModelExchange[] = [];
+    const diagnostic = await withModelExchanges(exchanges, () =>
+      imageClient.generateImage({
         provider: 'openai',
         model: 'gpt-image-2.6-flare',
         prompt: 'A diagram',
       })
-      .then(
-        () => null,
-        (error: unknown) => toWorkflowErrorDiagnostic(error)
-      );
+    ).then(
+      () => null,
+      (error: unknown) => toWorkflowErrorDiagnostic(error)
+    );
     expect(diagnostic).toMatchObject({ code, type: 'OpenAIImageConfigurationError' });
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(exchanges).toMatchObject([{ status: 'failed', error: 'OpenAIImageConfigurationError' }]);
   });
 
   test.each([
@@ -190,15 +196,19 @@ describe('ImageClient', () => {
     vi.stubGlobal('fetch', fetchMock);
     const record = vi.fn(async (_usage: unknown) => undefined);
     const caller = new AbortController();
+    const exchanges: ModelExchange[] = [];
     const result = await runWithWorkflowAttemptMetering(
       { attemptNumber: 1, nodeInstanceId: 'root/image', record, runId: 'run-image' },
       () =>
-        imageClient.generateImage({
-          provider: 'openai',
-          model: 'gpt-image-2.6-sunburst',
-          prompt: 'A diagram',
-          signal: caller.signal,
-        })
+        withModelExchanges(exchanges, () =>
+          imageClient.generateImage({
+            provider: 'openai',
+            model: 'gpt-image-2.6-sunburst',
+            prompt: 'A diagram',
+            openAIOptions: { size: '1536x1024', quality: 'high' },
+            signal: caller.signal,
+          })
+        )
     );
     expect(result).toMatchObject({
       bytes: new TextEncoder().encode('fake-image'),
@@ -225,6 +235,20 @@ describe('ImageClient', () => {
     );
     if (cost === undefined) expect(record.mock.calls[0][0]).not.toHaveProperty('providerCost');
     else expect(record.mock.calls[0][0]).toHaveProperty('providerCost', cost);
+    expect(exchanges).toHaveLength(1);
+    expect(exchanges[0]).toMatchObject({
+      provider: 'openai',
+      model: 'gpt-image-2.6-sunburst',
+      request: { prompt: 'A diagram', size: '1536x1024', quality: 'high' },
+      workflow: { runId: 'run-image', nodeInstanceId: 'root/image', attemptNumber: 1 },
+      status: 'completed',
+      usage: {
+        inputTokens: 11,
+        outputTokens: 7,
+        ...(cost === undefined ? {} : { providerCost: cost }),
+      },
+    });
+    expect(JSON.stringify(exchanges)).not.toMatch(/b64_json|ZmFrZS1pbWFnZQ==|test-openai-key/);
   });
 
   test('uses the authenticated Codex image capability without an API fetch', async () => {

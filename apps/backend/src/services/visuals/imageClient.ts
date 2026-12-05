@@ -2,9 +2,11 @@ import type { ModelProfile } from '@shared/account/modelProfiles';
 import { getResolvedGlobalModelConfig } from '../../config/modelConfig.js';
 import { isRecord } from '../../utils/validation.js';
 import {
+  currentWorkflowAttempt,
   recordWorkflowAiUsage,
   type WorkflowAiUsage,
 } from '../../workflows/diagnostics/workflowAiMetering.js';
+import { startModelExchange } from '../../workflows/shared/modelExchanges.js';
 import { generateCodexAppServerImage } from '../providers/codexAppServer.js';
 import {
   getOpenRouterJsonHeaders,
@@ -60,7 +62,7 @@ const normalizeImageMediaType = (value: unknown): GeneratedImageMediaType | null
     ? (value as GeneratedImageMediaType)
     : null;
 
-const usageNumber = (usage: Record<string, unknown> | null, ...names: string[]) => {
+const usageNumber = (usage: Record<string, unknown> | undefined, ...names: string[]) => {
   const value = names.map(name => usage?.[name]).find(candidate => candidate !== undefined);
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 };
@@ -68,7 +70,7 @@ const usageNumber = (usage: Record<string, unknown> | null, ...names: string[]) 
 const normalizeImageUsage = (
   provider: 'openrouter' | 'openai',
   model: string,
-  usage: Record<string, unknown> | null
+  usage: Record<string, unknown> | undefined
 ): WorkflowAiUsage => {
   const inputTokens = usageNumber(usage, 'input_tokens', 'prompt_tokens');
   const outputTokens = usageNumber(usage, 'output_tokens', 'completion_tokens');
@@ -193,6 +195,39 @@ class ImageClient {
     if (!model) {
       throw new Error('Il modello immagini non è configurato.');
     }
+    if (requestedProvider === 'openrouter') {
+      return this.generateHttpImage(model, request, requestedProvider);
+    }
+
+    const capture = startModelExchange(() => ({
+      provider: 'openai',
+      model,
+      serviceTier: 'default',
+      workflow: currentWorkflowAttempt(),
+      request: {
+        prompt: request.prompt,
+        quality: request.openAIOptions?.quality,
+        size: request.openAIOptions?.size,
+      },
+    }));
+    try {
+      const result = await this.generateHttpImage(model, request, requestedProvider);
+      if (capture) {
+        capture.exchange.usage = normalizeImageUsage(requestedProvider, model, result.usage);
+        capture.finish('completed');
+      }
+      return result;
+    } catch (error) {
+      capture?.finish('failed', error);
+      throw error;
+    }
+  }
+
+  private async generateHttpImage(
+    model: string,
+    request: GenerateImageRequest,
+    requestedProvider: 'openai' | 'openrouter'
+  ): Promise<GeneratedImageResult> {
     const directOpenAI = requestedProvider === 'openai';
     const response = await (directOpenAI
       ? requestOpenAIImage(model, request)
@@ -232,14 +267,14 @@ class ImageClient {
       throw new Error('Il servizio immagini non ha restituito un risultato valido.');
     }
 
-    const usage = isRecord(payloadRecord?.usage) ? payloadRecord.usage : null;
+    const usage = isRecord(payloadRecord?.usage) ? payloadRecord.usage : undefined;
     await recordWorkflowAiUsage(normalizeImageUsage(requestedProvider, model, usage));
 
     return {
       bytes: new Uint8Array(Buffer.from(imageBase64, 'base64')),
       generationId: generationId || undefined,
       mediaType,
-      usage: usage ?? undefined,
+      usage,
     };
   }
 }

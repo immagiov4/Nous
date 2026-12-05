@@ -92,11 +92,6 @@
       "count": 1
     }
   },
-  "apps/backend/src/services/visuals/imageClient.ts": {
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "apps/backend/src/services/lesson-generation/lessonGenerationPreparation.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
