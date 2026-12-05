@@ -161,6 +161,13 @@ import {
 import { snapshotProfiledLiveModels } from '../shared/profiledWorkflowModels.js';
 import { schemasMatch } from '../shared/schemaFingerprint.js';
 import { reconcileUnavailableWorkflowDefinitions } from '../shared/workflowDefinitionReconciler.js';
+import { createCourseVisualBankApi } from '../visuals/courseVisualBank/api.js';
+import { courseVisualBankProviders } from '../visuals/courseVisualBank/providers.js';
+import type { BankDiagnostic } from '../visuals/courseVisualBank/services.js';
+import {
+  createCourseVisualBankWorkflow,
+  DEFAULT_ATLAS_IMAGE_MODEL,
+} from '../visuals/courseVisualBank/workflow.js';
 import {
   createLessonVisualRetryStarter,
   type LessonVisualRetryStarter,
@@ -195,7 +202,7 @@ const DEFAULT_WORKFLOW_POLL_INTERVAL_MS = 1_000;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 33;
+export const WORKFLOW_SET_VERSION = 34;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -238,6 +245,7 @@ export interface WorkflowRuntimeComposition {
   readonly api: WorkflowRuntimeApi;
   readonly artifactDraftApi: ArtifactDraftApi;
   readonly courseGenerationApi: CourseGenerationApi;
+  readonly courseVisualBank?: ReturnType<typeof createCourseVisualBankApi>;
   readonly courseInterviewApi: CourseInterviewApi;
   readonly lessonGenerationApi: LessonGenerationApi;
   readonly lessonPlaybackApi: LessonPlaybackApi;
@@ -953,6 +961,14 @@ export const createProductionRegistry = (
     current: createRecordingAlignmentWorkflow(playbackExecutionDefaults),
     previous: [createRecordingAlignmentWorkflow(playbackExecutionDefaults, false)],
   });
+  registry.register({
+    current: createCourseVisualBankWorkflow({
+      maxAttempts: VISUAL_WORKFLOW_MAX_ATTEMPTS,
+      timeoutMs: VISUAL_WORKFLOW_TIMEOUT_MS,
+      imageModel: DEFAULT_ATLAS_IMAGE_MODEL,
+      textProvider: 'openrouter',
+    }),
+  });
   return registry;
 };
 
@@ -1001,6 +1017,10 @@ const createProductionWorker = (
       runStore: store,
     }),
     ...createProductionCourseGenerationServices(store),
+    ...courseVisualBankProviders,
+    ...store.courseVisualBankPersistence,
+    stageCrop: store.projectAssets.stage.bind(store.projectAssets),
+    observe: (event: BankDiagnostic) => console.info('[course-visual-bank]', event),
     ...createProductionLessonGenerationServices(store),
     ...createProductionLessonPlaybackServices(store.projectAssets),
     queueVisualPreparation: createLessonPlaybackVisualStarter({
@@ -1121,6 +1141,9 @@ export const createWorkflowRuntimeComposition = (
             runStore: productionStore,
           })
         : unavailableArtifactDraftApi),
+    ...(productionStore
+      ? { courseVisualBank: createCourseVisualBankApi(registry, productionStore) }
+      : {}),
     courseGenerationApi:
       options.courseGenerationApi ??
       (productionStore

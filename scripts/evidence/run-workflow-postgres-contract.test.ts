@@ -25,6 +25,7 @@ const STORE_CONTRACT_FILES = [
   'apps/backend/tests/workflows/course/diagnostic/courseDiagnostic.integration.test.ts',
   'apps/backend/tests/workflows/course/generation/researchSourceRouting.integration.test.ts',
   'apps/backend/tests/workflows/playback/lessonPlaybackObservations.integration.test.ts',
+  'apps/backend/tests/workflows/visuals/courseVisualBank.integration.test.ts',
 ];
 
 describe('workflow PostgreSQL contract runner', () => {

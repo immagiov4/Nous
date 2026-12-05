@@ -54,14 +54,18 @@ test('preserves the exact current and historical registry from ed0512d', () => {
       if (!definition) throw new Error(`Unresolvable definition: ${boundary.workflowId}`);
       return definition;
     });
-  const precedingDeployments = candidateDeployments.map(deployment => ({
-    current: preceding.current.find(
-      boundary => boundary.workflowId === deployment.current.workflowId
-    ),
-    supportedDefinitions: deployment.supportedDefinitions.filter(
-      boundary => !promotions.has(boundary.definitionHash)
-    ),
-  }));
+  const precedingDeployments = candidateDeployments
+    .filter(({ current }) =>
+      preceding.current.some(boundary => boundary.workflowId === current.workflowId)
+    )
+    .map(deployment => ({
+      current: preceding.current.find(
+        boundary => boundary.workflowId === deployment.current.workflowId
+      ),
+      supportedDefinitions: deployment.supportedDefinitions.filter(
+        boundary => !promotions.has(boundary.definitionHash)
+      ),
+    }));
   expect(sha256(precedingDeployments)).toBe(
     '23001a7ed7b95eaea987bdea233f9a2c4b83da6a95f8f5253cf12f57c24bbb5c'
   );

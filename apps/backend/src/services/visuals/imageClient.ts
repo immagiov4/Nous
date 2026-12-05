@@ -19,6 +19,7 @@ type GeneratedImageMediaType = 'image/jpeg' | 'image/png' | 'image/webp';
 interface GenerateImageRequest {
   model?: string;
   prompt: string;
+  openAIOptions?: { quality: 'high'; size: '1536x1024' };
   provider?: ModelProfile['image']['provider'];
   signal?: AbortSignal;
 }
@@ -90,16 +91,21 @@ class OpenAIImageConfigurationError extends Error {
   }
 }
 
+export const openAIImageAvailability = (): 'enabled' | 'disabled' | 'missing-key' => {
+  if (process.env.OPENAI_IMAGE_ENABLED !== 'true') return 'disabled';
+  return process.env.OPENAI_API_KEY?.trim() ? 'enabled' : 'missing-key';
+};
+
 const getOpenAIImageApiKey = (): string => {
-  if (process.env.OPENAI_IMAGE_ENABLED !== 'true') {
-    throw new OpenAIImageConfigurationError('OPENAI_IMAGE_DISABLED');
-  }
+  const availability = openAIImageAvailability();
+  if (availability === 'disabled') throw new OpenAIImageConfigurationError('OPENAI_IMAGE_DISABLED');
   const key = process.env.OPENAI_API_KEY?.trim();
   if (!key) throw new OpenAIImageConfigurationError('OPENAI_IMAGE_MISSING_KEY');
   return key;
 };
 
-const requestOpenAIImage = (model: string, prompt: string, signal?: AbortSignal) => {
+const requestOpenAIImage = (model: string, request: GenerateImageRequest) => {
+  const { prompt, signal, openAIOptions } = request;
   const timeout = AbortSignal.timeout(IMAGE_GENERATION_TIMEOUT_MS);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   requestSignal.throwIfAborted();
@@ -110,7 +116,7 @@ const requestOpenAIImage = (model: string, prompt: string, signal?: AbortSignal)
       Authorization: `Bearer ${getOpenAIImageApiKey()}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ model, prompt, output_format: 'png' }),
+    body: JSON.stringify({ model, prompt, output_format: 'png', ...openAIOptions }),
   });
 };
 
@@ -189,7 +195,7 @@ class ImageClient {
     }
     const directOpenAI = requestedProvider === 'openai';
     const response = await (directOpenAI
-      ? requestOpenAIImage(model, request.prompt, request.signal)
+      ? requestOpenAIImage(model, request)
       : requestOpenRouterImage(model, request.prompt, request.signal));
     const generationId = response.headers.get(directOpenAI ? 'x-request-id' : 'x-generation-id');
 

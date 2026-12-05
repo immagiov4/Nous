@@ -24,6 +24,7 @@ import type { WorkflowRuntimeStore } from '../runtime/workflowRuntimeWorker.js';
 import { canonicalJson } from '../shared/schemaFingerprint.js';
 import type { JsonValue, WorkflowRun, WorkflowStepPolicies } from '../shared/types.js';
 import { PostgresWorkflowDefinitionReconciliationStore } from '../shared/workflowDefinitionReconciler.js';
+import { createCourseVisualBankPersistence } from '../visuals/courseVisualBank/persistence.js';
 import { PostgresLessonVisualPersistence } from '../visuals/lessonVisualPersistence.js';
 import type { WorkflowStartMaterialization } from './materialization.js';
 import { PostgresDiagnosticSnapshotStore } from './postgresDiagnosticSnapshotStore.js';
@@ -390,6 +391,7 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
   private workerQueryCount = 0;
   readonly cancellation: PostgresWorkflowCancellationStore;
   readonly courseGenerationPersistence: PostgresCourseGenerationPersistence;
+  readonly courseVisualBankPersistence: ReturnType<typeof createCourseVisualBankPersistence>;
   readonly definitionReconciliation: PostgresWorkflowDefinitionReconciliationStore;
   readonly lessonGenerationPersistence: PostgresLessonGenerationPersistence;
   readonly lessonVisualPersistence: PostgresLessonVisualPersistence;
@@ -446,6 +448,10 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
     this.projectAssetDeletions = new PostgresProjectAssetDeletionQueue(this.sql);
     this.projectSourceDeletions = new PostgresProjectSourceDeletionQueue(this.sql);
     this.projectAssets = new PostgresProjectAssetStore(this.sql, projectAssetStorage);
+    this.courseVisualBankPersistence = createCourseVisualBankPersistence(
+      this.sql,
+      this.projectAssets
+    );
     this.providerEffects = createPostgresWorkflowProviderEffectStore(this.sql);
     this.lessonGenerationPersistence = new PostgresLessonGenerationPersistence({
       assets: this.projectAssets,

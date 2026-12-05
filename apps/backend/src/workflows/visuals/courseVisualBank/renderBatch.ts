@@ -1,0 +1,259 @@
+import { loadImage } from '@napi-rs/canvas';
+import { AI_ILLUSTRATION_CREDIT } from '@shared/lesson/imageProvenance';
+import * as z from 'zod';
+
+import { atlasPrompt, cropRectangle, encodeAtlasCrop } from './atlas.js';
+import {
+  AtlasReceiptSchema,
+  type BankEntry,
+  type BatchInputSchema,
+  type BatchResultSchema,
+  LunaVerdictSchema,
+  type PendingAtlasBrief,
+} from './contracts.js';
+import {
+  atlasHash,
+  type BankContext,
+  lunaVisualModel,
+  requireProviderEffect,
+  retryBankFailure,
+  stageBankCrop,
+} from './services.js';
+
+const atlasEffectSchema = z.union([
+  AtlasReceiptSchema,
+  z.object({ unavailable: z.enum(['image-disabled', 'image-missing-key']) }),
+]);
+
+type BatchContext = BankContext<z.infer<typeof BatchInputSchema>>;
+
+function batchDiagnostics(context: BatchContext) {
+  const { batch, target } = context.input;
+  return {
+    batchId: batch.batchId,
+    courseId: target.courseId,
+    gridLayout: batch.gridLayout,
+    route: 'generated' as const,
+    runId: context.execution.runId,
+  };
+}
+
+async function obtainAtlas(context: BatchContext) {
+  const { config, services, signal, input } = context;
+  const { batch, target } = input;
+  const base = batchDiagnostics(context);
+  const scope = { runId: base.runId, batchId: base.batchId };
+  const startedAt = performance.now();
+  let calledProvider = false;
+  let providerReportedCost = false;
+  const receipt = await requireProviderEffect(context).run({
+    key: 'generate-atlas',
+    outputSchema: atlasEffectSchema,
+    operation: async () => {
+      const staged = await services.readAtlasReceipt(scope);
+      if (staged !== undefined) return AtlasReceiptSchema.parse(staged);
+      const availability = services.imageAvailability();
+      if (availability !== 'enabled') {
+        return {
+          unavailable: availability === 'disabled' ? 'image-disabled' : 'image-missing-key',
+        } as const;
+      }
+      signal.throwIfAborted();
+      calledProvider = true;
+      const image = await services.generateAtlas({
+        model: config.imageModel,
+        prompt: atlasPrompt(batch, target.targetLanguage),
+        signal,
+      });
+      providerReportedCost = typeof image.usage?.cost === 'number';
+      const { width, height } = await loadImage(Buffer.from(image.bytes));
+      signal.throwIfAborted();
+      return services.stageAtlas({
+        ...scope,
+        bytes: image.bytes,
+        receipt: AtlasReceiptSchema.parse({
+          assetRef: JSON.stringify([scope.runId, scope.batchId]),
+          sha256: atlasHash(image.bytes),
+          mediaType: image.mediaType,
+          width,
+          height,
+        }),
+      });
+    },
+  });
+  if ('unavailable' in receipt) {
+    services.observe({
+      ...base,
+      event: 'atlas-skipped',
+      cleanup: 'none',
+      reason: receipt.unavailable,
+    });
+    return receipt;
+  }
+  const reused = !calledProvider;
+  const providerCostSource = providerReportedCost ? 'provider-reported' : 'unavailable';
+  services.observe({
+    ...base,
+    event: 'atlas-staged',
+    cleanup: 'pending',
+    reused,
+    requestedModel: config.imageModel,
+    resolvedModel: config.imageModel,
+    durationMs: performance.now() - startedAt,
+    costProvenance: reused ? 'reused' : providerCostSource,
+  });
+  const bytes = await services.readAtlasBytes({ ...scope, receipt });
+  if (atlasHash(bytes) !== receipt.sha256) throw new Error('Staged atlas checksum mismatch.');
+  signal.throwIfAborted();
+  const atlas = await loadImage(Buffer.from(bytes));
+  if (atlas.width !== receipt.width || atlas.height !== receipt.height) {
+    throw new Error('Staged atlas dimensions do not match its receipt.');
+  }
+  return { atlas };
+}
+
+async function reviewPanel(
+  context: BatchContext,
+  atlas: Awaited<ReturnType<typeof loadImage>>,
+  brief: PendingAtlasBrief,
+  panelIndex: number
+): Promise<BankEntry> {
+  const { config, input, services, signal } = context;
+  const startedAt = performance.now();
+  const cropRect = cropRectangle(atlas, input.batch.gridLayout, panelIndex);
+  const diagnostic = {
+    ...batchDiagnostics(context),
+    briefId: brief.briefId,
+    panelIndex,
+    cropRect,
+    requestedModel: lunaVisualModel(config.textProvider).model,
+    resolvedModel: lunaVisualModel(config.textProvider).model,
+  };
+  try {
+    signal.throwIfAborted();
+    const crop = await encodeAtlasCrop(atlas, cropRect);
+    let calledProvider = false;
+    const luna = await requireProviderEffect(context).run({
+      key: `review:${panelIndex}`,
+      outputSchema: LunaVerdictSchema,
+      operation: async () => {
+        calledProvider = true;
+        return LunaVerdictSchema.parse(
+          await services.review({
+            crop,
+            brief,
+            panelIndex,
+            provider: config.textProvider,
+            targetLanguage: brief.targetLanguage,
+            signal,
+          })
+        );
+      },
+    });
+    services.observe({
+      ...diagnostic,
+      event: 'panel-reviewed',
+      durationMs: performance.now() - startedAt,
+      costProvenance: calledProvider ? 'workflow-ai-usage' : 'reused',
+      verdict: luna.verdict,
+      reason: luna.reasonCode,
+    });
+    if (luna.verdict === 'drop') {
+      return { ...brief, status: 'dropped', luna, fallbackRoute: luna.suggestedMedium };
+    }
+    const asset = await stageBankCrop(context, input.target, brief.briefId, crop);
+    return {
+      ...brief,
+      status: 'ready',
+      luna,
+      approved: {
+        asset,
+        width: crop.width,
+        height: crop.height,
+        provenance: {
+          kind: 'generated',
+          provider: 'openai',
+          model: config.imageModel,
+          atlasId: JSON.stringify([context.execution.runId, input.batch.batchId]),
+          panelIndex,
+          credit: AI_ILLUSTRATION_CREDIT,
+        },
+      },
+    };
+  } catch (error) {
+    services.observe({
+      ...diagnostic,
+      event: 'panel-failed',
+      reason: signal.aborted ? 'interrupted' : 'panel-failed',
+      durationMs: performance.now() - startedAt,
+    });
+    if (signal.aborted || context.attemptNumber < config.maxAttempts)
+      retryBankFailure(error, signal, 'course_visual_atlas_failed');
+    return { ...brief, status: 'failed', fallbackReason: 'panel-failed' };
+  }
+}
+
+export async function renderBatch(
+  context: BatchContext
+): Promise<z.infer<typeof BatchResultSchema>> {
+  const { input, services, signal, config, execution } = context;
+  const { batch } = input;
+  const base = batchDiagnostics(context);
+  const startedAt = performance.now();
+  services.observe({
+    ...base,
+    event: 'atlas-started',
+    cleanup: 'pending',
+    requestedModel: config.imageModel,
+  });
+  try {
+    const staged = await obtainAtlas(context);
+    const entries: BankEntry[] = [];
+    if ('unavailable' in staged) {
+      return {
+        batchId: batch.batchId,
+        owners: [],
+        entries: batch.briefs.map(brief => ({
+          ...brief,
+          status: 'dropped',
+          fallbackReason: staged.unavailable,
+        })),
+      };
+    }
+    for (const [panelIndex, brief] of batch.briefs.entries()) {
+      entries.push(await reviewPanel(context, staged.atlas, brief, panelIndex));
+    }
+    const owners = entries.flatMap(entry =>
+      entry.status === 'ready'
+        ? [{ assetId: entry.approved.asset.id, nodeInstanceId: execution.nodeInstanceId }]
+        : []
+    );
+    services.observe({
+      ...base,
+      event: 'atlas-reviewed',
+      approvalRate: owners.length / entries.length,
+      durationMs: performance.now() - startedAt,
+      cleanup: 'pending',
+    });
+    return { batchId: batch.batchId, entries, owners };
+  } catch (error) {
+    services.observe({
+      ...base,
+      event: 'atlas-failed',
+      reason: signal.aborted ? 'interrupted' : 'atlas-failed',
+      durationMs: performance.now() - startedAt,
+      cleanup: 'pending',
+    });
+    if (signal.aborted || context.attemptNumber < config.maxAttempts)
+      retryBankFailure(error, signal, 'course_visual_atlas_failed');
+    return {
+      batchId: batch.batchId,
+      owners: [],
+      entries: batch.briefs.map(brief => ({
+        ...brief,
+        status: 'failed',
+        fallbackReason: 'atlas-failed',
+      })),
+    };
+  }
+}

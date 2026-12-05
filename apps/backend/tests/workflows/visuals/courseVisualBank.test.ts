@@ -1,0 +1,264 @@
+import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { expect, test, vi } from 'vitest';
+import { buildProjectAssetDescriptor } from '../../../src/projects/assets/projectAsset.js';
+import type { WorkflowProviderEffectExecutor } from '../../../src/workflows/shared/types.js';
+import type { CourseVisualBankServices } from '../../../src/workflows/visuals/courseVisualBank/services.js';
+import { createCourseVisualBankSteps } from '../../../src/workflows/visuals/courseVisualBank/workflow.js';
+
+const defaults = {
+  maxAttempts: 3,
+  timeoutMs: 600_000,
+  imageModel: 'test-image',
+  textProvider: 'openrouter' as const,
+};
+const signal = new AbortController().signal;
+const input = {
+  courseId: 'course',
+  planRevision: 4,
+  projectId: 'project',
+  targetLanguage: 'Italian',
+  userId: 'user',
+  lessons: Array.from({ length: 18 }, (_, index) => ({
+    lessonId: String(index),
+    description: 'Lesson description',
+    keyConcepts: [],
+    guidingQuestions: [],
+    sourceUrls: [],
+    hasSourceImage: index === 17,
+  })),
+};
+const generated = {
+  route: 'generated' as const,
+  fallbackRoute: 'simple_diagram' as const,
+  reason: 'Shows a concrete example',
+  subjectEn: 'Example',
+  promptEn: 'Show the example',
+  gridLayout: '4x4' as const,
+  commonsQuery: null,
+};
+const canvas = createCanvas(160, 160);
+const ctx = canvas.getContext('2d');
+ctx.fillStyle = '#ff0000';
+ctx.fillRect(0, 0, 40, 40);
+ctx.fillStyle = '#0000ff';
+ctx.fillRect(40, 0, 40, 40);
+const bytes = canvas.toBuffer('image/png');
+
+function fixture() {
+  const effects = new Map<string, unknown>();
+  const staged = new Map<string, { bytes: Uint8Array; receipt: unknown }>();
+  const providerEffect: WorkflowProviderEffectExecutor = {
+    async run({ key, operation, outputSchema }) {
+      if (!effects.has(key)) effects.set(key, await operation());
+      return outputSchema.parse(effects.get(key));
+    },
+  };
+  const services = {
+    plan: vi.fn<CourseVisualBankServices['plan']>(async () => ({
+      briefs: [...input.lessons]
+        .reverse()
+        .map(lesson => ({ ...generated, lessonId: lesson.lessonId })),
+    })),
+    imageAvailability: vi.fn((): 'enabled' | 'disabled' | 'missing-key' => 'enabled'),
+    generateAtlas: vi.fn(async () => ({ bytes, mediaType: 'image/png' as const })),
+    resolveCommons: vi.fn(async () => undefined),
+    review: vi
+      .fn<CourseVisualBankServices['review']>()
+      .mockImplementation(async ({ panelIndex }) =>
+        panelIndex === 0
+          ? {
+              verdict: 'keep',
+              suggestedMedium: 'generated',
+              reason: 'Accurate',
+              reasonCode: 'approved',
+              bleedDetected: false,
+            }
+          : {
+              verdict: 'drop',
+              suggestedMedium: 'simple_diagram',
+              reason: 'Unclear',
+              reasonCode: 'legibility',
+              bleedDetected: false,
+            }
+      ),
+    readAtlasReceipt: vi.fn(async ({ batchId }) => staged.get(batchId)?.receipt),
+    readAtlasBytes: vi.fn(async ({ batchId }) => {
+      const row = staged.get(batchId);
+      if (!row) throw new Error('Atlas missing');
+      return row.bytes;
+    }),
+    stageAtlas: vi.fn(async ({ batchId, receipt, bytes: atlas }) => {
+      staged.set(batchId, { bytes: atlas, receipt });
+      return receipt;
+    }),
+    stageCrop: vi.fn(async asset => buildProjectAssetDescriptor(asset)),
+    commitBank: vi.fn(async () => {
+      staged.clear();
+    }),
+    observe: vi.fn(),
+  } satisfies CourseVisualBankServices;
+  const steps = createCourseVisualBankSteps();
+  const context = {
+    attemptNumber: 1,
+    config: defaults,
+    execution: { runId: 'run', nodeInstanceId: 'node' },
+    idempotencyKey: 'key',
+    providerEffect,
+    retryFeedback: '',
+    services,
+    signal,
+  };
+  const plan = async () => steps.plan.run({ ...context, input });
+  return { context, plan, services, staged, steps };
+}
+
+test('plans once, gives source images precedence and packs 17 illustrations in course order', async () => {
+  const { context, plan, services, steps } = fixture();
+  const packed = await steps.pack.run({ ...context, input: await plan() });
+  expect(services.plan).toHaveBeenCalledTimes(1);
+  expect(packed.entries.find(entry => entry.lessonId === '17')).toMatchObject({ route: 'none' });
+  expect(packed.batches.map(batch => batch.briefs.map(brief => brief.lessonId))).toEqual([
+    Array.from({ length: 16 }, (_, index) => String(index)),
+    ['16'],
+  ]);
+});
+
+test('resumes after atlas staging, keeps only an isolated WebP crop and records the terminal drop', async () => {
+  const { context, plan, services, staged, steps } = fixture();
+  const planned = await plan();
+  const packed = await steps.pack.run({
+    ...context,
+    input: { ...planned, entries: planned.entries.slice(0, 2) },
+  });
+  const [batch] = packed.batches;
+  if (!batch) throw new Error('Expected an atlas batch');
+  const batchInput = { target: packed.target, batch };
+  services.stageAtlas.mockImplementationOnce(async ({ batchId, receipt, bytes: atlas }) => {
+    staged.set(batchId, { receipt, bytes: atlas });
+    throw new Error('Worker interrupted after staging');
+  });
+  await expect(steps.atlas.run({ ...context, input: batchInput })).rejects.toThrow(
+    'A course visual bank step could not finish.'
+  );
+  const result = await steps.atlas.run({ ...context, input: batchInput, attemptNumber: 2 });
+  expect(services.generateAtlas).toHaveBeenCalledTimes(1);
+  expect(services.review).toHaveBeenCalledTimes(2);
+  expect(services.stageCrop).toHaveBeenCalledTimes(1);
+  expect(result.entries).toMatchObject([
+    {
+      status: 'ready',
+      approved: {
+        asset: { mediaType: 'image/webp' },
+        width: 40,
+        height: 40,
+        provenance: { kind: 'generated', credit: 'AI illustration' },
+      },
+    },
+    { status: 'dropped', fallbackRoute: 'simple_diagram', luna: { reason: 'Unclear' } },
+  ]);
+  const cropInput = services.stageCrop.mock.calls[0]?.[0];
+  const image = await loadImage(Buffer.from(cropInput?.bytes ?? []));
+  const decoded = createCanvas(image.width, image.height).getContext('2d');
+  decoded.drawImage(image, 0, 0);
+  const [red, , blue] = decoded.getImageData(image.width - 1, image.height - 1, 1, 1).data;
+  expect(red).toBeGreaterThan(240);
+  expect(blue).toBeLessThan(15);
+  expect(services.observe.mock.calls.map(([event]) => event)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ event: 'atlas-failed', batchId: batch.batchId }),
+      expect.objectContaining({ event: 'atlas-staged', cleanup: 'pending', reused: true }),
+      expect.objectContaining({ event: 'panel-reviewed', verdict: 'drop', panelIndex: 1 }),
+      expect.objectContaining({ event: 'atlas-reviewed', approvalRate: 0.5 }),
+    ])
+  );
+  const bank = await steps.commit.run({
+    ...context,
+    input: { ...packed, results: [result] },
+  });
+  expect(bank.entries).toHaveLength(2);
+  expect(bank.atlasCleanup).toEqual([{ batchId: batch.batchId, cleanup: 'reclaimed' }]);
+  expect(bank.entries[1]?.approved).toBeUndefined();
+  expect([...staged.values()].map(({ receipt }) => JSON.stringify(receipt).length)).toEqual([
+    expect.any(Number),
+  ]);
+  expect(JSON.stringify([...staged.values()][0]?.receipt).length).toBeLessThan(2_048);
+});
+
+test.each([
+  'disabled',
+  'missing-key',
+] as const)('uses the fallback when the image service is %s', async availability => {
+  const { context, plan, services, steps } = fixture();
+  services.imageAvailability.mockReturnValue(availability);
+  const packed = await steps.pack.run({ ...context, input: await plan() });
+  expect(packed.batches).toEqual([]);
+  expect(packed.entries[0]).toMatchObject({
+    route: 'generated',
+    status: 'dropped',
+    fallbackRoute: 'simple_diagram',
+  });
+  expect(services.generateAtlas).not.toHaveBeenCalled();
+  expect(services.review).not.toHaveBeenCalled();
+});
+
+test('keeps Commons failure local and keeps mixed layouts in lesson order', async () => {
+  const { context, plan, services, steps } = fixture();
+  services.resolveCommons.mockRejectedValueOnce(new Error('Wikimedia unavailable'));
+  services.plan.mockResolvedValueOnce({
+    briefs: [
+      { ...generated, lessonId: '4' },
+      { ...generated, lessonId: '3', gridLayout: '4x3' },
+      { ...generated, lessonId: '2', route: 'commons', fallbackRoute: 'none' },
+      { ...generated, lessonId: '1' },
+    ],
+  });
+  const planned = await plan();
+  const packed = await steps.pack.run({ ...context, input: planned });
+  expect(planned.entries.find(entry => entry.lessonId === '2')).toMatchObject({
+    route: 'commons',
+    status: 'failed',
+    fallbackReason: 'commons-failed',
+  });
+  expect(packed.batches.map(batch => [batch.gridLayout, batch.briefs[0]?.lessonId])).toEqual([
+    ['4x4', '1'],
+    ['4x3', '3'],
+    ['4x4', '4'],
+  ]);
+});
+
+test('replays a saved drop without calling Luna again when a later panel needs a retry', async () => {
+  const { context, plan, services, steps } = fixture();
+  const planned = await plan();
+  const {
+    target,
+    batches: [batch],
+  } = await steps.pack.run({
+    ...context,
+    input: { ...planned, entries: planned.entries.slice(0, 3) },
+  });
+  if (!batch) throw new Error('Expected an atlas batch');
+  const review = services.review.getMockImplementation();
+  if (!review) throw new Error('Expected a Luna mock');
+  services.review.mockImplementation(async request => {
+    if (request.panelIndex === 2) throw new Error('sentinel private provider body');
+    return review(request);
+  });
+  await expect(steps.atlas.run({ ...context, input: { target, batch } })).rejects.toMatchObject({
+    failure: {
+      code: 'course_visual_atlas_failed',
+      details: { diagnostic: { type: 'Error' } },
+    },
+  });
+  services.review.mockImplementation(review);
+  const completed = await steps.atlas.run({
+    ...context,
+    input: { target, batch },
+    attemptNumber: 2,
+  });
+  expect(completed.entries.map(entry => entry.status)).toEqual(['ready', 'dropped', 'dropped']);
+  expect(services.review.mock.calls.map(([request]) => request.panelIndex)).toEqual([0, 1, 2, 2]);
+  expect(services.generateAtlas).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(services.observe.mock.calls)).not.toContain(
+    'sentinel private provider body'
+  );
+});
