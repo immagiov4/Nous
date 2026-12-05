@@ -1848,6 +1848,27 @@ test('loads saved visuals after an upgrade of an existing recording completes', 
   expect(result.current.blocks[0].prepared?.scene).toEqual(sceneBlocks[0].prepared.scene);
 });
 
+test('starts saved audio while the visual-only refresh is pending', async () => {
+  const pending = deferred<void>();
+  const saved = { block: sceneBlocks[0], voice: 'Kore', model: 'tts' };
+  vi.mocked(prepareLessonPlayback).mockResolvedValueOnce({
+    runId: 'pending-bank-refresh',
+    blockId: '0',
+    voice: 'Kore',
+    created: true,
+    visualOnly: true,
+    recorded: saved,
+  });
+  vi.mocked(waitForLessonPlayback).mockReturnValueOnce(pending.promise);
+  const { result } = renderHook(() => useLessonPlayback(target));
+  act(() => {
+    void result.current.play();
+  });
+  await waitFor(() => expect(result.current.playing).toBe(true));
+  expect(result.current.blocks[0].prepared?.scene).toEqual(saved.block.prepared.scene);
+  expect(audio.start).toHaveBeenCalledOnce();
+});
+
 test('plays the authoritative saved recording when a visual-only upgrade fails', async () => {
   const saved = { block: blocks[0], voice: 'Kore', model: 'tts' };
   vi.mocked(prepareLessonPlayback).mockResolvedValueOnce({

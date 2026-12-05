@@ -832,14 +832,18 @@ function PlaybackPassage({
     visualCandidates[0] === formulaFallback;
   const needsVisual =
     !visualTimeline?.length && (visualCandidates.length === 0 || hasOnlyFormulaFallback);
+  const checkVisual =
+    needsVisual || Boolean(block.prepared?.scene || block.prepared?.textOnlyRanges?.length);
   const { projectId, activeSectionId: sectionId } = content;
   const { id: blockId, speech: narrationSpeech } = block;
   const deferVisual = useRef(deferNewVisual);
+  const savedVisual = useRef(block.prepared);
   useLayoutEffect(() => {
     deferVisual.current = deferNewVisual;
-  }, [deferNewVisual]);
+    savedVisual.current = block.prepared;
+  }, [deferNewVisual, block.prepared]);
   useEffect(() => {
-    if (!requestMissingVisual || !needsVisual || !projectId || !sectionId) return;
+    if (!requestMissingVisual || !checkVisual || !projectId || !sectionId) return;
     const controller = new AbortController();
     const { signal } = controller;
     void import('../../../services/openrouter/lesson/lessonPlaybackVisualClient.ts')
@@ -851,7 +855,12 @@ function PlaybackPassage({
       )
       .then(
         prepared => {
-          if (signal.aborted || !prepared) return;
+          if (
+            signal.aborted ||
+            !prepared ||
+            JSON.stringify(prepared) === JSON.stringify(savedVisual.current)
+          )
+            return;
           const current = clock.current;
           if (deferVisual.current && current) {
             lateVisualCursor.current = {
@@ -870,7 +879,7 @@ function PlaybackPassage({
     return () => controller.abort();
   }, [
     requestMissingVisual,
-    needsVisual,
+    checkVisual,
     projectId,
     sectionId,
     blockId,

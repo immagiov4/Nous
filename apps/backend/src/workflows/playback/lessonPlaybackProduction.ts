@@ -246,6 +246,7 @@ async function prepareVisualOnly(
     preserveSourceImage: boolean;
     preserveSavedAudio: boolean;
     bankAssetIds: string[];
+    evaluatedBankSignature?: string;
     visualReady: (block: LessonPlaybackBlock) => boolean;
     nodeInstanceId: string;
   }
@@ -280,7 +281,10 @@ async function prepareVisualOnly(
     target,
     ...((request.bankFallbackForPassage || reusesBank) && { replaceBankVisual: true as const }),
     ...(imageAssetIds.length && { assetOwner: options.nodeInstanceId, imageAssetIds }),
-    block: LessonPlaybackBlockSchema.parse({ ...block, prepared }),
+    block: LessonPlaybackBlockSchema.parse({
+      ...block,
+      prepared: { ...prepared, evaluatedBankSignature: options.evaluatedBankSignature },
+    }),
   };
 }
 
@@ -337,16 +341,21 @@ export const createProductionLessonPlaybackServices = (
         Boolean(candidate.prepared && getPlaybackFormulaMarkdown(candidate, lesson.sources)) &&
         hasPreparedVisualSections(candidate, visualSources));
     const sourceImage = Array.isArray(section.imageRefs) && section.imageRefs.length > 0;
-    const { bankPanels, bankFallbackForPassage, bankAssetIds, refreshBankVisual } =
-      await readPlaybackBankState({
-        readLessonBank: useVisualBank ? bank?.readLessonBank : undefined,
-        phase,
-        block,
-        input,
-        project: project.snapshot,
-        sources: visualSources,
-        sourceImage,
-      });
+    const {
+      bankPanels,
+      bankFallbackForPassage,
+      bankAssetIds,
+      refreshBankVisual,
+      evaluatedBankSignature,
+    } = await readPlaybackBankState({
+      readLessonBank: useVisualBank ? bank?.readLessonBank : undefined,
+      phase,
+      block,
+      input,
+      project: project.snapshot,
+      sources: visualSources,
+      sourceImage,
+    });
     if (!refreshBankVisual && canReusePreparation(input, block, visualReady, phase)) {
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     }
@@ -450,6 +459,7 @@ export const createProductionLessonPlaybackServices = (
           preserveSourceImage: sourceImage && useVisualBank,
           preserveSavedAudio: phase === 'visual',
           bankAssetIds,
+          evaluatedBankSignature,
           visualReady,
           nodeInstanceId: execution.nodeInstanceId,
         })

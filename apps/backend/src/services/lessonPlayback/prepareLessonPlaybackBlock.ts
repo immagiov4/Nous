@@ -308,6 +308,22 @@ const generateNarratedScene = async (
   return {};
 };
 
+function keepsTextOnly(
+  input: PrepareLessonPlaybackBlockInput,
+  speech: string,
+  range: { start: number; end: number }
+) {
+  const bankFallback = input.bankFallbackForPassage?.(speech);
+  return (
+    bankFallback === 'none' ||
+    (input.resolveBankScene &&
+      !bankFallback &&
+      input.block.prepared?.textOnlyRanges?.some(
+        saved => saved.start === range.start && saved.end === range.end
+      ))
+  );
+}
+
 const prepareScene = async (
   input: PrepareLessonPlaybackBlockInput,
   onValidatedScene?: (scene: LessonScene) => void
@@ -315,7 +331,8 @@ const prepareScene = async (
   const { block } = input;
   const bankScene = await input.resolveBankScene?.(block.speech);
   if (bankScene) return { scene: bankScene };
-  if (input.bankFallbackForPassage?.(block.speech) === 'none') return { textOnly: true };
+  if (keepsTextOnly(input, block.speech, { start: 0, end: block.speech.length }))
+    return { textOnly: true };
   const formulas = getPlaybackFormulaMarkdown(block, input.lesson.sources);
   const scenes = existingScenes(input);
   if (!formulas && (scenes.length || hasNonSceneSourceVisual(input))) {
@@ -542,9 +559,8 @@ const prepareSectionVisual = async (
   const speech = input.block.speech.slice(section.range.start, section.range.end);
   const scene = await input.resolveBankScene?.(speech);
   if (scene) return { scene };
-  return input.bankFallbackForPassage?.(speech) === 'none'
-    ? {}
-    : generateSectionScene(input, section);
+  if (keepsTextOnly(input, speech, section.range)) return {};
+  return generateSectionScene(input, section);
 };
 
 const generateSectionScene = async (

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   type LessonPlaybackBlock,
   type PlaybackContentBlock,
@@ -40,6 +41,15 @@ export async function readPlaybackBankState(options: {
   )
     ? playbackLunaDecisions(resolvePlaybackNarration(block), sources, entries)
     : [];
+  const evaluatedBankSignature =
+    bankAssetIds.length || decisions.length
+      ? createHash('sha256')
+          .update(
+            JSON.stringify([bankAssetIds, decisions.map(({ range, medium }) => [range, medium])])
+          )
+          .digest('hex')
+      : undefined;
+  const previousSignature = block.prepared?.evaluatedBankSignature;
   const refreshFallback = decisions.some(({ range, medium }) => {
     const matchesRange = (saved: typeof range) =>
       saved.start === range.start && saved.end === range.end;
@@ -54,7 +64,11 @@ export async function readPlaybackBankState(options: {
   return {
     bankPanels,
     bankAssetIds,
-    refreshBankVisual: refreshFallback || (!storedPanel && bankPanels.length > 0),
+    evaluatedBankSignature,
+    refreshBankVisual:
+      evaluatedBankSignature !== undefined &&
+      evaluatedBankSignature !== previousSignature &&
+      (Boolean(previousSignature) || refreshFallback || (!storedPanel && bankPanels.length > 0)),
     bankFallbackForPassage: decisions.length
       ? (speech: string) => decisions.find(decision => decision.speech === speech)?.medium
       : undefined,

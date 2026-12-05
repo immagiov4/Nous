@@ -204,7 +204,7 @@ const DEFAULT_WORKFLOW_POLL_INTERVAL_MS = 1_000;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 35;
+export const WORKFLOW_SET_VERSION = 36;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -915,7 +915,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     requireWhiteboardValue = false,
     audioFirst = false,
     wordEnds = false,
-    useVisualBank = false
+    useVisualBank = false,
+    bankSignature = false
   ) =>
     createLessonPlaybackWorkflow(
       playbackExecutionDefaults,
@@ -926,7 +927,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
         true,
         wordEnds ? 'word-ends' : false,
         true,
-        true
+        true,
+        bankSignature
       ),
       true,
       true,
@@ -960,7 +962,7 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       audioFirst,
       wordEnds
     );
-  const createBankPlayback = (schema: typeof LessonSceneSchema) =>
+  const createBankPlayback = (schema: typeof LessonSceneSchema, bankSignature = false) =>
     createTextOnlyPlayback(
       schema,
       true,
@@ -971,12 +973,14 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       false,
       true,
       true,
-      true
+      true,
+      bankSignature
     );
   registry.register({
-    current: createBankPlayback(bankSceneSchemas[0]),
+    current: createBankPlayback(bankSceneSchemas[0], true),
     previous: [
-      ...bankSceneSchemas.slice(1).map(createBankPlayback),
+      ...bankSceneSchemas.slice(1).map(schema => createBankPlayback(schema, true)),
+      ...bankSceneSchemas.map(schema => createBankPlayback(schema)),
       ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema, true, true)),
       ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema, true)),
       ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema)),
@@ -1023,13 +1027,15 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     current: createRecordingAlignmentWorkflow(playbackExecutionDefaults),
     previous: [createRecordingAlignmentWorkflow(playbackExecutionDefaults, false)],
   });
+  const bankConfig = {
+    maxAttempts: VISUAL_WORKFLOW_MAX_ATTEMPTS,
+    timeoutMs: VISUAL_WORKFLOW_TIMEOUT_MS,
+    imageModel: DEFAULT_ATLAS_IMAGE_MODEL,
+    textProvider: 'openrouter' as const,
+  };
   registry.register({
-    current: createCourseVisualBankWorkflow({
-      maxAttempts: VISUAL_WORKFLOW_MAX_ATTEMPTS,
-      timeoutMs: VISUAL_WORKFLOW_TIMEOUT_MS,
-      imageModel: DEFAULT_ATLAS_IMAGE_MODEL,
-      textProvider: 'openrouter',
-    }),
+    current: createCourseVisualBankWorkflow(bankConfig),
+    previous: [createCourseVisualBankWorkflow(bankConfig, false)],
   });
   return registry;
 };

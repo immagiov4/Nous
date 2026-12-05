@@ -6,6 +6,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { createApp } from '../../../src/index.js';
 import { ttsClient } from '../../../src/services/speech/ttsClient.js';
 import { createLessonPlaybackApi } from '../../../src/workflows/playback/lessonPlaybackApi.js';
+import { buildLessonPlaybackCommitPatch } from '../../../src/workflows/playback/lessonPlaybackPersistence.js';
 import { createProductionLessonPlaybackServices } from '../../../src/workflows/playback/lessonPlaybackProduction.js';
 import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
 import type { ReadLessonBank } from '../../../src/workflows/visuals/courseVisualBank/consumers.js';
@@ -113,9 +114,19 @@ const setup = (ready = false, owner = 'local-user', readLessonBank?: ReadLessonB
   };
 };
 
-test('refreshes a cached visual after Luna rejects its brief, preserving saved audio', async () => {
+test.each([
+  { visualOnly: true, localized: true, unrelatedPanel: false },
+  { visualOnly: false, localized: false, unrelatedPanel: false },
+  { visualOnly: true, localized: false, unrelatedPanel: true },
+])('refreshes a cached visual after a scoped Luna drop (%j)', async ({
+  visualOnly,
+  localized,
+  unrelatedPanel,
+}) => {
   const readLessonBank = vi.fn<ReadLessonBank>().mockResolvedValue([]);
   const { app, section, createRun, projectReader } = setup(true, 'local-user', readLessonBank);
+  section.content = "La condensazione dell'acqua.\n\nL'evaporazione del mare.";
+  section.contentBlocks = [{ type: 'markdown', markdown: section.content }];
   const original = preparedPlayback(section);
   const [first, second] = original.blocks;
   const scene = {
@@ -132,12 +143,15 @@ test('refreshes a cached visual after Luna rejects its brief, preserving saved a
   };
   section.playback = {
     ...original,
-    blocks: [{ ...first, prepared: { motion: [], scene } }, second],
+    blocks: [
+      { ...first, prepared: { motion: [], scene } },
+      { ...second, prepared: { motion: [], scene } },
+    ],
   };
   const requestVisual = (blockId: string) =>
     request(app)
       .post(`${url}/blocks/${blockId}/prepare`)
-      .send({ lessonKey: original.lessonKey, voice: 'Kore', visualOnly: true });
+      .send({ lessonKey: original.lessonKey, voice: 'Kore', ...(visualOnly && { visualOnly }) });
 
   expect((await requestVisual(first.id)).status).toBe(200);
   expect(createRun).not.toHaveBeenCalled();
@@ -149,7 +163,8 @@ test('refreshes a cached visual after Luna rejects its brief, preserving saved a
       route: 'generated',
       fallbackRoute: 'none',
       reason: 'One passage',
-      subjectEn: first.speech,
+      subjectEn: localized ? 'Water condensation' : first.speech,
+      ...(localized && { subjectTarget: "condensazione dell'acqua" }),
       promptEn: 'Illustrate it',
       gridLayout: '4x4',
       status: 'dropped',
@@ -161,16 +176,49 @@ test('refreshes a cached visual after Luna rejects its brief, preserving saved a
         bleedDetected: false,
       },
     },
+    ...(unrelatedPanel
+      ? [
+          {
+            lessonId: 'section-1',
+            briefId: '["section-1",1]',
+            targetLanguage: 'it',
+            route: 'generated',
+            fallbackRoute: 'none',
+            reason: 'Separate passage',
+            subjectEn: second.speech,
+            promptEn: 'Illustrate evaporation',
+            gridLayout: '4x4',
+            status: 'ready',
+            approved: {
+              asset: {
+                id: 'c'.repeat(64),
+                hash: 'd'.repeat(64),
+                byteSize: 10,
+                mediaType: 'image/webp',
+              },
+              width: 40,
+              height: 40,
+              provenance: {
+                kind: 'generated',
+                provider: 'openai',
+                model: 'sunburst',
+                credit: 'AI illustration',
+              },
+            },
+          } as const,
+        ]
+      : []),
   ]);
   const pending = await requestVisual(first.id);
   expect(pending.status).toBe(202);
+  expect(pending.body.visualOnly).toBe(true);
   expect(pending.body.recorded.block.audio).toEqual(first.audio);
 
   const stage = vi.fn();
   const services = createProductionLessonPlaybackServices(
     { adoptNodeAssets: vi.fn(), stage },
     projectReader,
-    { readLessonBank, annotateBankPanel: vi.fn() }
+    { readLessonBank, annotateBankPanel: vi.fn(async () => ({ aligned: false })) }
   );
   const target = createRun.mock.calls[0][0].input;
   const result = await services.preparePlayback(
@@ -209,10 +257,13 @@ test('refreshes a cached visual after Luna rejects its brief, preserving saved a
   expect(result.block.audio).toEqual(first.audio);
   expect(stage).not.toHaveBeenCalled();
 
-  section.playback = {
-    ...original,
-    blocks: [result.block, { ...second, prepared: { motion: [], scene } }],
-  };
+  const patch = buildLessonPlaybackCommitPatch(
+    { snapshot: playbackProject(section), incarnationId: 'incarnation-1', revision: 1 },
+    result,
+    true
+  );
+  expect(patch?.section?.playback).toBeDefined();
+  section.playback = patch?.section?.playback;
   const refreshed = await requestVisual(first.id);
   expect(refreshed.status).toBe(200);
   expect(refreshed.body.block).toMatchObject({
@@ -220,6 +271,11 @@ test('refreshes a cached visual after Luna rejects its brief, preserving saved a
     audio: first.audio,
   });
   expect(refreshed.body.block.prepared).not.toHaveProperty('scene');
+  if (unrelatedPanel) {
+    expect((await requestVisual(first.id)).status).toBe(200);
+    expect(createRun).toHaveBeenCalledOnce();
+    return;
+  }
   const unrelated = await requestVisual(second.id);
   expect(unrelated.status).toBe(200);
   expect(unrelated.body.block.prepared.scene).toEqual(scene);

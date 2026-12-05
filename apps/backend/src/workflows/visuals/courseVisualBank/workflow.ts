@@ -2,28 +2,37 @@ import { fanOut, sequence, step, workflow } from '../../shared/definition.js';
 import {
   type BankConfig,
   BankConfigSchema,
+  type BankInput,
   BankInputSchema,
-  BatchInputSchema,
-  BatchResultSchema,
-  CommitInputSchema,
-  CourseVisualBankSchema,
-  PackedSchema,
-  PlanSchema,
+  courseVisualBankSchemas,
+  plannerCheckpointSchema,
 } from './contracts.js';
 import { packBank, planBank } from './planning.js';
 import { renderBatch } from './renderBatch.js';
-import type { CourseVisualBankServices } from './services.js';
+import type { BankContext, CourseVisualBankServices } from './services.js';
 
 export const COURSE_VISUAL_BANK_WORKFLOW_ID = 'course-visual-bank';
 export const DEFAULT_ATLAS_IMAGE_MODEL = 'gpt-image-2.6-sunburst';
 
-export function createCourseVisualBankSteps() {
+export function createCourseVisualBankSteps(localized = true) {
+  const {
+    PlanSchema,
+    PackedSchema,
+    BatchInputSchema,
+    BatchResultSchema,
+    CommitInputSchema,
+    CourseVisualBankSchema,
+  } = courseVisualBankSchemas(localized);
   const plan = step({
     id: 'plan-visual-briefs',
     inputSchema: BankInputSchema,
     outputSchema: PlanSchema,
     externalEffect: 'provider-with-postprocessing',
-    run: planBank,
+    run: (context: BankContext<BankInput>) =>
+      planBank(context, {
+        planner: plannerCheckpointSchema(localized),
+        commons: PlanSchema.shape.entries.element,
+      }),
   });
   const pack = step({
     id: 'pack-atlases',
@@ -67,8 +76,10 @@ export function createCourseVisualBankSteps() {
   return { plan, pack, atlas, commit };
 }
 
-export function createCourseVisualBankWorkflow(executionDefaults: BankConfig) {
-  const { plan, pack, atlas, commit } = createCourseVisualBankSteps();
+export function createCourseVisualBankWorkflow(executionDefaults: BankConfig, localized = true) {
+  const { plan, pack, atlas, commit } = createCourseVisualBankSteps(localized);
+  const { PackedSchema, BatchInputSchema, CommitInputSchema, CourseVisualBankSchema } =
+    courseVisualBankSchemas(localized);
   const batches = fanOut({
     id: 'process-atlases',
     inputSchema: PackedSchema,
@@ -97,7 +108,7 @@ export function createCourseVisualBankWorkflow(executionDefaults: BankConfig) {
   });
   return workflow({
     id: COURSE_VISUAL_BANK_WORKFLOW_ID,
-    compatibilityId: 'course-visual-bank-v1',
+    compatibilityId: localized ? 'course-visual-bank-v2' : 'course-visual-bank-v1',
     inputSchema: BankInputSchema,
     outputSchema: CourseVisualBankSchema,
     configSchema: BankConfigSchema,

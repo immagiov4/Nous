@@ -217,27 +217,20 @@ export const createLessonPlaybackApi = (dependencies: {
       const model = models?.ttsModel ?? (await dependencies.resolveTtsModel());
       const voice = ttsClient.resolveVoice(model, input.voice);
       const recording = { block, voice, model };
-      if (
-        input.visualOnly
-          ? isPlaybackVisualReady(block, sources) &&
-            !(
-              dependencies.readLessonBank &&
-              (
-                await readPlaybackBankState({
-                  readLessonBank: dependencies.readLessonBank,
-                  input,
-                  project: project.snapshot,
-                  block,
-                  sources,
-                  sourceImage,
-                  phase: 'visual',
-                })
-              ).refreshBankVisual
-            )
-          : isPlaybackBlockReady(block, voice, model)
-      ) {
-        recordDecision();
-        // Playback receives the saved audio immediately; alignment has its own durable run.
+      const ready = input.visualOnly
+        ? isPlaybackVisualReady(block, sources)
+        : isPlaybackBlockReady(block, voice, model);
+      let visualOnly = input.visualOnly;
+      if (ready) {
+        const { refreshBankVisual } = await readPlaybackBankState({
+          readLessonBank: dependencies.readLessonBank,
+          input,
+          project: project.snapshot,
+          block,
+          sources,
+          sourceImage,
+          phase: 'visual',
+        });
         if (!input.visualOnly)
           void dependencies
             .alignRecording?.(
@@ -247,16 +240,25 @@ export const createLessonPlaybackApi = (dependencies: {
             .catch(error =>
               console.warn('[recording-alignment] Could not queue recording.', error)
             );
-        return recording;
+        if (!refreshBankVisual) {
+          recordDecision();
+          return recording;
+        }
+        visualOnly = true;
       }
-      const workflowInput = { ...input, incarnationId: project.incarnationId, model };
+      const workflowInput = {
+        ...input,
+        ...(visualOnly && { visualOnly }),
+        incarnationId: project.incarnationId,
+        model,
+      };
       const { run, created } = await startWorkflowRun({
         ...(models?.modelProfile
           ? { configOverride: { liveModels: snapshotProfiledLiveModels(models) } }
           : {}),
         input: workflowInput,
         // Share the initial narration, then prepare recordings independently of earlier visual work.
-        dedupeKey: preparationKey(workflowInput, preparationKeySuffix(recording, input.visualOnly)),
+        dedupeKey: preparationKey(workflowInput, preparationKeySuffix(recording, visualOnly)),
         projectId: input.projectId,
         requestKey: randomUUID(),
         userId: input.userId,

@@ -88,6 +88,7 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
             fallbackRoute: 'none',
             reason: 'One example',
             subjectEn: 'Example',
+            subjectTarget: 'Esempio',
             promptEn: 'Show the example',
             gridLayout: '4x4',
             commonsQuery: null,
@@ -159,6 +160,7 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
     expect(bank?.atlasCleanup).toEqual([{ batchId: '1', cleanup: 'reclaimed' }]);
     expect(bank?.entries[0]).toMatchObject({
       status: 'ready',
+      subjectTarget: 'Esempio',
       approved: {
         provenance: { kind: 'generated', credit: 'AI illustration' },
         asset: { mediaType: 'image/webp' },

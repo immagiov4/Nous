@@ -925,6 +925,46 @@ test.each([
   expect(container.querySelector('blockquote, .type-quote')).toBeNull();
 });
 
+test('checks a saved scene for a newer bank visual and displays the returned decision', async () => {
+  vi.mocked(prepareLessonPlaybackVisual).mockReset();
+  const speech = 'DNS trova il controller.';
+  const sources = [{ type: 'markdown' as const, markdown: speech }];
+  const scene: LessonScene = {
+    type: 'steps',
+    title: 'Schema salvato',
+    body: '',
+    quote: '',
+    note: '',
+    groups: [],
+    items: [{ label: 'DNS', detail: '', icon: '' }],
+  };
+  const block = { ...segmentLessonPlayback(sources)[0], prepared: { scene, motion: [] } };
+  vi.mocked(prepareLessonPlaybackVisual).mockResolvedValue({
+    motion: [],
+    textOnlyRanges: [{ start: 0, end: block.speech.length }],
+  });
+  const { container } = render(
+    <LessonPlaybackStage
+      block={block}
+      content={
+        {
+          projectId: 'project',
+          activeSectionId: 'section',
+          isDarkMode: false,
+          sectionContentBlocks: sources,
+        } as WorkspaceReaderContentModel
+      }
+      duration={10}
+      time={4}
+    />
+  );
+  expect(container.querySelector('.scene-host')?.textContent).toContain(scene.title);
+  await waitFor(() =>
+    expect(container.querySelector('.scene-host')?.textContent ?? '').not.toContain(scene.title)
+  );
+  expect(prepareLessonPlaybackVisual).toHaveBeenCalledOnce();
+});
+
 test('retains an available generated image without requesting visual preparation', () => {
   vi.mocked(prepareLessonPlaybackVisual).mockClear();
   const sources = [{ type: 'markdown' as const, markdown: 'Un client e un controller.' }];

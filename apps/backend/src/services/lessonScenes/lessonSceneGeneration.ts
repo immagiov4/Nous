@@ -1584,7 +1584,13 @@ async function tryImageStudio(
   recoverCatalog = true
 ): Promise<StudioSelectionOutcome> {
   if (!studio.imageAnnotate) return undefined;
-  const subject = await selectImageSubject({ ...studio, model, signal: input.signal });
+  const propagateFailure = input.commonsOrTextOnly;
+  const subject = await selectImageSubject({
+    ...studio,
+    model,
+    signal: input.signal,
+    propagateFailure,
+  });
   if (subject?.type === 'image-annotate') {
     console.info('[lesson-studio] proposed', {
       decisionId: studio.decisionId,
@@ -1597,6 +1603,7 @@ async function tryImageStudio(
       model,
       stage: studio.imageAnnotate,
       signal: input.signal,
+      propagateFailure,
     });
     if (result.scene) {
       console.info('[lesson-studio] selected', {
@@ -2047,7 +2054,7 @@ async function commonsSceneOrText(
   model: StudioModel
 ) {
   const outcome = offered?.imageAnnotate
-    ? await tryImageStudio(offered, types, input, model)
+    ? await tryImageStudio(offered, types, input, model, false)
     : undefined;
   if (
     outcome?.kind === 'scene' &&

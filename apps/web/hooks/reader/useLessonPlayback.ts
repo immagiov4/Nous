@@ -247,6 +247,7 @@ async function observePreparation({
   signal: AbortSignal;
   repeatedRun: boolean;
 }) {
+  if (response.visualOnly && response.recorded) return response.recorded;
   const run: PreparationRun = {
     runId: response.runId,
     ownership: response.created ? 'created' : 'joined',

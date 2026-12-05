@@ -259,9 +259,13 @@ export const createLessonPlaybackWorkflow = (
   const combinedNodes = queueAlignment
     ? ([prepare, persist, align] as const)
     : ([prepare, persist] as const);
+  const bankCompatibilityId =
+    'evaluatedBankSignature' in blockSchema.shape.prepared.unwrap().shape
+      ? 'prepare-lesson-playback-block-v9'
+      : 'prepare-lesson-playback-block-v8';
   return workflow({
     id: LESSON_PLAYBACK_WORKFLOW_ID,
-    compatibilityId: useVisualBank ? 'prepare-lesson-playback-block-v8' : recordedCompatibilityId,
+    compatibilityId: useVisualBank ? bankCompatibilityId : recordedCompatibilityId,
     configSchema,
     executionDefaults,
     inputSchema,

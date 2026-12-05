@@ -178,7 +178,8 @@ describe('lesson visual workflows', () => {
     route: 'generated',
     fallbackRoute: 'none',
     reason: 'Shows the crossing threads',
-    subjectEn: input.plan.concept,
+    subjectEn: 'Thread intersection',
+    subjectTarget: input.plan.concept,
     promptEn: 'Show two crossing threads',
     gridLayout: '4x4',
   } as const;

@@ -105,6 +105,7 @@ export interface LessonPlaybackBlock {
     readonly spokenMath?: readonly PlaybackSpokenMath[];
     readonly fencedCode?: readonly PlaybackFencedCodeDecision[];
     readonly textOnlyRanges?: readonly PlaybackRange[];
+    readonly evaluatedBankSignature?: string;
     readonly scene?: LessonScene;
     readonly sections?: readonly {
       readonly range: PlaybackRange;

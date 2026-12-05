@@ -61,6 +61,7 @@ export async function selectImageSubject(input: {
   decisionId: string;
   model: ResolvedStructuredModel;
   signal: AbortSignal;
+  propagateFailure?: boolean;
 }) {
   const response = await runWithWorkflowAiCallAttribution(
     { decisionId: input.decisionId, role: 'studio-selection' },
@@ -78,9 +79,12 @@ export async function selectImageSubject(input: {
       decisionId: input.decisionId,
       cause: toWorkflowErrorDiagnostic(error, { includeContent: false }),
     });
+    if (input.propagateFailure) throw error;
     return undefined;
   });
-  return ImageRouteSchema.safeParse(response).data;
+  return input.propagateFailure
+    ? ImageRouteSchema.parse(response)
+    : ImageRouteSchema.safeParse(response).data;
 }
 
 const COMMONS_RETRIEVAL_TIMEOUT_MS = 5000;
@@ -100,6 +104,7 @@ export async function resolveImageAnnotation(input: {
   model: ResolvedStructuredModel;
   stage: StageStudioImage;
   signal: AbortSignal;
+  propagateFailure?: boolean;
 }) {
   const retrievalStartedAt = performance.now();
   let retrievalEndedAt: number | undefined;
@@ -160,8 +165,8 @@ export async function resolveImageAnnotation(input: {
         reason: reasons.get(index + 1) ?? 'vision-reason-missing',
       });
     }
-    if (!choice)
-      return { reason: choice === null ? 'commons-no-confident-pick' : 'commons-invalid-pick' };
+    if (choice === null) return { reason: 'commons-no-confident-pick' };
+    if (!choice) return { reason: 'commons-invalid-pick' };
     const chosen = available.find(({ candidate }) => candidate === choice.candidate);
     if (!chosen) return { reason: 'commons-invalid-pick' };
     return await stageImageAnnotation({
@@ -180,6 +185,7 @@ export async function resolveImageAnnotation(input: {
       phase,
       cause: toWorkflowErrorDiagnostic(error, { includeContent: false }),
     });
+    if (input.propagateFailure) throw error;
     const retrievalTimedOut = retrievalEndedAt === undefined && deadline.signal.aborted;
     return { reason: retrievalTimedOut ? 'commons-retrieval-timeout' : `${phase}-failed` };
   } finally {

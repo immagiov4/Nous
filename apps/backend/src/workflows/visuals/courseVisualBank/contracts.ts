@@ -31,7 +31,7 @@ export const BankConfigSchema = WorkflowExecutionDefaultsSchema.extend({
   imageModel: text,
   textProvider: z.enum(['openrouter', 'codex']),
 });
-export const PlannerOutputSchema = z.object({
+const LegacyPlannerOutputSchema = z.object({
   briefs: z.array(
     z.object({
       lessonId: text,
@@ -51,6 +51,15 @@ export const PlannerOutputSchema = z.object({
     })
   ),
 });
+const legacyBrief = LegacyPlannerOutputSchema.shape.briefs.element;
+export const PlannerOutputSchema = z.object({
+  briefs: z.array(legacyBrief.extend({ subjectTarget: text.optional() })),
+});
+export const PlannerResponseSchema = z.object({
+  briefs: z.array(legacyBrief.extend({ subjectTarget: text })),
+});
+export const plannerCheckpointSchema = (localized: boolean) =>
+  localized ? PlannerOutputSchema : LegacyPlannerOutputSchema;
 export const LunaVerdictSchema = z.union([
   z.object({
     verdict: z.literal('keep'),
@@ -87,7 +96,7 @@ export const AtlasReceiptSchema = dimensions.extend({
   sha256,
   mediaType: z.enum(['image/png', 'image/jpeg', 'image/webp']),
 });
-const entryFields = PlannerOutputSchema.shape.briefs.element.omit({ commonsQuery: true }).extend({
+const legacyEntry = legacyBrief.omit({ commonsQuery: true }).extend({
   briefId: text,
   targetLanguage: text,
   fallbackReason: z
@@ -103,35 +112,62 @@ const entryFields = PlannerOutputSchema.shape.briefs.element.omit({ commonsQuery
     .optional(),
   luna: LunaVerdictSchema.optional(),
 });
-const pendingEntry = entryFields.extend({
-  status: z.literal('pending'),
-  route: z.literal('generated'),
-});
-export const BankEntrySchema = z.discriminatedUnion('status', [
-  entryFields.extend({ status: z.literal('ready'), approved }),
-  entryFields.extend({ status: z.enum(['pending', 'dropped', 'failed']) }),
-]);
-const owner = z.object({ assetId: sha256, nodeInstanceId: text });
-export const PlanSchema = z.object({
-  target,
-  entries: z.array(BankEntrySchema),
-  owners: z.array(owner),
-});
-const batch = z.object({ batchId: text, gridLayout, briefs: z.array(pendingEntry).min(1) });
-export const PackedSchema = PlanSchema.extend({ batches: z.array(batch) });
-export const BatchInputSchema = z.object({ target, batch });
-export const BatchResultSchema = z.object({
-  batchId: text,
-  entries: z.array(BankEntrySchema),
-  owners: z.array(owner),
-});
-export const CommitInputSchema = PackedSchema.extend({ results: z.array(BatchResultSchema) });
-export const CourseVisualBankSchema = z.object({
-  courseId: text,
-  planRevision: z.number().int().nonnegative(),
-  entries: z.array(BankEntrySchema),
-  atlasCleanup: z.array(z.object({ batchId: text, cleanup: z.literal('reclaimed') })),
-});
+const localizedEntry = legacyEntry.extend({ subjectTarget: text.optional() });
+
+export function courseVisualBankSchemas(localized = true) {
+  const entryFields = localized ? localizedEntry : (legacyEntry as typeof localizedEntry);
+  const pendingEntry = entryFields.extend({
+    status: z.literal('pending'),
+    route: z.literal('generated'),
+  });
+  const BankEntrySchema = z.discriminatedUnion('status', [
+    entryFields.extend({ status: z.literal('ready'), approved }),
+    entryFields.extend({ status: z.enum(['pending', 'dropped', 'failed']) }),
+  ]);
+  const owner = z.object({ assetId: sha256, nodeInstanceId: text });
+  const PlanSchema = z.object({
+    target,
+    entries: z.array(BankEntrySchema),
+    owners: z.array(owner),
+  });
+  const batch = z.object({ batchId: text, gridLayout, briefs: z.array(pendingEntry).min(1) });
+  const PackedSchema = PlanSchema.extend({ batches: z.array(batch) });
+  const BatchInputSchema = z.object({ target, batch });
+  const BatchResultSchema = z.object({
+    batchId: text,
+    entries: z.array(BankEntrySchema),
+    owners: z.array(owner),
+  });
+  const CommitInputSchema = PackedSchema.extend({ results: z.array(BatchResultSchema) });
+  const CourseVisualBankSchema = z.object({
+    courseId: text,
+    planRevision: z.number().int().nonnegative(),
+    entries: z.array(BankEntrySchema),
+    atlasCleanup: z.array(z.object({ batchId: text, cleanup: z.literal('reclaimed') })),
+  });
+  return {
+    batch,
+    pendingEntry,
+    BankEntrySchema,
+    PlanSchema,
+    PackedSchema,
+    BatchInputSchema,
+    BatchResultSchema,
+    CommitInputSchema,
+    CourseVisualBankSchema,
+  };
+}
+export const {
+  batch,
+  pendingEntry,
+  BankEntrySchema,
+  PlanSchema,
+  PackedSchema,
+  BatchInputSchema,
+  BatchResultSchema,
+  CommitInputSchema,
+  CourseVisualBankSchema,
+} = courseVisualBankSchemas();
 
 export type BankEntry = z.infer<typeof BankEntrySchema>;
 export type BankTarget = z.infer<typeof target>;

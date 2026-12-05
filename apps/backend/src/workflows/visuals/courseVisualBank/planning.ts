@@ -6,7 +6,7 @@ import {
   type BankInput,
   type PendingAtlasBrief,
   PlannerOutputSchema,
-  PlanSchema,
+  type PlanSchema,
 } from './contracts.js';
 import {
   type BankContext,
@@ -14,8 +14,6 @@ import {
   retryBankFailure,
   stageBankCrop,
 } from './services.js';
-
-const plannedCommons = PlanSchema.shape.entries.element;
 
 function orderedBriefs(input: BankInput, output: unknown) {
   const { briefs } = PlannerOutputSchema.parse(output);
@@ -47,7 +45,11 @@ function orderedBriefs(input: BankInput, output: unknown) {
 }
 
 export async function planBank(
-  context: BankContext<BankInput>
+  context: BankContext<BankInput>,
+  schemas: {
+    planner: z.ZodType<z.infer<typeof PlannerOutputSchema>>;
+    commons: typeof PlanSchema.shape.entries.element;
+  }
 ): Promise<z.infer<typeof PlanSchema>> {
   const { input, services, signal, execution, config } = context;
   const { lessons, ...target } = input;
@@ -62,7 +64,7 @@ export async function planBank(
     key: 'plan',
     operation: async () => {
       try {
-        return PlannerOutputSchema.parse(
+        return schemas.planner.parse(
           lessons.length === 0
             ? { briefs: [] }
             : await services.plan(input, signal, config.textProvider)
@@ -71,7 +73,7 @@ export async function planBank(
         return retryBankFailure(error, signal, 'course_visual_planner_failed');
       }
     },
-    outputSchema: PlannerOutputSchema,
+    outputSchema: schemas.planner,
   });
   const entries: BankEntry[] = [];
   for (const { hasSourceImage, brief, entry } of orderedBriefs(input, response)) {
@@ -87,7 +89,7 @@ export async function planBank(
       entries.push(
         await providerEffect.run({
           key: `commons:${entry.briefId}`,
-          outputSchema: plannedCommons,
+          outputSchema: schemas.commons,
           operation: async (): Promise<BankEntry> => {
             const startedAt = performance.now();
             const diagnostic = {

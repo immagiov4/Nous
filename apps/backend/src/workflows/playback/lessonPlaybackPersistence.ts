@@ -100,6 +100,12 @@ export const buildLessonPlaybackCommitPatch = (
                 : {}),
             };
           }
+          if (prepared && preparedVisual?.evaluatedBankSignature) {
+            prepared = {
+              ...prepared,
+              evaluatedBankSignature: preparedVisual.evaluatedBankSignature,
+            };
+          }
           return {
             ...saved,
             prepared,

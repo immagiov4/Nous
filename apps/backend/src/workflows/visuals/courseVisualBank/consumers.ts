@@ -131,13 +131,34 @@ export function lunaPassageDecision(
   entries: readonly BankEntry[],
   passageNames: readonly (string | undefined)[]
 ) {
-  const identities = new Set(passageNames.map(name => name?.trim()).filter(Boolean));
-  const matches = entries.filter(entry => identities.has(entry.subjectEn.trim()));
+  const identities = passageNames.flatMap(name => (name?.trim() ? [name.trim()] : []));
+  const matches = entries.filter(entry =>
+    identities.some(
+      name =>
+        name === entry.subjectEn.trim() ||
+        (entry.subjectTarget && containsPassageSubject(name, entry.subjectTarget))
+    )
+  );
   // A terminal decision requires an unambiguous brief for this passage.
   if (matches.length !== 1) return undefined;
   const [entry] = matches;
   if (entry.status !== 'dropped' || entry.luna?.verdict !== 'drop') return undefined;
   return { briefId: entry.briefId, medium: entry.luna.suggestedMedium };
+}
+
+function normalizedPassageWords(text: string) {
+  return (
+    text
+      .normalize('NFC')
+      .toLowerCase()
+      .match(/[\p{L}\p{M}\p{N}]+/gu)
+      ?.join(' ') ?? ''
+  );
+}
+
+function containsPassageSubject(passage: string, subject: string) {
+  const anchor = normalizedPassageWords(subject);
+  return Boolean(anchor) && ` ${normalizedPassageWords(passage)} `.includes(` ${anchor} `);
 }
 
 export const approvedBankPanels = (entries: readonly BankEntry[]) =>

@@ -3837,6 +3837,16 @@ test.each([
   expect(await generate('images,graph,graph-bank')).toEqual(baseline);
 });
 
+test('a provider transport failure during Commons-only selection remains retryable', async () => {
+  const input = { ...illustratorInput(), commonsOrTextOnly: true, allowTextFallback: true };
+  const error = new TypeError('fetch failed');
+  generateStructuredOutputMock
+    .mockRejectedValueOnce(error)
+    .mockResolvedValueOnce({ type: 'catalog' });
+  await expect(generateLessonScene(input)).rejects.toBe(error);
+  await expect(generateLessonScene(input)).resolves.toEqual({ kind: 'text' });
+});
+
 test('a stalled Commons request releases the step to the catalog within five seconds', async () => {
   vi.useFakeTimers();
   const input = illustratorInput();

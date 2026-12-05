@@ -15,7 +15,7 @@ import {
   toGeneratedImageDataUrl,
 } from '../../../services/visuals/imageClient.js';
 import { ATLAS_SIZE } from './atlas.js';
-import { LunaVerdictSchema, PlannerOutputSchema } from './contracts.js';
+import { LunaVerdictSchema, PlannerResponseSchema } from './contracts.js';
 import { type CourseVisualBankServices, lunaVisualModel } from './services.js';
 
 const PLANNER_SYSTEM = [
@@ -24,6 +24,7 @@ const PLANNER_SYSTEM = [
   'Use none for plain text or existing cards, simple_diagram for simple relationships, commons for a canonical image, generated for a useful custom illustration. Never add decorative imagery.',
   'For Commons return a specific subject in English and in the target language, the corresponding Wikipedia edition if known, and an English file query. For other routes set commonsQuery to null.',
   'Write subjectEn and promptEn in English. Describe the concrete example, what it must show and any needed labels. Use 4x4 by default, 4x3 or 3x3 when the visual needs wider legend space.',
+  'For every brief, write subjectTarget as a specific phrase naming the same subject in the lesson language. Reuse its wording from the lesson metadata when available.',
   'For Commons and generated briefs choose a fallback of simple_diagram or none.',
 ].join(' ');
 const GATE_SYSTEM = [
@@ -84,7 +85,7 @@ export const courseVisualBankProviders = {
   plan: (input, signal, provider) =>
     generateStructuredOutput<unknown>({
       model: lunaVisualModel(provider),
-      output: { name: 'course_visual_briefs', schema: z.toJSONSchema(PlannerOutputSchema) },
+      output: { name: 'course_visual_briefs', schema: z.toJSONSchema(PlannerResponseSchema) },
       prompt: JSON.stringify({ targetLanguage: input.targetLanguage, lessons: input.lessons }),
       system: PLANNER_SYSTEM,
       signal,
