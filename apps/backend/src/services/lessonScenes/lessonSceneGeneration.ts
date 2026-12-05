@@ -1388,9 +1388,8 @@ function studioSelection(
     });
   };
   if (enabled !== 'all' && enabled.size === 0) return skip('disabled');
-  if (!/^(?:it(?:-[a-z0-9]+)*|italiano|italian)$/iu.test(input.studioLanguage?.trim() ?? '')) {
-    return skip('unsupported-language');
-  }
+  const language = input.studioLanguage?.trim();
+  if (!language) return skip('missing-language');
   const allows = (id: string) => enabled === 'all' || enabled.has(id);
   const allowsGeometryStudio = (id: GeometryStudioId) =>
     allows(id) && (input.allowedGeometryStudios?.includes(id) ?? true);
@@ -1425,6 +1424,7 @@ function studioSelection(
   });
   return {
     narration,
+    language,
     phrases,
     numbered,
     algorithm,
@@ -1583,6 +1583,7 @@ async function tryImageStudio(
       decisionId: studio.decisionId,
       studio: 'image-annotate',
       subject: subject.concept,
+      targetWiki: subject.targetWiki,
       query: subject.query,
     });
     const result = await resolveImageAnnotation({

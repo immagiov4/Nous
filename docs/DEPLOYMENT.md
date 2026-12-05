@@ -521,7 +521,7 @@ The v18 workflow set ships array, heap, and geometry studios together and can re
 
 ### Lesson scene studios
 
-`LESSON_STUDIOS_ENABLED` is a comma-separated list of server-side studio names. It defaults to `images,graph,diagram`. Numbered studio selection requires Italian narration and a workflow catalog that supports the studio. The name `image-annotate` is also accepted. Other choices are `array-algorithm`, `heap`, `function-plot`, `plane`, `trajectories`, `space-3d`, `music`, and `graph-bank`. To enable music and image annotation, set `LESSON_STUDIOS_ENABLED=images,music`. An empty value selects the ordinary scene catalog for every lesson. Whitespace around entries is ignored. Names outside this list are ignored.
+`LESSON_STUDIOS_ENABLED` is a comma-separated list of server-side studio names. It defaults to `images,graph,diagram`. Numbered studio selection requires narration, a declared lesson language, and a workflow catalog that supports the studio. The name `image-annotate` is also accepted. Other choices are `array-algorithm`, `heap`, `function-plot`, `plane`, `trajectories`, `space-3d`, `music`, and `graph-bank`. To enable music and image annotation, set `LESSON_STUDIOS_ENABLED=images,music`. An empty value selects the ordinary scene catalog for every lesson. Whitespace around entries is ignored. Names outside this list are ignored.
 
 Workflow set v25 supports experimental Kruskal and topological sort traces. Add `graph-bank` alongside `graph` to try a trace before image annotation. The bank selects a trace only when it can validate the complete graph stated in the lesson. Otherwise the configured scene selection runs with its usual inputs.
 

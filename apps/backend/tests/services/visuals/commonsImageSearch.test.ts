@@ -3,7 +3,8 @@ import { createCommonsImageSearch } from '../../../src/services/visuals/commonsI
 
 const options = { userAgent: 'Nous test' };
 const query = {
-  concept: { it: 'Prospettiva', en: 'Perspective' },
+  concept: { target: 'Prospettiva', en: 'Perspective' },
+  targetWiki: 'it',
   queries: ['tiling perspective lines', 'perspective photo'],
 };
 const source = 'https://commons.wikimedia.org/wiki/File:One_point_perspective.jpg';
@@ -180,6 +181,31 @@ describe('Commons image retrieval', () => {
       'File:en.jpg',
     ]);
     expect(found[1].origins).toEqual(['wikidata', 'keywords']);
+  });
+
+  test('searches both subject terms and keys its cache by Wikipedia edition', async () => {
+    const fetch = vi.fn(async (_url: URL) => Response.json({ query: {} }));
+    const client = createCommonsImageSearch({ ...options, fetch });
+    const concept = { target: 'Canal', en: 'Channel' };
+    await client.search({ concept, targetWiki: 'es' });
+    await client.search({ concept, targetWiki: 'fr' });
+    const requests = fetch.mock.calls.map(([url]) => url);
+    expect(
+      requests
+        .filter(url => url.searchParams.get('list') === 'search')
+        .map(url => [url.hostname, url.searchParams.get('srsearch')])
+    ).toEqual([
+      ['es.wikipedia.org', 'Canal'],
+      ['en.wikipedia.org', 'Channel'],
+      ['fr.wikipedia.org', 'Canal'],
+      ['en.wikipedia.org', 'Channel'],
+    ]);
+    expect(requests.flatMap(url => url.searchParams.get('gsrsearch') ?? [])).toEqual([
+      'Canal filetype:bitmap|drawing',
+      'Channel filetype:bitmap|drawing',
+      'Canal filetype:bitmap|drawing',
+      'Channel filetype:bitmap|drawing',
+    ]);
   });
 
   test('an HTTP rejection is observable and may be retried with the same prefetch key', async () => {

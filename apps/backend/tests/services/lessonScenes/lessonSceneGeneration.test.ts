@@ -2396,20 +2396,17 @@ test('rejects a plot when its coefficients are stated only outside the cited phr
   }
 });
 
-test.each([
-  undefined,
-  'English',
-])('uses the catalog for studio narration with language %s', async studioLanguage => {
+test('uses the catalog when studio narration has no language metadata', async () => {
   generateStructuredOutputMock.mockResolvedValue(sceneDraft(studioNarration));
   const log = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
-    await generateLessonScene({ ...studioRequest, studioLanguage });
+    await generateLessonScene({ ...studioRequest, studioLanguage: undefined });
     expect(generateStructuredOutputMock).toHaveBeenCalledTimes(1);
     expect(generateStructuredOutputMock.mock.calls[0][0].output.name).toBe('lesson_scene');
     expect(log).toHaveBeenCalledWith(
       '[lesson-scene] studio selection skipped',
       expect.objectContaining({
-        studioSelection: 'unsupported-language',
+        studioSelection: 'missing-language',
       })
     );
   } finally {
@@ -3235,7 +3232,8 @@ test('asks Terra on the standard tier and falls back when scene elements collide
 
 const commonsSceneProposal = {
   type: 'image-annotate',
-  concept: { it: 'Punto di fuga', en: 'Vanishing point' },
+  concept: { target: 'Punto di fuga', en: 'Vanishing point' },
+  targetWiki: 'it',
   query: 'perspective vanishing point',
 };
 
@@ -3821,6 +3819,7 @@ test('a stalled Commons request releases the step to the catalog within five sec
       decisionId: offered.decisionId,
       studio: 'image-annotate',
       subject: commonsSceneProposal.concept,
+      targetWiki: commonsSceneProposal.targetWiki,
       query: commonsSceneProposal.query,
     });
     expect(log).toHaveBeenCalledWith(
@@ -3897,6 +3896,79 @@ test('a completed preview reaches vision even when another preview uses the rema
     vi.useRealTimers();
     log.mockRestore();
   }
+});
+
+test.each([
+  {
+    studioLanguage: 'English',
+    wiki: 'en',
+    narration: 'Parallel lines converge at a vanishing point.',
+    title: 'Vanishing point',
+    alt: 'Lines converging toward the center',
+  },
+  {
+    studioLanguage: 'Español',
+    wiki: 'es',
+    narration: 'Las líneas paralelas convergen en un punto de fuga.',
+    title: 'Punto de fuga',
+    alt: 'Líneas que convergen hacia el centro',
+  },
+  {
+    studioLanguage: 'Italiano',
+    wiki: 'it',
+    narration: commonsNarration,
+    title: 'Punto di fuga',
+    alt: 'Linee che convergono verso il centro',
+  },
+])('stages an annotated Commons image for $studioLanguage narration', async ({
+  studioLanguage,
+  wiki,
+  narration,
+  title,
+  alt,
+}) => {
+  const input = {
+    ...illustratorInput(),
+    studioLanguage,
+    studioNarration: narration,
+    lessonMarkdown: narration,
+  };
+  const raster = createCanvas(7, 3).toBuffer('image/png');
+  const fetch = mockIllustrationFetch(new Response(new Uint8Array(raster)));
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({
+      ...commonsSceneProposal,
+      concept: { target: title, en: 'Vanishing point' },
+      targetWiki: wiki,
+    })
+    .mockResolvedValueOnce({
+      chosen: 1,
+      annotation: {
+        title,
+        alt,
+        beats: [{ at: 'b1', label: title, region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
+      },
+    })
+    .mockResolvedValue(sceneDraft(narration));
+
+  await expect(generateLessonScene(input)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: {
+      geometryStudio: {
+        id: 'image-annotate',
+        spec: { title, alt, beats: [{ label: title }] },
+      },
+    },
+  });
+  const articles = fetch.mock.calls
+    .map(([url]) => url)
+    .filter(url => url.searchParams.get('list') === 'search')
+    .map(url => [url.hostname, url.searchParams.get('srsearch')]);
+  const englishArticle = ['en.wikipedia.org', 'Vanishing point'];
+  expect(articles).toEqual(
+    wiki === 'en' ? [englishArticle] : [[`${wiki}.wikipedia.org`, title], englishArticle]
+  );
+  expect(input.stageStudioImage).toHaveBeenCalledOnce();
 });
 
 test('a chosen Commons thumbnail is read once and staged with actual raster dimensions and credit', async () => {
@@ -4015,7 +4087,7 @@ test.each(
   mockIllustrationFetch(new Response(new Uint8Array(raster)));
   const calls: ReturnType<typeof currentWorkflowAiCallAttribution>[] = [];
   const answers = [
-    { type: 'image-annotate', concept: { it, en }, query: en },
+    { type: 'image-annotate', concept: { target: it, en }, targetWiki: 'it', query: en },
     { chosen: null, annotation: null },
     sceneDraft(narration),
   ];

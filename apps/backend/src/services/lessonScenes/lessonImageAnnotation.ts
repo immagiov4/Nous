@@ -11,7 +11,11 @@ import {
   generateStructuredOutput,
   type ResolvedStructuredModel,
 } from '../providers/structuredGeneration.js';
-import { COMMONS_USER_AGENT, createCommonsImageSearch } from '../visuals/commonsImageSearch.js';
+import {
+  COMMONS_USER_AGENT,
+  createCommonsImageSearch,
+  WikipediaEditionSchema,
+} from '../visuals/commonsImageSearch.js';
 import { toGeneratedImageDataUrl } from '../visuals/imageClient.js';
 import {
   type fetchCommonsThumbnail,
@@ -27,7 +31,8 @@ import { resolveStudioAnchors } from './lessonStudioSelection.js';
 
 const ImageSubjectSchema = z.strictObject({
   type: z.literal('image-annotate'),
-  concept: z.strictObject({ it: z.string().trim().min(1), en: z.string().trim().min(1) }),
+  concept: z.strictObject({ target: z.string().trim().min(1), en: z.string().trim().min(1) }),
+  targetWiki: WikipediaEditionSchema.nullable(),
   query: z.string().trim().min(1),
 });
 const ImageRouteSchema = z.union([
@@ -41,13 +46,14 @@ const IMAGE_SUBJECT_OUTPUT = {
 const IMAGE_SUBJECT_GUIDE = [
   'First identify the concrete subject that a learner could inspect in a photo, drawing, or canonical diagram. Use only the numbered narration.',
   'An organ, apparatus, place, artwork, physical action, or phenomenon with a familiar diagram is a candidate. A picture can show a named part or relationship without explaining the whole passage.',
-  'Return image-annotate with the specific subject in Italian and English and a direct Commons file search phrase in English. Prefer subject names over abstract lesson themes. The next step checks what is actually visible.',
+  'Return image-annotate with the specific subject in the declared lesson language (concept.target) and in English (concept.en), and a direct Commons file search phrase in English. Set targetWiki to the Wikipedia edition subdomain for the declared lesson language, or null if that language has no known edition. Prefer subject names over abstract lesson themes. The next step checks what is actually visible.',
   'Examples: inner ear and sound transmission → cochlea; types of hand grasps → precision grip; central perspective of tiled floors → one-point perspective grid; rules for choosing a research method without a depictable example → catalog.',
   'Return catalog only when there is no concrete visual subject in the passage. An incidental example unrelated to what the learner should see does not count.',
 ].join(' ');
 
 export async function selectImageSubject(input: {
   numbered: string;
+  language: string;
   decisionId: string;
   model: ResolvedStructuredModel;
   signal: AbortSignal;
@@ -58,7 +64,7 @@ export async function selectImageSubject(input: {
       generateStructuredOutput<unknown>({
         model: input.model,
         output: IMAGE_SUBJECT_OUTPUT,
-        prompt: `NUMBERED NARRATION:\n${input.numbered}`,
+        prompt: `LESSON LANGUAGE: ${JSON.stringify(input.language)}\n\nNUMBERED NARRATION:\n${input.numbered}`,
         signal: input.signal,
         system: IMAGE_SUBJECT_GUIDE,
       })
@@ -85,6 +91,7 @@ export async function resolveImageAnnotation(input: {
   narration: string;
   phrases: readonly string[];
   numbered: string;
+  language: string;
   decisionId: string;
   model: ResolvedStructuredModel;
   stage: StageStudioImage;
@@ -106,7 +113,8 @@ export async function resolveImageAnnotation(input: {
       signal: retrievalSignal,
     }).search({
       concept: input.subject.concept,
-      queries: [input.subject.query, input.subject.concept.it],
+      targetWiki: input.subject.targetWiki,
+      queries: [input.subject.query, input.subject.concept.target],
     });
     retrievalSignal.throwIfAborted();
     if (!candidates.length) return { reason: 'commons-no-eligible-candidate' };
@@ -126,6 +134,7 @@ export async function resolveImageAnnotation(input: {
           model: input.model,
           ...commonsVisionRequest(
             input.numbered,
+            input.language,
             available.map(({ candidate, raster }) => ({
               image: toGeneratedImageDataUrl(raster),
               fileName: candidate.file,
