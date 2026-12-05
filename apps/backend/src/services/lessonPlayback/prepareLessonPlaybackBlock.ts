@@ -630,6 +630,25 @@ const generateSectionScene = async (
   );
 };
 
+const runSectionVisual = async (
+  input: PrepareLessonPlaybackBlockInput,
+  section: PlaybackVisualSection,
+  index: number
+) => {
+  const result = input.providerEffect
+    ? await input.providerEffect.run({
+        key: `visual-section:${index}`,
+        outputSchema: z.object({
+          scene: LessonSceneSchema.optional(),
+          bankUnavailable: z.literal(true).optional(),
+        }),
+        operation: () => prepareSectionVisual(input, section),
+      })
+    : await prepareSectionVisual(input, section);
+  if (result.bankUnavailable) input.onBankUnavailable?.();
+  return result;
+};
+
 /** Prepare and cache structural visuals separately from paid narration. */
 export const prepareLessonPlaybackVisuals = async (
   input: PrepareLessonPlaybackBlockInput,
@@ -647,17 +666,7 @@ export const prepareLessonPlaybackVisuals = async (
   const textOnlyRanges = [];
   for (const [index, section] of sections.entries()) {
     input.signal.throwIfAborted();
-    const result = input.providerEffect
-      ? await input.providerEffect.run({
-          key: `visual-section:${index}`,
-          outputSchema: z.object({
-            scene: LessonSceneSchema.optional(),
-            bankUnavailable: z.literal(true).optional(),
-          }),
-          operation: () => prepareSectionVisual(input, section),
-        })
-      : await prepareSectionVisual(input, section);
-    if (result.bankUnavailable) input.onBankUnavailable?.();
+    const result = await runSectionVisual(input, section, index);
     if (!result.scene) {
       if (section.items || input.supportsTextOnlyVisuals === false)
         throw new Error('A required visual section has no scene.');
