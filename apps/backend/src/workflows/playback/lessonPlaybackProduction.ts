@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import type { GeometryStudioId } from '@shared/lessonStudios/geometry';
 import {
   getPlaybackFormulaMarkdown,
   type LessonPlaybackBlock,
@@ -10,7 +9,6 @@ import {
 import { LessonPlaybackBlockSchema } from '@shared/playback/lessonPlaybackSchema';
 import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
 import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/project/projectAsset';
-import { readEnabledLessonStudios } from '../../config/modelConfig.js';
 import type { ProjectAssetWriter } from '../../projects/assets/projectAsset.js';
 import {
   lessonPlaybackContent,
@@ -38,7 +36,7 @@ import { failPermanently } from '../runtime/retryPolicy.js';
 import { resolveLiveWorkflowModels } from '../shared/profiledWorkflowModels.js';
 import type { AnnotateBankPanel, ReadLessonBank } from '../visuals/courseVisualBank/consumers.js';
 import { isPlaybackBlockReady, isPlaybackVisualReady } from './lessonPlaybackApi.js';
-import { readPlaybackBankState } from './lessonPlaybackBankState.js';
+import { bankImageAnnotationEnabled, readPlaybackBankState } from './lessonPlaybackBankState.js';
 import { createLessonPlaybackPersistence } from './lessonPlaybackPersistence.js';
 import { lessonPlaybackTargetKeys } from './lessonPlaybackTargets.js';
 import type {
@@ -202,12 +200,6 @@ async function readPlaybackTarget(
     sources: lessonPlaybackContent(section),
   };
   return { project, section, block, lesson };
-}
-
-function bankImageAnnotationEnabled(allowedStudios: readonly GeometryStudioId[] | undefined) {
-  if (!allowedStudios?.includes('image-annotate')) return false;
-  const enabled = readEnabledLessonStudios();
-  return enabled === 'all' || enabled.has('image-annotate');
 }
 
 function resolvePlaybackBankPanel(
@@ -388,7 +380,7 @@ export const createProductionLessonPlaybackServices = (
       phase,
       block,
       input,
-      project: project.snapshot,
+      project,
       sources: visualSources,
       sourceImage,
       useBankPanels: bankImageAnnotationEnabled(allowedGeometryStudios),

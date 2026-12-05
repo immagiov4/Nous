@@ -63,12 +63,17 @@ export class PostgresAccountStore implements AccountStore {
         usage.cache_read_tokens as "cacheReadTokens", usage.cache_write_tokens as "cacheWriteTokens",
         sum(usage.provider_cost)::double precision as "reportedCostUsd",
         (sum(sum(usage.provider_cost)) over ())::double precision as "totalReportedCostUsd",
+        sum(usage.estimated_cost_usd) filter (where usage.provider_cost is null)
+          ::double precision as "estimatedCostUsd",
+        (sum(sum(usage.estimated_cost_usd) filter (where usage.provider_cost is null)) over ())
+          ::double precision as "totalEstimatedCostUsd",
         count(*)::integer as calls
       from public.workflow_ai_usage usage
       join public.workflow_runs run on run.id = usage.run_id
       where run.user_id = ${userId}
       group by usage.provider, usage.model, usage.input_tokens, usage.output_tokens,
-        usage.cache_read_tokens, usage.cache_write_tokens, (usage.provider_cost is null)
+        usage.cache_read_tokens, usage.cache_write_tokens, (usage.provider_cost is null),
+        (usage.estimated_cost_usd is null)
       order by usage.provider, usage.model, min(usage.created_at)
     `;
   }
@@ -83,9 +88,12 @@ export class PostgresAccountStore implements AccountStore {
         count(*) filter (where usage.input_tokens is null or usage.output_tokens is null)
           ::double precision as "missingTokenCalls",
         sum(usage.provider_cost)::double precision as "reportedCostUsd",
-        null as "estimatedCostUsd",
-        count(*) filter (where usage.provider_cost is null)::double precision as "missingCostCalls",
+        sum(usage.estimated_cost_usd) filter (where usage.provider_cost is null)
+          ::double precision as "estimatedCostUsd",
+        count(*) filter (where usage.provider_cost is null and usage.estimated_cost_usd is null)
+          ::double precision as "missingCostCalls",
         coalesce(bool_or(usage.provider = 'openrouter' and usage.provider_cost is null
+          and usage.estimated_cost_usd is null
           and usage.input_tokens is not null and usage.output_tokens is not null), false)
           as "hasCostEstimateCandidates",
         null as "ratesCheckedAt"

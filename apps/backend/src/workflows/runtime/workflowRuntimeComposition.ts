@@ -1106,7 +1106,8 @@ const createProductionWorker = (
     observe: (event: BankDiagnostic) => console.info('[course-visual-bank]', event),
     ...createProductionLessonGenerationServices(store),
     ...createProductionLessonPlaybackServices(store.projectAssets, projectStore, bankConsumers),
-    ...bankConsumers,
+    annotateBankPanel: bankConsumers.annotateBankPanel,
+    readReaderLessonBank: bankConsumers.readReaderLessonBank,
     queueVisualPreparation: createLessonPlaybackVisualStarter({
       registry,
       store,
@@ -1284,9 +1285,11 @@ export const createWorkflowRuntimeComposition = (
                   runId: started.run.id,
                   created: started.created,
                 });
+              return started?.run;
             },
             projectReader: getProjectStore(),
             runReader: productionStore,
+            visualRetryStarter: lessonVisualRetryStarter,
             starter: createLessonGenerationStarter({
               registry,
               publishTransientEvent,

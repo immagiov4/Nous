@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import type { ProjectSnapshot } from '../../../projects/persistence/types.js';
+import type {
+  ProjectSnapshotWithRevision,
+  ProjectStore,
+} from '../../../projects/persistence/types.js';
 import { annotateCourseBankPanel } from '../../../services/lessonScenes/lessonImageAnnotation.js';
 import { toWorkflowErrorDiagnostic } from '../../diagnostics/workflowErrorDiagnostics.js';
 import type { PostgresWorkflowStore } from '../../persistence/postgresWorkflowStore.js';
 import type { createCourseVisualBankApi } from './api.js';
-import type { BankConfig, BankEntry } from './contracts.js';
+import { type BankConfig, type BankEntry, isImageUnavailable } from './contracts.js';
 import { projectVisualBankInput } from './projectPlan.js';
 import { lunaVisualModel } from './services.js';
 
@@ -16,7 +19,7 @@ interface LessonTarget {
 
 export type ReadLessonBank = (
   target: LessonTarget,
-  project?: ProjectSnapshot
+  project: ProjectSnapshotWithRevision
 ) => Promise<BankEntry[]>;
 export type AnnotateBankPanel = (input: {
   target: LessonTarget;
@@ -34,21 +37,42 @@ export type AnnotateBankPanel = (input: {
 export function createCourseBankConsumers(
   api: ReturnType<typeof createCourseVisualBankApi>,
   assets: Pick<PostgresWorkflowStore['projectAssets'], 'readActive'>,
-  projectReader: { loadProject(userId: string, projectId: string): Promise<ProjectSnapshot | null> }
+  projectReader: Pick<ProjectStore, 'loadProjectWithRevision'>
 ) {
-  const readLessonBank: ReadLessonBank = async (target, snapshot) => {
+  const lookupLesson = async (target: LessonTarget, project: ProjectSnapshotWithRevision) => {
+    const identity = projectVisualBankInput(project, target.userId);
+    if (!identity.lessons.some(lesson => lesson.lessonId === target.sectionId)) return null;
+    const bank = await api.lookup(identity);
+    const entries = bank.output?.entries.filter(entry => entry.lessonId === target.sectionId) ?? [];
+    return { bank, entries, planRevision: identity.planRevision };
+  };
+
+  const readReaderLessonBank = async (target: LessonTarget) => {
+    const project = await projectReader.loadProjectWithRevision(target.userId, target.projectId);
+    const result = project && (await lookupLesson(target, project));
+    if (!result) return { entries: [], pending: false };
+    const { bank, entries, planRevision } = result;
+    const pending = ['missing', 'queued', 'running', 'waiting'].includes(bank.status);
+    console.info('[course-visual-bank] Reader lookup', {
+      projectId: target.projectId,
+      sectionId: target.sectionId,
+      planRevision,
+      runId: bank.runId,
+      status: bank.status,
+      readyPanels: entries.filter(entry => entry.status === 'ready').length,
+    });
+    return { entries, pending };
+  };
+
+  const readLessonBank: ReadLessonBank = async (target, project) => {
     try {
-      const project =
-        snapshot ?? (await projectReader.loadProject(target.userId, target.projectId));
-      if (!project) return [];
-      const identity = projectVisualBankInput(project, target.userId);
-      const bank = await api.lookup(identity);
-      const entries =
-        bank.output?.entries.filter(entry => entry.lessonId === target.sectionId) ?? [];
+      const result = await lookupLesson(target, project);
+      if (!result) return [];
+      const { bank, entries, planRevision } = result;
       console.info('[course-visual-bank] Consumer lookup', {
         projectId: target.projectId,
         sectionId: target.sectionId,
-        planRevision: identity.planRevision,
+        planRevision,
         runId: bank.runId,
         status: bank.status,
         readyAtVisualTime: entries.some(entry => entry.status === 'ready'),
@@ -127,7 +151,7 @@ export function createCourseBankConsumers(
       return { aligned: false, unavailable: true };
     }
   };
-  return { readLessonBank, annotateBankPanel };
+  return { readLessonBank, readReaderLessonBank, annotateBankPanel };
 }
 
 export function bankPassageDecision(
@@ -149,20 +173,26 @@ export function bankPassageDecision(
   if (entry.luna?.verdict === 'drop') {
     return { briefId: entry.briefId, medium: entry.luna.suggestedMedium, reason: 'luna-drop' };
   }
+  if (isImageUnavailable(entry.fallbackReason) || entry.fallbackReason === 'commons-unavailable') {
+    return { briefId: entry.briefId, medium: entry.fallbackRoute, reason: entry.fallbackReason };
+  }
   if (entry.route === 'none' || entry.route === 'simple_diagram') {
     return { briefId: entry.briefId, medium: entry.route, reason: 'planner-route' };
   }
   return undefined;
 }
 
+const passageWords = new Intl.Segmenter(undefined, { granularity: 'word' });
+
 function normalizedPassageWords(text: string) {
-  return (
-    text
-      .normalize('NFC')
-      .toLowerCase()
-      .match(/[\p{L}\p{M}\p{N}]+/gu)
-      ?.join(' ') ?? ''
-  );
+  const normalized = text
+    .normalize('NFC')
+    .toLowerCase()
+    .replaceAll(/[^\p{L}\p{M}\p{N}]+/gu, ' ');
+  return [...passageWords.segment(normalized)]
+    .filter(word => word.isWordLike)
+    .map(word => word.segment)
+    .join(' ');
 }
 
 function containsPassageSubject(passage: string, subject: string) {

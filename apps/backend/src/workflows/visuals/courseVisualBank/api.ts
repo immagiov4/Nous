@@ -9,19 +9,19 @@ import { startWorkflowRun } from '../../runtime/workflowStart.js';
 import type { WorkflowRegistry } from '../../shared/definition.js';
 import type { WorkflowRun } from '../../shared/types.js';
 import {
-  type BankInput,
   BankInputSchema,
   type BankRecovery,
-  type BankTarget,
+  type BankStartInput,
   type CourseVisualBank,
   CourseVisualBankSchema,
+  hasRecoverableImageFallback,
   RecoverableBankInputSchema,
 } from './contracts.js';
 import { COURSE_VISUAL_BANK_WORKFLOW_ID, DEFAULT_ATLAS_IMAGE_MODEL } from './workflow.js';
 
 type Identity = Pick<
-  BankTarget,
-  'courseId' | 'planRevision' | 'projectId' | 'targetLanguage' | 'userId'
+  BankStartInput,
+  'courseId' | 'incarnationId' | 'planRevision' | 'projectId' | 'targetLanguage' | 'userId'
 >;
 
 export function createCourseVisualBankApi(
@@ -32,68 +32,66 @@ export function createCourseVisualBankApi(
     readRecovery?: (run: WorkflowRun) => Promise<BankRecovery | undefined>;
   } = {}
 ) {
-  const lookupRun = (target: Identity, key: string) =>
-    store.getRunByRequestKey({
-      requestKey: key,
-      userId: target.userId,
-      workflowId: COURSE_VISUAL_BANK_WORKFLOW_ID,
-    });
-  const lookupInitial = async (target: Identity) => {
-    const identity = [target.projectId, target.courseId, target.planRevision];
-    const key = JSON.stringify(identity);
-    const run = await lookupRun(target, key);
+  const lookup = async (target: Identity) => {
+    const { incarnationId } = target;
+    const historicalIdentity = [target.projectId, target.courseId, target.planRevision];
+    const identity = [incarnationId, ...historicalIdentity];
+    const lookupRun = (key: string) =>
+      store.getRunByRequestKey({
+        requestKey: key,
+        userId: target.userId,
+        workflowId: COURSE_VISUAL_BANK_WORKFLOW_ID,
+        project: { projectId: target.projectId, incarnationId },
+      });
+
+    let requestKey = JSON.stringify(identity);
+    // Historical keys are only valid while their runs are still linked to this project.
+    let run =
+      (await lookupRun(requestKey)) ?? (await lookupRun(JSON.stringify(historicalIdentity)));
     const english = /^(?:english|en(?:-[a-z0-9]+)*)$/iu.test(target.targetLanguage.trim());
     if (
-      run?.status !== 'completed' ||
-      english ||
-      registry.resolve(COURSE_VISUAL_BANK_WORKFLOW_ID, run.definitionHash)?.compatibilityId !==
+      run?.status === 'completed' &&
+      !english &&
+      registry.resolve(COURSE_VISUAL_BANK_WORKFLOW_ID, run.definitionHash)?.compatibilityId ===
         'course-visual-bank-v1'
-    )
-      return { key, run };
+    ) {
+      run = await lookupRun(JSON.stringify([...historicalIdentity, 'localized-subjects']));
+    }
 
-    // The historical run owns its request key and cannot supply localized passage subjects.
-    const localizedKey = JSON.stringify([...identity, 'localized-subjects']);
-    return { key: localizedKey, run: await lookupRun(target, localizedKey) };
-  };
-  const lookup = async (target: Identity) => {
-    let { key, run } = await lookupInitial(target);
     let output: CourseVisualBank | null = null;
     while (run) {
       if (run.status === 'completed') output = CourseVisualBankSchema.parse(run.output);
-      const successorKey = JSON.stringify([
-        target.projectId,
-        target.courseId,
-        target.planRevision,
-        run.id,
-      ]);
-      const successor = await lookupRun(target, successorKey);
+      requestKey = JSON.stringify([...identity, run.id]);
+      const successor =
+        (await lookupRun(requestKey)) ??
+        (await lookupRun(JSON.stringify([...historicalIdentity, run.id])));
       if (!successor) break;
-      key = successorKey;
       run = successor;
     }
-    return { key, run, output };
+    return { requestKey, run, output };
   };
   const inspect = async (target: Identity) => {
     const { run, output } = await lookup(target);
     return { status: run?.status ?? 'missing', runId: run?.id, output };
   };
   return {
-    async start(input: BankInput, modelProfileId?: string) {
-      const plan = BankInputSchema.parse(input);
-      const { key, run: existing, output } = await lookup(plan);
+    async start(input: BankStartInput, modelProfileId?: string) {
+      const { incarnationId, ...bankInput } = input;
+      const plan = BankInputSchema.parse(bankInput);
+      const { requestKey, run: existing, output } = await lookup({ ...plan, incarnationId });
       const imageEnabled =
         (recoveryOptions.imageAvailability ?? openAIImageAvailability)() === 'enabled';
-      const retryDisabled =
+      const retryUnavailable =
         existing?.status === 'completed' &&
         imageEnabled &&
-        output?.entries.some(entry => entry.fallbackReason === 'image-disabled');
+        output?.entries.some(hasRecoverableImageFallback);
       const retryTerminal =
         existing && ['failed', 'cancelled', 'expired'].includes(existing.status);
-      if (existing && !retryTerminal && !retryDisabled) return { created: false, run: existing };
+      if (existing && !retryTerminal && !retryUnavailable) return { created: false, run: existing };
       const inherited = existing && RecoverableBankInputSchema.parse(existing.input).recovery;
       const saved =
         existing && retryTerminal ? await recoveryOptions.readRecovery?.(existing) : undefined;
-      const previous = retryDisabled
+      const previous = retryUnavailable
         ? (output?.entries ?? [])
         : (inherited?.entries ?? output?.entries ?? []);
       const entries = new Map(previous.map(entry => [entry.briefId, entry]));
@@ -105,9 +103,6 @@ export function createCourseVisualBankApi(
               complete: Boolean(saved?.complete || inherited?.complete || output),
             }
           : undefined;
-      const requestKey = existing
-        ? JSON.stringify([plan.projectId, plan.courseId, plan.planRevision, existing.id])
-        : key;
       const models = await getResolvedModelConfigForUser({ modelProfileId });
       const image = resolveImageModelConfig(models);
       return startWorkflowRun({
@@ -121,7 +116,7 @@ export function createCourseVisualBankApi(
         projectId: plan.projectId,
         registry,
         requestKey,
-        store,
+        store: { createRun: run => store.createRun(run, incarnationId) },
         userId: plan.userId,
         workflowId: COURSE_VISUAL_BANK_WORKFLOW_ID,
       });

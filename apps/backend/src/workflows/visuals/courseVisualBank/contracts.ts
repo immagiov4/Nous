@@ -114,6 +114,19 @@ const legacyEntry = legacyBrief.omit({ commonsQuery: true }).extend({
 });
 const localizedEntry = legacyEntry.extend({ subjectTarget: text.optional() });
 
+export function isImageUnavailable(reason: BankEntry['fallbackReason']) {
+  return reason === 'image-disabled' || reason === 'image-missing-key';
+}
+
+export function hasRecoverableImageFallback(entry: BankEntry) {
+  return (
+    entry.route === 'generated' &&
+    entry.status === 'dropped' &&
+    entry.luna?.verdict !== 'drop' &&
+    isImageUnavailable(entry.fallbackReason)
+  );
+}
+
 export function courseVisualBankSchemas(localized = true) {
   const entryFields = localized ? localizedEntry : (legacyEntry as typeof localizedEntry);
   const pendingEntry = entryFields.extend({
@@ -178,6 +191,7 @@ export type RecoverableBankInput = z.infer<typeof RecoverableBankInputSchema>;
 export type BankEntry = z.infer<typeof BankEntrySchema>;
 export type BankTarget = z.infer<typeof target>;
 export type BankInput = z.infer<typeof BankInputSchema>;
+export type BankStartInput = BankInput & { incarnationId: string };
 export type BankConfig = z.infer<typeof BankConfigSchema>;
 export type CourseVisualBank = z.infer<typeof CourseVisualBankSchema>;
 export type AtlasReceipt = z.infer<typeof AtlasReceiptSchema>;

@@ -84,9 +84,11 @@ const state = (
     waits: [],
   }) as never;
 
+const revisionedProject = { snapshot: project, revision: 1, incarnationId: 'incarnation-1' };
+
 const dependencies = (overrides: Record<string, unknown> = {}) => ({
   createSectionId: vi.fn(() => 'sublesson-1'),
-  projectReader: { loadProject: vi.fn().mockResolvedValue(project) },
+  projectReader: { loadProjectWithRevision: vi.fn().mockResolvedValue(revisionedProject) },
   runReader: {
     getRun: vi.fn().mockResolvedValue(run()),
     getRunByRequestKey: vi.fn().mockResolvedValue(run()),
@@ -114,7 +116,61 @@ describe('lesson generation workflow API', () => {
         userId: 'user-1',
       })
     ).resolves.toMatchObject({ created: true });
-    expect(startCourseVisualBank).toHaveBeenCalledWith(project, 'user-1', undefined);
+    expect(startCourseVisualBank).toHaveBeenCalledWith(revisionedProject, 'user-1', undefined);
+  });
+
+  test('reopening waits for the bank and lesson save, then resumes only the deferred reader slot', async () => {
+    const saved = structuredClone(project);
+    const lesson = saved.learningPlan?.modules?.[0]?.children?.[0];
+    if (!lesson) throw new Error('Expected the lesson fixture.');
+    lesson.lastGenerationRunId = 'lesson-run';
+    lesson.content = 'Reviewed lesson';
+    const deps = dependencies();
+    deps.projectReader.loadProjectWithRevision.mockResolvedValue({
+      ...revisionedProject,
+      snapshot: saved,
+    });
+    deps.runReader.getRun.mockResolvedValue(run({ id: 'lesson-run', status: 'running' }));
+    const startCourseVisualBank = vi
+      .fn()
+      .mockResolvedValueOnce({ id: 'bank-run', status: 'running' })
+      .mockResolvedValue({ id: 'bank-run', status: 'completed' });
+    const startVisualRetry = vi.fn().mockResolvedValue({ created: true, run: run() });
+    const api = createLessonGenerationApi({
+      ...deps,
+      startCourseVisualBank,
+      visualRetryStarter: { start: startVisualRetry },
+    });
+    const target = { projectId: saved.id, sectionId: 'lesson-1', userId: 'user-1' };
+
+    await expect(api.openLesson?.(target)).resolves.toEqual({ waitForRunId: 'bank-run' });
+    await expect(api.openLesson?.(target)).resolves.toEqual({ waitForRunId: 'lesson-run' });
+    expect(startVisualRetry).not.toHaveBeenCalled();
+
+    deps.runReader.getRun.mockResolvedValue(run({ id: 'lesson-run', status: 'completed' }));
+    lesson.generationWarnings = [
+      { code: 'lesson_visual_generation_incomplete', stage: 'visuals', subjectId: 'manual-only' },
+      {
+        code: 'lesson_visual_generation_incomplete',
+        stage: 'visuals',
+        sourceId: 'course-visual-bank',
+        subjectId: 'pending-slot',
+      },
+    ];
+    await expect(api.openLesson?.(target)).resolves.toBeUndefined();
+    expect(startVisualRetry).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        ...target,
+        slotId: 'pending-slot',
+        requestKey: JSON.stringify([
+          'course-visual-bank',
+          'bank-run',
+          'lesson-run',
+          'lesson-1',
+          'pending-slot',
+        ]),
+      })
+    );
   });
 
   test('returns committed reviewed text while the optional renderer is still running', async () => {
@@ -129,7 +185,11 @@ describe('lesson generation workflow API', () => {
       ...deps,
       projectReader: {
         ...deps.projectReader,
-        loadProjectWithRevision: vi.fn().mockResolvedValue({ snapshot: saved, revision: 5 }),
+        loadProjectWithRevision: vi.fn().mockResolvedValue({
+          ...revisionedProject,
+          snapshot: saved,
+          revision: 5,
+        }),
       },
     });
     deps.runReader.getRunState.mockResolvedValue(
@@ -316,9 +376,9 @@ describe('lesson generation workflow API', () => {
       job: { stage: 'structure' },
     });
 
-    input.projectReader.loadProject.mockResolvedValueOnce({
-      ...project,
-      learningPlan: { modules: [] },
+    input.projectReader.loadProjectWithRevision.mockResolvedValueOnce({
+      ...revisionedProject,
+      snapshot: { ...project, learningPlan: { modules: [] } },
     });
     await expect(
       api.startSublesson({
@@ -588,7 +648,7 @@ describe('lesson generation workflow API', () => {
 
   test('fails before scheduling when the project or lesson target is missing', async () => {
     const input = dependencies({
-      projectReader: { loadProject: vi.fn().mockResolvedValue(null) },
+      projectReader: { loadProjectWithRevision: vi.fn().mockResolvedValue(null) },
     });
     const api = createLessonGenerationApi(input);
 

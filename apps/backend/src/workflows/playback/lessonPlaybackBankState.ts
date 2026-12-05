@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { GeometryStudioId } from '@shared/lessonStudios/geometry';
 import {
   type LessonPlaybackBlock,
   type PlaybackContentBlock,
@@ -6,6 +7,7 @@ import {
 } from '@shared/playback/lessonPlayback';
 import { playbackVisualSections } from '@shared/playback/playbackVisualSections';
 import { lessonSceneImageAsset } from '@shared/project/projectAsset';
+import { readEnabledLessonStudios } from '../../config/modelConfig.js';
 import {
   approvedBankPanels,
   bankPassageDecision,
@@ -14,6 +16,14 @@ import {
 
 import type { BankEntry } from '../visuals/courseVisualBank/contracts.js';
 import type { PlaybackPreparationPhase } from './lessonPlaybackWorkflow.js';
+
+export function bankImageAnnotationEnabled(
+  allowedStudios: readonly GeometryStudioId[] | undefined
+) {
+  if (!allowedStudios?.includes('image-annotate')) return false;
+  const enabled = readEnabledLessonStudios();
+  return enabled === 'all' || enabled.has('image-annotate');
+}
 
 export async function readPlaybackBankState(options: {
   readLessonBank?: ReadLessonBank;

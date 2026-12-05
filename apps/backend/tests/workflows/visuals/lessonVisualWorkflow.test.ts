@@ -25,6 +25,10 @@ import { indexWorkflowNodes } from '../../../src/workflows/shared/workflowNodeIn
 import type { BankEntry } from '../../../src/workflows/visuals/courseVisualBank/contracts.js';
 import { buildLessonVisualContextFingerprint } from '../../../src/workflows/visuals/lessonVisualContext.js';
 import {
+  buildLessonVisualRetryCommitPatch,
+  ProjectLessonVisualTargetError,
+} from '../../../src/workflows/visuals/lessonVisualPersistence.js';
+import {
   createLessonVisualWorkflows,
   type LessonVisualWorkflowConfig,
   type LessonVisualWorkflowInput,
@@ -218,7 +222,10 @@ describe('lesson visual workflows', () => {
     'simple_diagram',
   ] as const)('uses the reader planner route %s without a Luna verdict', async route => {
     const services = makeServices({
-      readLessonBank: async () => [{ ...bankEntry, route, status: 'dropped' }],
+      readReaderLessonBank: async () => ({
+        pending: false,
+        entries: [{ ...bankEntry, route, status: 'dropped' }],
+      }),
     });
     const result = runHybrid(services, {
       ...input,
@@ -256,7 +263,10 @@ describe('lesson visual workflows', () => {
     const first = crop(SECOND_ASSET_ID);
     const replacement = crop('c'.repeat(64));
     const services = makeServices({
-      readLessonBank: vi.fn().mockResolvedValueOnce([first]).mockResolvedValueOnce([replacement]),
+      readReaderLessonBank: vi
+        .fn()
+        .mockResolvedValueOnce({ pending: false, entries: [first] })
+        .mockResolvedValueOnce({ pending: false, entries: [replacement] }),
       annotateBankPanel: vi
         .fn()
         .mockResolvedValueOnce({ aligned: true })
@@ -294,7 +304,10 @@ describe('lesson visual workflows', () => {
       },
     } as const;
     const services = makeServices({
-      readLessonBank: async () => [{ ...bankEntry, status: 'ready', approved }],
+      readReaderLessonBank: async () => ({
+        pending: false,
+        entries: [{ ...bankEntry, status: 'ready', approved }],
+      }),
       annotateBankPanel: vi.fn(async () => ({ aligned: true })),
     });
     const request = {
@@ -311,6 +324,81 @@ describe('lesson visual workflows', () => {
     );
     expect(services.assets.stage).not.toHaveBeenCalled();
     expect(services.generateRaster).not.toHaveBeenCalled();
+  });
+
+  test('leaves a reader slot pending until the bank can supply the approved panel', async () => {
+    const approved = {
+      asset: assetRef(SECOND_ASSET_ID, 'image/webp'),
+      width: 384,
+      height: 256,
+      provenance: { kind: 'generated', provider: 'openai', model: 'sunburst' },
+    } as const;
+    const services = makeServices({
+      readReaderLessonBank: vi
+        .fn()
+        .mockResolvedValueOnce({ pending: true, entries: [] })
+        .mockResolvedValueOnce({
+          pending: false,
+          entries: [{ ...bankEntry, status: 'ready', approved }],
+        }),
+      annotateBankPanel: vi.fn(async () => ({ aligned: true })),
+      generateScene: vi.fn(async () => ({ kind: 'text' }) as const),
+    });
+    const request = {
+      ...input,
+      plan: { ...input.plan, visualType: 'illustrative_image' as const },
+    };
+    await expect(runHybrid(services, request)).rejects.toMatchObject({
+      failure: { code: 'lesson_visual_bank_pending' },
+    });
+    const result = await runHybrid(services, { ...request, retrySlotIndex: 1 });
+    expect(result).toMatchObject({
+      visual: { render: { kind: 'image', asset: approved.asset } },
+    });
+    expect(services.generateScene).not.toHaveBeenCalled();
+
+    const section = {
+      id: request.sectionId,
+      title: request.sectionTitle,
+      description: request.sectionDescription,
+      content: request.lessonMarkdown,
+      contentBlocks: [
+        { type: 'markdown', markdown: request.lessonMarkdown },
+        { type: 'generated-visual', slotId: request.plan.slotId, retryPlan: request.plan },
+      ],
+      generatedVisuals: [],
+      generationWarnings: [
+        {
+          code: 'lesson_visual_generation_incomplete',
+          stage: 'visuals',
+          subjectId: request.plan.slotId,
+          sourceId: 'course-visual-bank',
+        },
+      ],
+    };
+    const savedProject = (content = section.content) => ({
+      revision: 3,
+      snapshot: {
+        id: request.projectId,
+        version: '4.1',
+        createdAt: '2026-07-29T17:00:00.000Z',
+        lastOpenedAt: '2026-07-29T17:00:00.000Z',
+        updatedAt: '2026-07-29T17:00:00.000Z',
+        learningPlan: { sections: [{ ...section, content }] },
+      },
+    });
+    const patch = buildLessonVisualRetryCommitPatch(savedProject(), result);
+    expect(patch.section).toMatchObject({
+      contentBlocks: [
+        section.contentBlocks[0],
+        { type: 'generated-visual', visualId: result.visual?.id },
+      ],
+      generatedVisuals: [result.visual],
+      generationWarnings: [],
+    });
+    expect(() =>
+      buildLessonVisualRetryCommitPatch(savedProject('A regenerated lesson.'), result)
+    ).toThrow(ProjectLessonVisualTargetError);
   });
 
   test('makes a dropped panel terminal and routes technical retries away from paid images', async () => {
@@ -331,7 +419,10 @@ describe('lesson visual workflows', () => {
       plan: { ...input.plan, complexity: 'complex' as const },
     };
     const services = makeServices({
-      readLessonBank: vi.fn().mockResolvedValueOnce([dropped]).mockResolvedValueOnce([]),
+      readReaderLessonBank: vi
+        .fn()
+        .mockResolvedValueOnce({ pending: false, entries: [dropped] })
+        .mockResolvedValueOnce({ pending: false, entries: [] }),
     });
     await expect(runHybrid(services, request)).resolves.toMatchObject({
       visual: null,
@@ -363,7 +454,9 @@ describe('lesson visual workflows', () => {
           bleedDetected: false,
         },
       };
-      const services = makeServices({ readLessonBank: async () => [dropped] });
+      const services = makeServices({
+        readReaderLessonBank: async () => ({ pending: false, entries: [dropped] }),
+      });
       await expect(
         runHybrid(services, {
           ...input,

@@ -106,6 +106,12 @@ describe('account routes', () => {
     vi.mocked(store.readUsage).mockResolvedValueOnce([
       unpricedGroup,
       { ...unpricedGroup, reportedCostUsd: 0 },
+      {
+        ...unpricedGroup,
+        provider: 'openai',
+        model: 'gpt-image-2.6-sunburst',
+        estimatedCostUsd: 0.02,
+      },
     ]);
     loadPrices.mockResolvedValueOnce([
       {
@@ -119,11 +125,25 @@ describe('account routes', () => {
       .set('authorization', auth('user-b'));
     expect(store.readUsage).toHaveBeenLastCalledWith('user-b');
     expect(estimated.body).toMatchObject({
-      tokens: 240,
+      tokens: 360,
       reportedCostUsd: 0,
-      estimatedCostUsd: 0.14,
+      estimatedCostUsd: 0.16,
       missingCostCalls: 0,
     });
+  });
+
+  test('keeps a zero recorded estimate without looking up current prices', async () => {
+    vi.mocked(store.readUsage).mockResolvedValueOnce([{ ...unpricedGroup, estimatedCostUsd: 0 }]);
+    const result = await request(app)
+      .get('/account/usage?estimate=true')
+      .set('authorization', auth('user-a'));
+    expect.soft(result.body).toMatchObject({
+      estimatedCostUsd: 0,
+      missingCostCalls: 0,
+      hasCostEstimateCandidates: false,
+      ratesCheckedAt: null,
+    });
+    expect(loadPrices).not.toHaveBeenCalled();
   });
 
   test('keeps recorded usage when optional pricing fails', async () => {

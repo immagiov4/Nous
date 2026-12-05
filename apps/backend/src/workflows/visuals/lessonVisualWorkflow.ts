@@ -65,8 +65,8 @@ import {
   type AnnotateBankPanel,
   approvedBankPanels,
   bankPassageDecision,
-  type ReadLessonBank,
 } from './courseVisualBank/consumers.js';
+import type { BankEntry } from './courseVisualBank/contracts.js';
 
 type DurableProjectVisual = z.infer<typeof ProjectVisualSchema>;
 
@@ -140,6 +140,7 @@ export const createLessonVisualWorkflowSchemas = (
 };
 
 export const LESSON_VISUAL_RETRY_WORKFLOW_ID = 'retry-lesson-visual';
+export const LESSON_VISUAL_BANK_PENDING = 'lesson_visual_bank_pending';
 
 const {
   LessonVisualRetryWorkflowResultSchema,
@@ -165,7 +166,11 @@ export type LessonVisualWorkflowResult = z.infer<typeof LessonVisualWorkflowResu
 export type LessonVisualRetryWorkflowResult = z.infer<typeof LessonVisualRetryWorkflowResultSchema>;
 
 export interface LessonVisualWorkflowServices {
-  readonly readLessonBank?: ReadLessonBank;
+  readonly readReaderLessonBank?: (target: {
+    userId: string;
+    projectId: string;
+    sectionId: string;
+  }) => Promise<{ entries: BankEntry[]; pending: boolean }>;
   readonly annotateBankPanel?: AnnotateBankPanel;
   readonly assets: Pick<ProjectAssetWriter, 'stage' | 'recoverStaged'>;
   readonly finalizeRetryResult: (input: {
@@ -436,8 +441,9 @@ export const createLessonVisualWorkflows = <
     context: StepExecutionContext<LessonVisualWorkflowInput, Config, Services>
   ) => {
     const { input, services, signal, config, execution } = context;
-    const entries =
-      input.hasSourceImage === true ? [] : ((await services.readLessonBank?.(input)) ?? []);
+    const bank =
+      input.hasSourceImage === true ? undefined : await services.readReaderLessonBank?.(input);
+    const entries = bank?.entries ?? [];
     const studioNarration =
       typeof input.studioNarration === 'string' ? input.studioNarration : undefined;
     const narration = studioNarration ?? input.lessonMarkdown;
@@ -479,6 +485,12 @@ export const createLessonVisualWorkflows = <
           };
         }
       }
+    }
+    if (bank?.pending) {
+      throw failPermanently({
+        code: LESSON_VISUAL_BANK_PENDING,
+        message: 'The course visual bank is still preparing illustrations.',
+      });
     }
     const decision = bankPassageDecision(entries, [input.plan.concept, studioNarration]);
     const dropped = decision?.medium === 'none';

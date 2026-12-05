@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { loadImage } from '@napi-rs/canvas';
 import { AI_ILLUSTRATION_CREDIT } from '@shared/lesson/imageProvenance';
 import * as z from 'zod';
 
+import { executeWorkflowCheckpointWithRetry } from '../../runtime/workflowCheckpointRetry.js';
 import { atlasPrompt, cropRectangle, encodeAtlasCrop } from './atlas.js';
 import {
   AtlasReceiptSchema,
@@ -20,12 +22,13 @@ import {
   stageBankCrop,
 } from './services.js';
 
-const atlasEffectSchema = z.union([
-  AtlasReceiptSchema,
-  z.object({ unavailable: z.enum(['image-disabled', 'image-missing-key']) }),
-]);
+const unavailableAtlas = z.object({ unavailable: z.enum(['image-disabled', 'image-missing-key']) });
+const atlasEffectSchema = z.union([AtlasReceiptSchema, unavailableAtlas]);
+const atlasDispatchSchema = z.union([z.object({ dispatchId: z.uuid() }), unavailableAtlas]);
 
 type BatchContext = BankContext<z.infer<typeof BatchInputSchema>>;
+
+class AtlasDispatchUncertainError extends Error {}
 
 function batchDiagnostics(context: BatchContext) {
   const { batch, target } = context.input;
@@ -46,17 +49,33 @@ async function obtainAtlas(context: BatchContext) {
   const startedAt = performance.now();
   let calledProvider = false;
   let costProvenance: 'provider-reported' | 'estimated' | 'unavailable' = 'unavailable';
-  const receipt = await requireProviderEffect(context).run({
+  const providerEffect = requireProviderEffect(context);
+  const receipt = await providerEffect.run({
     key: 'generate-atlas',
     outputSchema: atlasEffectSchema,
     operation: async () => {
       const staged = await services.readAtlasReceipt(scope);
       if (staged !== undefined) return AtlasReceiptSchema.parse(staged);
-      const availability = services.imageAvailability();
-      if (availability !== 'enabled') {
-        return {
-          unavailable: availability === 'disabled' ? 'image-disabled' : 'image-missing-key',
-        } as const;
+      signal.throwIfAborted();
+      // Only the attempt that durably claimed the dispatch may call OpenAI.
+      const dispatchId = randomUUID();
+      const dispatch = await providerEffect.run({
+        key: 'dispatch-atlas',
+        outputSchema: atlasDispatchSchema,
+        operation: async (): Promise<z.infer<typeof atlasDispatchSchema>> => {
+          const availability = services.imageAvailability();
+          return availability === 'enabled'
+            ? { dispatchId }
+            : {
+                unavailable: availability === 'disabled' ? 'image-disabled' : 'image-missing-key',
+              };
+        },
+      });
+      if ('unavailable' in dispatch) return dispatch;
+      if (dispatch.dispatchId !== dispatchId) {
+        const receipt = await services.readAtlasReceipt(scope);
+        if (receipt !== undefined) return AtlasReceiptSchema.parse(receipt);
+        throw new AtlasDispatchUncertainError();
       }
       signal.throwIfAborted();
       calledProvider = true;
@@ -69,7 +88,7 @@ async function obtainAtlas(context: BatchContext) {
       else if (image.meteredUsage?.costSource === 'estimated') costProvenance = 'estimated';
       const { width, height } = await loadImage(Buffer.from(image.bytes));
       signal.throwIfAborted();
-      return services.stageAtlas({
+      const stagedAtlas = {
         ...scope,
         bytes: image.bytes,
         receipt: AtlasReceiptSchema.parse({
@@ -79,7 +98,8 @@ async function obtainAtlas(context: BatchContext) {
           width,
           height,
         }),
-      });
+      };
+      return executeWorkflowCheckpointWithRetry(() => services.stageAtlas(stagedAtlas), signal);
     },
   });
   if ('unavailable' in receipt) {
@@ -237,14 +257,16 @@ export async function renderBatch(
     });
     return { batchId: batch.batchId, entries, owners };
   } catch (error) {
+    const dispatchUncertain = error instanceof AtlasDispatchUncertainError;
+    const failureReason = signal.aborted ? 'interrupted' : 'atlas-failed';
     services.observe({
       ...base,
       event: 'atlas-failed',
-      reason: signal.aborted ? 'interrupted' : 'atlas-failed',
+      reason: dispatchUncertain ? 'atlas-dispatch-uncertain' : failureReason,
       durationMs: performance.now() - startedAt,
       cleanup: 'pending',
     });
-    if (signal.aborted || context.attemptNumber < config.maxAttempts)
+    if (signal.aborted || (!dispatchUncertain && context.attemptNumber < config.maxAttempts))
       retryBankFailure(error, signal, 'course_visual_atlas_failed');
     return {
       batchId: batch.batchId,

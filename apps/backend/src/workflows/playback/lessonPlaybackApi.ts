@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { LessonPlaybackBlock, PlaybackContentBlock } from '@shared/playback/lessonPlayback';
 import type { PlaybackDecision, PlaybackStall } from '@shared/playback/lessonPlaybackObservations';
 import { isRetiredLessonScene } from '@shared/playback/lessonScene';
+import { LessonSceneSchema, sceneGeometryStudioIds } from '@shared/playback/lessonSceneRegistry';
 import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
 import type { GlobalModelConfig, ModelProfileAssignment } from '../../config/modelConfig.js';
 
@@ -23,7 +24,7 @@ import {
 import type { WorkflowRegistry } from '../shared/definition.js';
 import { snapshotProfiledLiveModels } from '../shared/profiledWorkflowModels.js';
 import type { ReadLessonBank } from '../visuals/courseVisualBank/consumers.js';
-import { readPlaybackBankState } from './lessonPlaybackBankState.js';
+import { bankImageAnnotationEnabled, readPlaybackBankState } from './lessonPlaybackBankState.js';
 import {
   LESSON_PLAYBACK_WORKFLOW_ID,
   type PlaybackObservationStore,
@@ -38,6 +39,8 @@ import {
 export class LessonPlaybackTargetError extends Error {}
 export class LessonPlaybackStaleError extends Error {}
 export class LessonPlaybackVoiceError extends Error {}
+
+const currentGeometryStudios = sceneGeometryStudioIds(LessonSceneSchema);
 
 type RecordedPlaybackResult = { block: LessonPlaybackBlock; voice: string; model: string };
 type PendingPlaybackResult = {
@@ -225,11 +228,12 @@ export const createLessonPlaybackApi = (dependencies: {
         const { refreshBankVisual } = await readPlaybackBankState({
           readLessonBank: dependencies.readLessonBank,
           input,
-          project: project.snapshot,
+          project,
           block,
           sources,
           sourceImage,
           phase: 'visual',
+          useBankPanels: bankImageAnnotationEnabled(currentGeometryStudios),
         });
         if (!input.visualOnly)
           void dependencies

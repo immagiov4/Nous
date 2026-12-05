@@ -176,7 +176,7 @@ test.each([
   const { speech } = resolvePlaybackNarration(block);
   const state = await readPlaybackBankState({
     block,
-    project: snapshot,
+    project: { snapshot, incarnationId: context.input.incarnationId, revision: 1 },
     input: context.input,
     sources: [],
     sourceImage: false,

@@ -1,5 +1,7 @@
 import { normalizeLessonStructure } from '../../services/lesson-generation/lessonGenerationNormalization.js';
+import { COURSE_VISUAL_BANK_WORKFLOW_ID } from '../visuals/courseVisualBank/workflow.js';
 import { collectProjectLessonVisualAssetIds } from '../visuals/lessonVisualPersistence.js';
+import { LESSON_VISUAL_BANK_PENDING } from '../visuals/lessonVisualWorkflow.js';
 import type { LessonGenerationStageContext } from './lessonGenerationWorkflow.js';
 import type {
   LessonVisualFanOutState,
@@ -51,6 +53,10 @@ export const createLessonNormalizationStage =
         ? [
             {
               code: 'lesson_visual_generation_incomplete' as const,
+              // The source identifies deferred bank slots when the reader opens the saved lesson.
+              ...(result.failure.code === LESSON_VISUAL_BANK_PENDING && {
+                sourceId: COURSE_VISUAL_BANK_WORKFLOW_ID,
+              }),
               stage: 'visuals' as const,
               subjectId: result.slotId,
             },

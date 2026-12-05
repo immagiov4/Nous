@@ -5,12 +5,18 @@ import type {
 } from '@shared/lesson/lessonWorkflowContract.js';
 
 import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
-import type { ProjectSnapshot, ProjectStore } from '../../projects/persistence/types.js';
+import type {
+  ProjectSnapshotWithRevision,
+  ProjectStore,
+} from '../../projects/persistence/types.js';
+import { isRecord } from '../../utils/validation.js';
 import { toWorkflowErrorDiagnostic } from '../diagnostics/workflowErrorDiagnostics.js';
 import { WorkflowRunNotFoundError } from '../diagnostics/workflowErrors.js';
 import type { WorkflowNodeRunState, WorkflowRunState } from '../persistence/workflowReadModel.js';
 import { WorkflowRuntimeUnavailableError } from '../runtime/workflowRuntimeApi.js';
 import type { WorkflowRun } from '../shared/types.js';
+import { COURSE_VISUAL_BANK_WORKFLOW_ID } from '../visuals/courseVisualBank/workflow.js';
+import type { LessonVisualRetryStarter } from '../visuals/lessonVisualRetryStart.js';
 import { readCompletedResult } from './lessonGenerationStageServices.js';
 import type { LessonGenerationStarter } from './lessonGenerationStart.js';
 import { LESSON_GENERATION_WORKFLOW_ID } from './lessonGenerationStart.js';
@@ -49,15 +55,14 @@ const VERIFICATION_STAGE_NODES = new Set([
 
 type LessonGenerationStartRequest = Parameters<LessonGenerationStarter['start']>[0];
 type ExistingLessonGenerationStartRequest = Omit<LessonGenerationStartRequest, 'kind'>;
+type OpenLessonRequest = Pick<
+  ExistingLessonGenerationStartRequest,
+  'aiProvider' | 'aiProviderOverrides' | 'projectId' | 'sectionId' | 'userId' | 'modelProfileId'
+>;
 type SublessonGenerationStartRequest = Omit<
   Extract<LessonGenerationStartRequest, { kind: 'sublesson' }>,
   'forceRegenerate' | 'kind' | 'sectionId'
 >;
-
-interface LessonGenerationProjectReader {
-  loadProject(userId: string, projectId: string): Promise<ProjectSnapshot | null>;
-  loadProjectWithRevision?: ProjectStore['loadProjectWithRevision'];
-}
 
 interface LessonGenerationRunReader {
   getRun(input: { runId: string; userId: string }): Promise<WorkflowRun | null>;
@@ -71,23 +76,19 @@ interface LessonGenerationRunReader {
 
 interface LessonGenerationApiDependencies {
   readonly startCourseVisualBank?: (
-    project: ProjectSnapshot,
+    project: ProjectSnapshotWithRevision,
     userId: string,
     modelProfileId?: string
-  ) => Promise<unknown>;
+  ) => Promise<Pick<WorkflowRun, 'id' | 'status'> | undefined>;
   readonly createSectionId: () => string;
-  readonly projectReader: LessonGenerationProjectReader;
+  readonly projectReader: Pick<ProjectStore, 'loadProjectWithRevision'>;
   readonly runReader: LessonGenerationRunReader;
   readonly starter: LessonGenerationStarter;
+  readonly visualRetryStarter?: LessonVisualRetryStarter;
 }
 
 export interface LessonGenerationApi {
-  openLesson?(
-    input: Pick<
-      ExistingLessonGenerationStartRequest,
-      'projectId' | 'sectionId' | 'userId' | 'modelProfileId'
-    >
-  ): Promise<void>;
+  openLesson?(input: OpenLessonRequest): Promise<{ waitForRunId: string } | undefined>;
   get(input: { runId: string; userId: string }): Promise<LessonWorkflowSnapshot | null>;
   getByRequestKey(input: {
     requestKey: string;
@@ -127,6 +128,19 @@ const mapRunStatus = (status: WorkflowRun['status']): LessonWorkflowStatus => {
   if (status === 'failed' || status === 'cancelled' || status === 'expired') return 'failed';
   if (status === 'queued') return 'queued';
   return 'running';
+};
+
+const pendingReaderBankSlots = (warnings: unknown): string[] => {
+  if (!Array.isArray(warnings)) return [];
+  return warnings.flatMap(warning =>
+    isRecord(warning) &&
+    warning.stage === 'visuals' &&
+    warning.code === 'lesson_visual_generation_incomplete' &&
+    warning.sourceId === COURSE_VISUAL_BANK_WORKFLOW_ID &&
+    typeof warning.subjectId === 'string'
+      ? [warning.subjectId]
+      : []
+  );
 };
 
 const isStartedNode = (node: WorkflowNodeRunState): boolean => node.status !== 'queued';
@@ -226,7 +240,7 @@ export const createLessonGenerationApi = (
       )
     )
       return job;
-    const project = await dependencies.projectReader.loadProjectWithRevision?.(
+    const project = await dependencies.projectReader.loadProjectWithRevision(
       run.userId,
       job.projectId
     );
@@ -262,28 +276,71 @@ export const createLessonGenerationApi = (
     };
   };
 
-  const openLesson = async ({
-    projectId,
-    sectionId,
-    userId,
-    modelProfileId,
-  }: Pick<
-    ExistingLessonGenerationStartRequest,
-    'projectId' | 'sectionId' | 'userId' | 'modelProfileId'
-  >) => {
-    const project = await dependencies.projectReader.loadProject(userId, projectId);
-    if (!project || !findProjectLessonSection(project, sectionId)) {
-      throw new LessonGenerationTargetNotFoundError();
-    }
-    void dependencies
-      .startCourseVisualBank?.(project, userId, modelProfileId ?? undefined)
-      .catch(error =>
+  const loadLesson = async ({ projectId, sectionId, userId }: OpenLessonRequest) => {
+    const project = await dependencies.projectReader.loadProjectWithRevision(userId, projectId);
+    const section = project && findProjectLessonSection(project.snapshot, sectionId);
+    if (!project || !section) throw new LessonGenerationTargetNotFoundError();
+    return { project, section };
+  };
+
+  const startBank = (project: ProjectSnapshotWithRevision, input: OpenLessonRequest) =>
+    dependencies
+      .startCourseVisualBank?.(project, input.userId, input.modelProfileId ?? undefined)
+      .catch(error => {
         console.warn('[course-visual-bank] Enqueue failed', {
-          projectId,
-          sectionId,
+          projectId: input.projectId,
+          sectionId: input.sectionId,
           cause: toWorkflowErrorDiagnostic(error, { includeContent: false }),
-        })
-      );
+        });
+      });
+
+  const openLesson = async (input: OpenLessonRequest) => {
+    const { project, section } = await loadLesson(input);
+    const bank = await startBank(project, input);
+    if (!bank || !section.content) return;
+    const status = mapRunStatus(bank.status);
+    if (status === 'queued' || status === 'running') return { waitForRunId: bank.id };
+    if (status !== 'completed' || !dependencies.visualRetryStarter) return;
+
+    const generationRunId = section.lastGenerationRunId;
+    const slotIds = pendingReaderBankSlots(section.generationWarnings);
+    if (slotIds.length === 0 && typeof generationRunId === 'string') {
+      // Reviewed text can be visible before the visual fan-in has saved its deferred slots.
+      const run = await dependencies.runReader.getRun({
+        runId: generationRunId,
+        userId: input.userId,
+      });
+      const status = run && mapRunStatus(run.status);
+      if (status === 'queued' || status === 'running') return { waitForRunId: generationRunId };
+    }
+
+    const visualRetryStarter = dependencies.visualRetryStarter;
+    await Promise.all(
+      slotIds.map(slotId =>
+        visualRetryStarter
+          .start({
+            ...input,
+            modelProfileId: input.modelProfileId ?? undefined,
+            slotId,
+            requestKey: JSON.stringify([
+              COURSE_VISUAL_BANK_WORKFLOW_ID,
+              bank.id,
+              generationRunId,
+              input.sectionId,
+              slotId,
+            ]),
+          })
+          .catch(error => {
+            console.warn('[course-visual-bank] Reader visual resume failed', {
+              projectId: input.projectId,
+              sectionId: input.sectionId,
+              slotId,
+              runId: bank.id,
+              cause: toWorkflowErrorDiagnostic(error, { includeContent: false }),
+            });
+          })
+      )
+    );
   };
 
   return {
@@ -308,13 +365,17 @@ export const createLessonGenerationApi = (
     },
 
     async start(input) {
-      await openLesson(input);
+      const { project } = await loadLesson(input);
+      void startBank(project, input);
       return startValidated({ ...input, kind: 'existing' });
     },
 
     async startSublesson(input) {
-      const project = await dependencies.projectReader.loadProject(input.userId, input.projectId);
-      if (!project || !findProjectLessonSection(project, input.parentSectionId)) {
+      const project = await dependencies.projectReader.loadProjectWithRevision(
+        input.userId,
+        input.projectId
+      );
+      if (!project || !findProjectLessonSection(project.snapshot, input.parentSectionId)) {
         throw new LessonGenerationTargetNotFoundError();
       }
       return startValidated({

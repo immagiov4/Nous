@@ -90,11 +90,14 @@ export const createLessonWorkflowRouter = (api: LessonGenerationApi): Router => 
         .safeParse(request.body);
       if (!body.success) return response.status(400).json(INVALID_REQUEST_RESPONSE);
       const user = getCurrentUser(request);
-      await api.openLesson?.({
+      const pending = await api.openLesson?.({
         ...body.data,
+        aiProvider: user.aiProvider,
+        aiProviderOverrides: user.aiProviderOverrides,
         userId: user.id,
         ...(user.modelProfileId === undefined ? {} : { modelProfileId: user.modelProfileId }),
       });
+      if (pending) return response.status(202).json(pending);
       return response.sendStatus(204);
     })
   );

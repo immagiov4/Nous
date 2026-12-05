@@ -1,18 +1,21 @@
 import { createHash } from 'node:crypto';
 import { findResearchLesson } from '../../../projects/lessons/projectLesson.js';
-import type { ProjectSnapshot } from '../../../projects/persistence/types.js';
+import type { ProjectSnapshotWithRevision } from '../../../projects/persistence/types.js';
 import { readProjectLanguage } from '../../../services/lesson-generation/lessonGenerationSources.js';
-import type { BankInput } from './contracts.js';
+import type { BankStartInput } from './contracts.js';
 
 const strings = (value: unknown) =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 
-export function projectVisualBankInput(project: ProjectSnapshot, userId: string): BankInput {
+export function projectVisualBankInput(
+  { snapshot: project, incarnationId }: ProjectSnapshotWithRevision,
+  userId: string
+): BankStartInput {
   const sections = [
     ...(project.learningPlan?.modules ?? []).flatMap(module => module.children ?? []),
     ...(project.learningPlan?.sections ?? []),
   ];
-  const lessons = new Map<string, BankInput['lessons'][number]>();
+  const lessons = new Map<string, BankStartInput['lessons'][number]>();
   for (const section of sections) {
     if (!section.id || section.kind === 'exercise' || section.parentId || lessons.has(section.id))
       continue;
@@ -38,6 +41,7 @@ export function projectVisualBankInput(project: ProjectSnapshot, userId: string)
     .digest();
   return {
     courseId: project.id,
+    incarnationId,
     projectId: project.id,
     userId,
     targetLanguage,

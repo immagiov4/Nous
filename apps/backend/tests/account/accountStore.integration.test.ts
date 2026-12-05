@@ -117,7 +117,7 @@ describe.skipIf(!context.enabled)('account Postgres persistence and ownership', 
     );
   });
 
-  test('aggregates only owned usage, separating reported cost and missing counters even after a course is deleted', async () => {
+  test('aggregates owned reported and estimated usage even after a course is deleted', async () => {
     const runId = randomUUID();
     await sql`insert into public.workflow_runs (id, user_id, project_id, workflow_id, definition_hash, definition_hash_version, request_key, input, resolved_config, step_policies)
       values (${runId}, ${context.userId}, ${context.projectId}, 'account-usage-test', ${'a'.repeat(64)}, 1, ${runId}, '{}', '{}', '{}')`;
@@ -125,20 +125,27 @@ describe.skipIf(!context.enabled)('account Postgres persistence and ownership', 
       values (${runId}, 'step', 'step', 'step', '{}', 1, 1000)`;
     await sql`insert into public.workflow_node_attempts (run_id, node_instance_id, attempt_number, fencing_token, worker_id)
       values (${runId}, 'step', 1, 1, 'test')`;
-    await sql`insert into public.workflow_ai_usage (run_id, node_instance_id, attempt_number, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, provider_cost)
-      values (${runId}, 'step', 1, 'openrouter', 'test', 100, 20, 30, 0, 0.1),
-      (${runId}, 'step', 1, 'openrouter', 'test', 100, 20, 30, 0, 0.2),
-      (${runId}, 'step', 1, 'openrouter', 'test', 100, 20, 30, 0, null),
-      (${runId}, 'step', 1, 'codex', 'test', null, null, null, null, null)`;
+    await sql`insert into public.workflow_ai_usage (run_id, node_instance_id, attempt_number, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, provider_cost, estimated_cost_usd)
+      values (${runId}, 'step', 1, 'openrouter', 'test', 100, 20, 30, 0, 0.1, 0.9),
+      (${runId}, 'step', 1, 'openrouter', 'test', 100, 20, 30, 0, 0.2, null),
+      (${runId}, 'step', 1, 'openrouter', 'test', 100, 20, 30, 0, null, null),
+      (${runId}, 'step', 1, 'codex', 'test', null, null, null, null, null, null),
+      (${runId}, 'step', 1, 'openai', 'gpt-image-2.6-sunburst', 10, 20, null, null, null, 0.1),
+      (${runId}, 'step', 1, 'openai', 'gpt-image-2.6-sunburst', 10, 30, null, null, null, 0.2),
+      (${runId}, 'step', 1, 'openai', 'gpt-image-2.6-sunburst', 10, 20, null, null, null, null)`;
     const result = summarizeAccountUsage(await store.readUsage(context.userId), [], null);
-    expect(await store.readUsageSummary(context.userId)).toEqual(result);
-    expect(result).toMatchObject({
-      recordedCalls: 4,
-      tokens: 360,
+    const recorded = await store.readUsageSummary(context.userId);
+    const expected = {
+      recordedCalls: 7,
+      tokens: 460,
       missingTokenCalls: 1,
-      missingCostCalls: 2,
-    });
-    expect(result.reportedCostUsd).toBeCloseTo(0.3);
+      missingCostCalls: 3,
+      reportedCostUsd: 0.3,
+      estimatedCostUsd: 0.3,
+    };
+    expect.soft(recorded, 'recorded usage reader').toMatchObject(expected);
+    expect.soft(result, 'grouped usage reader').toMatchObject(expected);
+    expect(recorded).toEqual(result);
     expect(await store.readUsage(otherUserId)).toEqual([]);
     expect(await store.readUsageSummary(otherUserId)).toEqual(summarizeAccountUsage([], [], null));
     await sql`delete from public.projects where user_id = ${context.userId} and id = ${context.projectId}`;

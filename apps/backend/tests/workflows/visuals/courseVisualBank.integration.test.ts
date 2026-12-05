@@ -8,6 +8,7 @@ import {
   runWithWorkflowAttemptMetering,
 } from '../../../src/workflows/diagnostics/workflowAiMetering.js';
 import { PostgresWorkflowStore } from '../../../src/workflows/persistence/postgresWorkflowStore.js';
+import { startWorkflowRun } from '../../../src/workflows/runtime/workflowStart.js';
 import { runWorkflowStepClaim } from '../../../src/workflows/runtime/workflowStepRunner.js';
 import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
 import { createCourseVisualBankApi } from '../../../src/workflows/visuals/courseVisualBank/api.js';
@@ -23,6 +24,7 @@ import {
 import {
   claimNextStep,
   createPostgresWorkflowIntegrationContext,
+  createStore,
   setupPostgresWorkflowIntegrationContext,
   teardownPostgresWorkflowIntegrationContext,
 } from '../persistence/postgresWorkflowStore.integration.fixture.js';
@@ -59,12 +61,83 @@ canvas.getContext('2d').fillRect(0, 0, 160, 160);
 const bytes = canvas.toBuffer('image/png');
 
 describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
-  beforeAll(() => setupPostgresWorkflowIntegrationContext(context));
+  let incarnationId: string;
+  beforeAll(async () => {
+    const { sql, userId, projectId } = context;
+    if (!sql) throw new Error('Workflow integration database is required.');
+    await setupPostgresWorkflowIntegrationContext(context);
+    const [project] = await sql<{ incarnation_id: string }[]>`
+      select incarnation_id from public.projects where user_id = ${userId} and id = ${projectId}
+    `;
+    if (!project) throw new Error('Expected the seeded project.');
+    incarnationId = project.incarnation_id;
+  });
   afterAll(async () => {
     const { sql, userId, projectId } = context;
     if (!sql) return;
     await sql`delete from public.project_assets where user_id = ${userId} and project_id = ${projectId}`;
     await teardownPostgresWorkflowIntegrationContext(context);
+  });
+
+  test('reuses linked historical banks but leaves an orphan behind when a project ID is restored', async ({
+    onTestFinished,
+  }) => {
+    const { sql, userId } = context;
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const projectId = `${context.projectId}-restored`;
+    onTestFinished(async () => {
+      // Keep this test's queued runs out of the other workflow claims.
+      await sql`
+        delete from public.workflow_runs
+        where user_id = ${userId} and input ->> 'projectId' = ${projectId}
+      `;
+    });
+    const plan = { ...input, projectId, courseId: projectId };
+    const store = createStore(sql);
+    const api = createCourseVisualBankApi(registry, store);
+    const insertProject = () => sql<{ incarnation_id: string }[]>`
+      insert into public.projects (user_id, id, meta, updated_at, last_opened_at)
+      values (${userId}, ${projectId}, '{}'::jsonb, now(), now())
+      returning incarnation_id
+    `;
+    const [original] = await insertProject();
+    if (!original) throw new Error('Expected the original project.');
+    const originalPlan = { ...plan, incarnationId: original.incarnation_id };
+    const historicalKey = JSON.stringify([projectId, plan.courseId, plan.planRevision]);
+    const { run: historical } = await startWorkflowRun({
+      configOverride: { textProvider: 'openrouter', imageModel: 'test-image' },
+      dedupeKey: historicalKey,
+      idempotencyInput: historicalKey,
+      input: plan,
+      projectId,
+      registry,
+      requestKey: historicalKey,
+      store,
+      userId,
+      workflowId: COURSE_VISUAL_BANK_WORKFLOW_ID,
+    });
+    await expect(api.start(originalPlan)).resolves.toMatchObject({
+      created: false,
+      run: { id: historical.id },
+    });
+
+    await sql`delete from public.projects where user_id = ${userId} and id = ${projectId}`;
+    const [restored] = await insertProject();
+    if (!restored) throw new Error('Expected the restored project.');
+    expect(restored.incarnation_id).not.toBe(original.incarnation_id);
+    expect((await store.getRun({ runId: historical.id, userId }))?.projectId).toBeUndefined();
+    const restoredPlan = { ...plan, incarnationId: restored.incarnation_id };
+    await expect(api.lookup(restoredPlan)).resolves.toMatchObject({ status: 'missing' });
+    const successor = await api.start(restoredPlan);
+    expect(successor.created).toBe(true);
+    expect(successor.run.id).not.toBe(historical.id);
+    expect(successor.run.requestKey).toContain(restored.incarnation_id);
+    await expect(api.start(restoredPlan)).resolves.toMatchObject({
+      created: false,
+      run: { id: successor.run.id },
+    });
+    await expect(api.lookup(originalPlan)).resolves.toMatchObject({ status: 'missing' });
+    await expect(api.start(originalPlan)).rejects.toMatchObject({ name: 'ProjectNotFoundError' });
   });
 
   test('deduplicates starts, resumes after atlas staging and adopts only the approved crop', async () => {
@@ -99,10 +172,15 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
       generateAtlas: vi.fn(async () => ({ bytes, mediaType: 'image/png' as const })),
       resolveCommons: async () => undefined,
       stageCrop: store.projectAssets.stage.bind(store.projectAssets),
-      stageAtlas: vi.fn(persistence.stageAtlas).mockImplementationOnce(async staged => {
-        await persistence.stageAtlas(staged);
-        throw new Error('Simulated interruption after durable atlas insert');
-      }),
+      stageAtlas: vi
+        .fn(persistence.stageAtlas)
+        .mockRejectedValueOnce(
+          Object.assign(new Error('Atlas transaction rolled back'), { code: '40001' })
+        )
+        .mockImplementationOnce(async staged => {
+          await persistence.stageAtlas(staged);
+          throw new Error('Simulated interruption after durable atlas insert');
+        }),
       review: vi.fn<CourseVisualBankServices['review']>().mockResolvedValue({
         verdict: 'keep',
         suggestedMedium: 'generated',
@@ -112,12 +190,13 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
       }),
       observe: vi.fn(),
     } satisfies CourseVisualBankServices;
-    const starts = await Promise.all([api.start(input), api.start(input)]);
+    const request = { ...input, incarnationId };
+    const starts = await Promise.all([api.start(request), api.start(request)]);
     const [first, second] = starts;
     const runId = first.run.id;
     expect(second.run.id).toBe(runId);
     expect(starts.filter(result => result.created)).toHaveLength(1);
-    expect(await api.read(input)).toBeNull();
+    expect(await api.read(request)).toBeNull();
 
     let planningNodeId = '';
     async function runNext(expectedStep: string, workerId = 'before-restart') {
@@ -154,9 +233,10 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
       status: 'checkpointed',
     });
     expect(services.generateAtlas).toHaveBeenCalledTimes(1);
+    expect(services.stageAtlas.mock.calls.map(([staged]) => staged.bytes)).toEqual([bytes, bytes]);
     expect(services.review).toHaveBeenCalledTimes(1);
     expect(upload).toHaveBeenCalledTimes(1);
-    const bank = await api.read(input);
+    const bank = await api.read(request);
     expect(bank?.atlasCleanup).toEqual([{ batchId: '1', cleanup: 'reclaimed' }]);
     expect(bank?.entries[0]).toMatchObject({
       status: 'ready',
@@ -176,7 +256,7 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
       lastOpenedAt: '2026-12-01',
     };
     const consumer = createCourseBankConsumers(api, store.projectAssets, {
-      loadProject: async () => project,
+      loadProjectWithRevision: async () => ({ snapshot: project, revision: 1, incarnationId }),
     });
     const provider = vi
       .spyOn(structuredGeneration, 'generateStructuredOutput')
@@ -292,7 +372,7 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
       readRecovery: persistence.readRecovery,
       imageAvailability: () => 'enabled',
     });
-    const request = { ...input, planRevision: interrupted ? 5 : 4 };
+    const request = { ...input, incarnationId, planRevision: interrupted ? 5 : 4 };
     const services = {
       ...persistence,
       plan: vi.fn(async () => ({
@@ -427,6 +507,7 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
     });
     const { run } = await createCourseVisualBankApi(registry, store).start({
       ...input,
+      incarnationId,
       planRevision: 3,
     });
     const claim = await claimNextStep(store, definition, 'stage-asset');
@@ -470,6 +551,7 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
     });
     const { run } = await createCourseVisualBankApi(registry, store).start({
       ...input,
+      incarnationId,
       planRevision: 2,
     });
     const staged = {

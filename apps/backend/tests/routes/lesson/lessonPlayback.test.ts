@@ -1,5 +1,6 @@
 import { PLAYBACK_DECISION_HEADER } from '@shared/playback/lessonPlaybackObservations';
 import type { LessonScene } from '@shared/playback/lessonScene';
+import { LessonSceneSchema, sceneGeometryStudioIds } from '@shared/playback/lessonSceneRegistry';
 import request from 'supertest';
 import { describe, expect, test, vi } from 'vitest';
 
@@ -146,7 +147,7 @@ async function prepareBankVisual(
     undefined,
     undefined,
     undefined,
-    undefined,
+    sceneGeometryStudioIds(LessonSceneSchema),
     undefined,
     undefined,
     undefined,
@@ -156,7 +157,15 @@ async function prepareBankVisual(
   );
 }
 
-test('retries playback preparation when the bank panel store recovers', async () => {
+test.each([
+  { studios: 'images', visualOnly: true, queuesRefresh: true },
+  { studios: 'graph', visualOnly: true, queuesRefresh: false },
+  { studios: '', visualOnly: false, queuesRefresh: false },
+])('refreshes for ready bank panels only when image annotation is available (%j)', async ({
+  studios,
+  visualOnly,
+  queuesRefresh,
+}) => {
   const asset = { id: 'c'.repeat(64), hash: 'd'.repeat(64), byteSize: 1, mediaType: 'image/png' };
   const output: CourseVisualBank = {
     courseId: 'project-1',
@@ -200,7 +209,7 @@ test('retries playback preparation when the bank panel store recovers', async ()
       read: vi.fn(),
     },
     { readActive },
-    { loadProject: async () => null }
+    { loadProjectWithRevision: async () => null }
   );
   const { app, section, createRun, projectReader } = setup(true, 'local-user', bank.readLessonBank);
   const original = preparedPlayback(section);
@@ -213,7 +222,7 @@ test('retries playback preparation when the bank panel store recovers', async ()
   const requestVisual = () =>
     request(app)
       .post(`${url}/blocks/${first.id}/prepare`)
-      .send({ lessonKey: original.lessonKey, voice: 'Kore', visualOnly: true });
+      .send({ lessonKey: original.lessonKey, voice: 'Kore', visualOnly });
   const services = createProductionLessonPlaybackServices(
     { adoptNodeAssets: vi.fn(), stage: vi.fn() },
     projectReader,
@@ -237,7 +246,16 @@ test('retries playback preparation when the bank panel store recovers', async ()
       beats: [{ at: 'b1', region: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 } }],
     },
   });
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', studios);
   try {
+    if (!queuesRefresh) {
+      const cached = await requestVisual();
+      expect(cached.status).toBe(200);
+      expect(cached.body.block.prepared.textOnlyRanges).toEqual(textOnlyRanges);
+      expect(cached.body.block.audio).toEqual(first.audio);
+      expect(createRun).not.toHaveBeenCalled();
+      return;
+    }
     expect((await requestVisual()).status).toBe(202);
     expect(await save(0)).toMatchObject({ textOnlyRanges });
     expect((await requestVisual()).status).toBe(202);
@@ -248,6 +266,7 @@ test('retries playback preparation when the bank panel store recovers', async ()
     expect(readActive).toHaveBeenCalledTimes(2);
   } finally {
     provider.mockRestore();
+    vi.unstubAllEnvs();
   }
 });
 

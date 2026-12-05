@@ -4,6 +4,7 @@ import { ATLAS_GRID } from './atlas.js';
 import {
   type BankEntry,
   type BankInput,
+  hasRecoverableImageFallback,
   type PendingAtlasBrief,
   PlannerOutputSchema,
   type PlanSchema,
@@ -55,7 +56,7 @@ export async function planBank(
   const { input, services, signal, execution, config } = context;
   const { lessons, recovery, ...target } = input;
   if (recovery?.complete) {
-    return { target, entries: recovery.entries.map(resetDisabledImage), owners: [] };
+    return { target, entries: recovery.entries.map(resetUnavailableImage), owners: [] };
   }
   const recoveredEntries = new Map(recovery?.entries.map(entry => [entry.briefId, entry]));
   const providerEffect = requireProviderEffect(context);
@@ -94,7 +95,7 @@ export async function planBank(
     }
     const recovered = recoveredEntries.get(entry.briefId);
     if (recovered?.route === entry.route && recovered.subjectEn === entry.subjectEn) {
-      entries.push(resetDisabledImage(recovered));
+      entries.push(resetUnavailableImage(recovered));
       continue;
     }
     if (brief.route === 'commons') {
@@ -158,8 +159,8 @@ export async function planBank(
   };
 }
 
-function resetDisabledImage(entry: BankEntry): BankEntry {
-  return entry.route === 'generated' && entry.fallbackReason === 'image-disabled'
+function resetUnavailableImage(entry: BankEntry): BankEntry {
+  return hasRecoverableImageFallback(entry)
     ? { ...entry, status: 'pending', fallbackReason: undefined }
     : entry;
 }

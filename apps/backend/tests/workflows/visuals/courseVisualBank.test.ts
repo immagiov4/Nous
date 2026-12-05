@@ -9,6 +9,7 @@ import type {
 import { createCourseVisualBankApi } from '../../../src/workflows/visuals/courseVisualBank/api.js';
 import { bankPassageDecision } from '../../../src/workflows/visuals/courseVisualBank/consumers.js';
 import {
+  type BankEntry,
   CourseVisualBankSchema,
   RecoverableBankInputSchema,
 } from '../../../src/workflows/visuals/courseVisualBank/contracts.js';
@@ -28,6 +29,7 @@ const defaults = {
 const signal = new AbortController().signal;
 const input = {
   courseId: 'course',
+  incarnationId: 'incarnation',
   planRevision: 4,
   projectId: 'project',
   targetLanguage: 'Italian',
@@ -59,11 +61,12 @@ ctx.fillRect(40, 0, 40, 40);
 const bytes = canvas.toBuffer('image/png');
 
 test.each([
-  'failed',
-  'cancelled',
-  'expired',
-  'completed',
-] as const)('deduplicates a successor after a %s bank and retains its usable entries', async status => {
+  ['failed', 'image-disabled'],
+  ['cancelled', 'image-disabled'],
+  ['expired', 'image-disabled'],
+  ['completed', 'image-disabled'],
+  ['completed', 'image-missing-key'],
+] as const)('deduplicates a successor after a %s bank with %s and retains usable entries', async (status, fallbackReason) => {
   const { context, plan, steps } = fixture();
   const planned = await plan();
   const [image, rejected, disabled] = planned.entries;
@@ -103,7 +106,7 @@ test.each([
           bleedDetected: false,
         },
       },
-      { ...disabled, status: 'dropped', fallbackReason: 'image-disabled' },
+      { ...disabled, status: 'dropped', fallbackReason },
     ],
   };
   const registry = createWorkflowRegistry();
@@ -138,6 +141,7 @@ test.each([
       return { created: true, run: saved };
     }
   );
+  const imageAvailability = vi.fn((): 'enabled' | 'missing-key' => 'enabled');
   const api = createCourseVisualBankApi(
     registry,
     {
@@ -145,13 +149,18 @@ test.each([
       getRunByRequestKey: async key => runs.get(key.requestKey) ?? null,
     },
     {
-      imageAvailability: () => 'enabled',
+      imageAvailability,
       readRecovery: async () => ({
         entries: CourseVisualBankSchema.parse(output).entries,
         complete: false,
       }),
     }
   );
+  if (fallbackReason === 'image-missing-key') {
+    imageAvailability.mockReturnValueOnce('missing-key');
+    await expect(api.start(input)).resolves.toEqual({ created: false, run: prior });
+    expect(createRun).not.toHaveBeenCalled();
+  }
   const attempts = await Promise.all([api.start(input), api.start(input)]);
   expect(attempts.map(({ created }) => created).sort()).toEqual([false, true]);
   const successor = attempts[0].run;
@@ -166,6 +175,74 @@ test.each([
     { status: 'dropped', luna: { verdict: 'drop' } },
     { status: 'pending' },
   ]);
+});
+
+test.each([
+  ['image-disabled', 'generated'],
+  ['image-missing-key', 'generated'],
+  ['commons-unavailable', 'commons'],
+] as const)('honors the planned fallback for %s on a matching passage', (fallbackReason, route) => {
+  const entry: BankEntry = {
+    ...generated,
+    briefId: 'example',
+    lessonId: '0',
+    targetLanguage: 'English',
+    status: 'dropped',
+    route,
+    fallbackReason,
+  };
+  const names = [entry.subjectEn];
+  expect(bankPassageDecision([entry], names)).toMatchObject({
+    briefId: entry.briefId,
+    medium: 'simple_diagram',
+  });
+  expect(bankPassageDecision([{ ...entry, fallbackRoute: 'none' }], names)).toMatchObject({
+    briefId: entry.briefId,
+    medium: 'none',
+  });
+  expect(
+    bankPassageDecision([{ ...entry, fallbackReason: 'source-image' }], names)
+  ).toBeUndefined();
+  expect(
+    bankPassageDecision(
+      [
+        {
+          ...entry,
+          luna: {
+            verdict: 'drop',
+            suggestedMedium: 'none',
+            reasonCode: 'accuracy',
+            reason: 'Wrong subject',
+            bleedDetected: false,
+          },
+        },
+      ],
+      names
+    )
+  ).toMatchObject({ medium: 'none', reason: 'luna-drop' });
+});
+
+test('identifies a unique Japanese brief in continuous narration', () => {
+  const entry: BankEntry = {
+    ...generated,
+    briefId: 'binary-search',
+    lessonId: '0',
+    targetLanguage: 'Japanese',
+    subjectEn: 'Binary search',
+    subjectTarget: '二分探索',
+    status: 'dropped',
+    route: 'simple_diagram',
+  };
+  const names = ['二分探索は探索範囲を半分にします。'];
+  expect(bankPassageDecision([entry], names)).toMatchObject({
+    briefId: entry.briefId,
+    medium: 'simple_diagram',
+  });
+  const other = { ...entry, briefId: 'search-range', subjectTarget: '探索範囲' };
+  expect(bankPassageDecision([entry, other], names)).toBeUndefined();
+  expect(
+    bankPassageDecision([{ ...entry, subjectTarget: 'search' }], ['A researcher'])
+  ).toBeUndefined();
 });
 
 test('replaces an Italian v1 bank with a localized bank and then reuses that bank', async () => {
@@ -405,6 +482,51 @@ test('resumes after atlas staging, keeps only an isolated WebP crop and records 
     expect.any(Number),
   ]);
   expect(JSON.stringify([...staged.values()][0]?.receipt).length).toBeLessThan(2_048);
+});
+
+test('retries a rolled-back atlas write with the original OpenAI response', async () => {
+  const { context, plan, services, steps } = fixture();
+  const planned = await plan();
+  const {
+    target,
+    batches: [batch],
+  } = await steps.pack.run({
+    ...context,
+    input: { ...planned, entries: planned.entries.slice(0, 1) },
+  });
+  if (!batch) throw new Error('Expected an atlas batch');
+  services.stageAtlas.mockRejectedValueOnce(
+    Object.assign(new Error('Atlas transaction rolled back'), { code: '40001' })
+  );
+  const result = await steps.atlas.run({ ...context, input: { target, batch } });
+  expect(result.entries[0]).toMatchObject({ status: 'ready' });
+  expect(services.stageAtlas.mock.calls.map(([staged]) => staged.bytes)).toEqual([bytes, bytes]);
+  expect(services.generateAtlas).toHaveBeenCalledOnce();
+});
+
+test('a later attempt never dispatches an atlas again when the provider outcome is uncertain', async () => {
+  const { context, plan, services, steps } = fixture();
+  const planned = await plan();
+  const {
+    target,
+    batches: [batch],
+  } = await steps.pack.run({
+    ...context,
+    input: { ...planned, entries: planned.entries.slice(0, 1) },
+  });
+  if (!batch) throw new Error('Expected an atlas batch');
+  services.generateAtlas.mockRejectedValueOnce(new Error('Connection lost after dispatch'));
+  await expect(steps.atlas.run({ ...context, input: { target, batch } })).rejects.toMatchObject({
+    failure: { code: 'course_visual_atlas_failed' },
+  });
+  services.imageAvailability.mockReturnValue('missing-key');
+  const resumed = await steps.atlas.run({ ...context, input: { target, batch }, attemptNumber: 2 });
+  expect(resumed.entries[0]).toMatchObject({ status: 'failed', fallbackReason: 'atlas-failed' });
+  expect(services.generateAtlas).toHaveBeenCalledOnce();
+  expect(services.stageAtlas).not.toHaveBeenCalled();
+  expect(services.observe).toHaveBeenCalledWith(
+    expect.objectContaining({ event: 'atlas-failed', reason: 'atlas-dispatch-uncertain' })
+  );
 });
 
 test.each([
