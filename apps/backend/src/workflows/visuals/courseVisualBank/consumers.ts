@@ -130,7 +130,7 @@ export function createCourseBankConsumers(
   return { readLessonBank, annotateBankPanel };
 }
 
-export function lunaPassageDecision(
+export function bankPassageDecision(
   entries: readonly BankEntry[],
   passageNames: readonly (string | undefined)[]
 ) {
@@ -145,8 +145,14 @@ export function lunaPassageDecision(
   // A terminal decision requires an unambiguous brief for this passage.
   if (matches.length !== 1) return undefined;
   const [entry] = matches;
-  if (entry.status !== 'dropped' || entry.luna?.verdict !== 'drop') return undefined;
-  return { briefId: entry.briefId, medium: entry.luna.suggestedMedium };
+  if (entry.status !== 'dropped' || entry.fallbackReason === 'source-image') return undefined;
+  if (entry.luna?.verdict === 'drop') {
+    return { briefId: entry.briefId, medium: entry.luna.suggestedMedium, reason: 'luna-drop' };
+  }
+  if (entry.route === 'none' || entry.route === 'simple_diagram') {
+    return { briefId: entry.briefId, medium: entry.route, reason: 'planner-route' };
+  }
+  return undefined;
 }
 
 function normalizedPassageWords(text: string) {

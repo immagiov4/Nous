@@ -117,6 +117,33 @@ describe('lesson generation workflow API', () => {
     expect(startCourseVisualBank).toHaveBeenCalledWith(project, 'user-1', undefined);
   });
 
+  test('returns committed reviewed text while the optional renderer is still running', async () => {
+    const saved = structuredClone(project);
+    const lesson = saved.learningPlan?.modules?.[0]?.children?.[0];
+    if (!lesson) throw new Error('Expected the lesson fixture.');
+    lesson.lastGenerationRunId = 'run-1';
+    lesson.content = 'Reviewed lesson';
+    lesson.contentBlocks = [{ type: 'markdown', markdown: lesson.content }];
+    const deps = dependencies();
+    const api = createLessonGenerationApi({
+      ...deps,
+      projectReader: {
+        ...deps.projectReader,
+        loadProjectWithRevision: vi.fn().mockResolvedValue({ snapshot: saved, revision: 5 }),
+      },
+    });
+    deps.runReader.getRunState.mockResolvedValue(
+      state([
+        { definitionId: 'persist-reviewed-lesson' },
+        { definitionId: 'render-visuals', status: 'running' },
+      ])
+    );
+    await expect(api.get({ runId: 'run-1', userId: 'user-1' })).resolves.toMatchObject({
+      status: 'running',
+      result: { content: lesson.content, projectRevision: 5 },
+    });
+  });
+
   test('loads a workflow by its original request key', async () => {
     const input = dependencies();
     const api = createLessonGenerationApi(input);

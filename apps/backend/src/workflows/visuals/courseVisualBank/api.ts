@@ -3,15 +3,19 @@ import {
   resolveAiProviderForSlot,
   resolveImageModelConfig,
 } from '../../../config/modelConfig.js';
+import { openAIImageAvailability } from '../../../services/visuals/imageClient.js';
 import type { PostgresWorkflowStore } from '../../persistence/postgresWorkflowStore.js';
 import { startWorkflowRun } from '../../runtime/workflowStart.js';
 import type { WorkflowRegistry } from '../../shared/definition.js';
+import type { WorkflowRun } from '../../shared/types.js';
 import {
   type BankInput,
   BankInputSchema,
+  type BankRecovery,
   type BankTarget,
   type CourseVisualBank,
   CourseVisualBankSchema,
+  RecoverableBankInputSchema,
 } from './contracts.js';
 import { COURSE_VISUAL_BANK_WORKFLOW_ID, DEFAULT_ATLAS_IMAGE_MODEL } from './workflow.js';
 
@@ -22,7 +26,11 @@ type Identity = Pick<
 
 export function createCourseVisualBankApi(
   registry: WorkflowRegistry,
-  store: Pick<PostgresWorkflowStore, 'createRun' | 'getRunByRequestKey'>
+  store: Pick<PostgresWorkflowStore, 'createRun' | 'getRunByRequestKey'>,
+  recoveryOptions: {
+    imageAvailability?: typeof openAIImageAvailability;
+    readRecovery?: (run: WorkflowRun) => Promise<BankRecovery | undefined>;
+  } = {}
 ) {
   const lookupRun = (target: Identity, key: string) =>
     store.getRunByRequestKey({
@@ -30,7 +38,7 @@ export function createCourseVisualBankApi(
       userId: target.userId,
       workflowId: COURSE_VISUAL_BANK_WORKFLOW_ID,
     });
-  const lookup = async (target: Identity) => {
+  const lookupInitial = async (target: Identity) => {
     const identity = [target.projectId, target.courseId, target.planRevision];
     const key = JSON.stringify(identity);
     const run = await lookupRun(target, key);
@@ -47,19 +55,59 @@ export function createCourseVisualBankApi(
     const localizedKey = JSON.stringify([...identity, 'localized-subjects']);
     return { key: localizedKey, run: await lookupRun(target, localizedKey) };
   };
+  const lookup = async (target: Identity) => {
+    let { key, run } = await lookupInitial(target);
+    let output: CourseVisualBank | null = null;
+    while (run) {
+      if (run.status === 'completed') output = CourseVisualBankSchema.parse(run.output);
+      const successorKey = JSON.stringify([
+        target.projectId,
+        target.courseId,
+        target.planRevision,
+        run.id,
+      ]);
+      const successor = await lookupRun(target, successorKey);
+      if (!successor) break;
+      key = successorKey;
+      run = successor;
+    }
+    return { key, run, output };
+  };
   const inspect = async (target: Identity) => {
-    const { run } = await lookup(target);
-    return {
-      status: run?.status ?? 'missing',
-      runId: run?.id,
-      output: run?.status === 'completed' ? CourseVisualBankSchema.parse(run.output) : null,
-    };
+    const { run, output } = await lookup(target);
+    return { status: run?.status ?? 'missing', runId: run?.id, output };
   };
   return {
     async start(input: BankInput, modelProfileId?: string) {
       const plan = BankInputSchema.parse(input);
-      const { key, run: existing } = await lookup(plan);
-      if (existing) return { created: false, run: existing };
+      const { key, run: existing, output } = await lookup(plan);
+      const imageEnabled =
+        (recoveryOptions.imageAvailability ?? openAIImageAvailability)() === 'enabled';
+      const retryDisabled =
+        existing?.status === 'completed' &&
+        imageEnabled &&
+        output?.entries.some(entry => entry.fallbackReason === 'image-disabled');
+      const retryTerminal =
+        existing && ['failed', 'cancelled', 'expired'].includes(existing.status);
+      if (existing && !retryTerminal && !retryDisabled) return { created: false, run: existing };
+      const inherited = existing && RecoverableBankInputSchema.parse(existing.input).recovery;
+      const saved =
+        existing && retryTerminal ? await recoveryOptions.readRecovery?.(existing) : undefined;
+      const previous = retryDisabled
+        ? (output?.entries ?? [])
+        : (inherited?.entries ?? output?.entries ?? []);
+      const entries = new Map(previous.map(entry => [entry.briefId, entry]));
+      for (const entry of saved?.entries ?? []) entries.set(entry.briefId, entry);
+      const recovery =
+        saved?.complete || entries.size > 0
+          ? {
+              entries: [...entries.values()],
+              complete: Boolean(saved?.complete || inherited?.complete || output),
+            }
+          : undefined;
+      const requestKey = existing
+        ? JSON.stringify([plan.projectId, plan.courseId, plan.planRevision, existing.id])
+        : key;
       const models = await getResolvedModelConfigForUser({ modelProfileId });
       const image = resolveImageModelConfig(models);
       return startWorkflowRun({
@@ -67,12 +115,12 @@ export function createCourseVisualBankApi(
           textProvider: resolveAiProviderForSlot(models, 'scene'),
           imageModel: image.provider === 'openai' ? image.model : DEFAULT_ATLAS_IMAGE_MODEL,
         },
-        idempotencyInput: key,
-        dedupeKey: key,
-        input: plan,
+        idempotencyInput: requestKey,
+        dedupeKey: requestKey,
+        input: { ...plan, recovery },
         projectId: plan.projectId,
         registry,
-        requestKey: key,
+        requestKey,
         store,
         userId: plan.userId,
         workflowId: COURSE_VISUAL_BANK_WORKFLOW_ID,

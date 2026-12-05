@@ -45,7 +45,7 @@ async function obtainAtlas(context: BatchContext) {
   const scope = { runId: base.runId, batchId: base.batchId };
   const startedAt = performance.now();
   let calledProvider = false;
-  let providerReportedCost = false;
+  let costProvenance: 'provider-reported' | 'estimated' | 'unavailable' = 'unavailable';
   const receipt = await requireProviderEffect(context).run({
     key: 'generate-atlas',
     outputSchema: atlasEffectSchema,
@@ -65,7 +65,8 @@ async function obtainAtlas(context: BatchContext) {
         prompt: atlasPrompt(batch, target.targetLanguage),
         signal,
       });
-      providerReportedCost = typeof image.usage?.cost === 'number';
+      if (image.meteredUsage?.providerCost !== undefined) costProvenance = 'provider-reported';
+      else if (image.meteredUsage?.costSource === 'estimated') costProvenance = 'estimated';
       const { width, height } = await loadImage(Buffer.from(image.bytes));
       signal.throwIfAborted();
       return services.stageAtlas({
@@ -91,7 +92,6 @@ async function obtainAtlas(context: BatchContext) {
     return receipt;
   }
   const reused = !calledProvider;
-  const providerCostSource = providerReportedCost ? 'provider-reported' : 'unavailable';
   services.observe({
     ...base,
     event: 'atlas-staged',
@@ -100,7 +100,7 @@ async function obtainAtlas(context: BatchContext) {
     requestedModel: config.imageModel,
     resolvedModel: config.imageModel,
     durationMs: performance.now() - startedAt,
-    costProvenance: reused ? 'reused' : providerCostSource,
+    costProvenance: reused ? 'reused' : costProvenance,
   });
   const bytes = await services.readAtlasBytes({ ...scope, receipt });
   if (atlasHash(bytes) !== receipt.sha256) throw new Error('Staged atlas checksum mismatch.');

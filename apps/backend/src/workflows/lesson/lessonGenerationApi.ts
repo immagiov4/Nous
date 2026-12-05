@@ -5,12 +5,13 @@ import type {
 } from '@shared/lesson/lessonWorkflowContract.js';
 
 import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
-import type { ProjectSnapshot } from '../../projects/persistence/types.js';
+import type { ProjectSnapshot, ProjectStore } from '../../projects/persistence/types.js';
 import { toWorkflowErrorDiagnostic } from '../diagnostics/workflowErrorDiagnostics.js';
 import { WorkflowRunNotFoundError } from '../diagnostics/workflowErrors.js';
 import type { WorkflowNodeRunState, WorkflowRunState } from '../persistence/workflowReadModel.js';
 import { WorkflowRuntimeUnavailableError } from '../runtime/workflowRuntimeApi.js';
 import type { WorkflowRun } from '../shared/types.js';
+import { readCompletedResult } from './lessonGenerationStageServices.js';
 import type { LessonGenerationStarter } from './lessonGenerationStart.js';
 import { LESSON_GENERATION_WORKFLOW_ID } from './lessonGenerationStart.js';
 import {
@@ -39,6 +40,10 @@ const VERIFICATION_STAGE_NODES = new Set([
   'normalize-lesson',
   'persist-lesson',
   'render-visuals',
+  'persist-reviewed-lesson',
+  'start-optional-visuals',
+  'attach-optional-visuals',
+  'return-saved-lesson',
   'return-generated-lesson',
 ]);
 
@@ -51,6 +56,7 @@ type SublessonGenerationStartRequest = Omit<
 
 interface LessonGenerationProjectReader {
   loadProject(userId: string, projectId: string): Promise<ProjectSnapshot | null>;
+  loadProjectWithRevision?: ProjectStore['loadProjectWithRevision'];
 }
 
 interface LessonGenerationRunReader {
@@ -211,6 +217,28 @@ const createSnapshot = (run: WorkflowRun, state: WorkflowRunState): LessonWorkfl
 export const createLessonGenerationApi = (
   dependencies: LessonGenerationApiDependencies
 ): LessonGenerationApi => {
+  const snapshotFor = async (run: WorkflowRun, state: WorkflowRunState) => {
+    const job = createSnapshot(run, state);
+    if (
+      job.status !== 'running' ||
+      !state.nodes.some(
+        node => node.definitionId === 'persist-reviewed-lesson' && node.status === 'completed'
+      )
+    )
+      return job;
+    const project = await dependencies.projectReader.loadProjectWithRevision?.(
+      run.userId,
+      job.projectId
+    );
+    if (
+      !project ||
+      findProjectLessonSection(project.snapshot, job.sectionId)?.lastGenerationRunId !== run.id
+    ) {
+      return job;
+    }
+    const saved = readCompletedResult(project.snapshot, job.sectionId, project.revision);
+    return saved ? { ...job, result: { ...saved.result, alreadyCompleted: undefined } } : job;
+  };
   const startValidated = async (
     input: LessonGenerationStartRequest
   ): Promise<{ busy: boolean; created: boolean; job: LessonWorkflowSnapshot }> => {
@@ -225,7 +253,7 @@ export const createLessonGenerationApi = (
       if (!run || !state || run.workflowId !== LESSON_GENERATION_WORKFLOW_ID) {
         throw new WorkflowRunNotFoundError();
       }
-      job = createSnapshot(run, state);
+      job = await snapshotFor(run, state);
     }
     return {
       busy: !started.created && started.run.requestKey !== input.requestKey,
@@ -264,7 +292,7 @@ export const createLessonGenerationApi = (
       const state = await dependencies.runReader.getRunState(input);
       const run = state ? await dependencies.runReader.getRun(input) : null;
       if (!run || !state || run.workflowId !== LESSON_GENERATION_WORKFLOW_ID) return null;
-      return createSnapshot(run, state);
+      return snapshotFor(run, state);
     },
 
     async getByRequestKey(input) {
@@ -276,7 +304,7 @@ export const createLessonGenerationApi = (
       const state = request ? await dependencies.runReader.getRunState(request) : null;
       const run = request && state ? await dependencies.runReader.getRun(request) : null;
       if (!run || !state || run.workflowId !== LESSON_GENERATION_WORKFLOW_ID) return null;
-      return createSnapshot(run, state);
+      return snapshotFor(run, state);
     },
 
     async start(input) {

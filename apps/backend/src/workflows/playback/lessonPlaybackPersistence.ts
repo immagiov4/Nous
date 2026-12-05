@@ -1,3 +1,4 @@
+import { ImageProvenanceSchema } from '@shared/lesson/imageProvenance';
 import {
   type LessonPlaybackBlock,
   playbackSceneImageAssets,
@@ -5,6 +6,7 @@ import {
 } from '@shared/playback/lessonPlayback';
 import { isRetiredLessonScene } from '@shared/playback/lessonScene';
 import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
+import { isValidProjectLessonVisual, type ProjectLessonVisual } from '@shared/project/projectAsset';
 import type { ProjectAssetWriter } from '../../projects/assets/projectAsset.js';
 import {
   lessonPlaybackContent,
@@ -15,7 +17,7 @@ import {
   type LockedProjectSnapshot,
   patchProjectInTransaction,
 } from '../../projects/persistence/projectTransaction.js';
-import type { ProjectPatch } from '../../projects/persistence/types.js';
+import type { LearningPlanNodeSnapshot, ProjectPatch } from '../../projects/persistence/types.js';
 import { timestampIso } from '../../utils/time.js';
 import {
   appendProjectRevisionNotification,
@@ -24,6 +26,61 @@ import {
 import { failPermanently } from '../runtime/retryPolicy.js';
 import { canonicalJson } from '../shared/schemaFingerprint.js';
 import type { LessonPlaybackResult, LessonPlaybackServices } from './lessonPlaybackWorkflow.js';
+
+function portableBankPanels(
+  prepared: LessonPlaybackBlock['prepared'],
+  assetIds: readonly string[],
+  createdAt: string,
+  savedVisuals: readonly unknown[]
+): ProjectLessonVisual[] {
+  const retained = new Set(
+    savedVisuals.filter(isValidProjectLessonVisual).flatMap(visual => {
+      if (visual.render?.kind === 'image') return [visual.render.asset.id];
+      const studio =
+        visual.render?.kind === 'scene' ? visual.render.scene.geometryStudio : undefined;
+      return studio?.id === 'image-annotate' ? [studio.asset.id] : [];
+    })
+  );
+  const scenes = [prepared?.scene, ...(prepared?.sections?.map(section => section.scene) ?? [])];
+  const panels: ProjectLessonVisual[] = [];
+  for (const scene of scenes) {
+    const studio = scene?.geometryStudio;
+    if (
+      !scene ||
+      studio?.id !== 'image-annotate' ||
+      !assetIds.includes(studio.asset.id) ||
+      retained.has(studio.asset.id)
+    )
+      continue;
+    const provenance = ImageProvenanceSchema.parse(studio.spec.image);
+    const id = `bank-panel:${studio.asset.id}`;
+    panels.push({
+      id,
+      slotId: id,
+      createdAt,
+      ...(scene.title ? { title: scene.title } : {}),
+      render: { kind: 'image', asset: studio.asset, provenance },
+    });
+    retained.add(studio.asset.id);
+  }
+  return panels;
+}
+
+function portableBankPanelPatch(
+  section: LearningPlanNodeSnapshot,
+  result: LessonPlaybackResult,
+  createdAt: string
+) {
+  if (!result.bankPanelAssetIds?.length) return undefined;
+  const savedVisuals = Array.isArray(section.generatedVisuals) ? section.generatedVisuals : [];
+  const bankPanels = portableBankPanels(
+    result.block.prepared,
+    result.bankPanelAssetIds,
+    createdAt,
+    savedVisuals
+  );
+  return bankPanels.length ? { generatedVisuals: [...savedVisuals, ...bankPanels] } : undefined;
+}
 
 export const buildLessonPlaybackCommitPatch = (
   project: LockedProjectSnapshot,
@@ -55,13 +112,18 @@ export const buildLessonPlaybackCommitPatch = (
     throw new Error('A visual preparation must contain prepared scene data.');
   const preparedVisual = block.prepared;
   const narrationChanged = preserveCanonicalNarration && hasDifferentNarration(savedBlock, block);
+  const portablePatch = portableBankPanelPatch(section, result, project.snapshot.updatedAt);
+  const sameVisual =
+    preserveCanonicalNarration &&
+    visualOnly &&
+    canonicalJson(savedBlock.prepared ?? null) === canonicalJson(preparedVisual ?? null);
   if (
     preserveCanonicalNarration &&
     visualOnly &&
-    (narrationChanged ||
-      canonicalJson(savedBlock.prepared ?? null) === canonicalJson(preparedVisual))
-  )
+    (narrationChanged || (!portablePatch && sameVisual))
+  ) {
     return null;
+  }
   if (narrationChanged && savedBlock.audio.length)
     throw failPermanently({
       code: 'lesson_playback_stale',
@@ -70,6 +132,7 @@ export const buildLessonPlaybackCommitPatch = (
   return {
     section: {
       sectionId: target.sectionId,
+      ...portablePatch,
       playback: {
         ...playback,
         blocks: playback.blocks.map(saved => {

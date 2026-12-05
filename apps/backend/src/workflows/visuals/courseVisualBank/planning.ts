@@ -7,6 +7,7 @@ import {
   type PendingAtlasBrief,
   PlannerOutputSchema,
   type PlanSchema,
+  type RecoverableBankInput,
 } from './contracts.js';
 import {
   type BankContext,
@@ -45,14 +46,18 @@ function orderedBriefs(input: BankInput, output: unknown) {
 }
 
 export async function planBank(
-  context: BankContext<BankInput>,
+  context: BankContext<RecoverableBankInput>,
   schemas: {
     planner: z.ZodType<z.infer<typeof PlannerOutputSchema>>;
     commons: typeof PlanSchema.shape.entries.element;
   }
 ): Promise<z.infer<typeof PlanSchema>> {
   const { input, services, signal, execution, config } = context;
-  const { lessons, ...target } = input;
+  const { lessons, recovery, ...target } = input;
+  if (recovery?.complete) {
+    return { target, entries: recovery.entries.map(resetDisabledImage), owners: [] };
+  }
+  const recoveredEntries = new Map(recovery?.entries.map(entry => [entry.briefId, entry]));
   const providerEffect = requireProviderEffect(context);
   if (new Set(lessons.map(lesson => lesson.lessonId)).size !== lessons.length) {
     throw failPermanently({
@@ -67,7 +72,7 @@ export async function planBank(
         return schemas.planner.parse(
           lessons.length === 0
             ? { briefs: [] }
-            : await services.plan(input, signal, config.textProvider)
+            : await services.plan({ ...target, lessons }, signal, config.textProvider)
         );
       } catch (error) {
         return retryBankFailure(error, signal, 'course_visual_planner_failed');
@@ -85,7 +90,14 @@ export async function planBank(
         fallbackRoute: 'none',
         fallbackReason: 'source-image',
       });
-    } else if (brief.route === 'commons') {
+      continue;
+    }
+    const recovered = recoveredEntries.get(entry.briefId);
+    if (recovered?.route === entry.route && recovered.subjectEn === entry.subjectEn) {
+      entries.push(resetDisabledImage(recovered));
+      continue;
+    }
+    if (brief.route === 'commons') {
       entries.push(
         await providerEffect.run({
           key: `commons:${entry.briefId}`,
@@ -136,15 +148,26 @@ export async function planBank(
     target,
     entries,
     owners: entries.flatMap(entry =>
-      entry.status === 'ready'
+      entry.status === 'ready' &&
+      !recovery?.entries.some(
+        saved => saved.status === 'ready' && saved.approved.asset.id === entry.approved.asset.id
+      )
         ? [{ assetId: entry.approved.asset.id, nodeInstanceId: execution.nodeInstanceId }]
         : []
     ),
   };
 }
 
+function resetDisabledImage(entry: BankEntry): BankEntry {
+  return entry.route === 'generated' && entry.fallbackReason === 'image-disabled'
+    ? { ...entry, status: 'pending', fallbackReason: undefined }
+    : entry;
+}
+
 export function packBank({ input, services }: BankContext<z.infer<typeof PlanSchema>>) {
   const availability = services.imageAvailability();
+  const gridLayout = '4x4';
+  const { columns, rows } = ATLAS_GRID[gridLayout];
   const batches: {
     batchId: string;
     gridLayout: BankEntry['gridLayout'];
@@ -160,18 +183,17 @@ export function packBank({ input, services }: BankContext<z.infer<typeof PlanSch
       };
     }
     const last = batches.at(-1);
-    const pending = { ...entry, status: 'pending', route: 'generated' } as const;
-    const { columns, rows } = ATLAS_GRID[entry.gridLayout];
-    if (last?.gridLayout === entry.gridLayout && last.briefs.length < columns * rows) {
+    const pending = { ...entry, gridLayout, status: 'pending', route: 'generated' } as const;
+    if (last && last.briefs.length < columns * rows) {
       last.briefs.push(pending);
     } else {
       batches.push({
         batchId: String(batches.length + 1),
-        gridLayout: entry.gridLayout,
+        gridLayout,
         briefs: [pending],
       });
     }
-    return entry;
+    return pending;
   });
   return { ...input, entries, batches };
 }

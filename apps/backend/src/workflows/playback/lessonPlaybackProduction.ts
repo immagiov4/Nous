@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { GeometryStudioId } from '@shared/lessonStudios/geometry';
 import {
   getPlaybackFormulaMarkdown,
   type LessonPlaybackBlock,
@@ -9,6 +10,7 @@ import {
 import { LessonPlaybackBlockSchema } from '@shared/playback/lessonPlaybackSchema';
 import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
 import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/project/projectAsset';
+import { readEnabledLessonStudios } from '../../config/modelConfig.js';
 import type { ProjectAssetWriter } from '../../projects/assets/projectAsset.js';
 import {
   lessonPlaybackContent,
@@ -202,6 +204,12 @@ async function readPlaybackTarget(
   return { project, section, block, lesson };
 }
 
+function bankImageAnnotationEnabled(allowedStudios: readonly GeometryStudioId[] | undefined) {
+  if (!allowedStudios?.includes('image-annotate')) return false;
+  const enabled = readEnabledLessonStudios();
+  return enabled === 'all' || enabled.has('image-annotate');
+}
+
 function resolvePlaybackBankPanel(
   bank: { annotateBankPanel: AnnotateBankPanel },
   panels: Awaited<ReturnType<typeof readPlaybackBankState>>['bankPanels'],
@@ -290,12 +298,19 @@ async function prepareVisualOnly(
     lesson.generatedVisuals ?? [],
     options.bankAssetIds
   );
-  const reusesBank = playbackSceneImageAssets(prepared).some(asset =>
-    options.bankAssetIds.includes(asset.id)
-  );
+  const bankPanelAssetIds = [
+    ...new Set(
+      playbackSceneImageAssets(prepared)
+        .map(asset => asset.id)
+        .filter(id => options.bankAssetIds.includes(id))
+    ),
+  ];
   return {
     target,
-    ...((request.bankFallbackForPassage || reusesBank) && { replaceBankVisual: true as const }),
+    ...((request.bankFallbackForPassage || bankPanelAssetIds.length) && {
+      replaceBankVisual: true as const,
+    }),
+    ...(bankPanelAssetIds.length ? { bankPanelAssetIds } : {}),
     ...(imageAssetIds.length && { assetOwner: options.nodeInstanceId, imageAssetIds }),
     block: LessonPlaybackBlockSchema.parse({
       ...block,
@@ -376,6 +391,7 @@ export const createProductionLessonPlaybackServices = (
       project: project.snapshot,
       sources: visualSources,
       sourceImage,
+      useBankPanels: bankImageAnnotationEnabled(allowedGeometryStudios),
     });
     if (!refreshBankVisual && canReusePreparation(input, block, visualReady, phase)) {
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };

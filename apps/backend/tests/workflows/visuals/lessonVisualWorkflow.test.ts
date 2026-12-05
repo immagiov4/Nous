@@ -186,7 +186,8 @@ describe('lesson visual workflows', () => {
 
   const runHybrid = (
     services: LessonVisualWorkflowServices,
-    request: LessonVisualWorkflowInput
+    request: LessonVisualWorkflowInput,
+    effect: WorkflowProviderEffectExecutor = providerEffect
   ) => {
     const contract = createSceneLessonVisualContractSchemas(
       LessonSceneSchema,
@@ -208,9 +209,77 @@ describe('lesson visual workflows', () => {
       input: parsed,
       services,
       signal: new AbortController().signal,
-      providerEffect,
+      providerEffect: effect,
     });
   };
+
+  test.each([
+    'none',
+    'simple_diagram',
+  ] as const)('uses the reader planner route %s without a Luna verdict', async route => {
+    const services = makeServices({
+      readLessonBank: async () => [{ ...bankEntry, route, status: 'dropped' }],
+    });
+    const result = runHybrid(services, {
+      ...input,
+      retrySlotIndex: 1,
+      plan: { ...input.plan, complexity: 'complex' },
+    });
+    if (route === 'none') {
+      await expect(result).resolves.toMatchObject({ visual: null, textFallback: { slotIndex: 1 } });
+      expect(services.generateScene).not.toHaveBeenCalled();
+    } else {
+      await result;
+      expect(services.generateScene).toHaveBeenCalledWith(
+        expect.objectContaining({ skipDiagram: false })
+      );
+    }
+    expect(services.generateRaster).not.toHaveBeenCalled();
+  });
+
+  test('rechecks a replacement crop under the same brief in a resumed reader render', async () => {
+    const crop = (id: string) => ({
+      ...bankEntry,
+      status: 'ready' as const,
+      approved: {
+        asset: assetRef(id, 'image/webp'),
+        width: 384,
+        height: 256,
+        provenance: {
+          kind: 'generated' as const,
+          provider: 'openai',
+          model: 'sunburst',
+          credit: 'AI illustration',
+        },
+      },
+    });
+    const first = crop(SECOND_ASSET_ID);
+    const replacement = crop('c'.repeat(64));
+    const services = makeServices({
+      readLessonBank: vi.fn().mockResolvedValueOnce([first]).mockResolvedValueOnce([replacement]),
+      annotateBankPanel: vi
+        .fn()
+        .mockResolvedValueOnce({ aligned: true })
+        .mockResolvedValueOnce({ aligned: false }),
+    });
+    const checkpoints = new Map<string, unknown>();
+    const effect: WorkflowProviderEffectExecutor = {
+      async run({ key, operation, outputSchema }) {
+        if (!checkpoints.has(key)) checkpoints.set(key, await operation());
+        return outputSchema.parse(checkpoints.get(key));
+      },
+    };
+    const request = {
+      ...input,
+      plan: { ...input.plan, visualType: 'illustrative_image' as const },
+    };
+    await expect(runHybrid(services, request, effect)).resolves.toMatchObject({
+      visual: { render: { asset: first.approved.asset } },
+    });
+    const resumed = await runHybrid(services, request, effect);
+    expect(resumed.visual?.render).not.toMatchObject({ asset: replacement.approved.asset });
+    expect(services.annotateBankPanel).toHaveBeenCalledTimes(2);
+  });
 
   test('uses the aligned crop and its credit without staging or buying an image', async () => {
     const approved = {

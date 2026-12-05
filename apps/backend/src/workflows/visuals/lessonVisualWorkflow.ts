@@ -64,7 +64,7 @@ import type {
 import {
   type AnnotateBankPanel,
   approvedBankPanels,
-  lunaPassageDecision,
+  bankPassageDecision,
   type ReadLessonBank,
 } from './courseVisualBank/consumers.js';
 
@@ -463,7 +463,7 @@ export const createLessonVisualWorkflows = <
         });
         const alignment = context.providerEffect
           ? await context.providerEffect.run({
-              key: `panel-alignment:${entry.briefId}`,
+              key: `panel-alignment:${entry.briefId}:${entry.approved.asset.id}:${entry.approved.asset.hash}`,
               outputSchema: z.object({ aligned: z.boolean() }),
               operation: annotate,
             })
@@ -480,23 +480,24 @@ export const createLessonVisualWorkflows = <
         }
       }
     }
-    const luna = lunaPassageDecision(entries, [input.plan.concept, studioNarration]);
-    const dropped = luna?.medium === 'none';
-    const simpleFallback = luna?.medium === 'simple_diagram' || input.plan.complexity === 'simple';
+    const decision = bankPassageDecision(entries, [input.plan.concept, studioNarration]);
+    const dropped = decision?.medium === 'none';
+    const simpleFallback =
+      decision?.medium === 'simple_diagram' || input.plan.complexity === 'simple';
     const decisionId = randomUUID();
     const unavailableReason = input.hasSourceImage === true ? 'source-image' : 'no-aligned-panel';
-    const reason = luna ? 'luna-drop' : unavailableReason;
+    const reason = decision?.reason ?? unavailableReason;
     console.info('[course-visual-bank] Visual fallback', {
       projectId: input.projectId,
       sectionId: input.sectionId,
       slotId: input.plan.slotId,
       runId: execution.runId,
       decisionId,
-      ...(luna && { briefId: luna.briefId, suggestedMedium: luna.medium }),
+      ...(decision && { briefId: decision.briefId, suggestedMedium: decision.medium }),
       reason,
       simpleFallback,
     });
-    return { kind: 'fallback' as const, simpleFallback, dropped, narration, decisionId, luna };
+    return { kind: 'fallback' as const, simpleFallback, dropped, narration, decisionId, decision };
   };
 
   const finishWithoutVisual = (
@@ -776,7 +777,7 @@ export const createLessonVisualWorkflows = <
           (input.plan.visualType === 'illustrative_image' ||
             typeof input.retrySlotIndex === 'number'),
         decisionId: bank.decisionId,
-        skipCommons: input.hasSourceImage === true || bank.luna?.medium === 'simple_diagram',
+        skipCommons: input.hasSourceImage === true || bank.decision?.medium === 'simple_diagram',
         allowTextFallback: true,
       }),
       ...(visualContract.supportsImageAnnotate

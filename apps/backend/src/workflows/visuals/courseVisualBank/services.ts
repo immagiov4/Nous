@@ -44,7 +44,12 @@ export interface BankDiagnostic {
   requestedModel?: string;
   resolvedModel?: string;
   durationMs?: number;
-  costProvenance?: 'provider-reported' | 'workflow-ai-usage' | 'unavailable' | 'reused';
+  costProvenance?:
+    | 'provider-reported'
+    | 'estimated'
+    | 'workflow-ai-usage'
+    | 'unavailable'
+    | 'reused';
   verdict?: LunaVerdict['verdict'];
   reason?: string;
   approvalRate?: number;
@@ -87,6 +92,12 @@ export interface CourseVisualBankServices {
     input: AtlasScope & { receipt: AtlasReceipt; bytes: Uint8Array }
   ): Promise<AtlasReceipt>;
   stageCrop(input: StageProjectAssetInput): Promise<ApprovedVisual['asset']>;
+  commitBankEntries?(input: {
+    target: BankTarget;
+    owners: z.infer<typeof CommitInputSchema>['owners'];
+    runId: string;
+    transaction: TransactionSql;
+  }): Promise<void>;
   commitBank(input: {
     state: z.infer<typeof CommitInputSchema>;
     runId: string;

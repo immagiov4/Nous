@@ -8,7 +8,7 @@ import { playbackVisualSections } from '@shared/playback/playbackVisualSections'
 import { lessonSceneImageAsset } from '@shared/project/projectAsset';
 import {
   approvedBankPanels,
-  lunaPassageDecision,
+  bankPassageDecision,
   type ReadLessonBank,
 } from '../visuals/courseVisualBank/consumers.js';
 
@@ -22,6 +22,7 @@ export async function readPlaybackBankState(options: {
   project: Parameters<ReadLessonBank>[1];
   sources: readonly PlaybackContentBlock[];
   sourceImage: boolean;
+  useBankPanels?: boolean;
   phase?: PlaybackPreparationPhase;
 }) {
   const { readLessonBank, sourceImage, input, project, sources, phase } = options;
@@ -29,13 +30,11 @@ export async function readPlaybackBankState(options: {
   const inspectBank = phase === 'visual' || phase === 'visual-followup';
   const entries =
     readLessonBank && !sourceImage && inspectBank ? await readLessonBank(input, project) : [];
-  const bankPanels = approvedBankPanels(entries);
+  const bankPanels = options.useBankPanels === false ? [] : approvedBankPanels(entries);
   const bankAssetIds = bankPanels.map(entry => entry.approved.asset.id);
 
-  const decisions = entries.some(
-    entry => entry.status === 'dropped' && entry.luna?.verdict === 'drop'
-  )
-    ? playbackLunaDecisions(resolvePlaybackNarration(block), sources, entries)
+  const decisions = entries.length
+    ? playbackBankDecisions(resolvePlaybackNarration(block), sources, entries)
     : [];
   const evaluatedBankSignature =
     bankAssetIds.length || decisions.length
@@ -71,7 +70,7 @@ export async function readPlaybackBankState(options: {
   };
 }
 
-function playbackLunaDecisions(
+function playbackBankDecisions(
   block: LessonPlaybackBlock,
   sources: readonly PlaybackContentBlock[],
   entries: readonly BankEntry[]
@@ -82,7 +81,7 @@ function playbackLunaDecisions(
     : [{ range: { start: 0, end: block.speech.length } }];
   return passages.flatMap(({ range }) => {
     const speech = block.speech.slice(range.start, range.end);
-    const decision = lunaPassageDecision(entries, [speech]);
+    const decision = bankPassageDecision(entries, [speech]);
     return decision ? [{ range, speech, medium: decision.medium }] : [];
   });
 }

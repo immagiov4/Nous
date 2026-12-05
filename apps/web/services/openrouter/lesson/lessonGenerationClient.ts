@@ -7,6 +7,8 @@ import type {
 import { translateUiMessage as t, type UiMessage } from '../../../i18n/uiMessages.ts';
 import type { LessonNode, PdfDocumentAssets, ResearchLessonDossier } from '../../../types.ts';
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';
+import { pushNousDebugTrace } from '../../core/debugTrace.ts';
+import { getErrorMessage } from '../../core/errorMessage.ts';
 import { logBackendFailureCorrelationId } from '../../feedback/browserDiagnostics.ts';
 import { getBackendUrl } from '../transport/config.ts';
 import {
@@ -23,6 +25,16 @@ import {
   resolveWorkflowFailureMessage,
   resolveWorkflowRequestByKey,
 } from '../transport/workflowClientTransport.ts';
+
+export function notifyVisualBankOfCachedLesson(projectId: string, sectionId: string): void {
+  void notifyCachedLessonOpened(projectId, sectionId).catch(error =>
+    pushNousDebugTrace('cached-lesson:visual-bank-notification-failed', {
+      errorMessage: getErrorMessage(error),
+      projectId,
+      sectionId,
+    })
+  );
+}
 
 export async function notifyCachedLessonOpened(
   projectId: string,
@@ -314,7 +326,7 @@ const readWorkflowJob = (
   return null;
 };
 
-const waitForTerminalRun = async (
+const waitForReadableLesson = async (
   initialJob: LessonWorkflowSnapshot,
   onProgressStage?: (stage: LessonWorkflowStage) => void,
   onWorkflowSnapshot?: (snapshot: LessonWorkflowSnapshot) => void
@@ -322,7 +334,7 @@ const waitForTerminalRun = async (
   let reportedStage: LessonWorkflowStage | null = null;
   return pollWorkflow({
     initialState: initialJob,
-    isTerminal: job => job.status !== 'queued' && job.status !== 'running',
+    isTerminal: job => Boolean(job.result) || (job.status !== 'queued' && job.status !== 'running'),
     onState: job => {
       onWorkflowSnapshot?.(job);
       if (job.stage === reportedStage) return;
@@ -361,6 +373,20 @@ const throwForTerminalFailure = (job: LessonWorkflowSnapshot): never => {
       : (job.errorCode && LESSON_TERMINAL_PHASE_MESSAGES[job.errorCode]) || LESSON_GENERATION_ERROR;
   throw new Error(resolveWorkflowFailureMessage(job.errorCode, fallbackMessage));
 };
+
+function readSavedLessonResult(
+  job: LessonWorkflowSnapshot,
+  projectId: string,
+  sectionId = job.sectionId
+): DurableLessonResult {
+  if (!job.result && job.status !== 'completed') throwForTerminalFailure(job);
+  try {
+    return parseCompletedResult(job, projectId, sectionId);
+  } catch (error) {
+    logBackendFailureCorrelationId(job.correlationId);
+    throw error;
+  }
+}
 
 interface DurableLessonRequest {
   endpoint: 'lessons' | 'sublessons';
@@ -434,15 +460,9 @@ const runDurableLessonRequest = async ({
     throw new Error(LESSON_GENERATION_ERROR);
   }
 
-  const terminalJob = await waitForTerminalRun(job, onProgressStage, onWorkflowSnapshot);
+  const terminalJob = await waitForReadableLesson(job, onProgressStage, onWorkflowSnapshot);
   clearRequest();
-  if (terminalJob.status !== 'completed') throwForTerminalFailure(terminalJob);
-  try {
-    return parseCompletedResult(terminalJob, projectId, expectedSectionId ?? terminalJob.sectionId);
-  } catch (error) {
-    logBackendFailureCorrelationId(terminalJob.correlationId);
-    throw error;
-  }
+  return readSavedLessonResult(terminalJob, projectId, expectedSectionId);
 };
 
 export interface DurableLessonRecovery {
@@ -527,15 +547,13 @@ const resumeRetainedLessonRequest = async ({
     throw new Error(LESSON_GENERATION_ERROR);
   }
 
-  const terminalJob = await waitForTerminalRun(recovery.job, onProgressStage, onWorkflowSnapshot);
+  const terminalJob = await waitForReadableLesson(
+    recovery.job,
+    onProgressStage,
+    onWorkflowSnapshot
+  );
   clearLessonRequestState(recovery.storageKey, recovery.requestKey);
-  if (terminalJob.status !== 'completed') throwForTerminalFailure(terminalJob);
-  try {
-    return parseCompletedResult(terminalJob, projectId, sectionId);
-  } catch (error) {
-    logBackendFailureCorrelationId(terminalJob.correlationId);
-    throw error;
-  }
+  return readSavedLessonResult(terminalJob, projectId, sectionId);
 };
 
 const retireTerminalRetainedSublessonRequest = async (

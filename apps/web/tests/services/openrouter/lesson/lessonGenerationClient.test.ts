@@ -193,6 +193,25 @@ describe('generateDurableLesson', () => {
     );
   });
 
+  test('returns reviewed text while the workflow still prepares visuals', async () => {
+    const job = {
+      id: 'run-1',
+      projectId: 'project-1',
+      sectionId: 'lesson-1',
+      stage: 'verification',
+      status: 'running',
+    };
+    fetchWithSupabaseAuthMock
+      .mockResolvedValueOnce(response(job, 202))
+      .mockResolvedValueOnce(response({ ...job, result: completedResult }));
+    const settled = vi.fn();
+    const lesson = generateDurableLesson({ projectId: 'project-1', sectionId: 'lesson-1' });
+    void lesson.then(settled, () => {});
+    await advancePoll();
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining(completedResult));
+    await expect(lesson).resolves.toMatchObject(completedResult);
+  });
+
   test('continues the same workflow after a disconnected poll', async () => {
     fetchWithSupabaseAuthMock
       .mockResolvedValueOnce(

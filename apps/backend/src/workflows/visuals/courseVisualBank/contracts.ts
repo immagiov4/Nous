@@ -169,6 +169,12 @@ export const {
   CourseVisualBankSchema,
 } = courseVisualBankSchemas();
 
+const BankRecoverySchema = z.object({ entries: z.array(BankEntrySchema), complete: z.boolean() });
+export type BankRecovery = z.infer<typeof BankRecoverySchema>;
+export const RecoverableBankInputSchema = BankInputSchema.extend({
+  recovery: BankRecoverySchema.optional(),
+});
+export type RecoverableBankInput = z.infer<typeof RecoverableBankInputSchema>;
 export type BankEntry = z.infer<typeof BankEntrySchema>;
 export type BankTarget = z.infer<typeof target>;
 export type BankInput = z.infer<typeof BankInputSchema>;

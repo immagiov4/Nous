@@ -272,6 +272,138 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
     ).toHaveLength(0);
   });
 
+  test.each([
+    false,
+    true,
+  ])('recovers paid panel work after cancellation (interrupted atlas: %s)', async interrupted => {
+    const { sql } = context;
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const store = new PostgresWorkflowStore({
+      sqlClient: sql,
+      enforceCurrentDefinitions: false,
+      projectAssetStorage: {
+        upload: async () => {},
+        download: async () => bytes,
+        delete: async () => {},
+      },
+    });
+    const persistence = store.courseVisualBankPersistence;
+    const api = createCourseVisualBankApi(registry, store, {
+      readRecovery: persistence.readRecovery,
+      imageAvailability: () => 'enabled',
+    });
+    const request = { ...input, planRevision: interrupted ? 5 : 4 };
+    const services = {
+      ...persistence,
+      plan: vi.fn(async () => ({
+        briefs: ['first crop', 'second crop'].map(subject => ({
+          lessonId: 'first',
+          route: 'generated',
+          fallbackRoute: 'none',
+          reason: 'One example',
+          subjectEn: subject,
+          subjectTarget: subject,
+          promptEn: 'Show the example',
+          gridLayout: '4x4',
+          commonsQuery: null,
+        })),
+      })),
+      imageAvailability: () => 'enabled',
+      generateAtlas: vi.fn(async () => {
+        await recordWorkflowAiUsage({
+          model: 'gpt-image-2.6-sunburst',
+          provider: 'openai',
+          inputTextTokens: 8,
+          inputImageTokens: 3,
+          outputImageTokens: 7,
+          estimatedCostUsd: 0.000274,
+          costSource: 'estimated',
+        });
+        return { bytes, mediaType: 'image/png' as const };
+      }),
+      resolveCommons: async () => undefined,
+      stageCrop: store.projectAssets.stage.bind(store.projectAssets),
+      review: vi
+        .fn<CourseVisualBankServices['review']>()
+        .mockImplementation(async ({ panelIndex }) => {
+          if (panelIndex === 0)
+            return {
+              verdict: 'drop',
+              suggestedMedium: 'none',
+              reason: 'Wrong subject',
+              reasonCode: 'accuracy',
+              bleedDetected: false,
+            };
+          if (interrupted) throw new Error('Interrupted second review');
+          return {
+            verdict: 'keep',
+            suggestedMedium: 'generated',
+            reason: 'Accurate',
+            reasonCode: 'approved',
+            bleedDetected: false,
+          };
+        }),
+      observe: vi.fn(),
+    } satisfies CourseVisualBankServices;
+    const { run } = await api.start(request);
+    const next = async (id: string, expectedNode: string) => {
+      const claim = await claimNextStep(store, definition, 'bank-recovery-worker');
+      expect(claim).toMatchObject({ runId: id, nodeDefinitionId: expectedNode });
+      if (!claim) throw new Error('Expected a workflow step.');
+      return runWorkflowStepClaim({ claim, registry, services, store });
+    };
+    await next(run.id, 'plan-visual-briefs');
+    await next(run.id, 'pack-atlases');
+    await expect(next(run.id, 'render-and-review-atlas')).resolves.toMatchObject({
+      status: interrupted ? 'failure-recorded' : 'checkpointed',
+    });
+    const [usage] = await sql`
+      select input_text_tokens::float8, input_image_tokens::float8, output_image_tokens::float8,
+        estimated_cost_usd::float8, provider_cost
+      from public.workflow_ai_usage where run_id = ${run.id}
+    `;
+    expect(usage).toEqual({
+      input_text_tokens: 8,
+      input_image_tokens: 3,
+      output_image_tokens: 7,
+      estimated_cost_usd: 0.000274,
+      provider_cost: null,
+    });
+    await sql`update public.workflow_node_runs set status = 'cancelled'
+      where run_id = ${run.id} and status in ('retrying', 'queued')`;
+    await sql`update public.workflow_runs set status = 'cancelled', completed_at = now()
+      where id = ${run.id}`;
+    const recovered = await api.start(request);
+    expect(recovered.created).toBe(true);
+    expect(recovered.run.input).toMatchObject({
+      recovery: {
+        complete: true,
+        entries: [
+          { status: 'dropped', luna: { verdict: 'drop' } },
+          { status: interrupted ? 'pending' : 'ready' },
+        ],
+      },
+    });
+    await next(recovered.run.id, 'plan-visual-briefs');
+    await next(recovered.run.id, 'pack-atlases');
+    if (interrupted) {
+      services.review.mockResolvedValueOnce({
+        verdict: 'keep',
+        suggestedMedium: 'generated',
+        reason: 'Accurate',
+        reasonCode: 'approved',
+        bleedDetected: false,
+      });
+      await next(recovered.run.id, 'render-and-review-atlas');
+    }
+    await next(recovered.run.id, 'commit-visual-bank');
+    await expect(api.read(request)).resolves.toMatchObject({
+      entries: [{ status: 'dropped', luna: { verdict: 'drop' } }, { status: 'ready' }],
+    });
+    expect(services.plan).toHaveBeenCalledOnce();
+    expect(services.generateAtlas).toHaveBeenCalledTimes(interrupted ? 2 : 1);
+  });
+
   test('recovers only the verified image staged for the same run, node and role', async () => {
     const { sql, projectId, userId } = context;
     if (!sql) throw new Error('Workflow integration database is required.');

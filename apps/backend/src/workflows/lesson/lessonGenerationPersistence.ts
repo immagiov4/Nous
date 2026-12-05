@@ -6,7 +6,7 @@ import {
   ProjectSnapshotWireError,
 } from '@shared/project/projectSnapshotWire';
 
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 
 import type { ProjectAssetWriter } from '../../projects/assets/projectAsset.js';
 import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
@@ -205,8 +205,8 @@ export const createLessonPersistenceStage =
     readonly loadProject: ProjectStore['loadProject'];
     readonly now?: () => string;
   }): LessonGenerationWorkflowServices['buildLessonPersistence'] =>
-  async context => {
-    const { projectId, userId } = context.input.request;
+  async (context, captureCommittedAuthority) => {
+    const { projectId, sectionId, userId } = context.input.request;
     const project = await loadProject(userId, projectId);
     if (!project) {
       throw failPermanently({
@@ -215,7 +215,22 @@ export const createLessonPersistenceStage =
       });
     }
     try {
-      return buildPersistenceState(project, context, now());
+      const state = buildPersistenceState(project, context, now());
+      if (!captureCommittedAuthority) return state;
+      const committed = applyProjectPatch(
+        project,
+        buildLessonGenerationCommitPatch(
+          { snapshot: project, revision: 0 },
+          context.input,
+          state,
+          context.execution
+        ),
+        state.persistedAt
+      );
+      return {
+        ...state,
+        committedSourceFingerprint: buildLessonGenerationSourceFingerprint(committed, sectionId),
+      };
     } catch (error) {
       if (error instanceof ProjectLessonGenerationTargetError) {
         throw failPermanently({
@@ -605,6 +620,7 @@ export class PostgresLessonGenerationPersistence {
     input,
     output,
     transaction,
+    publishRevision,
   }) => {
     const referenced = referencedAssetIds(output);
     for (const owner of [...input.documentAssetOwners, ...input.visualAssetOwners]) {
@@ -616,13 +632,77 @@ export class PostgresLessonGenerationPersistence {
         userId: input.request.userId,
       });
     }
-    await this.patchProject(transaction, {
+    const saved = await this.patchProject(transaction, {
       buildPatch: project => buildLessonGenerationCommitPatch(project, input, output, execution),
       projectId: input.request.projectId,
       updatedAt: output.persistedAt,
       userId: input.request.userId,
     });
+    if (publishRevision)
+      await this.publishSavedRevision(transaction, saved, input, execution.runId);
   };
+
+  readonly persistLessonVisuals: NonNullable<
+    LessonGenerationWorkflowServices['persistLessonVisuals']
+  > = async ({ execution, input, transaction }) => {
+    const { userId, projectId, sectionId } = input.request;
+    const saved = await this.patchProject(transaction, {
+      projectId,
+      userId,
+      updatedAt: this.now(),
+      buildPatch: ({ snapshot }) => {
+        const section = findProjectLessonSection(snapshot, sectionId);
+        if (
+          section?.lastGenerationRunId !== execution.runId ||
+          buildLessonGenerationSourceFingerprint(snapshot, sectionId) !== input.sourceFingerprint ||
+          !isDeepStrictEqual(
+            section.contentBlocks,
+            input.contentBlocks.filter(block => block.type !== 'generated-visual')
+          )
+        )
+          return null;
+        return {
+          section: {
+            sectionId,
+            contentBlocks: input.contentBlocks,
+            generatedVisuals: [
+              ...(Array.isArray(section.generatedVisuals) ? section.generatedVisuals : []),
+              ...input.generatedVisuals,
+            ],
+            generationWarnings: input.warnings,
+          },
+        };
+      },
+      beforeRevisionWrite: async () => {
+        for (const owner of input.visualAssetOwners) {
+          await this.assets.adoptNodeAssets(transaction, {
+            ...owner,
+            projectId,
+            userId,
+            runId: execution.runId,
+          });
+        }
+      },
+    });
+    await this.publishSavedRevision(transaction, saved, input, execution.runId);
+  };
+
+  private async publishSavedRevision(
+    transaction: TransactionSql,
+    saved: Awaited<ReturnType<typeof patchProjectInTransaction>>,
+    input: LessonVisualsState,
+    runId: string
+  ) {
+    if (!saved.projectChanged) return;
+    if (typeof saved.meta.revision !== 'number')
+      throw new Error('The saved lesson revision is missing.');
+    await this.appendRevision(transaction, {
+      eventType: LESSON_PROJECT_REVISION_EVENT,
+      projectId: input.request.projectId,
+      revision: saved.meta.revision,
+      runId,
+    });
+  }
 
   readonly persistSublesson: LessonGenerationWorkflowServices['persistSublesson'] = async ({
     input,

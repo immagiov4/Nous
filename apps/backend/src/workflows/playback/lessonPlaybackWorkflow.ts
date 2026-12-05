@@ -49,7 +49,10 @@ export type LessonPlaybackInput = z.infer<typeof LessonPlaybackPreparationInputS
 const HybridLessonPlaybackResultSchema = LessonPlaybackResultSchema.extend({
   replaceBankVisual: z.literal(true).optional(),
 });
-export type LessonPlaybackResult = z.infer<typeof HybridLessonPlaybackResultSchema>;
+const PortableBankPlaybackResultSchema = HybridLessonPlaybackResultSchema.extend({
+  bankPanelAssetIds: z.array(z.string().length(64)).optional(),
+});
+export type LessonPlaybackResult = z.infer<typeof PortableBankPlaybackResultSchema>;
 
 export const ProfiledLessonPlaybackConfigSchema = WorkflowExecutionDefaultsSchema.extend({
   liveModels: ProfiledLiveModelsSchema.optional(),
@@ -100,6 +103,26 @@ export interface LessonPlaybackServices {
   ) => Promise<void>;
 }
 
+function playbackResultContract(
+  prepareStudios: boolean,
+  useVisualBank: boolean,
+  persistBankPanels: boolean
+) {
+  if (persistBankPanels) return PortableBankPlaybackResultSchema;
+  if (useVisualBank) return HybridLessonPlaybackResultSchema;
+  return prepareStudios ? LessonPlaybackResultSchema : LegacyLessonPlaybackResultSchema;
+}
+
+function playbackBankCompatibilityId(
+  blockSchema: typeof LessonPlaybackBlockSchema,
+  persistBankPanels: boolean
+) {
+  if (persistBankPanels) return 'prepare-lesson-playback-block-v10';
+  return 'evaluatedBankSignature' in blockSchema.shape.prepared.unwrap().shape
+    ? 'prepare-lesson-playback-block-v9'
+    : 'prepare-lesson-playback-block-v8';
+}
+
 export const createLessonPlaybackWorkflow = (
   executionDefaults: WorkflowExecutionDefaults,
   blockSchema = LessonPlaybackBlockSchema,
@@ -113,16 +136,16 @@ export const createLessonPlaybackWorkflow = (
   stackStageLimit?: number,
   requireWhiteboardValue = false,
   audioFirst = false,
-  useVisualBank = false
+  useVisualBank = false,
+  persistBankPanels = false
 ) => {
   const inputSchema = (
     supportsVisualPreparation ? LessonPlaybackPreparationInputSchema : LessonPlaybackInputSchema
   ) as typeof LessonPlaybackPreparationInputSchema;
-  const previousResultSchema = prepareStudios
-    ? LessonPlaybackResultSchema
-    : LegacyLessonPlaybackResultSchema;
-  const resultSchema = (
-    useVisualBank ? HybridLessonPlaybackResultSchema : previousResultSchema
+  const resultSchema = playbackResultContract(
+    prepareStudios,
+    useVisualBank,
+    persistBankPanels
   ).extend({ block: blockSchema, target: inputSchema });
   const supportsFencedCode = 'fencedCode' in blockSchema.shape.prepared.unwrap().shape;
   const supportsSpokenMath = 'spokenMath' in blockSchema.shape.prepared.unwrap().shape;
@@ -259,13 +282,11 @@ export const createLessonPlaybackWorkflow = (
   const combinedNodes = queueAlignment
     ? ([prepare, persist, align] as const)
     : ([prepare, persist] as const);
-  const bankCompatibilityId =
-    'evaluatedBankSignature' in blockSchema.shape.prepared.unwrap().shape
-      ? 'prepare-lesson-playback-block-v9'
-      : 'prepare-lesson-playback-block-v8';
   return workflow({
     id: LESSON_PLAYBACK_WORKFLOW_ID,
-    compatibilityId: useVisualBank ? bankCompatibilityId : recordedCompatibilityId,
+    compatibilityId: useVisualBank
+      ? playbackBankCompatibilityId(blockSchema, persistBankPanels)
+      : recordedCompatibilityId,
     configSchema,
     executionDefaults,
     inputSchema,

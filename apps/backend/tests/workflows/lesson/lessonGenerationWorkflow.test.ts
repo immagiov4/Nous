@@ -288,6 +288,53 @@ describe('lesson generation workflow', () => {
     );
   });
 
+  test('commits reviewed text before starting the optional visual worker', async () => {
+    const definition = createLessonGenerationWorkflow(config, undefined, undefined, true);
+    const generation = [...indexWorkflowNodes(definition).values()].find(
+      entry => entry.node.id === 'generate-lesson'
+    )?.node;
+    if (generation?.kind !== 'sequence') throw new Error('Expected the lesson sequence.');
+    let saved: LessonPersistenceState | undefined;
+    const services = makeServices({
+      buildLessonPersistence: async () => ({
+        ...persistenceState,
+        committedSourceFingerprint: 'f'.repeat(64),
+      }),
+      persistLesson: async ({ output }) => {
+        saved = output;
+      },
+    });
+    const from = generation.nodes.findIndex(node => node.id === 'generate-learning-aids') + 1;
+    let input: unknown = aidsState;
+    const execution = { runId: 'run-1', nodeInstanceId: 'root/persist-reviewed-lesson' };
+    for (const node of generation.nodes.slice(from)) {
+      if (node.kind === 'fanOut') break;
+      if (node.kind !== 'step') throw new Error('Expected a text checkpoint before rendering.');
+      const parsed = node.inputSchema.parse(input);
+      const output = await node.run({
+        input: parsed,
+        services,
+        config,
+        execution,
+        idempotencyKey: 'reviewed',
+        attemptNumber: 1,
+        retryFeedback: '',
+        signal: new AbortController().signal,
+      });
+      input = node.outputSchema.parse(output);
+      await node.commit?.({
+        services,
+        config,
+        input: parsed,
+        output: input,
+        execution,
+        transaction: {} as TransactionSql,
+        idempotencyKey: 'reviewed',
+      });
+    }
+    expect(saved?.result.content).toBe(visualsState.content);
+  });
+
   test('routes YouTube bypass and fallback from durable state only', () => {
     const researchRoute = findNode('route-youtube-research') as RouteByDefinition<
       LessonSourcesState,

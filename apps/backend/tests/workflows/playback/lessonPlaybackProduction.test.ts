@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { getPlaybackFormulaMarkdown } from '@shared/playback/lessonPlayback';
+import {
+  getPlaybackFormulaMarkdown,
+  resolvePlaybackNarration,
+} from '@shared/playback/lessonPlayback';
 import { type LessonScene, STATIC_LESSON_SCENE_TYPES } from '@shared/playback/lessonScene';
 import { beforeEach, expect, test, vi } from 'vitest';
 
@@ -37,7 +40,9 @@ vi.mock('../../../src/services/lessonPlayback/playbackMotion.js', () => ({
 import { modelTargetKey } from '../../../src/services/providers/modelProfileCatalog.js';
 import { ttsClient } from '../../../src/services/speech/ttsClient.js';
 import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/diagnostics/workflowSubstageDiagnostics.js';
+import { readPlaybackBankState } from '../../../src/workflows/playback/lessonPlaybackBankState.js';
 import { createProductionLessonPlaybackServices } from '../../../src/workflows/playback/lessonPlaybackProduction.js';
+import type { BankEntry } from '../../../src/workflows/visuals/courseVisualBank/contracts.js';
 import { guidedPathScene } from '../../helpers/animatedLessonScenes';
 import {
   playbackAsset,
@@ -147,6 +152,105 @@ test.each([
     });
   } finally {
     info.mockRestore();
+  }
+});
+
+const plannedBankEntry = {
+  briefId: '["lesson",0]',
+  lessonId: 'lesson',
+  route: 'generated',
+  fallbackRoute: 'none',
+  targetLanguage: 'it',
+  reason: 'Planner decision',
+  subjectEn: 'Example',
+  promptEn: 'Show the example',
+  gridLayout: '4x4',
+} as const;
+
+test.each([
+  'none',
+  'simple_diagram',
+] as const)('uses the playback planner route %s without a Luna verdict', async route => {
+  const { section, snapshot, context } = setup();
+  const block = preparedPlayback(section).blocks[0];
+  const { speech } = resolvePlaybackNarration(block);
+  const state = await readPlaybackBankState({
+    block,
+    project: snapshot,
+    input: context.input,
+    sources: [],
+    sourceImage: false,
+    phase: 'visual',
+    readLessonBank: async () => [
+      {
+        ...plannedBankEntry,
+        subjectEn: speech,
+        route,
+        status: 'dropped',
+      },
+    ],
+  });
+  expect(state.bankFallbackForPassage?.(speech)).toBe(route);
+  expect(state.refreshBankVisual).toBe(true);
+});
+
+test.each([
+  '',
+  'graph',
+])('does not annotate an available bank panel with enabled studios %j', async studios => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', studios);
+  try {
+    const { assets, snapshot, context } = setup();
+    const entry: BankEntry = {
+      ...plannedBankEntry,
+      status: 'ready',
+      approved: {
+        asset: playbackAsset,
+        width: 384,
+        height: 256,
+        provenance: { kind: 'generated', provider: 'openai', model: 'sunburst' },
+      },
+    };
+    const annotateBankPanel = vi.fn(async () => ({ aligned: true, scene: imageAnnotateGold }));
+    const services = createProductionLessonPlaybackServices(
+      assets,
+      {
+        loadProjectWithRevision: async () => ({
+          snapshot,
+          incarnationId: 'incarnation-1',
+          revision: 1,
+        }),
+      },
+      { readLessonBank: async () => [entry], annotateBankPanel }
+    );
+    prepareVisuals.mockImplementationOnce(async input => {
+      await input.resolveBankScene?.(input.block.speech);
+      return { motion: [], textOnlyRanges: [{ start: 0, end: input.block.speech.length }] };
+    });
+    await services.preparePlayback(
+      { ...context, input: { ...context.input, visualOnly: true } },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      ['image-annotate'],
+      undefined,
+      true,
+      undefined,
+      undefined,
+      'visual',
+      true
+    );
+    expect(annotateBankPanel).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
   }
 });
 

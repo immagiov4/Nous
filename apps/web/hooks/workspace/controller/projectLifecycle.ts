@@ -1,6 +1,7 @@
 import { translateUiMessage as t } from '../../../i18n/uiMessages.ts';
 import { pushNousDebugTrace } from '../../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../../services/core/errorMessage.ts';
+import { notifyVisualBankOfCachedLesson } from '../../../services/openrouter/lesson/lessonGenerationClient.ts';
 import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
 import {
   COURSE_INTERVIEW_INITIAL_MESSAGE_KEY,
@@ -774,6 +775,9 @@ export const createProjectLifecycleCommands = (
               });
             });
           }
+        }
+        if (!requestedSection && nextSection?.content?.length) {
+          notifyVisualBankOfCachedLesson(projectId, nextSection.id);
         }
         const hydratedPdfFile =
           preparedSnapshot.source?.kind === 'pdf' ? preparedSnapshot.source.file : null;

@@ -188,7 +188,12 @@ describe('ImageClient', () => {
       Response.json(
         {
           data: [{ b64_json: 'ZmFrZS1pbWFnZQ==' }],
-          usage: { input_tokens: 11, output_tokens: 7, cost },
+          usage: {
+            input_tokens: 11,
+            output_tokens: 7,
+            input_tokens_details: { text_tokens: 8, image_tokens: 3 },
+            cost,
+          },
         },
         { headers: { 'x-request-id': 'req_image' } }
       )
@@ -231,9 +236,16 @@ describe('ImageClient', () => {
         model: 'gpt-image-2.6-sunburst',
         inputTokens: 11,
         outputTokens: 7,
+        inputTextTokens: 8,
+        inputImageTokens: 3,
+        outputImageTokens: 7,
       })
     );
-    if (cost === undefined) expect(record.mock.calls[0][0]).not.toHaveProperty('providerCost');
+    if (cost === undefined)
+      expect(record.mock.calls[0][0]).toMatchObject({
+        estimatedCostUsd: 0.000274,
+        costSource: 'estimated',
+      });
     else expect(record.mock.calls[0][0]).toHaveProperty('providerCost', cost);
     expect(exchanges).toHaveLength(1);
     expect(exchanges[0]).toMatchObject({
@@ -245,7 +257,9 @@ describe('ImageClient', () => {
       usage: {
         inputTokens: 11,
         outputTokens: 7,
-        ...(cost === undefined ? {} : { providerCost: cost }),
+        ...(cost === undefined
+          ? { estimatedCostUsd: 0.000274, costSource: 'estimated' }
+          : { providerCost: cost }),
       },
     });
     expect(JSON.stringify(exchanges)).not.toMatch(/b64_json|ZmFrZS1pbWFnZQ==|test-openai-key/);

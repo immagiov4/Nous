@@ -154,10 +154,10 @@ type LessonGenerationStage<Input, Output> = (
 
 export interface LessonGenerationWorkflowServices extends LessonVisualWorkflowServices {
   readonly assessSourceCoverage: LessonGenerationStage<LessonContextState, LessonCoverageState>;
-  readonly buildLessonPersistence: LessonGenerationStage<
-    LessonVisualsState,
-    LessonPersistenceState
-  >;
+  readonly buildLessonPersistence: (
+    context: LessonGenerationStageContext<LessonVisualsState>,
+    captureCommittedAuthority?: boolean
+  ) => Promise<LessonPersistenceState & { committedSourceFingerprint?: string }>;
   readonly draftLesson: LessonGenerationStage<LessonResearchState, LessonDraftState>;
   readonly selectLessonEvidence: LessonGenerationStage<LessonResearchState, LessonResearchState>;
   readonly finalizeLesson: LessonGenerationStage<
@@ -172,7 +172,17 @@ export interface LessonGenerationWorkflowServices extends LessonVisualWorkflowSe
     input: LessonVisualsState;
     output: LessonPersistenceState;
     transaction: TransactionSql;
+    publishRevision?: boolean;
   }) => Promise<void>;
+  readonly persistLessonVisuals?: (input: {
+    execution: WorkflowStepExecutionIdentity;
+    input: LessonVisualsState;
+    transaction: TransactionSql;
+  }) => Promise<void>;
+  readonly finalizeSavedLesson?: LessonGenerationStage<
+    LessonGenerationRequest,
+    LessonGenerationWorkflowResult
+  >;
   readonly persistSublesson: (input: {
     input: SublessonPlanState;
     output: SublessonReadyState;
@@ -322,7 +332,8 @@ const createLessonGenerationWorkflowDefinition = <
 >(
   executionDefaults: Config,
   configSchema: z.ZodType<Config>,
-  durableSchemas: LessonGenerationDurableSchemaSet
+  durableSchemas: LessonGenerationDurableSchemaSet,
+  persistTextFirst = false
 ) => {
   const visualWorkflow = createLessonVisualWorkflows<Config, Services>(
     executionDefaults,
@@ -925,26 +936,139 @@ const createLessonGenerationWorkflowDefinition = <
       }),
   });
 
-  const generateLesson = sequence({
-    id: 'generate-lesson',
-    nodes: [
-      unwrapGenerationContext,
-      assessSourceCoverage,
-      stageDocumentSources,
-      ...(durableSchemas.routing ? ([planSourceResearch] as const) : []),
-      routeYouTubeResearch,
-      researchLesson,
-      ...(durableSchemas.evidence ? ([selectLessonEvidence] as const) : []),
-      draftLesson,
-      reviewLesson,
-      generateLearningAids,
-      renderVisuals,
-      normalizeLesson,
-      persistLesson,
-      returnGeneratedLesson,
-      publishProjectRevision,
-    ] as const,
+  const ReviewedCommitSchema = z.object({
+    lesson: durableSchemas.LessonAidsStateSchema,
+    normalized: durableSchemas.LessonVisualsStateSchema,
+    persistence: durableSchemas.LessonPersistenceStateSchema,
   });
+  const persistReviewedLesson = step({
+    id: 'persist-reviewed-lesson',
+    inputSchema: durableSchemas.LessonAidsStateSchema,
+    outputSchema: ReviewedCommitSchema,
+    run: (context: StepExecutionContext<LessonAidsState, Config, Services>) =>
+      runStage(
+        context,
+        { code: 'lesson_persistence_failed', message: 'The reviewed lesson could not be saved.' },
+        async stage => {
+          const lesson = stage.input;
+          const normalized = await context.services.normalizeLesson({
+            ...stage,
+            input: {
+              lesson: {
+                ...lesson,
+                draft: {
+                  ...lesson.draft,
+                  contentBlocks: lesson.draft.contentBlocks.filter(
+                    block => block.type !== 'generated-visual'
+                  ),
+                },
+              },
+              stage: 'visual-results',
+              visualResults: [],
+            },
+          });
+          const persistence = await context.services.buildLessonPersistence(
+            { ...stage, input: normalized },
+            true
+          );
+          if (!persistence.committedSourceFingerprint) {
+            throw new Error('The saved lesson source fingerprint is required.');
+          }
+          return {
+            lesson: { ...lesson, sourceFingerprint: persistence.committedSourceFingerprint },
+            normalized,
+            persistence,
+          };
+        }
+      ),
+    commit: ({ execution, output, services, transaction }) =>
+      services.persistLesson({
+        execution,
+        input: output.normalized,
+        output: output.persistence,
+        transaction,
+        publishRevision: true,
+      }),
+  });
+  const startOptionalVisuals = step<
+    typeof ReviewedCommitSchema,
+    typeof LessonAidsStateSchema,
+    Config,
+    Services
+  >({
+    id: 'start-optional-visuals',
+    inputSchema: ReviewedCommitSchema,
+    outputSchema: durableSchemas.LessonAidsStateSchema,
+    run: async ({ input }) => input.lesson,
+  });
+  const attachOptionalVisuals = step<
+    typeof LessonVisualsStateSchema,
+    typeof LessonGenerationRequestSchema,
+    Config,
+    Services
+  >({
+    id: 'attach-optional-visuals',
+    inputSchema: durableSchemas.LessonVisualsStateSchema,
+    outputSchema: LessonGenerationRequestSchema,
+    run: async ({ input }) => input.request,
+    commit: ({ execution, input, services, transaction }) => {
+      if (!services.persistLessonVisuals) throw new Error('Lesson visual persistence is required.');
+      return services.persistLessonVisuals({ execution, input, transaction });
+    },
+  });
+  const returnSavedLesson = step({
+    id: 'return-saved-lesson',
+    inputSchema: LessonGenerationRequestSchema,
+    outputSchema: durableSchemas.LessonGenerationWorkflowResultSchema,
+    run: (context: StepExecutionContext<LessonGenerationRequest, Config, Services>) => {
+      const finalize = context.services.finalizeSavedLesson;
+      if (!finalize) throw new Error('Saved lesson finalization is required.');
+      return runStage(
+        context,
+        {
+          code: 'lesson_finalization_failed',
+          message: 'The saved lesson could not be finalized.',
+        },
+        finalize
+      );
+    },
+  });
+  const reviewedLessonNodes = [
+    unwrapGenerationContext,
+    assessSourceCoverage,
+    stageDocumentSources,
+    ...(durableSchemas.routing ? ([planSourceResearch] as const) : []),
+    routeYouTubeResearch,
+    researchLesson,
+    ...(durableSchemas.evidence ? ([selectLessonEvidence] as const) : []),
+    draftLesson,
+    reviewLesson,
+    generateLearningAids,
+  ] as const;
+  const generateLesson = persistTextFirst
+    ? sequence({
+        id: 'generate-lesson',
+        nodes: [
+          ...reviewedLessonNodes,
+          persistReviewedLesson,
+          startOptionalVisuals,
+          renderVisuals,
+          normalizeLesson,
+          attachOptionalVisuals,
+          returnSavedLesson,
+        ] as const,
+      })
+    : sequence({
+        id: 'generate-lesson',
+        nodes: [
+          ...reviewedLessonNodes,
+          renderVisuals,
+          normalizeLesson,
+          persistLesson,
+          returnGeneratedLesson,
+          publishProjectRevision,
+        ] as const,
+      });
 
   const routePreparedLesson = routeBy({
     cases: { 'already-completed': returnExistingLesson, generate: generateLesson },
@@ -981,12 +1105,14 @@ export const createLessonGenerationWorkflow = <
 >(
   executionDefaults: Config,
   configSchema: z.ZodType<Config> = LessonGenerationWorkflowConfigSchema as z.ZodType<Config>,
-  durableSchemas: LessonGenerationDurableSchemaSet = CurrentLessonGenerationDurableSchemaSet
+  durableSchemas: LessonGenerationDurableSchemaSet = CurrentLessonGenerationDurableSchemaSet,
+  persistTextFirst = false
 ) =>
   createLessonGenerationWorkflowDefinition<Config, Services>(
     executionDefaults,
     configSchema,
-    durableSchemas
+    durableSchemas,
+    persistTextFirst
   );
 
 export const createPreviousLessonGenerationWorkflow = <

@@ -590,6 +590,69 @@ describe('durable lesson generation persistence', () => {
     });
   });
 
+  test('attaches late visuals to the reviewed revision and preserves learner edits', async () => {
+    const snapshot = project();
+    const visuals = visualsState(snapshot);
+    const reviewed = {
+      ...visuals,
+      contentBlocks: visuals.contentBlocks.filter(block => block.type !== 'generated-visual'),
+      generatedVisuals: [],
+      visualAssetOwners: [],
+    };
+    const store = new InMemoryProjectStore();
+    const meta = store.seedProject('user-1', snapshot);
+    const appendRevision = vi.fn(async () => {});
+    const adoptNodeAssets = vi.fn(async () => []);
+    const persistence = new PostgresLessonGenerationPersistence({
+      assets: { adoptNodeAssets },
+      appendRevision,
+      patchProject: store.patchProjectInTransaction,
+      sql: { begin: vi.fn() } as never,
+    });
+    const output = await createLessonPersistenceStage({
+      loadProject: async () => snapshot,
+      now: () => NOW,
+    })(context(reviewed), true);
+    const fingerprint = output.committedSourceFingerprint;
+    if (!fingerprint) throw new Error('Expected the committed source fingerprint.');
+    const { execution } = context(reviewed);
+    const transaction = {} as TransactionSql;
+    await persistence.persistLesson({
+      execution,
+      input: reviewed,
+      output,
+      transaction,
+      publishRevision: true,
+    });
+    const saved = await store.loadProjectWithRevision('user-1', snapshot.id);
+    if (!saved) throw new Error('Expected the reviewed checkpoint.');
+    expect(saved.revision).toBe(meta.revision + 1);
+    expect(findProjectLessonSection(saved.snapshot, 'lesson-1')).toMatchObject({
+      content: output.result.content,
+      generatedVisuals: [],
+    });
+    const annotations = [{ id: 'existing-note', text: 'My note' }];
+    await store.patchProjectInTransaction(transaction, {
+      userId: 'user-1',
+      projectId: snapshot.id,
+      updatedAt: NOW,
+      buildPatch: () => ({ section: { sectionId: 'lesson-1', annotations } }),
+    });
+    await persistence.persistLessonVisuals({
+      execution,
+      input: { ...visuals, sourceFingerprint: fingerprint },
+      transaction,
+    });
+    const attached = await store.loadProjectWithRevision('user-1', snapshot.id);
+    if (!attached) throw new Error('Expected the visual checkpoint.');
+    expect(findProjectLessonSection(attached.snapshot, 'lesson-1')).toMatchObject({
+      annotations,
+      content: output.result.content,
+      generatedVisuals: visuals.generatedVisuals,
+    });
+    expect(appendRevision.mock.calls).toHaveLength(2);
+  });
+
   test('finalizes the public result from the committed global project state and revision', async () => {
     const snapshot = project();
     const input = visualsState(snapshot);

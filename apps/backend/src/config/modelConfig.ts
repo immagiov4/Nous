@@ -738,7 +738,7 @@ export const getResolvedModelConfigForUser = async (
   return applyModelProfile(config, profile);
 };
 
-function readEnabledLessonStudios(): 'all' | ReadonlySet<string> {
+export function readEnabledLessonStudios(): 'all' | ReadonlySet<string> {
   const enabled = process.env.LESSON_STUDIOS_ENABLED;
   const legacy = process.env.LESSON_STUDIO_SELECTION_ENABLED;
   if (enabled === undefined && legacy !== undefined) {

@@ -22,6 +22,11 @@ type LanguageModelGenerateResult = Awaited<
 >;
 
 export interface WorkflowAiUsage {
+  readonly inputTextTokens?: number;
+  readonly inputImageTokens?: number;
+  readonly outputImageTokens?: number;
+  readonly estimatedCostUsd?: number;
+  readonly costSource?: 'estimated';
   readonly cacheReadTokens?: number;
   readonly cacheWriteTokens?: number;
   readonly inputTokens?: number;

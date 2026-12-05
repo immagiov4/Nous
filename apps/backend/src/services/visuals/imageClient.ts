@@ -1,4 +1,4 @@
-import type { ModelProfile } from '@shared/account/modelProfiles';
+import { type ModelProfile, OPENAI_IMAGE_MODELS } from '@shared/account/modelProfiles';
 import { getResolvedGlobalModelConfig } from '../../config/modelConfig.js';
 import { isRecord } from '../../utils/validation.js';
 import {
@@ -31,6 +31,7 @@ export interface GeneratedImageResult {
   generationId?: string;
   mediaType: GeneratedImageMediaType;
   usage?: Record<string, unknown>;
+  meteredUsage?: WorkflowAiUsage;
 }
 
 export const toGeneratedImageDataUrl = (
@@ -67,6 +68,35 @@ const usageNumber = (usage: Record<string, unknown> | undefined, ...names: strin
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 };
 
+function openAIImageTokenUsage(
+  model: string,
+  usage: Record<string, unknown> | undefined,
+  outputImageTokens: number | undefined
+) {
+  const details = isRecord(usage?.input_tokens_details) ? usage.input_tokens_details : undefined;
+  const inputTextTokens = usageNumber(details, 'text_tokens');
+  const inputImageTokens = usageNumber(details, 'image_tokens');
+  const providerCost = usageNumber(usage, 'cost');
+  const canEstimate =
+    OPENAI_IMAGE_MODELS.some(imageModel => imageModel === model) &&
+    inputTextTokens !== undefined &&
+    inputImageTokens !== undefined &&
+    outputImageTokens !== undefined;
+  // OpenAI standard direct Images rates in USD per million tokens.
+  const estimatedCostUsd =
+    providerCost === undefined && canEstimate
+      ? (5 * inputTextTokens + 8 * inputImageTokens + 30 * outputImageTokens) / 1_000_000
+      : undefined;
+  return {
+    ...(inputTextTokens === undefined ? {} : { inputTextTokens }),
+    ...(inputImageTokens === undefined ? {} : { inputImageTokens }),
+    ...(outputImageTokens === undefined ? {} : { outputImageTokens }),
+    ...(estimatedCostUsd === undefined
+      ? {}
+      : { estimatedCostUsd, costSource: 'estimated' as const }),
+  };
+}
+
 const normalizeImageUsage = (
   provider: 'openrouter' | 'openai',
   model: string,
@@ -81,6 +111,7 @@ const normalizeImageUsage = (
     ...(outputTokens === undefined ? {} : { outputTokens }),
     provider,
     ...(providerCost === undefined ? {} : { providerCost }),
+    ...(provider === 'openai' ? openAIImageTokenUsage(model, usage, outputTokens) : {}),
   };
 };
 
@@ -213,7 +244,7 @@ class ImageClient {
     try {
       const result = await this.generateHttpImage(model, request, requestedProvider);
       if (capture) {
-        capture.exchange.usage = normalizeImageUsage(requestedProvider, model, result.usage);
+        capture.exchange.usage = result.meteredUsage;
         capture.finish('completed');
       }
       return result;
@@ -268,13 +299,15 @@ class ImageClient {
     }
 
     const usage = isRecord(payloadRecord?.usage) ? payloadRecord.usage : undefined;
-    await recordWorkflowAiUsage(normalizeImageUsage(requestedProvider, model, usage));
+    const meteredUsage = normalizeImageUsage(requestedProvider, model, usage);
+    await recordWorkflowAiUsage(meteredUsage);
 
     return {
       bytes: new Uint8Array(Buffer.from(imageBase64, 'base64')),
       generationId: generationId || undefined,
       mediaType,
       usage,
+      meteredUsage,
     };
   }
 }

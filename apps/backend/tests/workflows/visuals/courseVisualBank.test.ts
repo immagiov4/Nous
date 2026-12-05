@@ -7,7 +7,11 @@ import type {
   WorkflowRun,
 } from '../../../src/workflows/shared/types.js';
 import { createCourseVisualBankApi } from '../../../src/workflows/visuals/courseVisualBank/api.js';
-import { lunaPassageDecision } from '../../../src/workflows/visuals/courseVisualBank/consumers.js';
+import { bankPassageDecision } from '../../../src/workflows/visuals/courseVisualBank/consumers.js';
+import {
+  CourseVisualBankSchema,
+  RecoverableBankInputSchema,
+} from '../../../src/workflows/visuals/courseVisualBank/contracts.js';
 import type { CourseVisualBankServices } from '../../../src/workflows/visuals/courseVisualBank/services.js';
 import {
   COURSE_VISUAL_BANK_WORKFLOW_ID,
@@ -53,6 +57,116 @@ ctx.fillRect(0, 0, 40, 40);
 ctx.fillStyle = '#0000ff';
 ctx.fillRect(40, 0, 40, 40);
 const bytes = canvas.toBuffer('image/png');
+
+test.each([
+  'failed',
+  'cancelled',
+  'expired',
+  'completed',
+] as const)('deduplicates a successor after a %s bank and retains its usable entries', async status => {
+  const { context, plan, steps } = fixture();
+  const planned = await plan();
+  const [image, rejected, disabled] = planned.entries;
+  if (!image || !rejected || !disabled) throw new Error('Expected three planned entries.');
+  const asset = buildProjectAssetDescriptor({
+    bytes,
+    mediaType: 'image/png',
+    userId: input.userId,
+    projectId: input.projectId,
+    idempotencyKey: 'approved-image',
+    runId: 'approved-run',
+    nodeInstanceId: 'approved-node',
+  });
+  const output = {
+    courseId: input.courseId,
+    planRevision: input.planRevision,
+    atlasCleanup: [],
+    entries: [
+      {
+        ...image,
+        status: 'ready',
+        approved: {
+          asset,
+          width: 40,
+          height: 40,
+          provenance: { kind: 'generated', model: 'image', provider: 'openai' },
+        },
+      },
+      {
+        ...rejected,
+        status: 'dropped',
+        luna: {
+          verdict: 'drop',
+          suggestedMedium: 'none',
+          reasonCode: 'accuracy',
+          reason: 'Wrong subject',
+          bleedDetected: false,
+        },
+      },
+      { ...disabled, status: 'dropped', fallbackReason: 'image-disabled' },
+    ],
+  };
+  const registry = createWorkflowRegistry();
+  const { current } = registry.register({ current: createCourseVisualBankWorkflow(defaults) });
+  const requestKey = JSON.stringify([input.projectId, input.courseId, input.planRevision]);
+  const prior: WorkflowRun = {
+    id: 'prior',
+    userId: input.userId,
+    projectId: input.projectId,
+    input,
+    definitionHash: current.definitionHash,
+    definitionHashVersion: current.definitionHashVersion,
+    workflowId: COURSE_VISUAL_BANK_WORKFLOW_ID,
+    requestKey,
+    status,
+    output: status === 'completed' ? current.outputSchema.parse(output) : undefined,
+    createdAt: '2026-12-01',
+    updatedAt: '2026-12-01',
+    cancellationRequested: false,
+    cleanupStatus: 'not-required',
+    resolvedConfig: defaults,
+    stepPolicies: {},
+    stepPoliciesVersion: 1,
+  };
+  const runs = new Map([[requestKey, prior]]);
+  const createRun = vi.fn<Parameters<typeof createCourseVisualBankApi>[1]['createRun']>(
+    async run => {
+      const existing = runs.get(run.requestKey);
+      if (existing) return { created: false, run: existing };
+      const saved: WorkflowRun = { ...prior, ...run, status: 'queued', output: undefined };
+      runs.set(run.requestKey, saved);
+      return { created: true, run: saved };
+    }
+  );
+  const api = createCourseVisualBankApi(
+    registry,
+    {
+      createRun,
+      getRunByRequestKey: async key => runs.get(key.requestKey) ?? null,
+    },
+    {
+      imageAvailability: () => 'enabled',
+      readRecovery: async () => ({
+        entries: CourseVisualBankSchema.parse(output).entries,
+        complete: false,
+      }),
+    }
+  );
+  const attempts = await Promise.all([api.start(input), api.start(input)]);
+  expect(attempts.map(({ created }) => created).sort()).toEqual([false, true]);
+  const successor = attempts[0].run;
+  expect(successor.id).not.toBe(prior.id);
+  expect(attempts[1].run.id).toBe(successor.id);
+  const resumed = await steps.plan.run({
+    ...context,
+    input: RecoverableBankInputSchema.parse(successor.input),
+  });
+  expect(resumed.entries.slice(0, 3)).toMatchObject([
+    { status: 'ready', approved: { asset: { id: asset.id, hash: asset.hash } } },
+    { status: 'dropped', luna: { verdict: 'drop' } },
+    { status: 'pending' },
+  ]);
+});
 
 test('replaces an Italian v1 bank with a localized bank and then reuses that bank', async () => {
   const registry = createWorkflowRegistry();
@@ -127,9 +241,10 @@ test('replaces an Italian v1 bank with a localized bank and then reuses that ban
   expect(replacement.created).toBe(true);
   expect(replacement.run.definitionHash).toBe(current.definitionHash);
   const bank = await api.read(input);
-  expect(lunaPassageDecision(bank?.entries ?? [], ["La condensazione dell'acqua."])).toEqual({
+  expect(bankPassageDecision(bank?.entries ?? [], ["La condensazione dell'acqua."])).toEqual({
     briefId: entry.briefId,
     medium: 'none',
+    reason: 'luna-drop',
   });
   await expect(api.start(input)).resolves.toEqual({ created: false, run: replacement.run });
   expect(createRun).toHaveBeenCalledOnce();
@@ -203,14 +318,31 @@ function fixture() {
   return { context, plan, services, staged, steps };
 }
 
-test('plans once, gives source images precedence and packs 17 illustrations in course order', async () => {
+test.each([
+  16, 17,
+])('packs %i mixed-layout illustrations into full 4x4 atlases in course order', async count => {
   const { context, plan, services, steps } = fixture();
+  services.plan.mockResolvedValueOnce({
+    briefs: input.lessons
+      .filter((lesson, index) => index < count || lesson.hasSourceImage)
+      .reverse()
+      .map(lesson => ({
+        ...generated,
+        lessonId: lesson.lessonId,
+        gridLayout: Number(lesson.lessonId) % 2 ? '4x3' : '4x4',
+      })),
+  });
   const packed = await steps.pack.run({ ...context, input: await plan() });
   expect(services.plan).toHaveBeenCalledTimes(1);
   expect(packed.entries.find(entry => entry.lessonId === '17')).toMatchObject({ route: 'none' });
-  expect(packed.batches.map(batch => batch.briefs.map(brief => brief.lessonId))).toEqual([
-    Array.from({ length: 16 }, (_, index) => String(index)),
-    ['16'],
+  expect(
+    packed.batches.map(batch => ({
+      layout: batch.gridLayout,
+      lessons: batch.briefs.map(brief => brief.lessonId),
+    }))
+  ).toEqual([
+    { layout: '4x4', lessons: Array.from({ length: 16 }, (_, index) => String(index)) },
+    ...(count === 17 ? [{ layout: '4x4', lessons: ['16'] }] : []),
   ]);
 });
 
@@ -310,11 +442,9 @@ test('keeps Commons failure local and keeps mixed layouts in lesson order', asyn
     status: 'failed',
     fallbackReason: 'commons-failed',
   });
-  expect(packed.batches.map(batch => [batch.gridLayout, batch.briefs[0]?.lessonId])).toEqual([
-    ['4x4', '1'],
-    ['4x3', '3'],
-    ['4x4', '4'],
-  ]);
+  expect(
+    packed.batches.map(batch => [batch.gridLayout, batch.briefs.map(brief => brief.lessonId)])
+  ).toEqual([['4x4', ['1', '3', '4']]]);
 });
 
 test('replays a saved drop without calling Luna again when a later panel needs a retry', async () => {

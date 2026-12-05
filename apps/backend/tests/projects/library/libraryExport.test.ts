@@ -8,6 +8,7 @@ import {
   LIBRARY_ARCHIVE_VERSION,
 } from '@shared/project/libraryExportContract';
 import {
+  createProjectBackupArchive,
   decodeProjectBackupArchive,
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
@@ -24,10 +25,12 @@ import {
 } from '../../../src/projects/library/libraryExport.js';
 import { readLibraryExportConfig } from '../../../src/projects/library/libraryExportConfig.js';
 import { LibraryExportWorkspace } from '../../../src/projects/library/libraryExportWorkspace.js';
+import { applyProjectPatch } from '../../../src/projects/persistence/projectPatch.js';
 import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
+import { buildLessonPlaybackCommitPatch } from '../../../src/workflows/playback/lessonPlaybackPersistence.js';
 import { signSupabaseJwt } from '../../helpers/auth.js';
 import { InMemoryProjectStore } from '../../helpers/inMemoryProjectStore.js';
-import { playbackSection, preparedPlayback } from '../../helpers/lessonPlayback.js';
+import { playbackResult, playbackSection, preparedPlayback } from '../../helpers/lessonPlayback.js';
 
 import { MemoryLibraryExportRunStore } from '../../helpers/memoryLibraryExportRunStore.js';
 import { imageAnnotateGold } from '../../services/lessonScenes/imageAnnotateGold';
@@ -242,7 +245,10 @@ afterEach(async () => {
   await rm(temporaryRoot, { force: true, recursive: true });
 });
 
-test('creates an import-compatible library archive while only one project export is active', async () => {
+test.each([
+  false,
+  true,
+])('round-trips an import-compatible library archive (bank panel attached by playback: %s)', async bankOnly => {
   const projectStore = new InMemoryProjectStore();
   const section = playbackSection();
   section.playback = preparedPlayback(section);
@@ -250,7 +256,7 @@ test('creates an import-compatible library archive while only one project export
   const imageAsset = {
     byteSize: bytes.byteLength,
     hash: createHash('sha256').update(bytes).digest('hex'),
-    id: 'a'.repeat(64),
+    id: 'c'.repeat(64),
     mediaType: 'image/png',
   };
   const gold = imageAnnotateGold[0];
@@ -296,7 +302,81 @@ test('creates an import-compatible library archive while only one project export
   ]);
   const snapshot = createSnapshot('project-1');
   snapshot.learningPlan = { sections: [section] };
-  await projectStore.saveProject(userId, snapshot);
+  const bankProvenance = {
+    kind: 'generated' as const,
+    model: 'gpt-image-2.6-sunburst',
+    provider: 'openai',
+    atlasId: 'atlas-1',
+    panelIndex: 0,
+  };
+  let savedSnapshot = snapshot;
+  let bankOnlyExpectation:
+    | { render: { kind: 'image'; provenance: typeof bankProvenance } }[]
+    | undefined;
+  if (bankOnly) {
+    const candidate = section.generatedVisuals?.[1];
+    if (
+      !candidate ||
+      candidate.render.kind !== 'scene' ||
+      candidate.render.scene.geometryStudio?.id !== 'image-annotate'
+    ) {
+      throw new Error('Expected the image-annotation fixture.');
+    }
+    const scene = candidate.render.scene;
+    const bankScene = {
+      ...scene,
+      geometryStudio: {
+        ...scene.geometryStudio,
+        id: 'image-annotate' as const,
+        asset: imageAsset,
+        spec: {
+          ...candidate.render.scene.geometryStudio.spec,
+          image: {
+            ...bankProvenance,
+            width: gold.image.width,
+            height: gold.image.height,
+          },
+        },
+      },
+    };
+    section.generatedVisuals = [];
+    const result = playbackResult(section);
+    const prepared = { motion: [], scene: bankScene };
+    const patch = buildLessonPlaybackCommitPatch(
+      { snapshot, incarnationId: 'incarnation-1', revision: 1 },
+      {
+        ...result,
+        target: { ...result.target, visualOnly: true },
+        block: { ...result.block, prepared },
+        replaceBankVisual: true,
+        bankPanelAssetIds: [imageAsset.id],
+      }
+    );
+    savedSnapshot = applyProjectPatch(snapshot, patch ?? {}, snapshot.updatedAt);
+    bankOnlyExpectation = [{ render: { kind: 'image', provenance: bankProvenance } }];
+    const courseArchive = await createProjectBackupArchive(
+      {
+        project: savedSnapshot,
+        assets: [{ ref: imageAsset, bytes }],
+      },
+      {
+        maxEntries: PROJECT_BACKUP_MAX_ENTRIES,
+        maxManifestBytes: PROJECT_BACKUP_MAX_MANIFEST_BYTES,
+        maxTotalAttachmentBytes: PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
+      }
+    );
+    expect((await JSZip.loadAsync(courseArchive)).file(/^assets\//u)).toHaveLength(1);
+    const { snapshot: imported } = await projectStore.importProjectArchive(
+      userId,
+      courseArchive,
+      'course-copy'
+    );
+    expect(imported.learningPlan?.sections?.[0]?.generatedVisuals).toMatchObject(
+      bankOnlyExpectation
+    );
+    await projectStore.deleteProject(userId, 'course-copy');
+  }
+  await projectStore.saveProject(userId, savedSnapshot);
   await projectStore.saveProject(userId, createSnapshot('project-2'));
   const originalExportProject = projectStore.exportProject.bind(projectStore);
   let activeExports = 0;
@@ -369,10 +449,13 @@ test('creates an import-compatible library archive while only one project export
       const restored = imported.learningPlan?.sections?.[0];
       expect(restored?.playback).toBeUndefined();
       expect(restored?.generatedVisuals).toMatchObject(
-        provenances.flatMap(provenance => [
-          { render: { kind: 'image', provenance } },
-          { render: { kind: 'scene', scene: { geometryStudio: { spec: { image: provenance } } } } },
-        ])
+        bankOnlyExpectation ??
+          provenances.flatMap(provenance => [
+            { render: { kind: 'image', provenance } },
+            {
+              render: { kind: 'scene', scene: { geometryStudio: { spec: { image: provenance } } } },
+            },
+          ])
       );
       expect(collectProjectAssetReferences(imported)).toEqual([
         { ...imageAsset, id: expect.not.stringMatching(imageAsset.id) },
@@ -391,7 +474,7 @@ test('creates an import-compatible library archive while only one project export
   expect(projectStore.exportProject).toHaveBeenCalledTimes(2);
   expect(
     (await projectStore.loadProject(userId, 'project-1'))?.learningPlan?.sections?.[0]?.playback
-  ).toEqual(section.playback);
+  ).toEqual(savedSnapshot.learningPlan?.sections?.[0]?.playback);
 });
 
 test.each([
