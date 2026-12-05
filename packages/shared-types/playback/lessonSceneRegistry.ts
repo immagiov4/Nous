@@ -7,6 +7,7 @@ import {
   findAlgorithmProblems,
 } from '../lessonStudios/algorithm';
 import {
+  CommonsGeometryStudioSchema,
   findGeometryProblems,
   GeometryDataSchema,
   ImageAnnotationGeometryStudioSchema,
@@ -1497,6 +1498,10 @@ export const createLessonSceneSchema = <Forms extends SceneSchemas>(forms: Forms
 };
 
 export const LessonSceneSchema = createLessonSceneSchema(LESSON_SCENE_REGISTRY);
+/** The current production workflows were registered with Commons-only annotations. */
+export const FrozenCommonsLessonSceneSchema = LessonSceneSchema.extend({
+  geometryStudio: CommonsGeometryStudioSchema.optional(),
+}) as unknown as typeof LessonSceneSchema;
 
 const preHoldCues = z.array(FrozenStudioNarrationCueSchema).optional();
 const preTargetCues = z.array(FrozenPreTargetsStudioNarrationCueSchema).optional();

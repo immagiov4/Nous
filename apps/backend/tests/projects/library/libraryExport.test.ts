@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +13,7 @@ import {
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
 } from '@shared/project/projectBackupArchive';
+import { collectProjectAssetReferences } from '@shared/project/projectBackupAssets';
 import JSZip from 'jszip';
 import request from 'supertest';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -28,6 +30,7 @@ import { InMemoryProjectStore } from '../../helpers/inMemoryProjectStore.js';
 import { playbackSection, preparedPlayback } from '../../helpers/lessonPlayback.js';
 
 import { MemoryLibraryExportRunStore } from '../../helpers/memoryLibraryExportRunStore.js';
+import { imageAnnotateGold } from '../../services/lessonScenes/imageAnnotateGold';
 
 const userId = 'local-user';
 const exportApis = new Set<LibraryExportApi>();
@@ -243,6 +246,54 @@ test('creates an import-compatible library archive while only one project export
   const projectStore = new InMemoryProjectStore();
   const section = playbackSection();
   section.playback = preparedPlayback(section);
+  const bytes = new Uint8Array([1, 2, 3]);
+  const imageAsset = {
+    byteSize: bytes.byteLength,
+    hash: createHash('sha256').update(bytes).digest('hex'),
+    id: 'a'.repeat(64),
+    mediaType: 'image/png',
+  };
+  const gold = imageAnnotateGold[0];
+  const provenances = [
+    { ...gold.image, kind: 'commons' },
+    { kind: 'generated', model: 'example/image-model', provider: 'openrouter' },
+  ];
+  section.generatedVisuals = provenances.flatMap(provenance => [
+    {
+      createdAt: '2026-09-04T00:00:00.000Z',
+      id: provenance.kind,
+      slotId: provenance.kind,
+      render: { kind: 'image', asset: imageAsset, provenance },
+    },
+    {
+      createdAt: '2026-09-04T00:00:00.000Z',
+      id: `annotation-${provenance.kind}`,
+      slotId: `annotation-${provenance.kind}`,
+      render: {
+        kind: 'scene',
+        scene: {
+          type: 'geometry',
+          title: gold.title,
+          body: '',
+          quote: '',
+          note: '',
+          items: [],
+          groups: [],
+          narration: 'Il viale prosegue. Le rette convergono. Le file si stringono.',
+          autoplay: true,
+          studioCues: [{ anchor: 'Il viale' }, { anchor: 'Le rette' }, { anchor: 'Le file' }],
+          geometryStudio: {
+            id: 'image-annotate',
+            asset: imageAsset,
+            spec: {
+              ...gold,
+              image: { ...provenance, width: gold.image.width, height: gold.image.height },
+            },
+          },
+        },
+      },
+    },
+  ]);
   const snapshot = createSnapshot('project-1');
   snapshot.learningPlan = { sections: [section] };
   await projectStore.saveProject(userId, snapshot);
@@ -263,7 +314,12 @@ test('creates an import-compatible library archive while only one project export
   const workspace = new LibraryExportWorkspace(temporaryRoot);
   const api = createLibraryExportApi({
     archiveWorkspace: workspace,
-    assetReader: { readActive: () => Promise.reject(new Error('Unexpected asset read.')) },
+    assetReader: {
+      readActive: async ({ assetId, projectId }) => {
+        expect([projectId, assetId]).toEqual(['project-1', imageAsset.id]);
+        return { bytes, mediaType: imageAsset.mediaType };
+      },
+    },
     projectStore,
     runStore,
   });
@@ -299,13 +355,30 @@ test('creates an import-compatible library archive while only one project export
     if (!entry) throw new Error(`Project archive ${project.path} is missing.`);
     const bytes = await entry.async('uint8array');
     const projectArchive = await JSZip.loadAsync(bytes);
-    expect(projectArchive.file(/^assets\//u)).toHaveLength(0);
+    expect(projectArchive.file(/^assets\//u)).toHaveLength(project.id === 'project-1' ? 1 : 0);
     const projectManifestEntry = projectArchive.file('project.json');
     if (!projectManifestEntry) throw new Error('Project archive manifest is missing.');
     const projectManifest = JSON.parse(await projectManifestEntry.async('string'));
-    expect(projectManifest.attachments.assets).toEqual([]);
     if (project.id === 'project-1') {
       expect(projectManifest.project.learningPlan.sections[0]).not.toHaveProperty('playback');
+      const { snapshot: imported } = await projectStore.importProjectArchive(
+        userId,
+        bytes,
+        'restored-project'
+      );
+      const restored = imported.learningPlan?.sections?.[0];
+      expect(restored?.playback).toBeUndefined();
+      expect(restored?.generatedVisuals).toMatchObject(
+        provenances.flatMap(provenance => [
+          { render: { kind: 'image', provenance } },
+          { render: { kind: 'scene', scene: { geometryStudio: { spec: { image: provenance } } } } },
+        ])
+      );
+      expect(collectProjectAssetReferences(imported)).toEqual([
+        { ...imageAsset, id: expect.not.stringMatching(imageAsset.id) },
+      ]);
+    } else {
+      expect(projectManifest.attachments.assets).toEqual([]);
     }
     const decoded = await decodeProjectBackupArchive(bytes, {
       invalidArchiveMessage: 'Invalid project archive.',

@@ -1,3 +1,4 @@
+import { AI_ILLUSTRATION_CREDIT, type ImageProvenance } from '@shared/lesson/imageProvenance';
 import { imageAnnotateCopy as copy } from '@shared/lessonStudios/imageAnnotate.copy.it';
 import {
   IMAGE_CREDIT_FONT_PX,
@@ -8,11 +9,15 @@ import { useId, useState } from 'react';
 import { translateUiMessage as t } from '../../../../i18n/uiMessages.ts';
 import './imageAnnotation.css';
 
-export function ImageAnnotationCredit({ image }: { image: ImageAnnotateSpec['image'] }) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
-  const author = image.attribution || image.author;
-  const license = image.license === 'Public domain' ? copy.publicDomain : image.license;
+type CreditedImage = ImageProvenance | ImageAnnotateSpec['image'];
+
+export function ImageAnnotationCredit({
+  image,
+  annotated = true,
+}: {
+  image: CreditedImage;
+  annotated?: boolean;
+}) {
   return (
     <div
       className="image-annotation-credit"
@@ -21,6 +26,28 @@ export function ImageAnnotationCredit({ image }: { image: ImageAnnotateSpec['ima
         lineHeight: `${IMAGE_CREDIT_LINE_PX}px`,
       }}
     >
+      {image.kind === 'generated' ? (
+        <span>{image.credit ?? AI_ILLUSTRATION_CREDIT}</span>
+      ) : (
+        <CommonsCredit image={image} annotated={annotated} />
+      )}
+    </div>
+  );
+}
+
+function CommonsCredit({
+  image,
+  annotated,
+}: {
+  image: Exclude<CreditedImage, { kind: 'generated' }>;
+  annotated: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const author = image.attribution || image.author;
+  const license = image.license === 'Public domain' ? copy.publicDomain : image.license;
+  return (
+    <>
       <button
         aria-controls={panelId}
         aria-expanded={open}
@@ -52,9 +79,9 @@ export function ImageAnnotationCredit({ image }: { image: ImageAnnotateSpec['ima
         ) : (
           <span>{license}</span>
         )}
-        <span>{copy.annotated}</span>
+        {annotated ? <span>{copy.annotated}</span> : null}
       </div>
-    </div>
+    </>
   );
 }
 

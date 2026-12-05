@@ -15,7 +15,11 @@ import {
   PreBankGraphSpecSchema,
   PrePrimGraphSpecSchema,
 } from './graphSpec';
-import { ImageAnnotateStoredSpecSchema, isValidImageAnnotation } from './imageAnnotateSpec';
+import {
+  CommonsImageAnnotateStoredSpecSchema,
+  ImageAnnotateStoredSpecSchema,
+  isValidImageAnnotation,
+} from './imageAnnotateSpec';
 import { checkMusicSpec, MusicSpecSchema } from './musicSpec';
 import { checkPlaneSpec, PlaneSpecSchema } from './planeSpec';
 import { checkSpace3dSpec, Space3dSpecSchema } from './space3dSpec';
@@ -35,17 +39,18 @@ export const Space3dGeometryStudioSchema = z.discriminatedUnion('id', [
   z.object({ id: z.literal('space-3d'), spec: Space3dSpecSchema }),
 ]);
 
+const commonsImageStudio = z.object({
+  id: z.literal('image-annotate'),
+  spec: CommonsImageAnnotateStoredSpecSchema,
+  asset: ProjectAssetRefSchema.extend({
+    id: z.string().regex(/^[a-f0-9]{64}$/u),
+    hash: z.string().regex(/^[a-f0-9]{64}$/u),
+    mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  }),
+});
 export const ImageAnnotationGeometryStudioSchema = z.discriminatedUnion('id', [
   ...Space3dGeometryStudioSchema.options,
-  z.object({
-    id: z.literal('image-annotate'),
-    spec: ImageAnnotateStoredSpecSchema,
-    asset: ProjectAssetRefSchema.extend({
-      id: z.string().regex(/^[a-f0-9]{64}$/u),
-      hash: z.string().regex(/^[a-f0-9]{64}$/u),
-      mediaType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
-    }),
-  }),
+  commonsImageStudio,
 ]);
 
 const musicStudio = z.object({ id: z.literal('music'), spec: MusicSpecSchema });
@@ -76,9 +81,17 @@ export const PreDiagramGeometryStudioSchema = z.discriminatedUnion('id', [
   ...imageAndPlaneStudios,
   musicStudio,
 ]);
-const GeometryStudioSchema = z.discriminatedUnion('id', [
+const diagramStudio = z.object({ id: z.literal(DIAGRAM_STUDIO_ID), spec: DiagramSpecSchema });
+export const CommonsGeometryStudioSchema = z.discriminatedUnion('id', [
   ...PreDiagramGeometryStudioSchema.options,
-  z.object({ id: z.literal(DIAGRAM_STUDIO_ID), spec: DiagramSpecSchema }),
+  diagramStudio,
+]);
+const GeometryStudioSchema = z.discriminatedUnion('id', [
+  graphStudio,
+  ...spaceAndPlaneStudios,
+  commonsImageStudio.extend({ spec: ImageAnnotateStoredSpecSchema }),
+  musicStudio,
+  diagramStudio,
 ]);
 export type GeometryStudioId = z.infer<typeof GeometryStudioSchema>['id'];
 

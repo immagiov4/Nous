@@ -10,6 +10,13 @@ const projectId = 'image-lifecycle';
 const token = 'synthetic-project-image-session';
 const WIDTH = 640;
 const HEIGHT = 480;
+const commonsCredit = {
+  title: 'Synthetic network diagram',
+  author: 'Nous test fixture',
+  license: 'Synthetic',
+  licenseUrl: '',
+  source: 'https://commons.wikimedia.org/wiki/File:Synthetic.png',
+};
 
 async function syntheticAsset() {
   const canvas = document.createElement('canvas');
@@ -37,7 +44,8 @@ async function syntheticAsset() {
 function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['asset'] }) {
   const [open, setOpen] = useState(true);
   const [readerRevision, setReaderRevision] = useState(0);
-  const dark = new URLSearchParams(location.search).has('dark');
+  const options = new URLSearchParams(location.search);
+  const dark = options.has('dark');
   const scene: GeometryLessonScene = {
     type: 'geometry',
     title: 'Reading a /25 network prefix',
@@ -61,11 +69,7 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
         title: 'Network address ranges',
         alt: 'Two network address ranges',
         image: {
-          title: 'Synthetic network diagram',
-          author: 'Nous test fixture',
-          license: 'Synthetic',
-          licenseUrl: '',
-          source: 'https://commons.wikimedia.org/wiki/File:Synthetic.png',
+          ...commonsCredit,
           width: WIDTH,
           height: HEIGHT,
         },
@@ -120,6 +124,26 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
               textAfter: '',
             }}
           />
+          {options.has('raster') ? (
+            <GeneratedVisualFrame
+              className=""
+              title="Standard lesson diagram"
+              projectId={projectId}
+              visual={{
+                ...visual,
+                id: 'standard-visual',
+                slotId: 'standard-visual',
+                altText: 'Standard lesson diagram',
+                render: {
+                  asset,
+                  kind: 'image',
+                  provenance: readerRevision
+                    ? { kind: 'commons', ...commonsCredit }
+                    : { kind: 'generated', provider: 'openrouter', model: 'example/image-model' },
+                },
+              }}
+            />
+          ) : null}
         </>
       ) : null}
     </main>

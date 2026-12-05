@@ -27,7 +27,17 @@ async function waitForBeat(page: Page, label: string) {
   );
 }
 
-async function openLesson(page: Page, requestTokens: string[], storageUnavailable = () => false) {
+async function openLesson(
+  page: Page,
+  requestTokens: string[],
+  {
+    storageUnavailable = () => false,
+    query = '',
+  }: {
+    storageUnavailable?: () => boolean;
+    query?: string;
+  } = {}
+) {
   await page.route('**/api/projects/image-lifecycle/assets/*', async route => {
     requestTokens.push(route.request().headers().authorization);
     const dataUrl = await page.locator('#root[data-image]').getAttribute('data-image');
@@ -51,7 +61,10 @@ async function openLesson(page: Page, requestTokens: string[], storageUnavailabl
     });
   });
   await page.goto(
-    new URL('/tests/fixtures/projectImageLifecycle.html', inject('browserFixtureUrl')).toString()
+    new URL(
+      `/tests/fixtures/projectImageLifecycle.html${query}`,
+      inject('browserFixtureUrl')
+    ).toString()
   );
 }
 
@@ -162,13 +175,51 @@ test('an equivalent reader update retries an image after a failed request', asyn
     const page = await browser.newPage({ viewport: { width: 1000, height: 820 } });
     const requestTokens: string[] = [];
     let storageUnavailable = true;
-    await openLesson(page, requestTokens, () => storageUnavailable);
+    await openLesson(page, requestTokens, { storageUnavailable: () => storageUnavailable });
     await page.locator('.image-annotation-unavailable').waitFor();
     const failedAttempts = requestTokens.length;
     storageUnavailable = false;
     await page.getByRole('button', { name: 'Refresh reader' }).click();
     await waitForImages(page);
     expect(requestTokens).toHaveLength(failedAttempts + 1);
+  } finally {
+    await browser.close();
+  }
+}, 25_000);
+
+test.each([
+  { title: 'desktop light', width: 1000, height: 820, query: '?raster' },
+  { title: 'phone dark', width: 390, height: 844, query: '?raster&dark' },
+])('shows and opens durable raster credits on $title', async ({ width, height, query }) => {
+  const browser = await engine.launch(withMutedAudio({ headless: true }));
+  try {
+    const page = await browser.newPage({ viewport: { width, height } });
+    const requestTokens: string[] = [];
+    await openLesson(page, requestTokens, { query });
+    const figure = page.locator('figure').filter({
+      has: page.getByRole('img', { name: 'Standard lesson diagram' }),
+    });
+    const generatedCredit = figure.getByText('AI illustration', { exact: true });
+    await generatedCredit.scrollIntoViewIfNeeded();
+    expect(await generatedCredit.isVisible()).toBe(true);
+    const evidence = process.env.NOUS_IMAGE_LIFECYCLE_EVIDENCE;
+    if (evidence) {
+      await figure.screenshot({ path: `${evidence}/raster-ai-${width}.png` });
+    }
+
+    await page.getByRole('button', { name: 'Refresh reader' }).click();
+    const credit = figure.getByRole('button', { name: 'Attribuzione dell’immagine' });
+    await credit.scrollIntoViewIfNeeded();
+    await credit.click();
+    const source = figure.getByRole('link', { name: 'Synthetic network diagram · Commons' });
+    expect(await source.isVisible()).toBe(true);
+    expect(await source.getAttribute('href')).toBe(
+      'https://commons.wikimedia.org/wiki/File:Synthetic.png'
+    );
+    if (evidence) {
+      await figure.screenshot({ path: `${evidence}/raster-commons-${width}.png` });
+    }
+    expect(requestTokens).toHaveLength(1);
   } finally {
     await browser.close();
   }

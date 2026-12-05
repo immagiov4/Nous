@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 
 import GeneratedVisualFrame from '../../../components/shared/GeneratedVisualFrame.tsx';
@@ -89,6 +89,41 @@ const externalResourceVisual: LessonGeneratedVisual = {
   title: 'Risorsa esterna',
 };
 describe('GeneratedVisualFrame', () => {
+  test('shows an AI credit and keeps full Commons attribution available from the standard visual', () => {
+    const generated = {
+      ...rasterImageVisual,
+      provenance: {
+        kind: 'generated' as const,
+        model: 'example/image-model',
+        provider: 'openrouter',
+      },
+    };
+    const { rerender } = render(<GeneratedVisualFrame title="Leaf" visual={generated} />);
+    expect(screen.getByText('AI illustration')).toBeVisible();
+    expect(screen.queryByRole('button')).toBeNull();
+
+    const source = 'https://commons.wikimedia.org/wiki/File:Leaf.jpg';
+    const commons = {
+      ...rasterImageVisual,
+      provenance: {
+        kind: 'commons' as const,
+        title: 'Leaf.jpg',
+        author: 'Photographer',
+        license: 'CC BY 4.0',
+        licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+        source,
+      },
+    };
+    rerender(<GeneratedVisualFrame title="Leaf" visual={commons} />);
+    expect(screen.queryByText('AI illustration')).toBeNull();
+    const credit = screen.getByRole('button', { name: 'Attribuzione dell’immagine' });
+    expect(credit).toHaveTextContent('Photographer · CC BY 4.0 · Commons');
+    fireEvent.click(credit);
+    expect(screen.getByRole('link', { name: 'Leaf.jpg · Commons' })).toHaveAttribute(
+      'href',
+      source
+    );
+  });
   test('renders generated raster images directly without an iframe', () => {
     render(<GeneratedVisualFrame title="Sezione foglia" visual={rasterImageVisual} />);
 

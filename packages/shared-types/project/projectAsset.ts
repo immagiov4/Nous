@@ -1,3 +1,4 @@
+import { type ImageProvenance, ImageProvenanceSchema } from '../lesson/imageProvenance';
 import { isLessonScene, type LessonScene } from '../playback/lessonScene';
 
 export interface ProjectAssetRef {
@@ -100,6 +101,7 @@ export type ProjectVisual =
   | {
       readonly asset: ProjectAssetRef;
       readonly kind: 'image';
+      readonly provenance?: ImageProvenance;
     }
   | {
       readonly code: string;
@@ -141,7 +143,12 @@ const isNonEmptyString = (value: unknown): value is string =>
 
 const isValidProjectVisual = (value: unknown): value is ProjectVisual => {
   if (!isRecord(value)) return false;
-  if (value.kind === 'image') return isValidProjectAssetRef(value.asset);
+  if (value.kind === 'image') {
+    return (
+      isValidProjectAssetRef(value.asset) &&
+      (value.provenance === undefined || ImageProvenanceSchema.safeParse(value.provenance).success)
+    );
+  }
   if (value.kind === 'html') {
     return (
       isNonEmptyString(value.code) &&

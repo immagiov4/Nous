@@ -1,4 +1,4 @@
-import { ImageAnnotationSchema } from '@shared/lessonStudios/imageAnnotateSpec';
+import { ImageAnnotationDraftSchema } from '@shared/lessonStudios/imageAnnotateSpec';
 import * as z from 'zod';
 import type { CommonsImageCandidate } from '../visuals/commonsImageSearch.js';
 
@@ -6,7 +6,7 @@ const normalizedPoint = z.strictObject({
   x: z.number().min(0).max(1),
   y: z.number().min(0).max(1),
 });
-const VisionAnnotationSchema = ImageAnnotationSchema.extend({
+const VisionAnnotationSchema = ImageAnnotationDraftSchema.extend({
   overlay: z
     .strictObject({
       type: z.literal('vanishing-lines'),

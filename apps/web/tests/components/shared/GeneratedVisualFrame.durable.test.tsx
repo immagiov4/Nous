@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 
+import { ImageAnnotateSpecSchema } from '@shared/lessonStudios/imageAnnotateSpec';
 import type { GeometryLessonScene } from '@shared/playback/lessonScene';
 import type { ProjectLessonVisual } from '@shared/project/projectAsset';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -75,7 +76,7 @@ function annotationScene(): GeometryLessonScene {
   };
 }
 
-test('starts at the first standalone frame after decode and advances to the next cue', async () => {
+test('credits a generated annotation after decode and advances to the next cue', async () => {
   const initial = annotationScene();
   const { geometryStudio } = initial;
   if (geometryStudio.id !== 'image-annotate') throw new Error('Expected annotation fixture');
@@ -85,7 +86,17 @@ test('starts at the first standalone frame after decode and advances to the next
     studioCues: [{ anchor: 'Osserva il diagramma.' }, { anchor: 'Poi guarda il centro.' }],
     geometryStudio: {
       ...geometryStudio,
-      spec: { ...geometryStudio.spec, beats: [{ at: 'b1' }, { at: 'b2', label: 'Il centro' }] },
+      spec: ImageAnnotateSpecSchema.parse({
+        ...geometryStudio.spec,
+        beats: [{ at: 'b1' }, { at: 'b2', label: 'Il centro' }],
+        image: {
+          kind: 'generated',
+          provider: 'openrouter',
+          model: 'example/image-model',
+          width: 640,
+          height: 480,
+        },
+      }),
     },
   };
   const decoding = createDeferred();
@@ -136,6 +147,7 @@ test('starts at the first standalone frame after decode and advances to the next
   );
   expect(container.querySelector('.image-annotation')).toHaveAttribute('aria-busy', 'true');
   expect(container.querySelector('.image-annotation-chart')).toBeNull();
+  expect(screen.queryByText('AI illustration')).toBeNull();
   expect(observe).not.toHaveBeenCalled();
 
   await act(async () => decoding.resolve());
@@ -144,6 +156,8 @@ test('starts at the first standalone frame after decode and advances to the next
     'href',
     'blob:delayed'
   );
+  expect(screen.getByText('AI illustration')).toBeVisible();
+  expect(screen.queryByRole('link')).toBeNull();
   const label = container.querySelector('.image-annotation-label');
   expect(label?.parentElement).toHaveAttribute('visibility', 'hidden');
   expect(observe).toHaveBeenCalledOnce();

@@ -52,6 +52,7 @@ import { getGlobalModelConfig } from '../../../src/config/modelConfig.js';
 import {
   prepareLessonPlaybackBlock,
   prepareLessonPlaybackVisuals,
+  usesAttachedPlaybackVisual,
 } from '../../../src/services/lessonPlayback/prepareLessonPlaybackBlock.js';
 import { MAX_TTS_TEXT_CHARS } from '../../../src/services/speech/ttsClient.js';
 import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/diagnostics/workflowSubstageDiagnostics.js';
@@ -695,6 +696,56 @@ test.each([
   expect(sceneGeneration).not.toHaveBeenCalled();
   expect(motion).toHaveBeenCalledTimes(1);
   expect(audio).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  { adjacent: [], name: 'on its own' },
+  { adjacent: [{ kind: 'scene', scene }], name: 'beside a second scene' },
+] satisfies {
+  adjacent: PlaybackVisual[];
+  name: string;
+}[])('plays a saved generated annotation $name', async ({ adjacent }) => {
+  const illustration: ProjectLessonVisual = {
+    ...storedScene,
+    render: {
+      kind: 'scene',
+      scene: {
+        ...scene,
+        type: 'geometry',
+        items: [],
+        autoplay: true,
+        narration: 'Confini e interazioni.',
+        studioCues: [{ anchor: 'Confini' }],
+        geometryStudio: {
+          id: 'image-annotate',
+          asset: { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 12, mediaType: 'image/png' },
+          spec: {
+            title: 'Confini',
+            alt: 'Illustrazione dei confini',
+            beats: [{ at: 'b1' }],
+            image: {
+              kind: 'generated',
+              provider: 'openrouter',
+              model: 'example/image-model',
+              width: 640,
+              height: 480,
+            },
+          },
+        },
+      },
+    },
+  };
+  const reference = { kind: 'generated-visual' as const, visualId: illustration.id };
+  const request = input([reference, ...adjacent], [illustration]);
+
+  expect(usesAttachedPlaybackVisual(request)).toBe(true);
+  expect(await prepareLessonPlaybackBlock(request)).toEqual({
+    prepared: { motion: [] },
+    audio: preparedAudio,
+  });
+  expect(request.block.visuals).toEqual([reference, ...adjacent]);
+  expect(sceneGeneration).not.toHaveBeenCalled();
+  expect(motion).not.toHaveBeenCalled();
 });
 
 test.each([

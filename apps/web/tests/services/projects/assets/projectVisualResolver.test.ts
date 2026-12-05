@@ -73,20 +73,25 @@ describe('projectVisualResolver', () => {
 
   test('authenticates and verifies an image before exposing a reusable URL', async () => {
     const asset = await createAssetRef('a');
+    const provenance = {
+      kind: 'generated' as const,
+      model: 'example/image-model',
+      provider: 'openrouter',
+    };
     vi.mocked(fetchWithSupabaseAuth).mockResolvedValue(okAssetResponse());
     const controller = new AbortController();
 
     const result = await resolveProjectVisual({
       projectId: PROJECT_ID,
       signal: controller.signal,
-      visual: createVisual({ asset, kind: 'image' }),
+      visual: createVisual({ asset, kind: 'image', provenance }),
     });
 
     expect(fetchWithSupabaseAuth).toHaveBeenCalledWith(
       `http://127.0.0.1:3301/api/projects/project%2Fwith%20scope/assets/${asset.id}`,
       { signal: expect.any(AbortSignal) }
     );
-    expect(result.visual).toMatchObject({ code: 'blob:asset-1', kind: 'image' });
+    expect(result.visual).toMatchObject({ code: 'blob:asset-1', kind: 'image', provenance });
     expect(result.trustedImageUrl).toBe(true);
 
     result.release();

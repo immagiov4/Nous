@@ -100,6 +100,12 @@ export interface PreparedLessonPlaybackBlock {
   readonly audio: PreparedPlaybackAudio | PlaybackAudio;
 }
 
+// A generated annotation already has its own cues and project asset in the saved lesson.
+const isAttachedImageAnnotation = (scene: LessonScene): boolean =>
+  scene.type === 'geometry' &&
+  scene.geometryStudio?.id === 'image-annotate' &&
+  scene.geometryStudio.spec.image.kind === 'generated';
+
 const existingScenes = ({
   block,
   lesson,
@@ -208,11 +214,15 @@ const hasNonSceneSourceVisual = ({ block, lesson }: PlaybackVisualSource) =>
     return render && render.kind !== 'scene';
   });
 
-export const usesAttachedNonScenePlaybackVisual = (input: PlaybackVisualSource) =>
-  hasNonSceneSourceVisual(input) &&
-  existingScenes(input).length === 0 &&
-  !getPlaybackFormulaMarkdown(input.block, input.lesson.sources) &&
-  playbackVisualSections(input.block, input.lesson.sources ?? []).length === 0;
+export const usesAttachedPlaybackVisual = (input: PlaybackVisualSource): boolean => {
+  const scenes = existingScenes(input);
+  return (
+    (scenes.some(isAttachedImageAnnotation) ||
+      (scenes.length === 0 && hasNonSceneSourceVisual(input))) &&
+    !getPlaybackFormulaMarkdown(input.block, input.lesson.sources) &&
+    playbackVisualSections(input.block, input.lesson.sources ?? []).length === 0
+  );
+};
 
 const playbackStudioContext = (input: PrepareLessonPlaybackBlockInput, speech: string) =>
   input.studioLanguage
@@ -302,7 +312,8 @@ const prepareScene = async (
   const scenes = existingScenes(input);
   if (!formulas && (scenes.length || hasNonSceneSourceVisual(input))) {
     // Motion events carry no scene id, so a block with several scenes shows them without motion.
-    return scenes.length === 1 ? { scene: scenes[0] } : {};
+    const [scene] = scenes;
+    return scene && scenes.length === 1 && !isAttachedImageAnnotation(scene) ? { scene } : {};
   }
   const lessonMarkdown = playbackSceneMarkdown(input, formulas);
   // A prepared block must cover its complete speech, not silently inherit the lesson excerpt cut.

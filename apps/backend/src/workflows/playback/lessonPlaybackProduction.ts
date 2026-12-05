@@ -22,7 +22,7 @@ import { readProjectLanguage } from '../../services/lesson-generation/lessonGene
 import {
   prepareLessonPlaybackBlock,
   prepareLessonPlaybackVisuals,
-  usesAttachedNonScenePlaybackVisual,
+  usesAttachedPlaybackVisual,
   validatePlaybackSceneTypes,
 } from '../../services/lessonPlayback/prepareLessonPlaybackBlock.js';
 import { readLessonSpeechProvenance } from '../../services/speech/lessonSpeechSource.js';
@@ -43,7 +43,7 @@ import type {
 } from './lessonPlaybackWorkflow.js';
 
 type PlaybackStepContext = Parameters<LessonPlaybackServices['preparePlayback']>[0];
-type PlaybackVisualSource = Parameters<typeof usesAttachedNonScenePlaybackVisual>[0];
+type PlaybackVisualSource = Parameters<typeof usesAttachedPlaybackVisual>[0];
 
 function canReusePreparation(
   input: LessonPlaybackInput,
@@ -63,7 +63,7 @@ async function queueVisualFollowup(
   const canStartAutomaticVisual = source.block.audio.some(
     audio => audio.model === input.model && audio.voice === voice
   );
-  if (canStartAutomaticVisual && !usesAttachedNonScenePlaybackVisual(source)) {
+  if (canStartAutomaticVisual && !usesAttachedPlaybackVisual(source)) {
     if (!services.queueVisualPreparation)
       throw new Error('Playback visual preparation requires a workflow starter.');
     await services.queueVisualPreparation(input, config, execution.runId);
@@ -74,7 +74,7 @@ async function queueVisualFollowup(
 function visualPreparationSource(source: PlaybackVisualSource, preserveSavedAudio: boolean) {
   const { block } = source;
   const resolved = resolvePlaybackNarration(block);
-  if (preserveSavedAudio && block.audio.length && !usesAttachedNonScenePlaybackVisual(source))
+  if (preserveSavedAudio && block.audio.length && !usesAttachedPlaybackVisual(source))
     return resolved;
   return {
     ...resolved,

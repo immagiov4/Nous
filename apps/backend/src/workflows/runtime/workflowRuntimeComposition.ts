@@ -3,9 +3,10 @@ import { COURSE_INTERVIEW_EVENT_SCHEMA_VERSION } from '@shared/course/courseInte
 import {
   createLessonPlaybackBlockSchema,
   HistoricalLessonSceneSchemas,
-  LessonSceneSchema,
+  type LessonSceneSchema,
 } from '@shared/playback/lessonPlaybackSchema';
 import {
+  FrozenCommonsLessonSceneSchema,
   FrozenComparisonIntegrationSceneSchema,
   FrozenConceptLayoutSceneSchema,
   FrozenPreDiagramStudioSceneSchema,
@@ -272,7 +273,9 @@ export interface CreateWorkflowRuntimeCompositionOptions {
   readonly worker?: WorkflowRuntimeLifecycle;
 }
 
-export const createProductionRegistry = (sceneSchema = LessonSceneSchema): WorkflowRegistry => {
+export const createProductionRegistry = (
+  sceneSchema = FrozenCommonsLessonSceneSchema
+): WorkflowRegistry => {
   const registry = createWorkflowRegistry();
   const models = getGlobalModelConfig();
   const visual = resolveLessonVisualModelConfig(models);
@@ -329,7 +332,7 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   // The first profiled workflow set shipped with the built-in catalog.
   const stackSceneSchemas = [
     sceneSchema,
-    ...[LessonSceneSchema].filter(schema => !schemasMatch(schema, sceneSchema)),
+    ...[FrozenCommonsLessonSceneSchema].filter(schema => !schemasMatch(schema, sceneSchema)),
   ];
   const profiledSceneSchemas = [
     ...stackSceneSchemas,

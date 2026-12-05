@@ -1,3 +1,4 @@
+import { ImageProvenanceSchema } from '../lesson/imageProvenance';
 import {
   buildLearningArtifactId,
   isLearningArtifactKind,
@@ -53,10 +54,20 @@ const readAssetRef = (value: unknown): ProjectAssetRef => {
   };
 };
 
+const readRasterRef = (render: Record<string, unknown>): ProjectAssetRef => {
+  if (
+    render.provenance !== undefined &&
+    !ImageProvenanceSchema.safeParse(render.provenance).success
+  ) {
+    throw new InvalidProjectBackupAssetError();
+  }
+  return readAssetRef(render.asset);
+};
+
 const collectRenderRefs = (visual: unknown): ProjectAssetRef[] => {
   if (!isRecord(visual) || visual.render === undefined) return [];
   if (!isRecord(visual.render)) throw new InvalidProjectBackupAssetError();
-  if (visual.render.kind === 'image') return [readAssetRef(visual.render.asset)];
+  if (visual.render.kind === 'image') return [readRasterRef(visual.render)];
   if (visual.render.kind === 'html') {
     if (typeof visual.render.code !== 'string' || !Array.isArray(visual.render.embeddedAssets)) {
       throw new InvalidProjectBackupAssetError();

@@ -4,10 +4,45 @@ import {
   checkImageAnnotateLayout,
 } from '@shared/lessonStudios/imageAnnotate';
 import { drawImageAnnotation } from '@shared/lessonStudios/imageAnnotateDraw';
-import { ImageAnnotateSpecSchema } from '@shared/lessonStudios/imageAnnotateSpec';
+import {
+  ImageAnnotateSpecSchema,
+  ImageAnnotationSchema,
+} from '@shared/lessonStudios/imageAnnotateSpec';
 import { boxDistance } from '@shared/lessonStudios/vectorBounds';
 import { assert, expect, test } from 'vitest';
 import { imageAnnotateGold } from './imageAnnotateGold';
+
+test('preserves legacy Commons specs and draws generated panels without a Commons link', () => {
+  const legacy = imageAnnotateGold[0];
+  expect(ImageAnnotationSchema.parse(legacy)).toEqual(legacy);
+  expect(ImageAnnotateSpecSchema.parse(legacy)).toEqual(legacy);
+  const image = {
+    kind: 'generated',
+    provider: 'openrouter',
+    model: 'example/image-model',
+    atlasId: 'atlas-1',
+    panelIndex: 0,
+    width: legacy.image.width,
+    height: legacy.image.height,
+  };
+  const spec = ImageAnnotateSpecSchema.parse({ ...legacy, image });
+  expect(spec.image).toEqual({ ...image, credit: 'AI illustration' });
+  expect(ImageAnnotationSchema.parse({ ...legacy, image })).toEqual(spec);
+  expect(
+    checkImageAnnotateLayout(
+      buildImageAnnotateLayout(spec, [250, 2250, 4250], readerStudioViewports.desktop)
+    )
+  ).toEqual([]);
+  expect(
+    ImageAnnotateSpecSchema.safeParse({ ...legacy, image: { ...image, model: ' ' } }).success
+  ).toBe(false);
+  expect(
+    ImageAnnotateSpecSchema.safeParse({
+      ...legacy,
+      image: { ...legacy.image, kind: 'commons', source: 'https://example.com/image' },
+    }).success
+  ).toBe(false);
+});
 
 test.each(
   Object.entries({
