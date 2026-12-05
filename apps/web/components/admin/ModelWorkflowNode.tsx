@@ -1,4 +1,5 @@
 import {
+  ImageProviderSchema,
   type ModelProfile,
   type ModelProfileCatalog,
   ModelProviderSchema,
@@ -97,11 +98,15 @@ function ModelNodeCard({
   );
 }
 
-function ProviderOptions({ allowCodex = true }: Readonly<{ allowCodex?: boolean }>) {
+function ProviderOptions({
+  allowCodex = true,
+  allowOpenAI = false,
+}: Readonly<{ allowCodex?: boolean; allowOpenAI?: boolean }>) {
   return (
     <>
       <option value="openrouter">OpenRouter</option>
       {allowCodex && <option value="codex">Codex</option>}
+      {allowOpenAI && <option value="openai">OpenAI</option>}
     </>
   );
 }
@@ -260,18 +265,23 @@ export function MediaWorkflowNode({
   target,
   ids,
   codexIds,
+  openaiIds,
   onChange,
 }: Readonly<{
   node: ModelNodeLabel;
   target: ModelProfile['image'];
   ids: string[];
   codexIds?: string[];
+  openaiIds?: string[];
   onChange: (target: ModelProfile['image']) => void;
 }>) {
-  const [pendingProvider, setPendingProvider] = useState<ModelProvider | null>(null);
+  const [pendingProvider, setPendingProvider] = useState<ModelProfile['image']['provider'] | null>(
+    null
+  );
   const name = node.name();
   const provider = pendingProvider ?? target.provider;
   const model = pendingProvider ? '' : target.model;
+  const modelIds = { openrouter: ids, codex: codexIds ?? [], openai: openaiIds ?? [] };
   return (
     <ModelNodeCard node={node}>
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5">
@@ -280,11 +290,14 @@ export function MediaWorkflowNode({
           aria-label={`Provider ${name}`}
           value={provider}
           onChange={event => {
-            const next = ModelProviderSchema.parse(event.target.value);
+            const next = ImageProviderSchema.parse(event.target.value);
             setPendingProvider(next === target.provider ? null : next);
           }}
         >
-          <ProviderOptions allowCodex={Boolean(codexIds)} />
+          <ProviderOptions
+            allowCodex={Boolean(codexIds)}
+            allowOpenAI={Boolean(openaiIds?.length)}
+          />
         </select>
         <select
           className={modelSelectClass}
@@ -297,7 +310,7 @@ export function MediaWorkflowNode({
             setPendingProvider(null);
           }}
         >
-          <ModelOptions ids={provider === 'codex' ? (codexIds ?? []) : ids} selected={model} />
+          <ModelOptions ids={modelIds[provider]} selected={model} />
         </select>
       </div>
       {pendingProvider && (

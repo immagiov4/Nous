@@ -11,6 +11,7 @@ import {
   createLessonGenerationWorkflow,
   ProfiledLessonGenerationWorkflowConfigSchema,
 } from '../../../src/workflows/lesson/lessonGenerationWorkflow.js';
+import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
 import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
 import { GlobalModelConfigSchema } from '../../../src/workflows/shared/modelConfigSchema.js';
 
@@ -23,6 +24,29 @@ const config = {
 };
 
 describe('lesson generation workflow start', () => {
+  test('stores the selected OpenAI image target with the new lesson run', async () => {
+    const [profile] = migrateFlatModelConfig(models).profiles;
+    const image = { provider: 'openai', model: 'gpt-image-2.6-flare' } as const;
+    const createRun = vi.fn().mockResolvedValue({ created: true, run: { id: 'image-run' } });
+    const starter = createLessonGenerationStarter({
+      registry: createProductionRegistry(),
+      resolveModels: async () => ({ ...models, modelProfile: { ...profile, image } }),
+      store: { createRun },
+    });
+    await starter.start({
+      kind: 'existing',
+      projectId: 'project-1',
+      sectionId: 'lesson-1',
+      userId: 'user-1',
+      requestKey: 'request-1',
+      forceRegenerate: false,
+    });
+    expect(createRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({ visual: expect.objectContaining({ image }) }),
+      })
+    );
+  });
   test('freezes resolved models and shares one active-work identity per project', async () => {
     const registry = createWorkflowRegistry();
     registry.register({ current: createLessonGenerationWorkflow(config) });

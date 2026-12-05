@@ -1,8 +1,9 @@
-import type {
-  ModelProfile,
-  ModelProfileCatalog,
-  ModelProfiles,
-  TextModelTarget,
+import {
+  type ModelProfile,
+  type ModelProfileCatalog,
+  type ModelProfiles,
+  OPENAI_IMAGE_MODELS,
+  type TextModelTarget,
 } from '@shared/account/modelProfiles';
 import { isRecord } from '../../utils/validation.js';
 import { ttsClient } from '../speech/ttsClient.js';
@@ -60,6 +61,7 @@ export const loadModelProfileCatalog = async (): Promise<ModelProfileCatalog> =>
     openrouter,
     codex,
     image,
+    openaiImage: openAIImageCatalog(),
     embedding,
     tts,
     voices: ttsClient.getVoiceProfiles().map(voice => voice.id),
@@ -67,6 +69,23 @@ export const loadModelProfileCatalog = async (): Promise<ModelProfileCatalog> =>
 };
 
 type Catalog = Awaited<ReturnType<typeof loadModelProfileCatalog>>;
+const openAIImageCatalog = () => OPENAI_IMAGE_MODELS.map(id => ({ id }));
+
+const matchesImageCapability = (target: ModelProfile['image'], catalog: Catalog): boolean => {
+  switch (target.provider) {
+    case 'openai':
+      return catalog.openaiImage.some(model => model.id === target.model);
+    case 'openrouter':
+      return catalog.image.some(model => model.id === target.model);
+    case 'codex':
+      return catalog.codex.some(
+        model =>
+          model.model === target.model &&
+          model.supportedReasoningEfforts.includes(CODEX_IMAGE_TURN_SETTINGS.reasoningEffort) &&
+          Boolean(model.supportsFast)
+      );
+  }
+};
 
 const matchesTextCapability = (target: TextModelTarget, catalog: Catalog): boolean => {
   if (target.provider === 'openrouter') {
@@ -155,19 +174,18 @@ export const validateNewModelTargets = async (current: ModelProfiles, next: Mode
   ]);
   const voices =
     changedVoices.length > 0 ? ttsClient.getVoiceProfiles().map(voice => voice.id) : [];
-  const catalog: Catalog = { openrouter, codex, image, embedding, tts, voices };
+  const catalog: Catalog = {
+    openrouter,
+    codex,
+    image,
+    openaiImage: openAIImageCatalog(),
+    embedding,
+    tts,
+    voices,
+  };
   const valid =
     changedText.every(target => matchesTextCapability(target, catalog)) &&
-    changedImage.every(target =>
-      target.provider === 'codex'
-        ? catalog.codex.some(
-            model =>
-              model.model === target.model &&
-              model.supportedReasoningEfforts.includes(CODEX_IMAGE_TURN_SETTINGS.reasoningEffort) &&
-              Boolean(model.supportsFast)
-          )
-        : catalog.image.some(model => model.id === target.model)
-    ) &&
+    changedImage.every(target => matchesImageCapability(target, catalog)) &&
     changedEmbedding.every(id => catalog.embedding.some(model => model.id === id)) &&
     changedTts.every(id => catalog.tts.some(model => model.id === id)) &&
     changedVoices.every(voice => catalog.voices.includes(voice));

@@ -19,7 +19,7 @@ router.get('/models', async (req: Request, res: Response) => {
     const currentUser = getCurrentUser(req);
     const modelConfig = await getResolvedModelConfigForUser(currentUser);
     const { provider, model } = resolveImageModelConfig(modelConfig);
-    if (provider === 'codex') {
+    if (provider !== 'openrouter') {
       return res.json({
         success: true,
         available: true,

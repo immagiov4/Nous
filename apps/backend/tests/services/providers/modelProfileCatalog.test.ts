@@ -1,3 +1,8 @@
+import {
+  ModelProfilesSchema,
+  ModelProviderSchema,
+  TextModelTargetSchema,
+} from '@shared/account/modelProfiles';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -93,11 +98,33 @@ describe('modelProfileCatalog', () => {
     ]);
     expect(catalog.codex).toHaveLength(1);
     expect(catalog.image).toEqual([]);
+    expect(catalog.openaiImage).toEqual([
+      { id: 'gpt-image-2.6-sunburst' },
+      { id: 'gpt-image-2.6-flare' },
+    ]);
     expect(catalog.embedding).toEqual([
       { id: 'google/gemini-embedding-2', supportsReasoning: false },
     ]);
     expect(catalog.tts).toEqual([{ id: 'google/gemini-3.8-flash-lite-tts' }]);
     expect(catalog.voices).toEqual(['Zephyr', 'Kore']);
+  });
+
+  test('accepts OpenAI image targets while rejecting direct OpenAI text targets', async () => {
+    const current = migrateFlatModelConfig(getGlobalModelConfig());
+    const next = structuredClone(current);
+    next.profiles[0].image = { provider: 'openai', model: 'gpt-image-2.6-flare' };
+    const parsed = ModelProfilesSchema.parse(next);
+    await expect(validateNewModelTargets(current, parsed)).resolves.toBeUndefined();
+    expect(ModelProviderSchema.safeParse('openai').success).toBe(false);
+    expect(
+      TextModelTargetSchema.safeParse({
+        provider: 'openai',
+        model: 'gpt-6',
+        reasoningEffort: 'high',
+      }).success
+    ).toBe(false);
+    next.profiles[0].image.model = 'gpt-6';
+    await expect(validateNewModelTargets(current, next)).rejects.toThrow();
   });
 
   test('validates changed text, codex fast, and media targets while skipping unchanged profiles', async () => {

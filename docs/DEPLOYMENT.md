@@ -308,6 +308,10 @@ sh deploy/nous.sh codex-login
 
 Complete the displayed verification flow, then use the authenticated admin provider panel to verify account and model status. Recreating or redeploying the backend preserves the Codex-owned credentials in the named volume. Nous never reads or returns `auth.json`; disabling `CODEX_APP_SERVER_ENABLED` removes the volume mount and prevents the app-server process from starting.
 
+### Direct OpenAI image generation
+
+Set `OPENAI_IMAGE_ENABLED=true` and supply `OPENAI_API_KEY` in the backend deployment environment. Select OpenAI and its model in the image node of an admin model profile. Requests use the server key. With the switch off or the key missing, the backend rejects the request before contacting OpenAI. Inspect the workflow failure diagnostics for `OPENAI_IMAGE_DISABLED` or `OPENAI_IMAGE_MISSING_KEY`.
+
 ## Canonical Auth/RLS contract
 
 Migrations in `supabase/migrations/` are the single schema path for both profiles. On a disposable self-hosted or staging environment with `SUPABASE_JWT_SECRET`, run:

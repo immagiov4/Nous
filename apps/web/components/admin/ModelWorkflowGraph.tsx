@@ -346,6 +346,7 @@ export function ModelWorkflowGraph({
             node={node}
             target={id === 'voice' ? { provider: 'openrouter', model: profile.voice } : profile[id]}
             ids={id === 'voice' ? catalog.voices : catalog[id].map(model => model.id)}
+            openaiIds={id === 'image' ? catalog.openaiImage.map(model => model.id) : undefined}
             codexIds={
               id === 'image'
                 ? catalog.codex

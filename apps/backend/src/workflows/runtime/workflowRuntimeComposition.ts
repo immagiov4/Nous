@@ -26,7 +26,9 @@ import {
 } from '../../projects/assets/projectAssetReader.js';
 import { getProjectStore } from '../../projects/persistence/projectStore.js';
 import {
+  DirectImageLessonVisualModelConfigSchema,
   type LessonVisualModelConfig,
+  LessonVisualModelConfigSchema,
   resolveLessonVisualModelConfig,
 } from '../../services/visuals/lessonVisualModelConfig.js';
 import {
@@ -192,7 +194,7 @@ const DEFAULT_WORKFLOW_POLL_INTERVAL_MS = 1_000;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 32;
+export const WORKFLOW_SET_VERSION = 33;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -336,7 +338,10 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   const createProfiledSceneWorkflows = (
     schema: typeof LessonSceneSchema,
     stackStageLimit?: number,
-    requireWhiteboardValue = false
+    requireWhiteboardValue = false,
+    visualSchema:
+      | typeof LessonVisualModelConfigSchema
+      | typeof DirectImageLessonVisualModelConfigSchema = LessonVisualModelConfigSchema
   ) => {
     const contract = createSceneLessonVisualContractSchemas(
       schema,
@@ -349,28 +354,30 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       artifact: createArtifactDraftWorkflow(
         visualExecutionDefaults,
         contract,
-        ProfiledArtifactDraftWorkflowConfigSchema
+        ProfiledArtifactDraftWorkflowConfigSchema.extend({ visual: visualSchema })
       ),
       retry: createLessonVisualWorkflows(
         visualExecutionDefaults,
-        ProfiledLessonVisualWorkflowConfigSchema,
+        ProfiledLessonVisualWorkflowConfigSchema.extend({ visual: visualSchema }),
         contract
       ).retry,
       lesson: createLessonGenerationWorkflow(
         lessonExecutionDefaults,
-        ProfiledLessonGenerationWorkflowConfigSchema,
+        ProfiledLessonGenerationWorkflowConfigSchema.extend({ visual: visualSchema }),
         createSceneLessonGenerationDurableSchemaSet(contract)
       ),
     };
   };
   const createStackSceneWorkflows = (
     schema: typeof LessonSceneSchema,
-    requireWhiteboardValue = false
+    requireWhiteboardValue = false,
+    visualSchema?: typeof DirectImageLessonVisualModelConfigSchema
   ) => {
     const { artifact, lesson, retry } = createProfiledSceneWorkflows(
       schema,
       STACK_SCENE_MAX_STAGES_V29,
-      requireWhiteboardValue
+      requireWhiteboardValue,
+      visualSchema
     );
     return {
       artifact: {
@@ -391,7 +398,12 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       },
     };
   };
-  const [profiledScenes, ...previousWhiteboardProfiles] = stackSceneSchemas.map(schema =>
+  const profiledScenes = createStackSceneWorkflows(
+    sceneSchema,
+    true,
+    DirectImageLessonVisualModelConfigSchema
+  );
+  const previousWhiteboardProfiles = stackSceneSchemas.map(schema =>
     createStackSceneWorkflows(schema, true)
   );
   const previousStackProfiles = stackSceneSchemas.map(schema => createStackSceneWorkflows(schema));

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { runWithWorkflowAttemptMetering } from '../../../src/workflows/diagnostics/workflowAiMetering.js';
+import { toWorkflowErrorDiagnostic } from '../../../src/workflows/diagnostics/workflowErrorDiagnostics.js';
 
 const modelConfigMocks = vi.hoisted(() => ({
   getResolvedGlobalModelConfig: vi.fn(),
@@ -147,6 +148,83 @@ describe('ImageClient', () => {
     await expect(imageClient.assertModelSupportsImage('google/text-only')).rejects.toThrow(
       'Il modello selezionato non supporta la generazione immagini.'
     );
+  });
+
+  test.each([
+    ['false', 'test-openai-key', 'OPENAI_IMAGE_DISABLED'],
+    ['true', ' ', 'OPENAI_IMAGE_MISSING_KEY'],
+  ])('blocks direct OpenAI before dispatch (%s, %s)', async (enabled, key, code) => {
+    process.env.OPENAI_IMAGE_ENABLED = enabled;
+    process.env.OPENAI_API_KEY = key;
+    const fetchMock = vi.fn(async () => Response.json({}, { status: 500 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const diagnostic = await imageClient
+      .generateImage({
+        provider: 'openai',
+        model: 'gpt-image-2.6-flare',
+        prompt: 'A diagram',
+      })
+      .then(
+        () => null,
+        (error: unknown) => toWorkflowErrorDiagnostic(error)
+      );
+    expect(diagnostic).toMatchObject({ code, type: 'OpenAIImageConfigurationError' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    undefined,
+    0.02,
+  ])('meters a direct OpenAI response with reported cost %s', async cost => {
+    process.env.OPENAI_IMAGE_ENABLED = 'true';
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+    const fetchMock = vi.fn(async (_url: string, _options: RequestInit) =>
+      Response.json(
+        {
+          data: [{ b64_json: 'ZmFrZS1pbWFnZQ==' }],
+          usage: { input_tokens: 11, output_tokens: 7, cost },
+        },
+        { headers: { 'x-request-id': 'req_image' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const record = vi.fn(async (_usage: unknown) => undefined);
+    const caller = new AbortController();
+    const result = await runWithWorkflowAttemptMetering(
+      { attemptNumber: 1, nodeInstanceId: 'root/image', record, runId: 'run-image' },
+      () =>
+        imageClient.generateImage({
+          provider: 'openai',
+          model: 'gpt-image-2.6-sunburst',
+          prompt: 'A diagram',
+          signal: caller.signal,
+        })
+    );
+    expect(result).toMatchObject({
+      bytes: new TextEncoder().encode('fake-image'),
+      mediaType: 'image/png',
+      generationId: 'req_image',
+    });
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.openai.com/v1/images/generations');
+    expect(new Headers(options.headers).get('authorization')).toBe('Bearer test-openai-key');
+    expect(JSON.parse(String(options.body))).toMatchObject({
+      model: 'gpt-image-2.6-sunburst',
+      prompt: 'A diagram',
+      output_format: 'png',
+    });
+    caller.abort();
+    expect(options.signal?.aborted).toBe(true);
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'openai',
+        model: 'gpt-image-2.6-sunburst',
+        inputTokens: 11,
+        outputTokens: 7,
+      })
+    );
+    if (cost === undefined) expect(record.mock.calls[0][0]).not.toHaveProperty('providerCost');
+    else expect(record.mock.calls[0][0]).toHaveProperty('providerCost', cost);
   });
 
   test('uses the authenticated Codex image capability without an API fetch', async () => {

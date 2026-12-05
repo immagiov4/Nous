@@ -25,6 +25,7 @@ const emptyCatalog: ModelProfileCatalog = {
   openrouter: [],
   codex: [],
   image: [],
+  openaiImage: [],
   embedding: [],
   tts: [],
   voices: [],

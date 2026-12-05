@@ -38,6 +38,7 @@ import type {
   DeepReadonly,
   StepExecutionContext,
   StepFailure,
+  WorkflowExecutionDefaults,
   WorkflowProviderEffectExecutor,
   WorkflowStepExecutionIdentity,
 } from '../shared/types.js';
@@ -118,9 +119,7 @@ export const ProfiledLessonGenerationWorkflowConfigSchema =
     liveModels: ProfiledLiveModelsSchema.optional(),
   });
 
-export type LessonGenerationWorkflowConfig = z.infer<
-  typeof LessonGenerationWorkflowConfigSchema
-> & {
+export type LessonGenerationWorkflowConfig = WorkflowExecutionDefaults & {
   readonly models: GlobalModelConfig;
   readonly lessonModels?: LessonNodeModels;
   readonly liveModels?: ProfiledLiveModels;

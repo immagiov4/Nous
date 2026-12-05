@@ -1,3 +1,4 @@
+import type { ModelProfile } from '@shared/account/modelProfiles';
 import { getResolvedGlobalModelConfig } from '../../config/modelConfig.js';
 import { isRecord } from '../../utils/validation.js';
 import {
@@ -18,7 +19,7 @@ type GeneratedImageMediaType = 'image/jpeg' | 'image/png' | 'image/webp';
 interface GenerateImageRequest {
   model?: string;
   prompt: string;
-  provider?: 'codex' | 'openrouter';
+  provider?: ModelProfile['image']['provider'];
   signal?: AbortSignal;
 }
 
@@ -64,7 +65,7 @@ const usageNumber = (usage: Record<string, unknown> | null, ...names: string[]) 
 };
 
 const normalizeImageUsage = (
-  provider: 'openrouter',
+  provider: 'openrouter' | 'openai',
   model: string,
   usage: Record<string, unknown> | null
 ): WorkflowAiUsage => {
@@ -79,6 +80,47 @@ const normalizeImageUsage = (
     ...(providerCost === undefined ? {} : { providerCost }),
   };
 };
+
+type OpenAIImageConfigurationCode = 'OPENAI_IMAGE_DISABLED' | 'OPENAI_IMAGE_MISSING_KEY';
+
+class OpenAIImageConfigurationError extends Error {
+  constructor(readonly code: OpenAIImageConfigurationCode) {
+    super('Il servizio immagini OpenAI non è disponibile.');
+    this.name = 'OpenAIImageConfigurationError';
+  }
+}
+
+const getOpenAIImageApiKey = (): string => {
+  if (process.env.OPENAI_IMAGE_ENABLED !== 'true') {
+    throw new OpenAIImageConfigurationError('OPENAI_IMAGE_DISABLED');
+  }
+  const key = process.env.OPENAI_API_KEY?.trim();
+  if (!key) throw new OpenAIImageConfigurationError('OPENAI_IMAGE_MISSING_KEY');
+  return key;
+};
+
+const requestOpenAIImage = (model: string, prompt: string, signal?: AbortSignal) => {
+  const timeout = AbortSignal.timeout(IMAGE_GENERATION_TIMEOUT_MS);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  requestSignal.throwIfAborted();
+  return fetch('https://api.openai.com/v1/images/generations', {
+    method: 'POST',
+    signal: requestSignal,
+    headers: {
+      Authorization: `Bearer ${getOpenAIImageApiKey()}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ model, prompt, output_format: 'png' }),
+  });
+};
+
+const requestOpenRouterImage = (model: string, prompt: string, signal?: AbortSignal) =>
+  fetch(`${OPENROUTER_API_BASE_URL}/images`, {
+    method: 'POST',
+    signal: signal ?? AbortSignal.timeout(IMAGE_GENERATION_TIMEOUT_MS),
+    headers: getOpenRouterJsonHeaders(),
+    body: JSON.stringify({ aspect_ratio: '16:9', model, n: 1, prompt, resolution: '1K' }),
+  });
 
 class ImageClient {
   async listModels(): Promise<ImageGenerationModel[]> {
@@ -114,7 +156,9 @@ class ImageClient {
 
   async generateImage(request: GenerateImageRequest): Promise<GeneratedImageResult> {
     const modelConfig =
-      request.provider && request.model ? undefined : await getResolvedGlobalModelConfig();
+      request.provider && (request.model || request.provider === 'openai')
+        ? undefined
+        : await getResolvedGlobalModelConfig();
     const requestedProvider = request.provider ?? modelConfig?.aiProvider;
     if (!requestedProvider) {
       throw new Error('Il provider immagini non è configurato.');
@@ -143,37 +187,39 @@ class ImageClient {
     if (!model) {
       throw new Error('Il modello immagini non è configurato.');
     }
-    const response = await fetch(`${OPENROUTER_API_BASE_URL}/images`, {
-      method: 'POST',
-      signal: request.signal ?? AbortSignal.timeout(IMAGE_GENERATION_TIMEOUT_MS),
-      headers: getOpenRouterJsonHeaders(),
-      body: JSON.stringify({
-        aspect_ratio: '16:9',
-        model,
-        n: 1,
-        prompt: request.prompt,
-        resolution: '1K',
-      }),
-    });
+    const directOpenAI = requestedProvider === 'openai';
+    const response = await (directOpenAI
+      ? requestOpenAIImage(model, request.prompt, request.signal)
+      : requestOpenRouterImage(model, request.prompt, request.signal));
+    const generationId = response.headers.get(directOpenAI ? 'x-request-id' : 'x-generation-id');
 
     if (!response.ok) {
-      const details = await readOpenRouterErrorDetails(response);
       console.warn('[Nous] Image request failed', {
         status: response.status,
         model,
-        provider: 'openrouter',
-        details,
+        provider: requestedProvider,
+        ...(directOpenAI
+          ? { generationId }
+          : { details: await readOpenRouterErrorDetails(response) }),
       });
       throw new Error('Il servizio immagini non ha completato la richiesta. Riprova tra poco.');
     }
 
-    const payload: unknown = await response.json().catch(() => null);
+    const payload: unknown = await response.json().catch((error: unknown) => {
+      if (directOpenAI) {
+        request.signal?.throwIfAborted();
+        if (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)) {
+          throw error;
+        }
+      }
+      return null;
+    });
     const payloadRecord = isRecord(payload) ? payload : null;
     const firstImage =
       payloadRecord && Array.isArray(payloadRecord.data) && isRecord(payloadRecord.data[0])
         ? payloadRecord.data[0]
         : null;
-    const mediaType = normalizeImageMediaType(firstImage?.media_type);
+    const mediaType = directOpenAI ? 'image/png' : normalizeImageMediaType(firstImage?.media_type);
     const imageBase64 = firstImage?.b64_json;
 
     if (!mediaType || !isValidImageBase64(imageBase64)) {
@@ -185,7 +231,7 @@ class ImageClient {
 
     return {
       bytes: new Uint8Array(Buffer.from(imageBase64, 'base64')),
-      generationId: response.headers.get('x-generation-id') || undefined,
+      generationId: generationId || undefined,
       mediaType,
       usage: usage ?? undefined,
     };

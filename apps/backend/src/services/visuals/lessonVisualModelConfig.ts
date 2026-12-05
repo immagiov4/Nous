@@ -1,4 +1,4 @@
-import { MAX_ARTIFACT_REVIEW_ROUNDS } from '@shared/account/modelProfiles';
+import { ImageProviderSchema, MAX_ARTIFACT_REVIEW_ROUNDS } from '@shared/account/modelProfiles';
 import * as z from 'zod';
 
 import {
@@ -18,6 +18,7 @@ const ResolvedTextModelConfigSchema = z.object({
   serviceTier: z.literal('fast').optional(),
 });
 
+// Older workflow definitions retain this exact schema in their fingerprints.
 export const LessonVisualModelConfigSchema = z.object({
   artifact: ResolvedTextModelConfigSchema,
   artifactInteractive: ResolvedTextModelConfigSchema,
@@ -31,7 +32,11 @@ export const LessonVisualModelConfigSchema = z.object({
   }),
 });
 
-export type LessonVisualModelConfig = z.infer<typeof LessonVisualModelConfigSchema>;
+export const DirectImageLessonVisualModelConfigSchema = LessonVisualModelConfigSchema.extend({
+  image: LessonVisualModelConfigSchema.shape.image.extend({ provider: ImageProviderSchema }),
+});
+
+export type LessonVisualModelConfig = z.infer<typeof DirectImageLessonVisualModelConfigSchema>;
 
 const resolveTextSlot = (
   config: GlobalModelConfig,
