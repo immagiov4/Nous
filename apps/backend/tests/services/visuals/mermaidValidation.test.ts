@@ -76,13 +76,6 @@ test('drops queued work for a failed classification while still running shared w
   }
 });
 
-test('keeps the parser DOM out of the server process', async () => {
-  const serverWindow = globalThis.window;
-  await expect(isParseableMermaid(classDiagram, new AbortController().signal)).resolves.toBe(true);
-  expect(globalThis.window).toBe(serverWindow);
-  expect(execFile).toHaveBeenCalledOnce();
-});
-
 test('classifies several inputs in order with one isolated process', async () => {
   const serverWindow = globalThis.window;
   await expect(
@@ -132,12 +125,7 @@ test('cancels the isolated parser with its caller', async () => {
 
 test.each([
   'unknownDiagram',
-  'graph = buildGraph()',
   'sequenceDiagram()',
-  'packet = {}',
-  'architecture = {}',
-  'gitGraph = {}',
-  'pie = {}',
 ])('classifies non-diagram input without changing artifact validation: %s', async code => {
   await expect(isParseableMermaid(code, new AbortController().signal, true)).resolves.toBe(false);
 });

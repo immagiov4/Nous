@@ -55,28 +55,28 @@ test('normalizeMarkdownForRendering preserves every line in valid fenced code bl
   expect(normalizeMarkdownForRendering(input)).toBe(input);
 });
 
-test('normalizeMarkdownForRendering strips accidental mark tags from inline code spans', () => {
-  const input = 'Classi: `<mark>Server</mark>` e `<mark>Client</mark>`.';
+test('normalizeMarkdownForRendering keeps highlights in prose and strips them from code', () => {
+  const prose = 'Header <mark>focus</mark>.';
+  const input = [
+    prose,
+    'Classi: `<mark>Server</mark>` e `<mark data-lumina-annotation-id="annotation-1">Client</mark>`.',
+    '```cpp',
+    '<mark>Server</mark> server;',
+    '<mark data-lumina-annotation-id="annotation-1">Client</mark> client;',
+    '```',
+  ].join('\n');
 
-  assert.equal(normalizeMarkdownForRendering(input), 'Classi: `Server` e `Client`.');
-});
-
-test('normalizeMarkdownForRendering strips accidental mark tags with annotation attributes from inline code spans', () => {
-  const input = 'Classi: `<mark data-lumina-annotation-id="annotation-1">Server</mark>`.';
-
-  assert.equal(normalizeMarkdownForRendering(input), 'Classi: `Server`.');
-});
-
-test('normalizeMarkdownForRendering strips accidental mark tags from fenced code blocks', () => {
-  const input = '```cpp\n<mark>Server</mark> server;\n```';
-
-  assert.equal(normalizeMarkdownForRendering(input), '```cpp\nServer server;\n```');
-});
-
-test('normalizeMarkdownForRendering strips accidental mark tags with annotation attributes from fenced code blocks', () => {
-  const input = '```cpp\n<mark data-lumina-annotation-id="annotation-1">Server</mark> server;\n```';
-
-  assert.equal(normalizeMarkdownForRendering(input), '```cpp\nServer server;\n```');
+  assert.equal(
+    normalizeMarkdownForRendering(input),
+    [
+      prose,
+      'Classi: `Server` e `Client`.',
+      '```cpp',
+      'Server server;',
+      'Client client;',
+      '```',
+    ].join('\n')
+  );
 });
 
 test('normalizeMarkdownForRendering repairs common katex text-mode underscore errors', () => {
