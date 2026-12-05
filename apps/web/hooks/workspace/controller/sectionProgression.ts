@@ -23,6 +23,7 @@ import {
   type DurableLessonResult,
   LESSON_SOURCE_UNAVAILABLE_MESSAGE,
   LessonSourceUnavailableError,
+  notifyCachedLessonOpened,
 } from '../../../services/openrouter/lesson/lessonGenerationClient.ts';
 import {
   loadDocumentText,
@@ -602,6 +603,15 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
         activeSectionId: section.id,
         state: AppState.READING,
       });
+      if (currentProjectId) {
+        void notifyCachedLessonOpened(currentProjectId, section.id).catch(error =>
+          pushNousDebugTrace('open-section:visual-bank-notification-failed', {
+            errorMessage: getErrorMessage(error),
+            projectId: currentProjectId,
+            sectionId: section.id,
+          })
+        );
+      }
       return 'reused-cached';
     }
 

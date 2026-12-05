@@ -1,9 +1,8 @@
 import { createCanvas } from '@napi-rs/canvas';
-import { HistoricalLessonSceneSchemas } from '@shared/playback/lessonScene';
+import { HistoricalLessonSceneSchemas, LessonSceneSchema } from '@shared/playback/lessonScene';
 import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
-
 import { buildProjectAssetDescriptor } from '../../../src/projects/assets/projectAsset.js';
 import { createArtifactDraftWorkflow } from '../../../src/workflows/artifacts/artifactDraftWorkflow.js';
 import { recordWorkflowAiUsage } from '../../../src/workflows/diagnostics/workflowAiMetering.js';
@@ -22,6 +21,7 @@ import type {
   WorkflowStepClaim,
 } from '../../../src/workflows/shared/types.js';
 import { indexWorkflowNodes } from '../../../src/workflows/shared/workflowNodeIndex.js';
+import type { BankEntry } from '../../../src/workflows/visuals/courseVisualBank/contracts.js';
 import { buildLessonVisualContextFingerprint } from '../../../src/workflows/visuals/lessonVisualContext.js';
 import {
   createLessonVisualWorkflows,
@@ -148,8 +148,9 @@ const rasterBytes = () => {
   return Uint8Array.from(canvas.toBuffer('image/png'));
 };
 
-const getRenderRoute = (workflowConfig = config) => {
-  const route = createLessonVisualWorkflows(workflowConfig).render.root;
+const legacySceneContract = createSceneLessonVisualContractSchemas(LessonSceneSchema, true, true);
+const getRenderRoute = (workflowConfig = config, contract = legacySceneContract) => {
+  const route = createLessonVisualWorkflows(workflowConfig, undefined, contract).render.root;
   if (route.kind !== 'routeBy') throw new TypeError('Expected the visual format route.');
   return route;
 };
@@ -168,6 +169,114 @@ const getArtifactNodes = (workflowConfig = config) => {
 };
 
 describe('lesson visual workflows', () => {
+  const bankEntry = {
+    lessonId: input.sectionId,
+    briefId: 'approved-1',
+    targetLanguage: 'it',
+    route: 'generated',
+    fallbackRoute: 'none',
+    reason: 'Shows the crossing threads',
+    subjectEn: 'woven threads',
+    promptEn: 'Show two crossing threads',
+    gridLayout: '4x4',
+  } as const;
+
+  const runHybrid = (
+    services: LessonVisualWorkflowServices,
+    request: LessonVisualWorkflowInput
+  ) => {
+    const contract = createSceneLessonVisualContractSchemas(
+      LessonSceneSchema,
+      true,
+      true,
+      undefined,
+      false,
+      true
+    );
+    const route = getRenderRoute(config, contract);
+    const parsed = route.inputSchema.parse(request);
+    const step = route.cases[route.select(parsed)];
+    if (step.kind !== 'step') throw new TypeError('Expected a render step.');
+    return step.run({
+      attemptNumber: 1,
+      config,
+      execution: execution('render-hybrid'),
+      idempotencyKey: 'render-hybrid',
+      input: parsed,
+      services,
+      signal: new AbortController().signal,
+      providerEffect,
+    });
+  };
+
+  test('uses the aligned crop and its credit without staging or buying an image', async () => {
+    const approved = {
+      asset: assetRef(SECOND_ASSET_ID, 'image/webp'),
+      width: 384,
+      height: 256,
+      provenance: {
+        kind: 'generated',
+        provider: 'openai',
+        model: 'sunburst',
+        credit: 'AI illustration',
+      },
+    } as const;
+    const services = makeServices({
+      readLessonBank: async () => [{ ...bankEntry, status: 'ready', approved }],
+      annotateBankPanel: vi.fn(async () => ({ aligned: true })),
+    });
+    const request = {
+      ...input,
+      plan: { ...input.plan, visualType: 'illustrative_image' as const },
+    };
+    const result = await runHybrid(services, request);
+    expect(result).toMatchObject({
+      assetOwners: [],
+      visual: { render: { kind: 'image', asset: approved.asset, provenance: approved.provenance } },
+    });
+    expect(services.annotateBankPanel).toHaveBeenCalledWith(
+      expect.objectContaining({ narration: input.lessonMarkdown })
+    );
+    expect(services.assets.stage).not.toHaveBeenCalled();
+    expect(services.generateRaster).not.toHaveBeenCalled();
+  });
+
+  test('makes a dropped panel terminal and routes technical retries away from paid images', async () => {
+    const dropped: BankEntry = {
+      ...bankEntry,
+      status: 'dropped',
+      luna: {
+        verdict: 'drop',
+        suggestedMedium: 'none',
+        reasonCode: 'accuracy',
+        reason: 'Wrong geometry',
+        bleedDetected: false,
+      },
+    };
+    const request = {
+      ...input,
+      retrySlotIndex: 1,
+      plan: { ...input.plan, complexity: 'complex' as const },
+    };
+    const services = makeServices({
+      readLessonBank: vi.fn().mockResolvedValueOnce([dropped]).mockResolvedValueOnce([]),
+    });
+    await expect(runHybrid(services, request)).resolves.toMatchObject({
+      visual: null,
+      textFallback: { slotIndex: 1 },
+    });
+    expect(services.generateScene).not.toHaveBeenCalled();
+    await runHybrid(services, request);
+    expect(services.generateScene).toHaveBeenCalledWith(
+      expect.objectContaining({
+        commonsOrTextOnly: true,
+        skipDiagram: true,
+      })
+    );
+    expect(services.generateEmbeddedImage).not.toHaveBeenCalled();
+    expect(services.generateRaster).not.toHaveBeenCalled();
+  });
+
   test('retains contextual-artifact scene diagnostics through the public runner failure checkpoint', async () => {
     const registry = createWorkflowRegistry();
     const definition = registry.register({
@@ -378,7 +487,7 @@ describe('lesson visual workflows', () => {
   ] as const)('checkpoints and resumes raster generation with a %s provider effect', async scenario => {
     const registry = createWorkflowRegistry();
     const definition = registry.register({
-      current: createLessonVisualWorkflows(config).retry,
+      current: createLessonVisualWorkflows(config, undefined, legacySceneContract).retry,
     }).current;
     const entry = [...indexWorkflowNodes(definition)].find(
       ([, entry]) => entry.node.id === 'render-raster'

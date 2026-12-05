@@ -1,5 +1,6 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { reconcileProjectAssets } from '../../../src/projects/assets/projectAssetReconciliation.js';
 import { PostgresWorkflowStore } from '../../../src/workflows/persistence/postgresWorkflowStore.js';
 import { runWorkflowStepClaim } from '../../../src/workflows/runtime/workflowStepRunner.js';
 import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
@@ -60,7 +61,7 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
   });
 
   test('deduplicates starts, resumes after atlas staging and adopts only the approved crop', async () => {
-    const { sql } = context;
+    const { sql, projectId, userId } = context;
     if (!sql) throw new Error('Workflow integration database is required.');
     const upload = vi.fn(async () => {});
     const store = new PostgresWorkflowStore({
@@ -154,6 +155,48 @@ describe.skipIf(!context.enabled)('course visual bank durable storage', () => {
         asset: { mediaType: 'image/webp' },
       },
     });
+    const panel = bank?.entries[0];
+    if (panel?.status !== 'ready') throw new Error('Expected the saved panel.');
+    const project = {
+      id: projectId,
+      version: '1',
+      createdAt: '2026-12-01',
+      updatedAt: '2026-12-01',
+      lastOpenedAt: '2026-12-01',
+    };
+    const previousSnapshot = {
+      ...project,
+      learningPlan: {
+        sections: [
+          {
+            kind: 'lesson',
+            id: 'first',
+            generatedVisuals: [
+              {
+                id: 'panel',
+                slotId: 'slot',
+                createdAt: '2026-12-01T00:00:00.000Z',
+                render: {
+                  kind: 'image',
+                  asset: panel.approved.asset,
+                  provenance: panel.approved.provenance,
+                },
+              },
+            ],
+          },
+        ],
+      },
+    };
+    await expect(
+      sql.begin(transaction =>
+        reconcileProjectAssets(transaction, {
+          projectId,
+          userId,
+          previousSnapshot,
+          snapshot: project,
+        })
+      )
+    ).resolves.toBe(0);
     expect(
       await sql`select media_type, state from public.project_assets where workflow_run_id = ${runId}`
     ).toEqual([{ media_type: 'image/webp', state: 'active' }]);

@@ -1,3 +1,4 @@
+import type { ImageProvenance } from '@shared/lesson/imageProvenance';
 import type {
   LessonPlaybackBlock,
   PlaybackMotionEvent,
@@ -11,6 +12,7 @@ import {
 } from '@shared/playback/lessonScene';
 import { playbackMode } from '@shared/playback/lessonSceneAnimation';
 import type { ProjectLessonVisual } from '@shared/project/projectAsset';
+import { collectProjectAssetReferences } from '@shared/project/projectBackupAssets';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { discreteMathCases } from '../../helpers/discreteMath';
 
@@ -54,6 +56,7 @@ import {
   prepareLessonPlaybackVisuals,
   usesAttachedPlaybackVisual,
 } from '../../../src/services/lessonPlayback/prepareLessonPlaybackBlock.js';
+import { annotateCourseBankPanel } from '../../../src/services/lessonScenes/lessonImageAnnotation.js';
 import { MAX_TTS_TEXT_CHARS } from '../../../src/services/speech/ttsClient.js';
 import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/diagnostics/workflowSubstageDiagnostics.js';
 import { toStepFailure } from '../../../src/workflows/runtime/retryPolicy.js';
@@ -113,6 +116,98 @@ beforeEach(() => {
   audio.mockResolvedValue(preparedAudio);
   sceneGeneration.mockResolvedValue({ kind: 'scene', scene });
   motion.mockResolvedValue(events);
+});
+
+test.each([
+  { kind: 'generated', provider: 'openai', model: 'sunburst', credit: 'AI illustration' },
+  {
+    kind: 'commons',
+    title: 'Threads',
+    author: 'A. Artist',
+    license: 'CC BY 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    source: 'https://commons.wikimedia.org/wiki/File:Threads.png',
+  },
+] satisfies ImageProvenance[])('highlights a ready $kind bank panel and exports the reader and Studio asset once', async provenance => {
+  const request = input();
+  const asset = { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 12, mediaType: 'image/png' };
+  const raster: ProjectLessonVisual = {
+    ...storedScene,
+    render: { kind: 'image', asset, provenance },
+  };
+  structured.mockResolvedValueOnce({
+    chosen: 1,
+    annotation: {
+      title: 'Confini',
+      alt: 'Confini e interazioni',
+      beats: [{ at: 'b1', region: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 } }],
+    },
+  });
+  const result = await prepareLessonPlaybackVisuals(
+    {
+      ...request,
+      resolveBankScene: async narration =>
+        (
+          await annotateCourseBankPanel({
+            approved: { asset, width: 640, height: 480, provenance },
+            raster: { bytes: new Uint8Array([0]), mediaType: 'image/png' },
+            narration,
+            language: 'it',
+            target: 'Confini e interazioni',
+            decisionId: 'approved-1',
+            model: { model: 'luna', provider: 'openrouter', reasoningEffort: 'low' },
+            signal: request.signal,
+          })
+        ).scene,
+    },
+    true
+  );
+  expect(result?.scene).toMatchObject({
+    type: 'geometry',
+    studioCues: [{ anchor: 'Confini e interazioni.' }],
+    geometryStudio: {
+      id: 'image-annotate',
+      asset,
+      spec: {
+        image: provenance,
+        beats: [{ at: 'b1', region: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 } }],
+      },
+    },
+  });
+  expect(sceneGeneration).not.toHaveBeenCalled();
+  expect(
+    collectProjectAssetReferences({
+      learningPlan: {
+        sections: [
+          {
+            kind: 'lesson',
+            id: 'lesson',
+            generatedVisuals: [raster],
+            playback: {
+              version: 1,
+              lessonKey: 'a'.repeat(64),
+              blocks: [{ ...request.block, prepared: result }],
+            },
+          },
+        ],
+      },
+    })
+  ).toEqual([asset]);
+});
+
+test('rebuilding playback retains text after a Luna rejection', async () => {
+  const request = input([{ kind: 'scene', scene }]);
+  const result = await prepareLessonPlaybackVisuals(
+    {
+      ...request,
+      block: { ...request.block, prepared: { scene, motion: events } },
+      bankPanelDropped: true,
+    },
+    true
+  );
+  expect(result?.scene).toBeUndefined();
+  expect(result?.textOnlyRanges).toEqual([{ start: 0, end: request.block.speech.length }]);
+  expect(sceneGeneration).not.toHaveBeenCalled();
 });
 
 test.each([

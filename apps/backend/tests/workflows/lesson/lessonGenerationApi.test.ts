@@ -101,6 +101,22 @@ const dependencies = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('lesson generation workflow API', () => {
+  test('starts the bank for a valid lesson without waiting for it', async () => {
+    const startCourseVisualBank = vi.fn(() => new Promise<never>(() => {}));
+    const api = createLessonGenerationApi({ ...dependencies(), startCourseVisualBank });
+    expect(startCourseVisualBank).not.toHaveBeenCalled();
+    await expect(
+      api.start({
+        forceRegenerate: false,
+        projectId: project.id,
+        requestKey: 'request-1',
+        sectionId: 'lesson-1',
+        userId: 'user-1',
+      })
+    ).resolves.toMatchObject({ created: true });
+    expect(startCourseVisualBank).toHaveBeenCalledWith(project, 'user-1', undefined);
+  });
+
   test('loads a workflow by its original request key', async () => {
     const input = dependencies();
     const api = createLessonGenerationApi(input);

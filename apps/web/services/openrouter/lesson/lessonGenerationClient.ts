@@ -24,6 +24,21 @@ import {
   resolveWorkflowRequestByKey,
 } from '../transport/workflowClientTransport.ts';
 
+export async function notifyCachedLessonOpened(
+  projectId: string,
+  sectionId: string
+): Promise<void> {
+  const response = await fetchWithSupabaseAuth(
+    `${getBackendUrl()}/api/lesson-workflows/lessons/open`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectId, sectionId }),
+    }
+  );
+  if (!response.ok) throw new Error(`Lesson open returned ${response.status}`);
+}
+
 const LESSON_GENERATION_ERROR = 'La generazione della lezione non è riuscita. Riprova.';
 const LESSON_GENERATION_TIMEOUT_ERROR =
   'La generazione della lezione ha superato il tempo disponibile. Riprova.';

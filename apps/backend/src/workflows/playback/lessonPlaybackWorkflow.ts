@@ -46,7 +46,10 @@ const LessonPlaybackResultSchema = LegacyLessonPlaybackResultSchema.extend({
   imageAssetIds: z.array(z.string().length(64)).optional(),
 });
 export type LessonPlaybackInput = z.infer<typeof LessonPlaybackPreparationInputSchema>;
-export type LessonPlaybackResult = z.infer<typeof LessonPlaybackResultSchema>;
+const HybridLessonPlaybackResultSchema = LessonPlaybackResultSchema.extend({
+  replaceBankVisual: z.literal(true).optional(),
+});
+export type LessonPlaybackResult = z.infer<typeof HybridLessonPlaybackResultSchema>;
 
 export const ProfiledLessonPlaybackConfigSchema = WorkflowExecutionDefaultsSchema.extend({
   liveModels: ProfiledLiveModelsSchema.optional(),
@@ -83,7 +86,8 @@ export interface LessonPlaybackServices {
     prepareStudios?: boolean,
     stackStageLimit?: number,
     requireWhiteboardValue?: boolean,
-    phase?: PlaybackPreparationPhase
+    phase?: PlaybackPreparationPhase,
+    useVisualBank?: boolean
   ) => Promise<LessonPlaybackResult>;
   persistPlayback: (
     context: StepCommitContext<
@@ -108,13 +112,17 @@ export const createLessonPlaybackWorkflow = (
   prepareStudios = false,
   stackStageLimit?: number,
   requireWhiteboardValue = false,
-  audioFirst = false
+  audioFirst = false,
+  useVisualBank = false
 ) => {
   const inputSchema = (
     supportsVisualPreparation ? LessonPlaybackPreparationInputSchema : LessonPlaybackInputSchema
   ) as typeof LessonPlaybackPreparationInputSchema;
+  const previousResultSchema = prepareStudios
+    ? LessonPlaybackResultSchema
+    : LegacyLessonPlaybackResultSchema;
   const resultSchema = (
-    prepareStudios ? LessonPlaybackResultSchema : LegacyLessonPlaybackResultSchema
+    useVisualBank ? HybridLessonPlaybackResultSchema : previousResultSchema
   ).extend({ block: blockSchema, target: inputSchema });
   const supportsFencedCode = 'fencedCode' in blockSchema.shape.prepared.unwrap().shape;
   const supportsSpokenMath = 'spokenMath' in blockSchema.shape.prepared.unwrap().shape;
@@ -131,8 +139,8 @@ export const createLessonPlaybackWorkflow = (
       LessonPlaybackServices
     >,
     phase?: PlaybackPreparationPhase
-  ) =>
-    context.services.preparePlayback(
+  ) => {
+    const args = [
       context,
       sceneTypes,
       supportsSpokenMath,
@@ -150,8 +158,12 @@ export const createLessonPlaybackWorkflow = (
       prepareStudios,
       stackStageLimit,
       requireWhiteboardValue,
-      ...(phase ? [phase] : [])
-    );
+    ] as const;
+    if (useVisualBank) return context.services.preparePlayback(...args, phase, true);
+    return phase
+      ? context.services.preparePlayback(...args, phase)
+      : context.services.preparePlayback(...args);
+  };
   const prepare = step<
     typeof LessonPlaybackPreparationInputSchema,
     typeof resultSchema,
@@ -241,12 +253,15 @@ export const createLessonPlaybackWorkflow = (
   const combinedCompatibilityId = requireWhiteboardValue
     ? 'prepare-lesson-playback-block-v6'
     : previousCompatibilityId;
+  const recordedCompatibilityId = audioFirst
+    ? 'prepare-lesson-playback-block-v7'
+    : combinedCompatibilityId;
   const combinedNodes = queueAlignment
     ? ([prepare, persist, align] as const)
     : ([prepare, persist] as const);
   return workflow({
     id: LESSON_PLAYBACK_WORKFLOW_ID,
-    compatibilityId: audioFirst ? 'prepare-lesson-playback-block-v7' : combinedCompatibilityId,
+    compatibilityId: useVisualBank ? 'prepare-lesson-playback-block-v8' : recordedCompatibilityId,
     configSchema,
     executionDefaults,
     inputSchema,

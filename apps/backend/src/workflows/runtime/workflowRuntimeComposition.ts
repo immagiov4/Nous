@@ -3,7 +3,6 @@ import { COURSE_INTERVIEW_EVENT_SCHEMA_VERSION } from '@shared/course/courseInte
 import {
   createLessonPlaybackBlockSchema,
   HistoricalLessonSceneSchemas,
-  type LessonSceneSchema,
 } from '@shared/playback/lessonPlaybackSchema';
 import {
   FrozenCommonsLessonSceneSchema,
@@ -11,6 +10,7 @@ import {
   FrozenConceptLayoutSceneSchema,
   FrozenPreDiagramStudioSceneSchema,
   FrozenUnlinkedFormulaSceneSchema,
+  LessonSceneSchema,
   STACK_SCENE_MAX_STAGES_V29,
   supportsComparisonRelations,
 } from '@shared/playback/lessonScene';
@@ -162,6 +162,8 @@ import { snapshotProfiledLiveModels } from '../shared/profiledWorkflowModels.js'
 import { schemasMatch } from '../shared/schemaFingerprint.js';
 import { reconcileUnavailableWorkflowDefinitions } from '../shared/workflowDefinitionReconciler.js';
 import { createCourseVisualBankApi } from '../visuals/courseVisualBank/api.js';
+import { createCourseBankConsumers } from '../visuals/courseVisualBank/consumers.js';
+import { projectVisualBankInput } from '../visuals/courseVisualBank/projectPlan.js';
 import { courseVisualBankProviders } from '../visuals/courseVisualBank/providers.js';
 import type { BankDiagnostic } from '../visuals/courseVisualBank/services.js';
 import {
@@ -202,7 +204,7 @@ const DEFAULT_WORKFLOW_POLL_INTERVAL_MS = 1_000;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 34;
+export const WORKFLOW_SET_VERSION = 35;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -281,9 +283,7 @@ export interface CreateWorkflowRuntimeCompositionOptions {
   readonly worker?: WorkflowRuntimeLifecycle;
 }
 
-export const createProductionRegistry = (
-  sceneSchema = FrozenCommonsLessonSceneSchema
-): WorkflowRegistry => {
+export const createProductionRegistry = (sceneSchema = LessonSceneSchema): WorkflowRegistry => {
   const registry = createWorkflowRegistry();
   const models = getGlobalModelConfig();
   const visual = resolveLessonVisualModelConfig(models);
@@ -337,10 +337,19 @@ export const createProductionRegistry = (
     timeoutMs: GENERATION_WORKFLOW_TIMEOUT_MS,
     visual,
   };
-  // The first profiled workflow set shipped with the built-in catalog.
-  const stackSceneSchemas = [
+  const bankSceneSchemas = [
     sceneSchema,
-    ...[FrozenCommonsLessonSceneSchema].filter(schema => !schemasMatch(schema, sceneSchema)),
+    ...[LessonSceneSchema].filter(schema => !schemasMatch(schema, sceneSchema)),
+  ];
+  // Whiteboard definitions predate generated Image Annotate provenance.
+  const whiteboardSceneSchema = sceneSchema.extend({
+    geometryStudio: FrozenCommonsLessonSceneSchema.shape.geometryStudio,
+  });
+  const stackSceneSchemas = [
+    whiteboardSceneSchema,
+    ...[FrozenCommonsLessonSceneSchema].filter(
+      schema => !schemasMatch(schema, whiteboardSceneSchema)
+    ),
   ];
   const profiledSceneSchemas = [
     ...stackSceneSchemas,
@@ -409,11 +418,41 @@ export const createProductionRegistry = (
       },
     };
   };
-  const profiledScenes = createStackSceneWorkflows(
-    sceneSchema,
-    true,
-    DirectImageLessonVisualModelConfigSchema
+  const [profiledScenes, ...frozenProfiledScenes] = stackSceneSchemas.map(schema =>
+    createStackSceneWorkflows(schema, true, DirectImageLessonVisualModelConfigSchema)
   );
+  const [hybridScenes, ...frozenHybridScenes] = bankSceneSchemas.map(schema => {
+    const contract = createSceneLessonVisualContractSchemas(
+      schema,
+      true,
+      true,
+      STACK_SCENE_MAX_STAGES_V29,
+      false,
+      true
+    );
+    return {
+      lesson: {
+        ...createLessonGenerationWorkflow(
+          lessonExecutionDefaults,
+          ProfiledLessonGenerationWorkflowConfigSchema.extend({
+            visual: DirectImageLessonVisualModelConfigSchema,
+          }),
+          createSceneLessonGenerationDurableSchemaSet(contract)
+        ),
+        compatibilityId: 'lesson-generation-v4',
+      },
+      retry: {
+        ...createLessonVisualWorkflows(
+          visualExecutionDefaults,
+          ProfiledLessonVisualWorkflowConfigSchema.extend({
+            visual: DirectImageLessonVisualModelConfigSchema,
+          }),
+          contract
+        ).retry,
+        compatibilityId: 'retry-lesson-visual-v4',
+      },
+    };
+  });
   const previousWhiteboardProfiles = stackSceneSchemas.map(schema =>
     createStackSceneWorkflows(schema, true)
   );
@@ -698,6 +737,7 @@ export const createProductionRegistry = (
   registry.register({
     current: profiledScenes.artifact,
     previous: [
+      ...frozenProfiledScenes.map(definition => definition.artifact),
       ...previousWhiteboardProfiles.map(definition => definition.artifact),
       ...previousStackProfiles.map(definition => definition.artifact),
       ...historicalProfiledScenes.map(definition => definition.artifact),
@@ -716,8 +756,11 @@ export const createProductionRegistry = (
     ],
   });
   registry.register({
-    current: profiledScenes.retry,
+    current: hybridScenes.retry,
     previous: [
+      ...frozenHybridScenes.map(definition => definition.retry),
+      ...frozenProfiledScenes.map(definition => definition.retry),
+      profiledScenes.retry,
       ...previousWhiteboardProfiles.map(definition => definition.retry),
       ...previousStackProfiles.map(definition => definition.retry),
       ...historicalProfiledScenes.map(definition => definition.retry),
@@ -794,8 +837,11 @@ export const createProductionRegistry = (
     ],
   });
   registry.register({
-    current: profiledScenes.lesson,
+    current: hybridScenes.lesson,
     previous: [
+      ...frozenHybridScenes.map(definition => definition.lesson),
+      ...frozenProfiledScenes.map(definition => definition.lesson),
+      profiledScenes.lesson,
       ...previousWhiteboardProfiles.map(definition => definition.lesson),
       ...previousStackProfiles.map(definition => definition.lesson),
       ...historicalProfiledScenes.map(definition => definition.lesson),
@@ -868,7 +914,8 @@ export const createProductionRegistry = (
     stackStageLimit?: number,
     requireWhiteboardValue = false,
     audioFirst = false,
-    wordEnds = false
+    wordEnds = false,
+    useVisualBank = false
   ) =>
     createLessonPlaybackWorkflow(
       playbackExecutionDefaults,
@@ -890,7 +937,8 @@ export const createProductionRegistry = (
       prepareStudios,
       stackStageLimit,
       requireWhiteboardValue,
-      audioFirst
+      audioFirst,
+      useVisualBank
     );
   const createStackPlayback = (schema: typeof LessonSceneSchema) => ({
     ...createTextOnlyPlayback(schema, true, true, true, true, STACK_SCENE_MAX_STAGES_V29),
@@ -912,10 +960,24 @@ export const createProductionRegistry = (
       audioFirst,
       wordEnds
     );
+  const createBankPlayback = (schema: typeof LessonSceneSchema) =>
+    createTextOnlyPlayback(
+      schema,
+      true,
+      true,
+      true,
+      true,
+      STACK_SCENE_MAX_STAGES_V29,
+      false,
+      true,
+      true,
+      true
+    );
   registry.register({
-    current: createWhiteboardPlayback(stackSceneSchemas[0], true, true),
+    current: createBankPlayback(bankSceneSchemas[0]),
     previous: [
-      ...stackSceneSchemas.slice(1).map(schema => createWhiteboardPlayback(schema, true, true)),
+      ...bankSceneSchemas.slice(1).map(createBankPlayback),
+      ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema, true, true)),
       ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema, true)),
       ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema)),
       ...stackSceneSchemas.map(createStackPlayback),
@@ -1009,6 +1071,12 @@ const createProductionWorker = (
   registry: WorkflowRegistry,
   publishTransientEvent?: WorkflowTransientEventPublisher
 ): WorkflowRuntimeLifecycle => {
+  const projectStore = getProjectStore();
+  const bankConsumers = createCourseBankConsumers(
+    createCourseVisualBankApi(registry, store),
+    store.projectAssets,
+    projectStore
+  );
   const services = {
     ...createProductionCourseInterviewServices({
       projectStore: getProjectStore(),
@@ -1022,7 +1090,8 @@ const createProductionWorker = (
     stageCrop: store.projectAssets.stage.bind(store.projectAssets),
     observe: (event: BankDiagnostic) => console.info('[course-visual-bank]', event),
     ...createProductionLessonGenerationServices(store),
-    ...createProductionLessonPlaybackServices(store.projectAssets),
+    ...createProductionLessonPlaybackServices(store.projectAssets, projectStore, bankConsumers),
+    ...bankConsumers,
     queueVisualPreparation: createLessonPlaybackVisualStarter({
       registry,
       store,
@@ -1110,6 +1179,9 @@ export const createWorkflowRuntimeComposition = (
     (productionStore
       ? createProductionWorker(productionStore, registry, publishTransientEvent)
       : undefined);
+  const courseVisualBank = productionStore
+    ? createCourseVisualBankApi(registry, productionStore)
+    : undefined;
   const lessonVisualRetryStarter =
     options.lessonVisualRetryStarter ??
     (productionStore
@@ -1141,9 +1213,7 @@ export const createWorkflowRuntimeComposition = (
             runStore: productionStore,
           })
         : unavailableArtifactDraftApi),
-    ...(productionStore
-      ? { courseVisualBank: createCourseVisualBankApi(registry, productionStore) }
-      : {}),
+    ...(courseVisualBank ? { courseVisualBank } : {}),
     courseGenerationApi:
       options.courseGenerationApi ??
       (productionStore
@@ -1178,6 +1248,18 @@ export const createWorkflowRuntimeComposition = (
       (productionStore
         ? createLessonGenerationApi({
             createSectionId: () => randomUUID(),
+            startCourseVisualBank: async (project, userId, profileId) => {
+              const input = projectVisualBankInput(project, userId);
+              if (!input.lessons.length) return;
+              const started = await courseVisualBank?.start(input, profileId);
+              if (started)
+                console.info('[course-visual-bank] Lesson opened', {
+                  courseId: input.courseId,
+                  planRevision: input.planRevision,
+                  runId: started.run.id,
+                  created: started.created,
+                });
+            },
             projectReader: getProjectStore(),
             runReader: productionStore,
             starter: createLessonGenerationStarter({

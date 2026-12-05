@@ -27,17 +27,25 @@ import {
 } from '../../services/lessonPlayback/prepareLessonPlaybackBlock.js';
 import { readLessonSpeechProvenance } from '../../services/speech/lessonSpeechSource.js';
 import { ttsClient } from '../../services/speech/ttsClient.js';
+import { resolveLessonVisualModelConfig } from '../../services/visuals/lessonVisualModelConfig.js';
 import type {
   WorkflowSubstageDiagnostics,
   WorkflowSubstageName,
 } from '../diagnostics/workflowSubstageDiagnostics.js';
 import { failPermanently } from '../runtime/retryPolicy.js';
 import { resolveLiveWorkflowModels } from '../shared/profiledWorkflowModels.js';
+import {
+  type AnnotateBankPanel,
+  approvedBankPanels,
+  hasLunaDrop,
+  type ReadLessonBank,
+} from '../visuals/courseVisualBank/consumers.js';
 import { isPlaybackBlockReady, isPlaybackVisualReady } from './lessonPlaybackApi.js';
 import { createLessonPlaybackPersistence } from './lessonPlaybackPersistence.js';
 import { lessonPlaybackTargetKeys } from './lessonPlaybackTargets.js';
 import type {
   LessonPlaybackInput,
+  LessonPlaybackResult,
   LessonPlaybackServices,
   PlaybackPreparationPhase,
 } from './lessonPlaybackWorkflow.js';
@@ -57,13 +65,14 @@ function canReusePreparation(
 
 async function queueVisualFollowup(
   { config, execution, input, services }: PlaybackStepContext,
-  source: PlaybackVisualSource
+  source: PlaybackVisualSource,
+  hasBankDecision = false
 ) {
   const voice = ttsClient.resolveVoice(input.model, input.voice);
   const canStartAutomaticVisual = source.block.audio.some(
     audio => audio.model === input.model && audio.voice === voice
   );
-  if (canStartAutomaticVisual && !usesAttachedPlaybackVisual(source)) {
+  if (canStartAutomaticVisual && (hasBankDecision || !usesAttachedPlaybackVisual(source))) {
     if (!services.queueVisualPreparation)
       throw new Error('Playback visual preparation requires a workflow starter.');
     await services.queueVisualPreparation(input, config, execution.runId);
@@ -103,7 +112,8 @@ async function resolveRecordingAsset(
 function newPlaybackImageAssetIds(
   block: LessonPlaybackBlock,
   prepared: LessonPlaybackBlock['prepared'],
-  generatedVisuals: readonly ProjectLessonVisual[]
+  generatedVisuals: readonly ProjectLessonVisual[],
+  bankAssetIds: readonly string[]
 ): string[] {
   const sourceScenes = [
     ...block.visuals.flatMap(visual => (visual.kind === 'scene' ? [visual.scene] : [])),
@@ -111,7 +121,10 @@ function newPlaybackImageAssetIds(
       visual.render.kind === 'scene' ? [visual.render.scene] : []
     ),
   ];
-  const saved = new Set(playbackSceneImageAssets(block.prepared).map(asset => asset.id));
+  const saved = new Set([
+    ...bankAssetIds,
+    ...playbackSceneImageAssets(block.prepared).map(asset => asset.id),
+  ]);
   for (const scene of sourceScenes) {
     const asset = lessonSceneImageAsset(scene);
     if (asset) saved.add(asset.id);
@@ -161,9 +174,144 @@ function playbackStageDiagnostics({
   };
 }
 
+async function readPlaybackTarget(
+  projectStore: Pick<ProjectStore, 'loadProjectWithRevision'>,
+  { input, signal }: PlaybackStepContext,
+  diagnostics: ReturnType<typeof playbackStageDiagnostics>
+) {
+  const project = await diagnostics.run('load-project', () =>
+    projectStore.loadProjectWithRevision(input.userId, input.projectId)
+  );
+  const section = project && findProjectLessonSection(project.snapshot, input.sectionId);
+  const playback = section && readLessonPlayback(section);
+  const block = playback?.blocks.find(candidate => candidate.id === input.blockId);
+  if (
+    !section ||
+    !block ||
+    project?.incarnationId !== input.incarnationId ||
+    playback?.lessonKey !== input.lessonKey
+  ) {
+    throw failPermanently({
+      code: 'lesson_playback_stale',
+      message: 'The lesson changed before playback preparation.',
+    });
+  }
+  signal.throwIfAborted();
+  const lesson = {
+    title: typeof section.title === 'string' ? section.title : '',
+    description: typeof section.description === 'string' ? section.description : '',
+    generatedVisuals: lessonPlaybackVisuals(section),
+    sources: lessonPlaybackContent(section),
+  };
+  return { project, section, block, lesson };
+}
+
+async function readPlaybackBankState(options: {
+  bank?: { readLessonBank: ReadLessonBank };
+  block: LessonPlaybackBlock;
+  input: LessonPlaybackInput;
+  phase?: PlaybackPreparationPhase;
+  project: Parameters<ReadLessonBank>[1];
+  sourceImage: boolean;
+}) {
+  const { bank, sourceImage, input, phase, project, block } = options;
+  const inspectBank = bank && !sourceImage && (phase === 'visual' || phase === 'visual-followup');
+  const bankEntries = inspectBank ? await bank.readLessonBank(input, project) : [];
+  const bankPanels = approvedBankPanels(bankEntries);
+  const bankPanelDropped = hasLunaDrop(bankEntries);
+  const bankAssetIds = bankPanels.map(entry => entry.approved.asset.id);
+  const storedPanel = playbackSceneImageAssets(block.prepared).some(asset =>
+    bankAssetIds.includes(asset.id)
+  );
+  const refreshBankVisual = !storedPanel && (bankPanels.length > 0 || bankPanelDropped);
+  return { sourceImage, bankPanels, bankPanelDropped, bankAssetIds, refreshBankVisual };
+}
+
+function resolvePlaybackBankPanel(
+  bank: { annotateBankPanel: AnnotateBankPanel },
+  panels: ReturnType<typeof approvedBankPanels>,
+  target: {
+    input: LessonPlaybackInput;
+    blockId: string;
+    title: string;
+    models: Awaited<ReturnType<typeof resolveLiveWorkflowModels>>;
+    signal: AbortSignal;
+    runId: string;
+  }
+) {
+  return async (narration: string) => {
+    for (const entry of panels) {
+      const result = await bank.annotateBankPanel({
+        entry,
+        narration,
+        target: target.input,
+        visualTarget: target.title,
+        provider: resolveLessonVisualModelConfig(target.models).artifact.provider,
+        signal: target.signal,
+      });
+      if (!result.scene) continue;
+      console.info('[course-visual-bank] Playback reused panel', {
+        runId: target.runId,
+        projectId: target.input.projectId,
+        sectionId: target.input.sectionId,
+        blockId: target.blockId,
+        assetId: entry.approved.asset.id,
+      });
+      return result.scene;
+    }
+    return undefined;
+  };
+}
+
+async function prepareVisualOnly(
+  target: LessonPlaybackInput,
+  request: Parameters<typeof prepareLessonPlaybackVisuals>[0],
+  options: {
+    preserveSourceImage: boolean;
+    preserveSavedAudio: boolean;
+    bankAssetIds: string[];
+    visualReady: (block: LessonPlaybackBlock) => boolean;
+    nodeInstanceId: string;
+  }
+): Promise<LessonPlaybackResult> {
+  const { block, lesson } = request;
+  const prepared = await prepareLessonPlaybackVisuals(
+    {
+      ...request,
+      block: options.preserveSourceImage
+        ? resolvePlaybackNarration(block)
+        : visualPreparationSource(request, options.preserveSavedAudio),
+    },
+    true
+  );
+  const usesSource = options.preserveSourceImage && usesAttachedPlaybackVisual(request);
+  if (!options.visualReady({ ...block, prepared }) && !usesSource) {
+    throw failPermanently({
+      code: 'lesson_playback_scene_invalid',
+      message: 'No usable passage visual was prepared.',
+    });
+  }
+  const imageAssetIds = newPlaybackImageAssetIds(
+    block,
+    prepared,
+    lesson.generatedVisuals ?? [],
+    options.bankAssetIds
+  );
+  const reusesBank = playbackSceneImageAssets(prepared).some(asset =>
+    options.bankAssetIds.includes(asset.id)
+  );
+  return {
+    target,
+    ...((request.bankPanelDropped || reusesBank) && { replaceBankVisual: true as const }),
+    ...(imageAssetIds.length && { assetOwner: options.nodeInstanceId, imageAssetIds }),
+    block: LessonPlaybackBlockSchema.parse({ ...block, prepared }),
+  };
+}
+
 export const createProductionLessonPlaybackServices = (
   assets: ProjectAssetWriter,
-  projectStore: Pick<ProjectStore, 'loadProjectWithRevision'> = getProjectStore()
+  projectStore: Pick<ProjectStore, 'loadProjectWithRevision'> = getProjectStore(),
+  bank?: { readLessonBank: ReadLessonBank; annotateBankPanel: AnnotateBankPanel }
 ): LessonPlaybackServices => ({
   persistPlayback: createLessonPlaybackPersistence({ assets }),
   preparePlayback: async (
@@ -184,35 +332,17 @@ export const createProductionLessonPlaybackServices = (
     prepareStudios = false,
     stackStageLimit,
     requireWhiteboardValue = false,
-    phase
+    phase,
+    useVisualBank = false
   ) => {
     const { config, input, signal, execution, idempotencyKey, providerEffect } = context;
     const diagnostics = playbackStageDiagnostics(context);
     diagnostics.observePlayback?.({});
-    const project = await diagnostics.run('load-project', () =>
-      projectStore.loadProjectWithRevision(input.userId, input.projectId)
+    const { project, section, block, lesson } = await readPlaybackTarget(
+      projectStore,
+      context,
+      diagnostics
     );
-    const section = project && findProjectLessonSection(project.snapshot, input.sectionId);
-    const playback = section && readLessonPlayback(section);
-    const block = playback?.blocks.find(candidate => candidate.id === input.blockId);
-    if (
-      !section ||
-      !block ||
-      project?.incarnationId !== input.incarnationId ||
-      playback?.lessonKey !== input.lessonKey
-    ) {
-      throw failPermanently({
-        code: 'lesson_playback_stale',
-        message: 'The lesson changed before playback preparation.',
-      });
-    }
-    signal.throwIfAborted();
-    const lesson = {
-      title: typeof section.title === 'string' ? section.title : '',
-      description: typeof section.description === 'string' ? section.description : '',
-      generatedVisuals: lessonPlaybackVisuals(section),
-      sources: lessonPlaybackContent(section),
-    };
     if (phase !== 'audio')
       validatePlaybackSceneTypes({
         block,
@@ -230,10 +360,27 @@ export const createProductionLessonPlaybackServices = (
       (!supportsTextOnlyVisuals &&
         Boolean(candidate.prepared && getPlaybackFormulaMarkdown(candidate, lesson.sources)) &&
         hasPreparedVisualSections(candidate, visualSources));
-    if (canReusePreparation(input, block, visualReady, phase)) {
+    const { sourceImage, bankPanels, bankPanelDropped, bankAssetIds, refreshBankVisual } =
+      await readPlaybackBankState({
+        bank: useVisualBank ? bank : undefined,
+        block,
+        input,
+        phase,
+        project: project.snapshot,
+        sourceImage: Array.isArray(section.imageRefs) && section.imageRefs.length > 0,
+      });
+    if (!refreshBankVisual && canReusePreparation(input, block, visualReady, phase)) {
       return { target: input, block: LessonPlaybackBlockSchema.parse(block) };
     }
-    if (phase === 'visual-followup') return queueVisualFollowup(context, { block, lesson });
+    if (phase === 'visual-followup')
+      return queueVisualFollowup(
+        context,
+        {
+          block,
+          lesson,
+        },
+        refreshBankVisual
+      );
     if (!providerEffect) throw new Error('Playback preparation requires durable provider results.');
     const models = await resolveLiveWorkflowModels(config.liveModels);
     diagnostics.observePlayback?.({
@@ -270,6 +417,19 @@ export const createProductionLessonPlaybackServices = (
       useClosedLoopSelection,
       stackStageLimit,
       requireWhiteboardValue,
+      simpleDiagramsOnly: useVisualBank,
+      bankPanelDropped,
+      resolveBankScene:
+        bank && bankPanels.length
+          ? resolvePlaybackBankPanel(bank, bankPanels, {
+              input,
+              blockId: block.id,
+              title: lesson.title,
+              models,
+              signal,
+              runId: execution.runId,
+            })
+          : undefined,
       allowedSceneTypes,
       ...(prepareStudios && {
         studioLanguage: readProjectLanguage(project.snapshot),
@@ -307,34 +467,23 @@ export const createProductionLessonPlaybackServices = (
       signal,
     };
     if (input.visualOnly) {
-      return diagnostics.run('playback-visuals', async () => {
-        const prepared = await prepareLessonPlaybackVisuals(
-          {
-            ...preparationInput,
-            block: visualPreparationSource(preparationInput, phase === 'visual'),
-          },
-          true
-        );
-        if (!visualReady({ ...block, prepared })) {
-          throw failPermanently({
-            code: 'lesson_playback_scene_invalid',
-            message: 'No usable passage visual was prepared.',
-          });
-        }
-        const imageAssetIds = newPlaybackImageAssetIds(block, prepared, lesson.generatedVisuals);
-        return {
-          target: input,
-          ...(imageAssetIds.length && { assetOwner: execution.nodeInstanceId, imageAssetIds }),
-          block: LessonPlaybackBlockSchema.parse({ ...block, prepared }),
-        };
-      });
+      return diagnostics.run('playback-visuals', () =>
+        prepareVisualOnly(input, preparationInput, {
+          preserveSourceImage: sourceImage && useVisualBank,
+          preserveSavedAudio: phase === 'visual',
+          bankAssetIds,
+          visualReady,
+          nodeInstanceId: execution.nodeInstanceId,
+        })
+      );
     }
     const prepared = await prepareRecording(preparationInput, phase === 'audio');
     const audio = await resolveRecordingAsset(prepared.audio, stageAudio);
     const imageAssetIds = newPlaybackImageAssetIds(
       block,
       prepared.prepared,
-      lesson.generatedVisuals
+      lesson.generatedVisuals,
+      bankAssetIds
     );
     return {
       target: input,

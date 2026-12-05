@@ -791,12 +791,25 @@ function PlaybackPassage({
     if (projected.length)
       return projected.map(visual => {
         if (!scene) return visual;
+        const stored =
+          visual.kind === 'generated-visual'
+            ? availableGeneratedVisuals[visual.visualId]
+            : undefined;
+        const annotated =
+          scene.type === 'geometry' && scene.geometryStudio?.id === 'image-annotate'
+            ? scene.geometryStudio.asset
+            : undefined;
+        const sharesImage =
+          stored &&
+          'render' in stored &&
+          stored.render.kind === 'image' &&
+          stored.render.asset.id === annotated?.id;
         const existingScene =
           visual.kind === 'scene' ||
           (visual.kind === 'generated-visual' &&
             availableGeneratedVisuals[visual.visualId] &&
             getStoredLessonVisualScene(availableGeneratedVisuals[visual.visualId]));
-        return existingScene ? { kind: 'scene' as const, scene } : visual;
+        return existingScene || sharesImage ? { kind: 'scene' as const, scene } : visual;
       });
     if (formulaFallback && !visualBlock.prepared?.scene) return [formulaFallback];
     if (scene) return [{ kind: 'scene' as const, scene }];

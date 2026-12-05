@@ -6,6 +6,7 @@ import type {
 
 import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
 import type { ProjectSnapshot } from '../../projects/persistence/types.js';
+import { toWorkflowErrorDiagnostic } from '../diagnostics/workflowErrorDiagnostics.js';
 import { WorkflowRunNotFoundError } from '../diagnostics/workflowErrors.js';
 import type { WorkflowNodeRunState, WorkflowRunState } from '../persistence/workflowReadModel.js';
 import { WorkflowRuntimeUnavailableError } from '../runtime/workflowRuntimeApi.js';
@@ -63,6 +64,11 @@ interface LessonGenerationRunReader {
 }
 
 interface LessonGenerationApiDependencies {
+  readonly startCourseVisualBank?: (
+    project: ProjectSnapshot,
+    userId: string,
+    modelProfileId?: string
+  ) => Promise<unknown>;
   readonly createSectionId: () => string;
   readonly projectReader: LessonGenerationProjectReader;
   readonly runReader: LessonGenerationRunReader;
@@ -70,6 +76,12 @@ interface LessonGenerationApiDependencies {
 }
 
 export interface LessonGenerationApi {
+  openLesson?(
+    input: Pick<
+      ExistingLessonGenerationStartRequest,
+      'projectId' | 'sectionId' | 'userId' | 'modelProfileId'
+    >
+  ): Promise<void>;
   get(input: { runId: string; userId: string }): Promise<LessonWorkflowSnapshot | null>;
   getByRequestKey(input: {
     requestKey: string;
@@ -222,7 +234,32 @@ export const createLessonGenerationApi = (
     };
   };
 
+  const openLesson = async ({
+    projectId,
+    sectionId,
+    userId,
+    modelProfileId,
+  }: Pick<
+    ExistingLessonGenerationStartRequest,
+    'projectId' | 'sectionId' | 'userId' | 'modelProfileId'
+  >) => {
+    const project = await dependencies.projectReader.loadProject(userId, projectId);
+    if (!project || !findProjectLessonSection(project, sectionId)) {
+      throw new LessonGenerationTargetNotFoundError();
+    }
+    void dependencies
+      .startCourseVisualBank?.(project, userId, modelProfileId ?? undefined)
+      .catch(error =>
+        console.warn('[course-visual-bank] Enqueue failed', {
+          projectId,
+          sectionId,
+          cause: toWorkflowErrorDiagnostic(error, { includeContent: false }),
+        })
+      );
+  };
+
   return {
+    openLesson,
     async get(input) {
       const state = await dependencies.runReader.getRunState(input);
       const run = state ? await dependencies.runReader.getRun(input) : null;
@@ -243,10 +280,7 @@ export const createLessonGenerationApi = (
     },
 
     async start(input) {
-      const project = await dependencies.projectReader.loadProject(input.userId, input.projectId);
-      if (!project || !findProjectLessonSection(project, input.sectionId)) {
-        throw new LessonGenerationTargetNotFoundError();
-      }
+      await openLesson(input);
       return startValidated({ ...input, kind: 'existing' });
     },
 

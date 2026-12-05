@@ -79,6 +79,9 @@ interface PrepareLessonPlaybackBlockInput {
   readonly useClosedLoopSelection?: boolean;
   readonly stackStageLimit?: number;
   readonly requireWhiteboardValue?: boolean;
+  readonly simpleDiagramsOnly?: boolean;
+  readonly bankPanelDropped?: boolean;
+  readonly resolveBankScene?: (narration: string) => Promise<LessonScene | undefined>;
   readonly allowedSceneTypes?: readonly LessonSceneType[];
   readonly providerEffect?: WorkflowProviderEffectExecutor;
   readonly ttsModel?: string;
@@ -267,6 +270,7 @@ const generateNarratedScene = async (
       useClosedLoopSelection: input.useClosedLoopSelection,
       stackStageLimit: input.stackStageLimit,
       requireWhiteboardValue: input.requireWhiteboardValue,
+      simpleDiagramsOnly: input.simpleDiagramsOnly,
       config: resolveLessonVisualModelConfig(config),
       ...(config.liveModelTargets || config.modelProfile ? { models: config } : {}),
       lessonMarkdown,
@@ -308,6 +312,9 @@ const prepareScene = async (
   onValidatedScene?: (scene: LessonScene) => void
 ): Promise<{ scene?: LessonScene; textOnly?: true }> => {
   const { block } = input;
+  const bankScene = await input.resolveBankScene?.(block.speech);
+  if (bankScene) return { scene: bankScene };
+  if (input.bankPanelDropped) return { textOnly: true };
   const formulas = getPlaybackFormulaMarkdown(block, input.lesson.sources);
   const scenes = existingScenes(input);
   if (!formulas && (scenes.length || hasNonSceneSourceVisual(input))) {
@@ -526,6 +533,17 @@ const sectionSceneRequest = (
   return { speech, listType, types, listRule } as const;
 };
 
+const prepareSectionVisual = async (
+  input: PrepareLessonPlaybackBlockInput,
+  section: PlaybackVisualSection
+): Promise<{ scene?: LessonScene }> => {
+  if (section.items) return generateSectionScene(input, section);
+  const speech = input.block.speech.slice(section.range.start, section.range.end);
+  const scene = await input.resolveBankScene?.(speech);
+  if (scene) return { scene };
+  return input.bankPanelDropped ? {} : generateSectionScene(input, section);
+};
+
 const generateSectionScene = async (
   input: PrepareLessonPlaybackBlockInput,
   section: PlaybackVisualSection
@@ -550,6 +568,7 @@ const generateSectionScene = async (
       useClosedLoopSelection: input.useClosedLoopSelection,
       stackStageLimit: input.stackStageLimit,
       requireWhiteboardValue: input.requireWhiteboardValue,
+      simpleDiagramsOnly: input.simpleDiagramsOnly,
       lessonMarkdown: speech,
       narration: speech,
       ...playbackStudioContext(input, speech),
@@ -602,9 +621,9 @@ export const prepareLessonPlaybackVisuals = async (
       ? await input.providerEffect.run({
           key: `visual-section:${index}`,
           outputSchema: z.object({ scene: LessonSceneSchema.optional() }),
-          operation: () => generateSectionScene(input, section),
+          operation: () => prepareSectionVisual(input, section),
         })
-      : await generateSectionScene(input, section);
+      : await prepareSectionVisual(input, section);
     if (!result.scene) {
       if (section.items || input.supportsTextOnlyVisuals === false)
         throw new Error('A required visual section has no scene.');

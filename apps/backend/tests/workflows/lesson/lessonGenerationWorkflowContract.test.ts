@@ -229,6 +229,34 @@ describe('lesson generation workflow contract', () => {
     expect(durable).toEqual(result);
   });
 
+  test('retains the illustration credit when reattaching to a completed lesson', () => {
+    const render = {
+      kind: 'image',
+      asset: { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 64, mediaType: 'image/webp' },
+      provenance: {
+        kind: 'generated',
+        provider: 'openai',
+        model: 'sunburst',
+        credit: 'AI illustration',
+      },
+    };
+    const completed = {
+      kind: 'already-completed',
+      result: {
+        ...result,
+        generatedVisuals: [
+          {
+            id: 'panel',
+            slotId: 'diagram',
+            createdAt: result.generatedVisuals[0]?.createdAt ?? '2026-01-01T00:00:00.000Z',
+            render,
+          },
+        ],
+      },
+    };
+    expect(LessonGenerationPreparationOutcomeSchema.parse(completed)).toEqual(completed);
+  });
+
   test('compacts generation-only context before persisting the reviewed checkpoint', () => {
     expect(reviewedState).not.toHaveProperty('originalSources');
     expect(reviewedState).not.toHaveProperty('youtubePlanning');

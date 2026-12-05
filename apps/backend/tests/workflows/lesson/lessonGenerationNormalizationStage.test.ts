@@ -77,6 +77,32 @@ const lesson = LessonAidsStateSchema.parse({
 });
 
 describe('durable lesson normalization', () => {
+  test('delivers the reviewed passage without a retry slot for a Luna rejection', async () => {
+    const normalize = createLessonNormalizationStage({ now: () => '2026-07-29T22:00:00.000Z' });
+    const output = await normalize({
+      attemptNumber: 1,
+      config,
+      execution: { nodeInstanceId: 'normalize', runId: 'run-1' },
+      idempotencyKey: 'normalize-luna-dropped',
+      retryFeedback: '',
+      signal: new AbortController().signal,
+      input: {
+        lesson,
+        stage: 'visual-results',
+        visualResults: [
+          {
+            slotId: 'failed',
+            status: 'failed',
+            failure: { kind: 'permanent', code: 'lesson_visual_bank_dropped', message: 'Rejected' },
+          },
+        ],
+      },
+    });
+    expect(output.content).toContain('Altra spiegazione.');
+    expect(output.contentBlocks).not.toContainEqual(expect.objectContaining({ slotId: 'failed' }));
+    expect(output.warnings).not.toContainEqual(expect.objectContaining({ subjectId: 'failed' }));
+  });
+
   test('preserves the model placement of a selected durable PDF image', async () => {
     const pdfImageLesson = LessonAidsStateSchema.parse({
       ...lesson,

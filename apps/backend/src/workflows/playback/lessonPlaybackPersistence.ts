@@ -85,14 +85,19 @@ export const buildLessonPlaybackCommitPatch = (
               (preparedVisual.scene && !isRetiredLessonScene(preparedVisual.scene)));
           if (
             hasIncomingVisual &&
-            (!saved.prepared?.scene || isRetiredLessonScene(saved.prepared.scene) || needsSections)
+            (result.replaceBankVisual ||
+              !saved.prepared?.scene ||
+              isRetiredLessonScene(saved.prepared.scene) ||
+              needsSections)
           ) {
             prepared = {
               ...(saved.prepared ?? preparedVisual),
               scene: preparedVisual.scene,
               motion: preparedVisual.motion,
               textOnlyRanges: preparedVisual.textOnlyRanges,
-              ...(preparedVisual.sections ? { sections: preparedVisual.sections } : {}),
+              ...(result.replaceBankVisual || preparedVisual.sections
+                ? { sections: preparedVisual.sections }
+                : {}),
             };
           }
           return {

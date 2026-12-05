@@ -160,6 +160,7 @@ type DiagramRequest = {
   config: GlobalModelConfig;
   signal: AbortSignal;
   requireWhiteboardValue?: boolean;
+  simpleDiagramsOnly?: boolean;
   allowTextFallback?: boolean;
   tryImage: () => Promise<LessonScene | undefined>;
   target?: { concept: string; pedagogicalGoal: string; factualRequirements: string[] };
@@ -897,6 +898,25 @@ function declineDiagram(
   return { route, decisionId: input.decisionId, reason };
 }
 
+function diagramExtractionContract(input: DiagramRequest) {
+  if (input.simpleDiagramsOnly) {
+    return {
+      schema: z.discriminatedUnion('route', [
+        proposal.options[0].extend({ spec: compactBoard }),
+        valueProposal.options[1],
+      ]),
+      system: `Use a whiteboard only for a simple structured relation with up to four entities and three relations. Return unsupported for conceptual illustrations and geometric drawings. ${extractionDetails}`,
+    };
+  }
+  if (input.requireWhiteboardValue) {
+    return { schema: valueProposal, system: `${visualValueGuide} ${extractionDetails}` };
+  }
+  return {
+    schema: proposal,
+    system: `Draw one real relation that helps explain the central teaching point in the passage. For whiteboard give two to four short entity labels and one to three relations among them; ${extractionDetails}`,
+  };
+}
+
 async function extractLessonDiagram(
   input: DiagramRequest,
   facts: DiagramFacts,
@@ -904,10 +924,7 @@ async function extractLessonDiagram(
 ) {
   let feedback: Feedback | undefined;
   let previous: ProposedScene | undefined;
-  const schema = input.requireWhiteboardValue ? valueProposal : proposal;
-  const system = input.requireWhiteboardValue
-    ? `${visualValueGuide} ${extractionDetails}`
-    : `Draw one real relation that helps explain the central teaching point in the passage. For whiteboard give two to four short entity labels and one to three relations among them; ${extractionDetails}`;
+  const { schema, system } = diagramExtractionContract(input);
   for (const request of ['lesson_whiteboard_extraction', 'lesson_whiteboard_repair']) {
     const result = await requestOutput(
       input,

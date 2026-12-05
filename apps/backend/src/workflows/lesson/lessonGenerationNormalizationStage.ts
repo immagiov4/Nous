@@ -37,8 +37,15 @@ export const createLessonNormalizationStage =
     const completedVisuals = visualResults.flatMap(result =>
       result.status === 'completed' ? [result] : []
     );
+    const rejectedSlots = new Set(
+      visualResults.flatMap(result =>
+        result.status === 'failed' && result.failure.code === 'lesson_visual_bank_dropped'
+          ? [result.slotId]
+          : []
+      )
+    );
     const visualWarnings = visualResults.flatMap(result =>
-      result.status === 'failed'
+      result.status === 'failed' && !rejectedSlots.has(result.slotId)
         ? [
             {
               code: 'lesson_visual_generation_incomplete' as const,
@@ -54,7 +61,12 @@ export const createLessonNormalizationStage =
     const generatedAt = now();
     const normalized = normalizeLessonStructure({
       availableImages: candidateImages,
-      draft: lesson.draft,
+      draft: {
+        ...lesson.draft,
+        contentBlocks: lesson.draft.contentBlocks.filter(
+          block => block.type !== 'generated-visual' || !rejectedSlots.has(block.slotId)
+        ),
+      },
       generatedAt,
       sectionDescription: lesson.lessonInputData.description,
       sectionTitle: lesson.lessonInputData.sectionTitle,

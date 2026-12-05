@@ -1,3 +1,4 @@
+import { ImageProvenanceSchema } from '@shared/lesson/imageProvenance';
 import {
   LEGACY_LESSON_VISUAL_TYPES,
   LESSON_VISUAL_TYPES,
@@ -236,6 +237,7 @@ const createLessonVisualContractSchemas = ({
   useClosedLoopSelection = false,
   stackStageLimit,
   requireWhiteboardValue = false,
+  useVisualBank = false,
 }: {
   includeScene: boolean;
   visualTypes: readonly [string, ...string[]];
@@ -244,6 +246,7 @@ const createLessonVisualContractSchemas = ({
   useClosedLoopSelection?: boolean;
   stackStageLimit?: number;
   requireWhiteboardValue?: boolean;
+  useVisualBank?: boolean;
 }) => {
   const LessonVisualPlanSchema = z.object({
     altText: z.string(),
@@ -287,8 +290,11 @@ const createLessonVisualContractSchemas = ({
     ),
   });
 
+  const RasterVisualSchema = z.object({ asset: ProjectAssetRefSchema, kind: z.literal('image') });
   const legacyProjectVisualMembers = [
-    z.object({ asset: ProjectAssetRefSchema, kind: z.literal('image') }),
+    useVisualBank
+      ? RasterVisualSchema.extend({ provenance: ImageProvenanceSchema.optional() })
+      : RasterVisualSchema,
     z.object({
       code: LessonIdentifierSchema,
       embeddedAssets: z.array(ProjectAssetRefSchema),
@@ -387,6 +393,7 @@ const createLessonVisualContractSchemas = ({
     useClosedLoopSelection,
     stackStageLimit,
     requireWhiteboardValue,
+    useVisualBank,
     supportsScenes: includeScene,
   };
 };
@@ -452,7 +459,8 @@ export const createSceneLessonVisualContractSchemas = (
   useOrderedSceneSelection = false,
   useClosedLoopSelection = false,
   stackStageLimit?: number,
-  requireWhiteboardValue = false
+  requireWhiteboardValue = false,
+  useVisualBank = false
 ) =>
   createLessonVisualContractSchemas({
     includeScene: true,
@@ -462,11 +470,15 @@ export const createSceneLessonVisualContractSchemas = (
     useClosedLoopSelection,
     stackStageLimit,
     requireWhiteboardValue,
+    useVisualBank,
   });
 
 export const CurrentLessonVisualContractSchemas = createSceneLessonVisualContractSchemas(
   LessonSceneSchema,
   true,
+  true,
+  undefined,
+  false,
   true
 );
 

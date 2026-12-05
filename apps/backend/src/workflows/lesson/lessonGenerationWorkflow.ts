@@ -267,7 +267,8 @@ const structuredPlaybackVisualId = (slotId: string) => `{${slotId}}`;
 const visualInputs = (
   state: LessonAidsState,
   supportsStudios: boolean,
-  enginePlansBeats: boolean
+  enginePlansBeats: boolean,
+  useVisualBank: boolean
 ) => {
   const markdown = lessonMarkdown(state);
   const narrationBySlot = new Map<string, string>();
@@ -279,7 +280,8 @@ const visualInputs = (
     );
     for (const block of segmentLessonPlayback(sources)) {
       const { speech, visuals } = block;
-      if (enginePlansBeats && playbackVisualSections(block, sources).length) continue;
+      if (!useVisualBank && enginePlansBeats && playbackVisualSections(block, sources).length)
+        continue;
       for (const visual of visuals) {
         if (visual.kind === 'generated-visual') narrationBySlot.set(visual.visualId, speech);
       }
@@ -294,6 +296,12 @@ const visualInputs = (
     const studioNarration = narrationBySlot.get(structuredPlaybackVisualId(plan.slotId));
     return {
       contextFingerprint,
+      ...(useVisualBank
+        ? {
+            hasSourceImage: state.draft.imageRefs.length > 0,
+            studioLanguage: state.lessonInputData.language,
+          }
+        : {}),
       lessonMarkdown: markdown.slice(0, MAX_VISUAL_LESSON_CHARS),
       plan,
       projectId: state.request.projectId,
@@ -809,7 +817,7 @@ const createLessonGenerationWorkflowDefinition = <
       lesson: parentInput,
       stage: 'visual-results',
       visualResults: results.map(result =>
-        result.status === 'completed'
+        result.status === 'completed' && result.output.visual
           ? {
               assetOwners: result.output.assetOwners,
               slotId: result.input.plan.slotId,
@@ -817,7 +825,14 @@ const createLessonGenerationWorkflowDefinition = <
               visual: result.output.visual,
             }
           : {
-              failure: result.failure,
+              failure:
+                result.status === 'failed'
+                  ? result.failure
+                  : {
+                      kind: 'permanent',
+                      code: 'lesson_visual_bank_text_fallback',
+                      message: 'This passage does not need an additional illustration.',
+                    },
               slotId: result.input.plan.slotId,
               status: 'failed',
             }
@@ -829,7 +844,8 @@ const createLessonGenerationWorkflowDefinition = <
       visualInputs(
         state,
         durableSchemas.visualContract.supportsStudioGeneration,
-        durableSchemas.visualContract.enginePlansStudioBeats
+        durableSchemas.visualContract.enginePlansStudioBeats,
+        durableSchemas.visualContract.useVisualBank
       ),
     itemSchema: visualWorkflow.inputSchema,
     keyBy: input => input.plan.slotId,

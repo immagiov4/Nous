@@ -1,5 +1,6 @@
 import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
 import type { ProjectSnapshot } from '../../projects/persistence/types.js';
+import { readProjectLanguage } from '../../services/lesson-generation/lessonGenerationSources.js';
 import type { LessonVisualModelConfig } from '../../services/visuals/lessonVisualModelConfig.js';
 import { isRecord } from '../../utils/validation.js';
 import type { WorkflowTransientEventPublisher } from '../diagnostics/workflowObservability.js';
@@ -100,6 +101,9 @@ const buildWorkflowInput = (snapshot: ProjectSnapshot, input: LessonVisualRetryS
       sectionTitle: section.title,
     }),
     lessonMarkdown: section.content,
+    retrySlotIndex: section.contentBlocks.indexOf(retryBlocks[0]),
+    hasSourceImage: Array.isArray(section.imageRefs) && section.imageRefs.length > 0,
+    studioLanguage: readProjectLanguage(snapshot),
     plan: retryBlocks[0]?.retryPlan,
     projectId: input.projectId,
     sectionDescription: section.description,
@@ -163,9 +167,16 @@ export const createLessonVisualRetryStarter = (
       aiProviderOverrides: input.aiProviderOverrides,
       ...(input.modelProfileId === undefined ? {} : { modelProfileId: input.modelProfileId }),
     });
+    const {
+      retrySlotIndex: _index,
+      hasSourceImage: _source,
+      studioLanguage: _language,
+      ...identity
+    } = workflowInput;
     return startWorkflowRun({
       configOverride: { visual, ...(visual.liveModels ? { liveModels: visual.liveModels } : {}) },
       dedupeKey: retryDedupeKey(input),
+      idempotencyInput: identity,
       input: workflowInput,
       projectId: input.projectId,
       publishTransientEvent: dependencies.publishTransientEvent,

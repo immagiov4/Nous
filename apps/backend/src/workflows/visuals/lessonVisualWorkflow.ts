@@ -60,6 +60,12 @@ import type {
   WorkflowExecutionDefaults,
   WorkflowStepExecutionIdentity,
 } from '../shared/types.js';
+import {
+  type AnnotateBankPanel,
+  approvedBankPanels,
+  hasLunaDrop,
+  type ReadLessonBank,
+} from './courseVisualBank/consumers.js';
 
 type DurableProjectVisual = z.infer<typeof ProjectVisualSchema>;
 
@@ -73,6 +79,12 @@ export const createLessonVisualWorkflowSchemas = (
     lessonMarkdown: z.string().min(1),
     ...(visualContract.supportsStudioGeneration
       ? { studioNarration: z.string().optional(), studioLanguage: z.string().optional() }
+      : {}),
+    ...(visualContract.useVisualBank
+      ? {
+          hasSourceImage: z.boolean().optional(),
+          retrySlotIndex: z.number().int().nonnegative().optional(),
+        }
       : {}),
     ...(preserveArtifactRequest ? { requestText: z.string().optional() } : {}),
     plan: visualContract.LessonVisualRetryPlanSchema,
@@ -88,7 +100,7 @@ export const createLessonVisualWorkflowSchemas = (
     nodeInstanceId: z.string().min(1),
   });
 
-  const LessonVisualWorkflowResultSchema = z.object({
+  const resultShape = {
     assetOwners: z.array(LessonVisualAssetOwnerSchema),
     target: z.object({
       contextFingerprint: z.string().length(64),
@@ -97,12 +109,27 @@ export const createLessonVisualWorkflowSchemas = (
       sectionId: z.string().min(1),
       userId: z.string().min(1),
     }),
+  };
+  const renderedResult = z.object({
+    ...resultShape,
     visual: visualContract.ProjectLessonVisualSchema,
   });
-
-  const LessonVisualRetryWorkflowResultSchema = LessonVisualWorkflowResultSchema.extend({
-    projectRevision: z.number().int().nonnegative(),
+  const textResult = z.object({
+    ...resultShape,
+    visual: z.null(),
+    textFallback: z.object({
+      slotIndex: z.number().int().nonnegative(),
+      createdAt: z.string().min(1),
+    }),
   });
+  const LessonVisualWorkflowResultSchema = visualContract.useVisualBank
+    ? z.union([renderedResult, textResult])
+    : renderedResult;
+
+  const revision = { projectRevision: z.number().int().nonnegative() };
+  const LessonVisualRetryWorkflowResultSchema = visualContract.useVisualBank
+    ? z.union([renderedResult.extend(revision), textResult.extend(revision)])
+    : renderedResult.extend(revision);
   return {
     LessonVisualAssetOwnerSchema,
     LessonVisualRetryWorkflowResultSchema,
@@ -137,6 +164,8 @@ export type LessonVisualWorkflowResult = z.infer<typeof LessonVisualWorkflowResu
 export type LessonVisualRetryWorkflowResult = z.infer<typeof LessonVisualRetryWorkflowResultSchema>;
 
 export interface LessonVisualWorkflowServices {
+  readonly readLessonBank?: ReadLessonBank;
+  readonly annotateBankPanel?: AnnotateBankPanel;
   readonly assets: {
     stage(input: StageProjectAssetInput): Promise<ProjectAssetRef>;
   };
@@ -153,7 +182,9 @@ export interface LessonVisualWorkflowServices {
   readonly generateRaster: (
     input: RenderResolvedLessonVisualInput
   ) => Promise<GeneratedLessonVisualImage>;
-  readonly generateScene: (input: GenerateLessonSceneInput) => Promise<LessonSceneOutcome>;
+  readonly generateScene: (
+    input: GenerateLessonSceneInput
+  ) => Promise<LessonSceneOutcome | { kind: 'text' }>;
   readonly now: () => string;
   readonly persistRetryResult: (input: {
     execution: WorkflowStepExecutionIdentity;
@@ -318,7 +349,7 @@ const buildStoredVisual = (
   render: DurableProjectVisual,
   createdAt: string,
   visualId: string
-): LessonVisualWorkflowResult['visual'] => {
+): ProjectLessonVisual => {
   const altText = input.plan.altText?.trim();
   const anchorHeading = input.plan.anchorHeading?.trim();
   const title = input.plan.title?.trim();
@@ -358,6 +389,15 @@ const selectVisualRoute = (visualType: string): 'artifact' | 'raster' | 'scene' 
   return visualType === 'interactive_html' ? 'artifact' : 'scene';
 };
 
+const shouldFallbackFromInvalidScene = (
+  outcome: LessonSceneOutcome | { kind: 'text' },
+  input: LessonVisualWorkflowInput,
+  hybrid: boolean
+) =>
+  outcome.kind === 'invalid' &&
+  hybrid &&
+  (typeof input.retrySlotIndex === 'number' || input.plan.visualType === 'illustrative_image');
+
 export const createLessonVisualWorkflows = <
   Config extends LessonVisualWorkflowConfig = LessonVisualWorkflowConfig,
   Services extends LessonVisualWorkflowServices = LessonVisualWorkflowServices,
@@ -375,6 +415,106 @@ export const createLessonVisualWorkflows = <
   const { ArtifactReviewDecisionSchema, ArtifactReviewStateSchema, EmbeddedImageInputSchema } =
     createArtifactWorkflowSchemas(LessonVisualWorkflowInputSchema);
   const supportsScenes = visualContract.supportsScenes;
+
+  const readHybridVisual = async (
+    context: StepExecutionContext<LessonVisualWorkflowInput, Config, Services>
+  ) => {
+    const { input, services, signal, config } = context;
+    const entries =
+      input.hasSourceImage === true ? [] : ((await services.readLessonBank?.(input)) ?? []);
+    const narration =
+      typeof input.studioNarration === 'string' ? input.studioNarration : input.lessonMarkdown;
+    if (services.annotateBankPanel) {
+      for (const entry of approvedBankPanels(entries)) {
+        const annotate = async () => ({
+          aligned:
+            (
+              await services.annotateBankPanel?.({
+                target: input,
+                entry,
+                narration,
+                visualTarget: [
+                  input.plan.concept,
+                  input.plan.pedagogicalGoal,
+                  ...input.plan.factualRequirements,
+                ].join('\n'),
+                provider: config.visual.artifact.provider,
+                signal,
+              })
+            )?.aligned ?? false,
+        });
+        const alignment = context.providerEffect
+          ? await context.providerEffect.run({
+              key: `panel-alignment:${entry.briefId}`,
+              outputSchema: z.object({ aligned: z.boolean() }),
+              operation: annotate,
+            })
+          : await annotate();
+        if (alignment.aligned) {
+          return {
+            kind: 'panel' as const,
+            render: {
+              kind: 'image' as const,
+              asset: entry.approved.asset,
+              provenance: entry.approved.provenance,
+            },
+          };
+        }
+      }
+    }
+    const dropped = hasLunaDrop(entries);
+    const simpleFallback = input.plan.complexity === 'simple';
+    const unavailableReason = input.hasSourceImage === true ? 'source-image' : 'no-aligned-panel';
+    const reason = dropped ? 'luna-drop' : unavailableReason;
+    console.info('[course-visual-bank] Visual fallback', {
+      projectId: input.projectId,
+      sectionId: input.sectionId,
+      slotId: input.plan.slotId,
+      reason,
+      simpleFallback,
+    });
+    return { kind: 'fallback' as const, simpleFallback, dropped, narration };
+  };
+
+  const finishWithoutVisual = (
+    { input, services }: StepExecutionContext<LessonVisualWorkflowInput, Config, Services>,
+    code?: string
+  ): LessonVisualWorkflowResult => {
+    if (typeof input.retrySlotIndex !== 'number') {
+      throw failPermanently({
+        code: code ?? 'lesson_visual_bank_text_fallback',
+        message: 'This passage does not need an additional illustration.',
+      });
+    }
+    return {
+      assetOwners: [],
+      target: {
+        contextFingerprint: input.contextFingerprint,
+        plan: input.plan,
+        projectId: input.projectId,
+        sectionId: input.sectionId,
+        userId: input.userId,
+      },
+      visual: null,
+      textFallback: { slotIndex: input.retrySlotIndex, createdAt: services.now() },
+    };
+  };
+
+  const finishHybridPanel = (
+    {
+      execution,
+      input,
+      services,
+    }: StepExecutionContext<LessonVisualWorkflowInput, Config, Services>,
+    render: DurableProjectVisual
+  ) =>
+    buildResult({
+      assetOwners: [],
+      createdAt: services.now(),
+      render,
+      stepInput: input,
+      visualId: visualId(execution.runId, input.plan.slotId),
+    });
 
   const renderRaster = step<
     typeof LessonVisualWorkflowInputSchema,
@@ -574,51 +714,84 @@ export const createLessonVisualWorkflows = <
     nodes: [generateArtifact, reviewArtifactUntilDone, materializeArtifact] as const,
   });
 
+  const requestScene = async (
+    {
+      config,
+      execution,
+      idempotencyKey,
+      input,
+      retryFeedback,
+      services,
+      signal,
+    }: StepExecutionContext<LessonVisualWorkflowInput, Config, Services>,
+    bank: Extract<Awaited<ReturnType<typeof readHybridVisual>>, { kind: 'fallback' }> | undefined
+  ) => {
+    return services.generateScene({
+      ...visualServiceInput(config, input, signal, retryFeedback),
+      ...(config.liveModels ? { models: await resolveLiveWorkflowModels(config.liveModels) } : {}),
+      allowedSceneRelationKinds: visualContract.sceneRelationKinds,
+      allowedSceneTypes: visualContract.sceneTypes,
+      allowedGeometryStudios: visualContract.allowedGeometryStudios,
+      studioNarration:
+        typeof input.studioNarration === 'string' ? input.studioNarration : undefined,
+      studioLanguage: typeof input.studioLanguage === 'string' ? input.studioLanguage : undefined,
+      studioBeatPolicy: visualContract.enginePlansStudioBeats ? 'engine' : 'authored',
+      expandedStudioMechanisms: visualContract.expandedStudioMechanisms,
+      supportsBankGraphForms: visualContract.supportsBankGraphForms,
+      supportsConceptLayout: visualContract.supportsConceptLayout,
+      useOrderedSceneSelection: visualContract.useOrderedSceneSelection,
+      useClosedLoopSelection: visualContract.useClosedLoopSelection,
+      stackStageLimit: visualContract.stackStageLimit,
+      requireWhiteboardValue: visualContract.requireWhiteboardValue,
+      ...(bank && {
+        studioNarration: bank.narration,
+        studioLanguage: typeof input.studioLanguage === 'string' ? input.studioLanguage : undefined,
+        simpleDiagramsOnly: true,
+        skipDiagram: !bank.simpleFallback,
+        commonsOrTextOnly:
+          !bank.simpleFallback &&
+          (input.plan.visualType === 'illustrative_image' ||
+            typeof input.retrySlotIndex === 'number'),
+        skipCommons: input.hasSourceImage === true,
+        allowTextFallback: true,
+      }),
+      ...(visualContract.supportsImageAnnotate
+        ? {
+            stageStudioImage: raster =>
+              stageAsset({
+                ...raster,
+                execution,
+                role: 'image-annotate',
+                services,
+                signal,
+                stepInput: input,
+                stepKey: idempotencyKey,
+              }),
+          }
+        : {}),
+    });
+  };
+
   const renderScene = step<
     typeof LessonVisualWorkflowInputSchema,
     typeof LessonVisualWorkflowResultSchema,
     Config,
     Services
   >({
-    externalEffect: 'provider',
+    externalEffect: visualContract.useVisualBank ? 'provider-with-postprocessing' : 'provider',
     id: 'render-scene',
     inputSchema: LessonVisualWorkflowInputSchema,
     outputSchema: LessonVisualWorkflowResultSchema,
-    run: async ({ config, execution, idempotencyKey, input, retryFeedback, services, signal }) => {
-      const outcome = await services.generateScene({
-        ...visualServiceInput(config, input, signal, retryFeedback),
-        ...(config.liveModels
-          ? { models: await resolveLiveWorkflowModels(config.liveModels) }
-          : {}),
-        allowedSceneRelationKinds: visualContract.sceneRelationKinds,
-        allowedSceneTypes: visualContract.sceneTypes,
-        allowedGeometryStudios: visualContract.allowedGeometryStudios,
-        studioNarration:
-          typeof input.studioNarration === 'string' ? input.studioNarration : undefined,
-        studioLanguage: typeof input.studioLanguage === 'string' ? input.studioLanguage : undefined,
-        studioBeatPolicy: visualContract.enginePlansStudioBeats ? 'engine' : 'authored',
-        expandedStudioMechanisms: visualContract.expandedStudioMechanisms,
-        supportsBankGraphForms: visualContract.supportsBankGraphForms,
-        supportsConceptLayout: visualContract.supportsConceptLayout,
-        useOrderedSceneSelection: visualContract.useOrderedSceneSelection,
-        useClosedLoopSelection: visualContract.useClosedLoopSelection,
-        stackStageLimit: visualContract.stackStageLimit,
-        requireWhiteboardValue: visualContract.requireWhiteboardValue,
-        ...(visualContract.supportsImageAnnotate
-          ? {
-              stageStudioImage: raster =>
-                stageAsset({
-                  ...raster,
-                  execution,
-                  role: 'image-annotate',
-                  services,
-                  signal,
-                  stepInput: input,
-                  stepKey: idempotencyKey,
-                }),
-            }
-          : {}),
-      });
+    run: async context => {
+      const { execution, input, services } = context;
+      const bank = visualContract.useVisualBank ? await readHybridVisual(context) : undefined;
+      if (bank?.kind === 'panel') return finishHybridPanel(context, bank.render);
+      if (bank?.dropped) return finishWithoutVisual(context, 'lesson_visual_bank_dropped');
+      const outcome = await requestScene(context, bank);
+      if (outcome.kind === 'text') return finishWithoutVisual(context);
+      if (shouldFallbackFromInvalidScene(outcome, input, Boolean(bank))) {
+        return finishWithoutVisual(context);
+      }
       if (outcome.kind === 'invalid') {
         throw retryCorrective({
           code: 'lesson_visual_generation_incomplete',
@@ -658,7 +831,13 @@ export const createLessonVisualWorkflows = <
         id: 'route-visual-format',
         inputSchema: LessonVisualWorkflowInputSchema,
         outputSchema: LessonVisualWorkflowResultSchema,
-        select: input => selectVisualRoute(input.plan.visualType),
+        select: input => {
+          const route = selectVisualRoute(input.plan.visualType);
+          return visualContract.useVisualBank &&
+            (route === 'raster' || typeof input.retrySlotIndex === 'number')
+            ? 'scene'
+            : route;
+        },
       })
     : routeBy({
         cases: { artifact: renderArtifact, raster: renderRaster },
@@ -674,10 +853,11 @@ export const createLessonVisualWorkflows = <
   const previousRenderId = visualContract.useClosedLoopSelection
     ? 'render-lesson-visual-v3'
     : orderedRenderId;
+  const whiteboardRenderId = visualContract.requireWhiteboardValue
+    ? 'render-lesson-visual-v4'
+    : previousRenderId;
   const renderWorkflow = workflow({
-    compatibilityId: visualContract.requireWhiteboardValue
-      ? 'render-lesson-visual-v4'
-      : previousRenderId,
+    compatibilityId: visualContract.useVisualBank ? 'render-lesson-visual-v5' : whiteboardRenderId,
     configSchema,
     executionDefaults,
     id: 'render-lesson-visual',

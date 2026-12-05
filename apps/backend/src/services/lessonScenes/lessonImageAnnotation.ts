@@ -1,5 +1,6 @@
 import { readerStudioViewports } from '@shared/lessonStudios/chartDimensions';
 import { checkImageAnnotation } from '@shared/lessonStudios/imageAnnotateDraw';
+import type { ImageAnnotateSpec } from '@shared/lessonStudios/imageAnnotateSpec';
 import { ImageAnnotateSpecSchema } from '@shared/lessonStudios/imageAnnotateSpec';
 import { findLessonSceneProblems, type GeometryLessonScene } from '@shared/playback/lessonScene';
 import { studioReaderCues } from '@shared/playback/lessonSceneAnimation';
@@ -7,6 +8,7 @@ import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import * as z from 'zod';
 import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
 import { runWithWorkflowAiCallAttribution } from '../../workflows/shared/modelExchanges.js';
+import type { ApprovedVisual } from '../../workflows/visuals/courseVisualBank/contracts.js';
 import {
   generateStructuredOutput,
   type ResolvedStructuredModel,
@@ -23,11 +25,13 @@ import {
   loadCommonsThumbnails,
 } from './commonsRaster.js';
 import {
+  bankImageVisionRequest,
   commonsRejectionReasons,
   commonsVisionRequest,
   decodeCommonsChoice,
+  decodeImageChoice,
 } from './commonsVisionSelection.js';
-import { resolveStudioAnchors } from './lessonStudioSelection.js';
+import { resolveStudioAnchors, segmentStudioPhrases } from './lessonStudioSelection.js';
 
 const ImageSubjectSchema = z.strictObject({
   type: z.literal('image-annotate'),
@@ -200,18 +204,41 @@ async function stageImageAnnotation(input: {
   onPhase: (phase: string) => void;
 }) {
   const { candidate, annotation } = input.choice;
+  input.onPhase('commons-raster');
+  const { width, height, ...raster } = await inspectCommonsRaster(input.raster, input.signal);
+  const draft = imageAnnotationScene({
+    annotation,
+    image: { ...candidate.image, width, height },
+    narration: input.narration,
+    phrases: input.phrases,
+    decisionId: input.decisionId,
+  });
+  if (!draft.scene) return draft;
+  input.onPhase('commons-stage');
+  const asset = { ...(await input.stage(raster)), mediaType: raster.mediaType };
+  const scene: GeometryLessonScene = {
+    ...draft.scene,
+    geometryStudio: { id: 'image-annotate', asset, spec: draft.spec },
+  };
+  return findLessonSceneProblems(scene, undefined, input.narration).length
+    ? { reason: 'commons-invalid-scene' }
+    : { scene, lane: candidate.origins[0] };
+}
+
+function imageAnnotationScene(input: {
+  annotation: NonNullable<ReturnType<typeof decodeImageChoice>>['annotation'];
+  image: ImageAnnotateSpec['image'];
+  narration: string;
+  phrases: readonly string[];
+  decisionId: string;
+}) {
   const studioCues = resolveStudioAnchors(
-    annotation.beats.map(beat => Number(beat.at.slice(1))),
+    input.annotation.beats.map(beat => Number(beat.at.slice(1))),
     input.narration,
     input.phrases
   );
   if (!studioCues) return { reason: 'commons-invalid-cues' };
-  input.onPhase('commons-raster');
-  const { width, height, ...raster } = await inspectCommonsRaster(input.raster, input.signal);
-  const spec = ImageAnnotateSpecSchema.safeParse({
-    ...annotation,
-    image: { ...candidate.image, width, height },
-  });
+  const spec = ImageAnnotateSpecSchema.safeParse({ ...input.annotation, image: input.image });
   if (!spec.success) return { reason: 'commons-invalid-annotation' };
   const draft = {
     type: 'geometry' as const,
@@ -232,7 +259,7 @@ async function stageImageAnnotation(input: {
       console.info('[lesson-studio] reader layout rejected', {
         decisionId: input.decisionId,
         studio: 'image-annotate',
-        source: candidate.image.source,
+        source: input.image.kind === 'generated' ? input.image.atlasId : input.image.source,
         reader,
         ...viewport,
         checks,
@@ -240,14 +267,52 @@ async function stageImageAnnotation(input: {
       return { reason: 'commons-layout-rejected', checks };
     }
   }
-  input.onPhase('commons-stage');
-  const { mediaType } = raster;
-  const asset = { ...(await input.stage(raster)), mediaType };
+  return { scene: draft, spec: spec.data };
+}
+
+export async function annotateCourseBankPanel(input: {
+  approved: ApprovedVisual;
+  raster: { bytes: Uint8Array; mediaType: string };
+  narration: string;
+  language: string;
+  target: string;
+  decisionId: string;
+  model: ResolvedStructuredModel;
+  signal: AbortSignal;
+}): Promise<{ aligned: boolean; scene?: GeometryLessonScene }> {
+  if (!input.narration.trim()) return { aligned: false };
+  const segmented = segmentStudioPhrases(input.narration);
+  const phrases = segmented.length ? segmented : [input.narration.trim()];
+  const numbered = phrases.map((phrase, index) => `${index + 1}. ${phrase}`).join('\n');
+  const image = `data:${input.raster.mediaType};base64,${Buffer.from(input.raster.bytes).toString('base64')}`;
+  const request = bankImageVisionRequest(numbered, input.language, image, input.target);
+  const response = await runWithWorkflowAiCallAttribution(
+    { decisionId: input.decisionId, role: 'studio-selection' },
+    () =>
+      generateStructuredOutput<unknown>({ ...request, model: input.model, signal: input.signal })
+  );
+  const choice = decodeImageChoice(response);
+  if (choice?.chosen !== 1) return { aligned: false };
+  const { asset, width, height, provenance } = input.approved;
+  const draft = imageAnnotationScene({
+    annotation: choice.annotation,
+    image: { ...provenance, width, height },
+    narration: input.narration,
+    phrases,
+    decisionId: input.decisionId,
+  });
+  if (!draft.scene) return { aligned: true };
+  const mediaType = z.enum(['image/jpeg', 'image/png', 'image/webp']).safeParse(asset.mediaType);
+  if (!mediaType.success) return { aligned: false };
   const scene: GeometryLessonScene = {
-    ...draft,
-    geometryStudio: { id: 'image-annotate', asset, spec: spec.data },
+    ...draft.scene,
+    geometryStudio: {
+      id: 'image-annotate',
+      asset: { ...asset, mediaType: mediaType.data },
+      spec: draft.spec,
+    },
   };
   return findLessonSceneProblems(scene, undefined, input.narration).length
-    ? { reason: 'commons-invalid-scene' }
-    : { scene, lane: candidate.origins[0] };
+    ? { aligned: true }
+    : { aligned: true, scene };
 }

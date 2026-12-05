@@ -29,6 +29,14 @@ export function createCourseVisualBankApi(
       userId: target.userId,
       workflowId: COURSE_VISUAL_BANK_WORKFLOW_ID,
     });
+  const inspect = async (target: Identity) => {
+    const run = await lookup(target);
+    return {
+      status: run?.status ?? 'missing',
+      runId: run?.id,
+      output: run?.status === 'completed' ? CourseVisualBankSchema.parse(run.output) : null,
+    };
+  };
   return {
     async start(input: BankInput, modelProfileId?: string) {
       const plan = BankInputSchema.parse(input);
@@ -43,6 +51,7 @@ export function createCourseVisualBankApi(
           imageModel: image.provider === 'openai' ? image.model : DEFAULT_ATLAS_IMAGE_MODEL,
         },
         idempotencyInput: key,
+        dedupeKey: key,
         input: plan,
         projectId: plan.projectId,
         registry,
@@ -52,9 +61,9 @@ export function createCourseVisualBankApi(
         workflowId: COURSE_VISUAL_BANK_WORKFLOW_ID,
       });
     },
+    lookup: inspect,
     async read(target: Identity): Promise<CourseVisualBank | null> {
-      const run = await lookup(target);
-      return run?.status === 'completed' ? CourseVisualBankSchema.parse(run.output) : null;
+      return (await inspect(target)).output;
     },
   };
 }

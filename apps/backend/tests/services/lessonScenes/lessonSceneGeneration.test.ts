@@ -198,6 +198,66 @@ const compositeWhiteboard = () => ({
   },
 });
 
+test('keeps a compact structured whiteboard for the hybrid engine', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
+    .mockResolvedValueOnce(compactWhiteboard())
+    .mockResolvedValueOnce({ supported: true });
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      simpleDiagramsOnly: true,
+    })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } },
+  });
+});
+
+test('routes a geometric drawing through the catalog in the hybrid engine', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'Passaggio. Due pareti sfalsate lasciano una via a zig zag.';
+  const drawing = {
+    route: 'diagram',
+    spec: {
+      kind: 'drawing',
+      title: 'Passaggio',
+      world: [12, 6],
+      parts: [
+        { id: 'left', kind: 'segment', from: [4, 1], to: [4, 4] },
+        { id: 'right', kind: 'segment', from: [8, 2], to: [8, 5] },
+        {
+          id: 'passage',
+          kind: 'arrow',
+          points: [
+            [2, 5],
+            [6, 3],
+            [10, 1],
+          ],
+        },
+      ],
+      beats: [{ show: ['left', 'right', 'passage'] }],
+    },
+  };
+  generateStructuredOutputMock.mockImplementation(async ({ output }) => {
+    if (output.name === 'lesson_specialist_claim') return { studio: 'none', imageFit: false };
+    if (output.name === 'lesson_whiteboard_source_review')
+      return { supported: true, addsMeaning: true };
+    if (output.name.startsWith('lesson_whiteboard_')) return drawing;
+    return sceneDraft(passage);
+  });
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      requireWhiteboardValue: true,
+      simpleDiagramsOnly: true,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
+});
+
 test('repairs an unplaceable whiteboard fork and returns the catalog when it still cannot fit', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
   const passage = whiteboardSource;

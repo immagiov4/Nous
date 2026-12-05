@@ -1,10 +1,14 @@
 import { describe, expect, test, vi } from 'vitest';
-
+import { findProjectLessonSection } from '../../../src/projects/lessons/projectLesson.js';
 import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
 import type { CreateWorkflowRunInput } from '../../../src/workflows/persistence/postgresWorkflowStore.js';
 import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
 import type { WorkflowRun } from '../../../src/workflows/shared/types.js';
 import { buildLessonVisualContextFingerprint } from '../../../src/workflows/visuals/lessonVisualContext.js';
+import {
+  buildLessonVisualRetryCommitPatch,
+  buildLessonVisualRetryUndoPatch,
+} from '../../../src/workflows/visuals/lessonVisualPersistence.js';
 import {
   createLessonVisualRetryStarter,
   LessonVisualRetryTargetError,
@@ -118,6 +122,36 @@ const makeStarter = (projectSnapshot: ProjectSnapshot | null = project) => {
 };
 
 describe('lesson visual retry start', () => {
+  test('commits a text fallback by removing the failed visual and can restore it on undo', () => {
+    const section = findProjectLessonSection(project, 'section-1');
+    if (!section?.contentBlocks) throw new Error('Expected the retry fixture.');
+    const result = {
+      assetOwners: [],
+      target: {
+        plan: retryPlan,
+        projectId: project.id,
+        sectionId: 'section-1',
+        userId: 'user-1',
+        contextFingerprint: buildLessonVisualContextFingerprint({
+          lessonMarkdown: String(section.content),
+          sectionDescription: String(section.description),
+          sectionTitle: String(section.title),
+        }),
+      },
+      visual: null,
+      textFallback: { slotIndex: 1, createdAt: '2026-07-29T10:01:00.000Z' },
+    };
+    const patch = buildLessonVisualRetryCommitPatch({ snapshot: project, revision: 1 }, result);
+    expect(patch.section?.contentBlocks).toEqual([
+      project.learningPlan.modules[0].children[0].contentBlocks[0],
+    ]);
+    expect(patch.section?.generatedVisuals).toEqual([]);
+    const snapshot = { ...project, learningPlan: { sections: [{ ...section, ...patch.section }] } };
+    expect(
+      buildLessonVisualRetryUndoPatch({ snapshot, revision: 2 }, result)?.section?.contentBlocks
+    ).toEqual(section.contentBlocks);
+  });
+
   test('starts from the authoritative project snapshot with frozen model resolution', async () => {
     const { createRun, loadProject, resolveVisualConfig, starter } = makeStarter();
 
@@ -141,6 +175,9 @@ describe('lesson visual retry start', () => {
       expect.objectContaining({
         dedupeKey: JSON.stringify(['retry-lesson-visual', 'project-1', 'section-1', 'slot-1']),
         input: {
+          hasSourceImage: false,
+          retrySlotIndex: 1,
+          studioLanguage: 'Italiano',
           contextFingerprint: buildLessonVisualContextFingerprint({
             lessonMarkdown: '## Intreccio\n\nTrama e ordito si incrociano.',
             sectionDescription: 'Riconoscere trama e ordito.',
