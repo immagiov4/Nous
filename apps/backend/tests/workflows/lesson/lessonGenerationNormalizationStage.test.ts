@@ -77,7 +77,10 @@ const lesson = LessonAidsStateSchema.parse({
 });
 
 describe('durable lesson normalization', () => {
-  test('keeps the delayed bank slot available for recovery after saving the lesson', async () => {
+  test.each([
+    { code: 'lesson_visual_bank_pending', kind: 'permanent' },
+    { code: 'lesson_visual_bank_unavailable', kind: 'operational' },
+  ] as const)('keeps the bank slot available on reopen after $code', async ({ code, kind }) => {
     const output = await createLessonNormalizationStage({ now: () => '2026-07-29T22:00:00.000Z' })({
       attemptNumber: 1,
       config,
@@ -93,9 +96,9 @@ describe('durable lesson normalization', () => {
             slotId: 'failed',
             status: 'failed',
             failure: {
-              kind: 'permanent',
-              code: 'lesson_visual_bank_pending',
-              message: 'Bank is pending',
+              kind,
+              code,
+              message: 'Bank will be retried',
             },
           },
         ],

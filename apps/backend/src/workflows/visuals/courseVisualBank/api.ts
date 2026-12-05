@@ -48,6 +48,7 @@ export function createCourseVisualBankApi(
     // Historical keys are only valid while their runs are still linked to this project.
     let run =
       (await lookupRun(requestKey)) ?? (await lookupRun(JSON.stringify(historicalIdentity)));
+    let legacy: WorkflowRun | undefined;
     const english = /^(?:english|en(?:-[a-z0-9]+)*)$/iu.test(target.targetLanguage.trim());
     if (
       run?.status === 'completed' &&
@@ -55,7 +56,14 @@ export function createCourseVisualBankApi(
       registry.resolve(COURSE_VISUAL_BANK_WORKFLOW_ID, run.definitionHash)?.compatibilityId ===
         'course-visual-bank-v1'
     ) {
-      run = await lookupRun(JSON.stringify([...historicalIdentity, 'localized-subjects']));
+      legacy = run;
+      if (legacy.requestKey === requestKey) {
+        requestKey = JSON.stringify([...identity, legacy.id]);
+        run = await lookupRun(requestKey);
+      } else {
+        run = null;
+      }
+      run ??= await lookupRun(JSON.stringify([...historicalIdentity, 'localized-subjects']));
     }
 
     let output: CourseVisualBank | null = null;
@@ -68,7 +76,7 @@ export function createCourseVisualBankApi(
       if (!successor) break;
       run = successor;
     }
-    return { requestKey, run, output };
+    return { requestKey, run, output, legacy };
   };
   const inspect = async (target: Identity) => {
     const { run, output } = await lookup(target);
@@ -78,7 +86,15 @@ export function createCourseVisualBankApi(
     async start(input: BankStartInput, modelProfileId?: string) {
       const { incarnationId, ...bankInput } = input;
       const plan = BankInputSchema.parse(bankInput);
-      const { requestKey, run: existing, output } = await lookup({ ...plan, incarnationId });
+      const {
+        requestKey,
+        run: existing,
+        output,
+        legacy,
+      } = await lookup({
+        ...plan,
+        incarnationId,
+      });
       const imageEnabled =
         (recoveryOptions.imageAvailability ?? openAIImageAvailability)() === 'enabled';
       const retryUnavailable =
@@ -91,10 +107,14 @@ export function createCourseVisualBankApi(
       const inherited = existing && RecoverableBankInputSchema.parse(existing.input).recovery;
       const saved =
         existing && retryTerminal ? await recoveryOptions.readRecovery?.(existing) : undefined;
-      const previous = retryUnavailable
-        ? (output?.entries ?? [])
-        : (inherited?.entries ?? output?.entries ?? []);
-      const entries = new Map(previous.map(entry => [entry.briefId, entry]));
+      const previous = retryUnavailable ? output?.entries : (inherited?.entries ?? output?.entries);
+      const legacyRejections =
+        legacy && !existing
+          ? CourseVisualBankSchema.parse(legacy.output).entries.filter(
+              entry => entry.status === 'dropped' && entry.luna?.verdict === 'drop'
+            )
+          : [];
+      const entries = new Map((previous ?? legacyRejections).map(entry => [entry.briefId, entry]));
       for (const entry of saved?.entries ?? []) entries.set(entry.briefId, entry);
       const recovery =
         saved?.complete || entries.size > 0

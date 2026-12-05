@@ -37,7 +37,7 @@ import {
   PROJECT_REVISION_EVENT_SCHEMA_VERSION,
   ProjectRevisionEventSchema,
 } from '../runtime/projectRevisionNotifications.js';
-import { failPermanently, retryCorrective } from '../runtime/retryPolicy.js';
+import { failPermanently, retryCorrective, retryOperational } from '../runtime/retryPolicy.js';
 import { WorkflowExecutionDefaultsSchema } from '../shared/config.js';
 import {
   continueRepeatWith,
@@ -141,6 +141,7 @@ export const createLessonVisualWorkflowSchemas = (
 
 export const LESSON_VISUAL_RETRY_WORKFLOW_ID = 'retry-lesson-visual';
 export const LESSON_VISUAL_BANK_PENDING = 'lesson_visual_bank_pending';
+export const LESSON_VISUAL_BANK_UNAVAILABLE = 'lesson_visual_bank_unavailable';
 
 const {
   LessonVisualRetryWorkflowResultSchema,
@@ -447,26 +448,31 @@ export const createLessonVisualWorkflows = <
     const studioNarration =
       typeof input.studioNarration === 'string' ? input.studioNarration : undefined;
     const narration = studioNarration ?? input.lessonMarkdown;
-    if (services.annotateBankPanel) {
+    const annotateBankPanel = services.annotateBankPanel;
+    if (annotateBankPanel) {
       for (const entry of approvedBankPanels(entries)) {
-        const annotate = async () => ({
-          aligned:
-            (
-              await services.annotateBankPanel?.({
-                target: input,
-                consumerRunId: execution.runId,
-                entry,
-                narration,
-                visualTarget: [
-                  input.plan.concept,
-                  input.plan.pedagogicalGoal,
-                  ...input.plan.factualRequirements,
-                ].join('\n'),
-                provider: config.visual.artifact.provider,
-                signal,
-              })
-            )?.aligned ?? false,
-        });
+        const annotate = async () => {
+          const alignment = await annotateBankPanel({
+            target: input,
+            consumerRunId: execution.runId,
+            entry,
+            narration,
+            visualTarget: [
+              input.plan.concept,
+              input.plan.pedagogicalGoal,
+              ...input.plan.factualRequirements,
+            ].join('\n'),
+            provider: config.visual.artifact.provider,
+            signal,
+          });
+          if ('unavailable' in alignment) {
+            throw retryOperational({
+              code: LESSON_VISUAL_BANK_UNAVAILABLE,
+              message: 'The course illustration could not be checked.',
+            });
+          }
+          return { aligned: alignment.aligned };
+        };
         const alignment = context.providerEffect
           ? await context.providerEffect.run({
               key: `panel-alignment:${entry.briefId}:${entry.approved.asset.id}:${entry.approved.asset.hash}`,

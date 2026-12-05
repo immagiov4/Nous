@@ -265,6 +265,18 @@ describe('ImageClient', () => {
     expect(JSON.stringify(exchanges)).not.toMatch(/b64_json|ZmFrZS1pbWFnZQ==|test-openai-key/);
   });
 
+  test('does not send a direct OpenAI request without workflow metering', async () => {
+    process.env.OPENAI_IMAGE_ENABLED = 'true';
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+    const fetchMock = vi.fn(async () => Response.json({}, { status: 500 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      imageClient.generateImage({ provider: 'openai', model: 'gpt-image-2', prompt: 'A diagram' })
+    ).rejects.toMatchObject({ code: 'OPENAI_IMAGE_REQUIRES_WORKFLOW' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   test('uses the authenticated Codex image capability without an API fetch', async () => {
     modelConfigMocks.getResolvedGlobalModelConfig.mockResolvedValue({
       aiProvider: 'codex',

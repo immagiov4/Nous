@@ -61,17 +61,9 @@ describe('POST /api/images/generate', () => {
     });
   });
 
-  test.each([
-    { flag: 'false', key: 'test-key', available: false },
-    { flag: 'true', key: undefined, available: false },
-    { flag: 'true', key: 'test-key', available: true },
-  ])('reports direct OpenAI availability with flag=$flag and key=$key', async ({
-    flag,
-    key,
-    available,
-  }) => {
-    vi.stubEnv('OPENAI_IMAGE_ENABLED', flag);
-    vi.stubEnv('OPENAI_API_KEY', key ?? '');
+  test('keeps direct OpenAI off the standalone route even with an enabled server key', async () => {
+    vi.stubEnv('OPENAI_IMAGE_ENABLED', 'true');
+    vi.stubEnv('OPENAI_API_KEY', 'test-key');
     const resolved = await modelConfig.getResolvedModelConfigForUser({});
     const [profile] = modelConfig.migrateFlatModelConfig(resolved).profiles;
     const image = { provider: 'openai' as const, model: 'gpt-image-2' };
@@ -80,10 +72,18 @@ describe('POST /api/images/generate', () => {
       modelProfile: { ...profile, image },
     });
 
-    const response = await request(createApp()).get('/api/images/models');
+    const app = createApp();
+    const models = await request(app).get('/api/images/models');
+    const generation = await request(app).post('/api/images/generate').send({ prompt: 'Leaf' });
 
-    expect(response.status).toBe(200);
-    expect(response.body).toMatchObject({ available, selectedModel: image.model });
+    expect(generation.status).toBe(422);
+    expect(generation.body).toMatchObject({
+      success: false,
+      code: 'OPENAI_IMAGE_REQUIRES_WORKFLOW',
+    });
+    expect(models.status).toBe(200);
+    expect(models.body).toMatchObject({ available: false, selectedModel: image.model });
+    expect(imageClientMocks.generateImage).not.toHaveBeenCalled();
     expect(imageClientMocks.listModels).not.toHaveBeenCalled();
   });
 

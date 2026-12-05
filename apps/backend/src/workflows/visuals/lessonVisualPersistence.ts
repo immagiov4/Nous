@@ -105,8 +105,7 @@ export const buildLessonVisualRetryCommitPatch = (
   const alreadyCommitted = Boolean(visual && currentBlock.visualId === visual.id);
   if (
     (!alreadyCommitted && !isDeepStrictEqual(currentBlock.retryPlan, result.target.plan)) ||
-    (typeof currentBlock.visualId === 'string' && !alreadyCommitted) ||
-    (!visual && slotIndex !== result.textFallback.slotIndex)
+    (typeof currentBlock.visualId === 'string' && !alreadyCommitted)
   ) {
     throw new ProjectLessonVisualTargetError();
   }

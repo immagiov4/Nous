@@ -1,4 +1,5 @@
 import { type ImageProvenance, ImageProvenanceSchema } from '../lesson/imageProvenance';
+import type { PlaybackRange } from '../playback/lessonPlayback';
 import { isLessonScene, type LessonScene } from '../playback/lessonScene';
 
 export interface ProjectAssetRef {
@@ -133,6 +134,7 @@ export interface ProjectLessonVisual {
   readonly anchorHeading?: string;
   readonly createdAt: string;
   readonly id: string;
+  readonly playbackPassage?: { readonly key: string; readonly range?: PlaybackRange };
   readonly render: ProjectVisual;
   readonly slotId: string;
   readonly title?: string;
@@ -163,10 +165,23 @@ const isValidProjectVisual = (value: unknown): value is ProjectVisual => {
 const isOptionalNonEmptyString = (value: unknown): boolean =>
   value === undefined || isNonEmptyString(value);
 
+const isPlaybackPassage = (value: unknown): boolean =>
+  isRecord(value) &&
+  isProjectAssetId(value.key) &&
+  (value.range === undefined ||
+    (isRecord(value.range) &&
+      typeof value.range.start === 'number' &&
+      Number.isSafeInteger(value.range.start) &&
+      typeof value.range.end === 'number' &&
+      Number.isSafeInteger(value.range.end) &&
+      value.range.start >= 0 &&
+      value.range.end > value.range.start));
+
 export const isValidProjectLessonVisual = (value: unknown): value is ProjectLessonVisual =>
   isRecord(value) &&
   isNonEmptyString(value.createdAt) &&
   isNonEmptyString(value.id) &&
+  (value.playbackPassage === undefined || isPlaybackPassage(value.playbackPassage)) &&
   isValidProjectVisual(value.render) &&
   isNonEmptyString(value.slotId) &&
   isOptionalNonEmptyString(value.altText) &&

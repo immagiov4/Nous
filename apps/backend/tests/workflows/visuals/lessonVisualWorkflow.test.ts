@@ -326,6 +326,46 @@ describe('lesson visual workflows', () => {
     expect(services.generateRaster).not.toHaveBeenCalled();
   });
 
+  test('retries unavailable reader alignment without checkpointing a rejection', async () => {
+    const approved = {
+      asset: assetRef(SECOND_ASSET_ID, 'image/webp'),
+      width: 384,
+      height: 256,
+      provenance: { kind: 'generated', provider: 'openai', model: 'sunburst' },
+    } as const;
+    const services = makeServices({
+      readReaderLessonBank: async () => ({
+        pending: false,
+        entries: [{ ...bankEntry, status: 'ready', approved }],
+      }),
+      annotateBankPanel: vi
+        .fn()
+        .mockResolvedValueOnce({ aligned: false, unavailable: true })
+        .mockResolvedValueOnce({ aligned: true }),
+      generateScene: vi.fn(async () => ({ kind: 'text' }) as const),
+    });
+    const checkpoints = new Map<string, unknown>();
+    const effect: WorkflowProviderEffectExecutor = {
+      async run({ key, operation, outputSchema }) {
+        if (!checkpoints.has(key)) checkpoints.set(key, await operation());
+        return outputSchema.parse(checkpoints.get(key));
+      },
+    };
+    const request = {
+      ...input,
+      plan: { ...input.plan, visualType: 'illustrative_image' as const },
+    };
+    await expect(runHybrid(services, request, effect)).rejects.toMatchObject({
+      failure: { kind: 'operational', code: 'lesson_visual_bank_unavailable' },
+    });
+    expect(checkpoints.size).toBe(0);
+    await expect(runHybrid(services, request, effect)).resolves.toMatchObject({
+      visual: { render: { kind: 'image', asset: approved.asset } },
+    });
+    expect(services.annotateBankPanel).toHaveBeenCalledTimes(2);
+    expect(services.generateScene).not.toHaveBeenCalled();
+  });
+
   test('leaves a reader slot pending until the bank can supply the approved panel', async () => {
     const approved = {
       asset: assetRef(SECOND_ASSET_ID, 'image/webp'),

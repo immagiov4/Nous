@@ -1,6 +1,8 @@
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { expect, test, vi } from 'vitest';
 import { buildProjectAssetDescriptor } from '../../../src/projects/assets/projectAsset.js';
+import { imageClient } from '../../../src/services/visuals/imageClient.js';
+import { runWithWorkflowAttemptMetering } from '../../../src/workflows/diagnostics/workflowAiMetering.js';
 import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
 import type {
   WorkflowProviderEffectExecutor,
@@ -245,14 +247,21 @@ test('identifies a unique Japanese brief in continuous narration', () => {
   ).toBeUndefined();
 });
 
-test('replaces an Italian v1 bank with a localized bank and then reuses that bank', async () => {
+test.each([
+  'historical',
+  'incarnation',
+] as const)('replaces an Italian v1 bank with a localized bank from a %s key', async keyScope => {
+  const { context, services, steps } = fixture();
   const registry = createWorkflowRegistry();
   const { current, previous: legacy } = registry.register({
     current: createCourseVisualBankWorkflow(defaults),
     previous: createCourseVisualBankWorkflow(defaults, false),
   });
   if (!legacy) throw new Error('Expected the registered legacy bank.');
-  const requestKey = JSON.stringify([input.projectId, input.courseId, input.planRevision]);
+  const identity = [input.projectId, input.courseId, input.planRevision];
+  const requestKey = JSON.stringify(
+    keyScope === 'historical' ? identity : [input.incarnationId, ...identity]
+  );
   const entry = {
     ...generated,
     lessonId: '0',
@@ -274,6 +283,12 @@ test('replaces an Italian v1 bank with a localized bank and then reuses that ban
     atlasCleanup: [],
     entries: [entry],
   };
+  services.plan.mockResolvedValueOnce({
+    briefs: [
+      { ...generated, lessonId: '0', subjectEn: entry.subjectEn, subjectTarget: 'Condensazione' },
+      { ...generated, lessonId: '1', subjectEn: 'Evaporation', subjectTarget: 'Evaporazione' },
+    ],
+  });
   const legacyRun: WorkflowRun = {
     id: 'legacy',
     definitionHash: legacy.definitionHash,
@@ -296,13 +311,22 @@ test('replaces an Italian v1 bank with a localized bank and then reuses that ban
   const runs = new Map([[requestKey, legacyRun]]);
   const createRun = vi.fn<Parameters<typeof createCourseVisualBankApi>[1]['createRun']>(
     async run => {
+      const planned = await steps.plan.run({
+        ...context,
+        input: RecoverableBankInputSchema.parse(run.input),
+      });
+      const packed = await steps.pack.run({ ...context, input: planned });
+      const [batch] = packed.batches;
+      if (!batch) throw new Error('Expected an atlas for the new brief.');
+      const result = await steps.atlas.run({ ...context, input: { target: packed.target, batch } });
+      const localized = await steps.commit.run({
+        ...context,
+        input: { ...packed, results: [result] },
+      });
       const saved: WorkflowRun = {
         ...legacyRun,
         ...run,
-        output: current.outputSchema.parse({
-          ...output,
-          entries: [{ ...entry, subjectTarget: "condensazione dell'acqua" }],
-        }),
+        output: localized,
       };
       runs.set(run.requestKey, saved);
       return { created: true, run: saved };
@@ -318,11 +342,11 @@ test('replaces an Italian v1 bank with a localized bank and then reuses that ban
   expect(replacement.created).toBe(true);
   expect(replacement.run.definitionHash).toBe(current.definitionHash);
   const bank = await api.read(input);
-  expect(bankPassageDecision(bank?.entries ?? [], ["La condensazione dell'acqua."])).toEqual({
-    briefId: entry.briefId,
-    medium: 'none',
-    reason: 'luna-drop',
-  });
+  expect(bank?.entries).toMatchObject([
+    { briefId: entry.briefId, status: 'dropped', luna: entry.luna },
+    { lessonId: '1', status: 'ready', subjectTarget: 'Evaporazione' },
+  ]);
+  expect(services.review.mock.calls.map(([request]) => request.brief.lessonId)).toEqual(['1']);
   await expect(api.start(input)).resolves.toEqual({ created: false, run: replacement.run });
   expect(createRun).toHaveBeenCalledOnce();
 });
@@ -527,6 +551,54 @@ test('a later attempt never dispatches an atlas again when the provider outcome 
   expect(services.observe).toHaveBeenCalledWith(
     expect.objectContaining({ event: 'atlas-failed', reason: 'atlas-dispatch-uncertain' })
   );
+});
+
+test('retries an atlas after a definite HTTP 429 and stages the successful response', async ({
+  onTestFinished,
+}) => {
+  const { context, plan, services, steps } = fixture();
+  const planned = await plan();
+  const {
+    target,
+    batches: [batch],
+  } = await steps.pack.run({
+    ...context,
+    input: { ...planned, entries: planned.entries.slice(0, 1) },
+  });
+  if (!batch) throw new Error('Expected an atlas batch');
+  vi.stubEnv('OPENAI_IMAGE_ENABLED', 'true');
+  vi.stubEnv('OPENAI_API_KEY', 'test-key');
+  const fetchMock = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(
+      Response.json({ error: { code: 'rate_limit_exceeded' } }, { status: 429 })
+    )
+    .mockResolvedValueOnce(Response.json({ data: [{ b64_json: bytes.toString('base64') }] }));
+  onTestFinished(() => {
+    fetchMock.mockRestore();
+    vi.unstubAllEnvs();
+  });
+  const run = (attemptNumber: number) =>
+    runWithWorkflowAttemptMetering(
+      { ...context.execution, attemptNumber, record: async () => undefined },
+      () =>
+        steps.atlas.run({
+          ...context,
+          attemptNumber,
+          input: { target, batch },
+          services: {
+            ...services,
+            generateAtlas: request => imageClient.generateImage({ ...request, provider: 'openai' }),
+          },
+        })
+    );
+
+  await expect(run(1)).rejects.toMatchObject({
+    failure: { code: 'course_visual_atlas_failed', details: { diagnostic: { status: 429 } } },
+  });
+  await expect(run(2)).resolves.toMatchObject({ entries: [{ status: 'ready' }] });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(services.stageAtlas).toHaveBeenCalledOnce();
 });
 
 test.each([

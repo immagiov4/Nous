@@ -1,6 +1,7 @@
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
+import { applyProjectPatch } from '../../../src/projects/persistence/projectPatch.js';
 import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
 import { buildLessonVisualContextFingerprint } from '../../../src/workflows/visuals/lessonVisualContext.js';
 import {
@@ -124,6 +125,58 @@ describe('project lesson visual persistence', () => {
         generatedVisuals: [expect.objectContaining({ id: 'visual-other' }), result.visual],
         sectionId: 'section-1',
       },
+    });
+  });
+
+  test('commits two concurrent text-only retries after the first shifts the second slot', async () => {
+    const section = failedSection();
+    const secondPlan = { ...retryPlan, slotId: 'slot-2' };
+    const explanation = { markdown: 'Un secondo passaggio.', type: 'markdown' };
+    section.content += `\n\n${explanation.markdown}`;
+    const contextFingerprint = buildLessonVisualContextFingerprint({
+      lessonMarkdown: section.content,
+      sectionDescription: section.description,
+      sectionTitle: section.title,
+    });
+    section.contentBlocks.push(explanation, {
+      retryPlan: secondPlan,
+      slotId: secondPlan.slotId,
+      type: 'generated-visual',
+    });
+    let snapshot = project(section);
+    const transaction = {} as TransactionSql;
+    const persistence = new PostgresLessonVisualPersistence({
+      assets: { adoptNodeAssets: vi.fn(async () => []) },
+      sql: { begin: vi.fn() } as never,
+      // The project lock serializes the commits. Each retry starts with the original slot index.
+      patchProject: async (_transaction, request) => {
+        const patch = request.buildPatch({ snapshot, revision: 4, incarnationId: 'incarnation' });
+        snapshot = applyProjectPatch(snapshot, patch ?? {}, snapshot.updatedAt);
+        return { snapshot, meta: { revision: 5 } as never, projectChanged: true };
+      },
+    });
+    const execution = { runId: 'visual-retry', nodeInstanceId: 'persist-retry-result' };
+    await Promise.all(
+      [
+        { plan: retryPlan, slotIndex: 1 },
+        { plan: secondPlan, slotIndex: 3 },
+      ].map(({ plan, slotIndex }) =>
+        persistence.persistRetryResult({
+          execution,
+          transaction,
+          input: {
+            ...result,
+            target: { ...result.target, plan, contextFingerprint },
+            visual: null,
+            textFallback: { slotIndex, createdAt: '2026-07-29T17:00:00.000Z' },
+          },
+        })
+      )
+    );
+    expect(snapshot.learningPlan?.modules?.[0].children?.[0]).toMatchObject({
+      contentBlocks: [section.contentBlocks[0], explanation],
+      generationWarnings: [retainedWarnings[0]],
+      generatedVisuals: section.generatedVisuals,
     });
   });
 

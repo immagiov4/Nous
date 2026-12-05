@@ -3,6 +3,7 @@ import { loadImage } from '@napi-rs/canvas';
 import { AI_ILLUSTRATION_CREDIT } from '@shared/lesson/imageProvenance';
 import * as z from 'zod';
 
+import { ImageProviderHttpError } from '../../../services/visuals/imageClient.js';
 import { executeWorkflowCheckpointWithRetry } from '../../runtime/workflowCheckpointRetry.js';
 import { atlasPrompt, cropRectangle, encodeAtlasCrop } from './atlas.js';
 import {
@@ -25,6 +26,7 @@ import {
 const unavailableAtlas = z.object({ unavailable: z.enum(['image-disabled', 'image-missing-key']) });
 const atlasEffectSchema = z.union([AtlasReceiptSchema, unavailableAtlas]);
 const atlasDispatchSchema = z.union([z.object({ dispatchId: z.uuid() }), unavailableAtlas]);
+const atlasRejectionSchema = z.object({ status: z.int() });
 
 type BatchContext = BankContext<z.infer<typeof BatchInputSchema>>;
 
@@ -59,31 +61,52 @@ async function obtainAtlas(context: BatchContext) {
       signal.throwIfAborted();
       // Only the attempt that durably claimed the dispatch may call OpenAI.
       const dispatchId = randomUUID();
-      const dispatch = await providerEffect.run({
-        key: 'dispatch-atlas',
-        outputSchema: atlasDispatchSchema,
-        operation: async (): Promise<z.infer<typeof atlasDispatchSchema>> => {
-          const availability = services.imageAvailability();
-          return availability === 'enabled'
-            ? { dispatchId }
-            : {
-                unavailable: availability === 'disabled' ? 'image-disabled' : 'image-missing-key',
-              };
-        },
-      });
-      if ('unavailable' in dispatch) return dispatch;
-      if (dispatch.dispatchId !== dispatchId) {
+      let dispatchKey = 'dispatch-atlas';
+      for (;;) {
+        const dispatch = await providerEffect.run({
+          key: dispatchKey,
+          outputSchema: atlasDispatchSchema,
+          operation: async (): Promise<z.infer<typeof atlasDispatchSchema>> => {
+            const availability = services.imageAvailability();
+            return availability === 'enabled'
+              ? { dispatchId }
+              : {
+                  unavailable: availability === 'disabled' ? 'image-disabled' : 'image-missing-key',
+                };
+          },
+        });
+        if ('unavailable' in dispatch) return dispatch;
+        if (dispatch.dispatchId === dispatchId) break;
         const receipt = await services.readAtlasReceipt(scope);
         if (receipt !== undefined) return AtlasReceiptSchema.parse(receipt);
-        throw new AtlasDispatchUncertainError();
+        await providerEffect.run({
+          key: `atlas-rejection:${dispatch.dispatchId}`,
+          outputSchema: atlasRejectionSchema,
+          operation: async () => {
+            throw new AtlasDispatchUncertainError();
+          },
+        });
+        // A persisted rejection lets retries compete for the same successor reservation.
+        dispatchKey = `dispatch-atlas:${dispatch.dispatchId}`;
       }
       signal.throwIfAborted();
       calledProvider = true;
-      const image = await services.generateAtlas({
-        model: config.imageModel,
-        prompt: atlasPrompt(batch, target.targetLanguage),
-        signal,
-      });
+      const image = await services
+        .generateAtlas({
+          model: config.imageModel,
+          prompt: atlasPrompt(batch, target.targetLanguage),
+          signal,
+        })
+        .catch(async (error: unknown) => {
+          if (error instanceof ImageProviderHttpError && error.definitelyRejected) {
+            await providerEffect.run({
+              key: `atlas-rejection:${dispatchId}`,
+              outputSchema: atlasRejectionSchema,
+              operation: async () => ({ status: error.status }),
+            });
+          }
+          throw error;
+        });
       if (image.meteredUsage?.providerCost !== undefined) costProvenance = 'provider-reported';
       else if (image.meteredUsage?.costSource === 'estimated') costProvenance = 'estimated';
       const { width, height } = await loadImage(Buffer.from(image.bytes));

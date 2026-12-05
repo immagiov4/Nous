@@ -1,4 +1,3 @@
-import { ImageProvenanceSchema } from '@shared/lesson/imageProvenance';
 import {
   type LessonPlaybackBlock,
   playbackSceneImageAssets,
@@ -6,10 +5,11 @@ import {
 } from '@shared/playback/lessonPlayback';
 import { isRetiredLessonScene } from '@shared/playback/lessonScene';
 import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
-import { isValidProjectLessonVisual, type ProjectLessonVisual } from '@shared/project/projectAsset';
+import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/project/projectAsset';
 import type { ProjectAssetWriter } from '../../projects/assets/projectAsset.js';
 import {
   lessonPlaybackContent,
+  playbackPassageKey,
   readLessonPlayback,
 } from '../../projects/lessons/lessonPlayback.js';
 import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
@@ -27,59 +27,46 @@ import { failPermanently } from '../runtime/retryPolicy.js';
 import { canonicalJson } from '../shared/schemaFingerprint.js';
 import type { LessonPlaybackResult, LessonPlaybackServices } from './lessonPlaybackWorkflow.js';
 
-function portableBankPanels(
-  prepared: LessonPlaybackBlock['prepared'],
-  assetIds: readonly string[],
-  createdAt: string,
-  savedVisuals: readonly unknown[]
-): ProjectLessonVisual[] {
-  const retained = new Set(
-    savedVisuals.filter(isValidProjectLessonVisual).flatMap(visual => {
-      if (visual.render?.kind === 'image') return [visual.render.asset.id];
-      const studio =
-        visual.render?.kind === 'scene' ? visual.render.scene.geometryStudio : undefined;
-      return studio?.id === 'image-annotate' ? [studio.asset.id] : [];
-    })
-  );
-  const scenes = [prepared?.scene, ...(prepared?.sections?.map(section => section.scene) ?? [])];
-  const panels: ProjectLessonVisual[] = [];
-  for (const scene of scenes) {
-    const studio = scene?.geometryStudio;
-    if (
-      !scene ||
-      studio?.id !== 'image-annotate' ||
-      !assetIds.includes(studio.asset.id) ||
-      retained.has(studio.asset.id)
-    )
-      continue;
-    const provenance = ImageProvenanceSchema.parse(studio.spec.image);
-    const id = `bank-panel:${studio.asset.id}`;
-    panels.push({
-      id,
-      slotId: id,
-      createdAt,
-      ...(scene.title ? { title: scene.title } : {}),
-      render: { kind: 'image', asset: studio.asset, provenance },
-    });
-    retained.add(studio.asset.id);
-  }
-  return panels;
-}
-
 function portableBankPanelPatch(
   section: LearningPlanNodeSnapshot,
   result: LessonPlaybackResult,
   createdAt: string
 ) {
-  if (!result.bankPanelAssetIds?.length) return undefined;
+  const { block, bankPanelAssetIds = [], replaceBankVisual } = result;
+  const { prepared } = block;
+  if (
+    !prepared ||
+    (!bankPanelAssetIds.length && !(replaceBankVisual && prepared.evaluatedBankSignature))
+  )
+    return undefined;
+
   const savedVisuals = Array.isArray(section.generatedVisuals) ? section.generatedVisuals : [];
-  const bankPanels = portableBankPanels(
-    result.block.prepared,
-    result.bankPanelAssetIds,
-    createdAt,
-    savedVisuals
-  );
-  return bankPanels.length ? { generatedVisuals: [...savedVisuals, ...bankPanels] } : undefined;
+  const key = playbackPassageKey(block);
+  const previous = savedVisuals.filter(visual => visual?.playbackPassage?.key === key);
+  const scenes = prepared.sections?.length
+    ? prepared.sections
+    : [{ scene: prepared.scene, range: undefined }];
+  const panels = scenes.flatMap(({ scene, range }): ProjectLessonVisual[] => {
+    const asset = scene && lessonSceneImageAsset(scene);
+    if (!scene || !asset || !bankPanelAssetIds.includes(asset.id)) return [];
+    const id = `bank-panel:${key}:${range?.start ?? 'whole'}`;
+    return [
+      {
+        id,
+        slotId: id,
+        createdAt: previous.find(visual => visual.id === id)?.createdAt ?? createdAt,
+        playbackPassage: { key, ...(range && { range }) },
+        render: { kind: 'scene', scene },
+      },
+    ];
+  });
+  if (canonicalJson(previous) === canonicalJson(panels)) return undefined;
+  return {
+    generatedVisuals: [
+      ...savedVisuals.filter(visual => visual?.playbackPassage?.key !== key),
+      ...panels,
+    ],
+  };
 }
 
 export const buildLessonPlaybackCommitPatch = (

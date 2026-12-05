@@ -115,12 +115,28 @@ const normalizeImageUsage = (
   };
 };
 
-type OpenAIImageConfigurationCode = 'OPENAI_IMAGE_DISABLED' | 'OPENAI_IMAGE_MISSING_KEY';
+export const OPENAI_IMAGE_REQUIRES_WORKFLOW = 'OPENAI_IMAGE_REQUIRES_WORKFLOW';
+type OpenAIImageConfigurationCode =
+  | 'OPENAI_IMAGE_DISABLED'
+  | 'OPENAI_IMAGE_MISSING_KEY'
+  | typeof OPENAI_IMAGE_REQUIRES_WORKFLOW;
 
 class OpenAIImageConfigurationError extends Error {
   constructor(readonly code: OpenAIImageConfigurationCode) {
     super('Il servizio immagini OpenAI non è disponibile.');
     this.name = 'OpenAIImageConfigurationError';
+  }
+}
+
+export class ImageProviderHttpError extends Error {
+  constructor(readonly status: number) {
+    super('Il servizio immagini non ha completato la richiesta. Riprova tra poco.');
+    this.name = 'ImageProviderHttpError';
+  }
+
+  get definitelyRejected(): boolean {
+    // A timeout or closed connection can occur after the provider starts generating.
+    return this.status >= 400 && this.status < 500 && this.status !== 408 && this.status !== 499;
   }
 }
 
@@ -142,11 +158,15 @@ const requestOpenAIImage = (model: string, request: GenerateImageRequest) => {
   const timeout = AbortSignal.timeout(IMAGE_GENERATION_TIMEOUT_MS);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   requestSignal.throwIfAborted();
+  const key = getOpenAIImageApiKey();
+  if (!currentWorkflowAttempt()) {
+    throw new OpenAIImageConfigurationError(OPENAI_IMAGE_REQUIRES_WORKFLOW);
+  }
   return fetch('https://api.openai.com/v1/images/generations', {
     method: 'POST',
     signal: requestSignal,
     headers: {
-      Authorization: `Bearer ${getOpenAIImageApiKey()}`,
+      Authorization: `Bearer ${key}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ model, prompt, output_format: 'png', ...openAIOptions }),
@@ -274,7 +294,7 @@ class ImageClient {
           ? { generationId }
           : { details: await readOpenRouterErrorDetails(response) }),
       });
-      throw new Error('Il servizio immagini non ha completato la richiesta. Riprova tra poco.');
+      throw new ImageProviderHttpError(response.status);
     }
 
     const payload: unknown = await response.json().catch((error: unknown) => {

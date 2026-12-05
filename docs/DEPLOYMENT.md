@@ -310,7 +310,7 @@ Complete the displayed verification flow, then use the authenticated admin provi
 
 ### Direct OpenAI image generation
 
-Set `OPENAI_IMAGE_ENABLED=true` and supply `OPENAI_API_KEY` in the backend deployment environment. Select OpenAI and its model in the image node of an admin model profile. Requests use the server key. With the switch off or the key missing, the backend rejects the request before contacting OpenAI. Inspect the workflow failure diagnostics for `OPENAI_IMAGE_DISABLED` or `OPENAI_IMAGE_MISSING_KEY`.
+Set `OPENAI_IMAGE_ENABLED=true` and supply `OPENAI_API_KEY` in the backend deployment environment. Select OpenAI and its model in the image node of an admin model profile. Direct requests use the server key and require a metered workflow attempt. The standalone `/api/images/generate` endpoint returns HTTP 422 with `OPENAI_IMAGE_REQUIRES_WORKFLOW` for direct OpenAI. With the switch off or the key missing, the backend rejects the request before contacting OpenAI. Inspect the workflow failure diagnostics for `OPENAI_IMAGE_DISABLED` or `OPENAI_IMAGE_MISSING_KEY`.
 
 ## Canonical Auth/RLS contract
 

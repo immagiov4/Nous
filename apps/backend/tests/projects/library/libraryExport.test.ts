@@ -20,6 +20,10 @@ import request from 'supertest';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createApp } from '../../../src/index.js';
 import {
+  lessonPlaybackContent,
+  readLessonPlayback,
+} from '../../../src/projects/lessons/lessonPlayback.js';
+import {
   createLibraryExportApi as createExportApi,
   type LibraryExportApi,
 } from '../../../src/projects/library/libraryExport.js';
@@ -27,6 +31,7 @@ import { readLibraryExportConfig } from '../../../src/projects/library/libraryEx
 import { LibraryExportWorkspace } from '../../../src/projects/library/libraryExportWorkspace.js';
 import { applyProjectPatch } from '../../../src/projects/persistence/projectPatch.js';
 import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
+import { isPlaybackVisualReady } from '../../../src/workflows/playback/lessonPlaybackApi.js';
 import { buildLessonPlaybackCommitPatch } from '../../../src/workflows/playback/lessonPlaybackPersistence.js';
 import { signSupabaseJwt } from '../../helpers/auth.js';
 import { InMemoryProjectStore } from '../../helpers/inMemoryProjectStore.js';
@@ -310,9 +315,11 @@ test.each([
     panelIndex: 0,
   };
   let savedSnapshot = snapshot;
-  let bankOnlyExpectation:
-    | { render: { kind: 'image'; provenance: typeof bankProvenance } }[]
-    | undefined;
+  const bankOnlyExpectation = [
+    {
+      render: { kind: 'scene', scene: { geometryStudio: { spec: { image: bankProvenance } } } },
+    },
+  ];
   if (bankOnly) {
     const candidate = section.generatedVisuals?.[1];
     if (
@@ -353,7 +360,6 @@ test.each([
       }
     );
     savedSnapshot = applyProjectPatch(snapshot, patch ?? {}, snapshot.updatedAt);
-    bankOnlyExpectation = [{ render: { kind: 'image', provenance: bankProvenance } }];
     const courseArchive = await createProjectBackupArchive(
       {
         project: savedSnapshot,
@@ -449,17 +455,32 @@ test.each([
       const restored = imported.learningPlan?.sections?.[0];
       expect(restored?.playback).toBeUndefined();
       expect(restored?.generatedVisuals).toMatchObject(
-        bankOnlyExpectation ??
-          provenances.flatMap(provenance => [
-            { render: { kind: 'image', provenance } },
-            {
-              render: { kind: 'scene', scene: { geometryStudio: { spec: { image: provenance } } } },
-            },
-          ])
+        bankOnly
+          ? bankOnlyExpectation
+          : provenances.flatMap(provenance => [
+              { render: { kind: 'image', provenance } },
+              {
+                render: {
+                  kind: 'scene',
+                  scene: { geometryStudio: { spec: { image: provenance } } },
+                },
+              },
+            ])
       );
       expect(collectProjectAssetReferences(imported)).toEqual([
         { ...imageAsset, id: expect.not.stringMatching(imageAsset.id) },
       ]);
+      if (bankOnly && restored) {
+        const [passage, nextPassage] = readLessonPlayback(restored).blocks;
+        const [importedAsset] = collectProjectAssetReferences(imported);
+        expect(isPlaybackVisualReady(passage, lessonPlaybackContent(restored))).toBe(true);
+        expect(passage.prepared?.scene?.geometryStudio).toMatchObject({
+          id: 'image-annotate',
+          asset: importedAsset,
+          spec: { image: bankProvenance },
+        });
+        expect(nextPassage.prepared).toBeUndefined();
+      }
     } else {
       expect(projectManifest.attachments.assets).toEqual([]);
     }
