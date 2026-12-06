@@ -467,10 +467,11 @@ export function useLessonPlayback({
     [getAudio, projectId, resetForLesson, sectionId]
   );
   useEffect(() => {
+    const refreshRequests = playbackRefresh.current;
     const stop = subscribeToPlaybackChanges(projectId, refreshPlayback);
     return () => {
       stop();
-      for (const request of Object.values(playbackRefresh.current)) request.abort();
+      for (const request of Object.values(refreshRequests)) request.abort();
     };
   }, [projectId, refreshPlayback]);
   const latest = useRef({ voice, speed });
