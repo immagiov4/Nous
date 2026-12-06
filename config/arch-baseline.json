@@ -1,0 +1,1028 @@
+[
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/projects",
+    "to": "apps/backend/src/services",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/projects",
+    "to": "apps/backend/src/workflows",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/projects/assets",
+    "to": "apps/backend/src/projects/persistence",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/projects/assets",
+    "to": "apps/backend/src/projects/sources",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/projects/library",
+    "to": "apps/backend/src/projects/persistence",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/projects/persistence",
+    "to": "apps/backend/src/projects/assets",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/projects/persistence",
+    "to": "apps/backend/src/projects/library",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/projects/persistence",
+    "to": "apps/backend/src/projects/sources",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/projects/sources",
+    "to": "apps/backend/src/projects/persistence",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services",
+    "to": "apps/backend/src/projects",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services",
+    "to": "apps/backend/src/workflows",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lesson-generation",
+    "to": "apps/backend/src/services/lesson-review",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lesson-generation",
+    "to": "apps/backend/src/services/providers",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lesson-generation",
+    "to": "apps/backend/src/services/sources",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lesson-generation",
+    "to": "apps/backend/src/services/visuals",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lesson-review",
+    "to": "apps/backend/src/services/lesson-generation",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lesson-review",
+    "to": "apps/backend/src/services/providers",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lesson-review",
+    "to": "apps/backend/src/services/visuals",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lessonPlayback",
+    "to": "apps/backend/src/services/lessonScenes",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lessonPlayback",
+    "to": "apps/backend/src/services/providers",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lessonPlayback",
+    "to": "apps/backend/src/services/speech",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lessonPlayback",
+    "to": "apps/backend/src/services/visuals",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lessonScenes",
+    "to": "apps/backend/src/services/providers",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/lessonScenes",
+    "to": "apps/backend/src/services/visuals",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/pdf",
+    "to": "apps/backend/src/services/providers",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/providers",
+    "to": "apps/backend/src/services/speech",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/providers",
+    "to": "apps/backend/src/services/visuals",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/sources",
+    "to": "apps/backend/src/services/pdf",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/sources",
+    "to": "apps/backend/src/services/providers",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/speech",
+    "to": "apps/backend/src/services/lesson-generation",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/speech",
+    "to": "apps/backend/src/services/lesson-review",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/speech",
+    "to": "apps/backend/src/services/lessonPlayback",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/speech",
+    "to": "apps/backend/src/services/providers",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/services/visuals",
+    "to": "apps/backend/src/services/providers",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows",
+    "to": "apps/backend/src/projects",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows",
+    "to": "apps/backend/src/services",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/artifacts",
+    "to": "apps/backend/src/workflows/diagnostics",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/artifacts",
+    "to": "apps/backend/src/workflows/lesson",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/artifacts",
+    "to": "apps/backend/src/workflows/runtime",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/artifacts",
+    "to": "apps/backend/src/workflows/shared",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/artifacts",
+    "to": "apps/backend/src/workflows/visuals",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/course",
+    "to": "apps/backend/src/workflows/diagnostics",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/course",
+    "to": "apps/backend/src/workflows/lesson",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/course",
+    "to": "apps/backend/src/workflows/persistence",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/course",
+    "to": "apps/backend/src/workflows/runtime",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/course",
+    "to": "apps/backend/src/workflows/shared",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/course/diagnostic",
+    "to": "apps/backend/src/workflows/course/generation",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/course/generation",
+    "to": "apps/backend/src/workflows/course/diagnostic",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/course/generation",
+    "to": "apps/backend/src/workflows/course/planning",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/course/planning",
+    "to": "apps/backend/src/workflows/course/diagnostic",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/course/planning",
+    "to": "apps/backend/src/workflows/course/generation",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/diagnostics",
+    "to": "apps/backend/src/workflows/shared",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/lesson",
+    "to": "apps/backend/src/workflows/course",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/lesson",
+    "to": "apps/backend/src/workflows/diagnostics",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/lesson",
+    "to": "apps/backend/src/workflows/runtime",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/lesson",
+    "to": "apps/backend/src/workflows/shared",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/lesson",
+    "to": "apps/backend/src/workflows/visuals",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/pdf",
+    "to": "apps/backend/src/workflows/course",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/pdf",
+    "to": "apps/backend/src/workflows/diagnostics",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/pdf",
+    "to": "apps/backend/src/workflows/runtime",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/pdf",
+    "to": "apps/backend/src/workflows/shared",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/persistence",
+    "to": "apps/backend/src/workflows/course",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/persistence",
+    "to": "apps/backend/src/workflows/diagnostics",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/persistence",
+    "to": "apps/backend/src/workflows/lesson",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/persistence",
+    "to": "apps/backend/src/workflows/playback",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/persistence",
+    "to": "apps/backend/src/workflows/runtime",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/persistence",
+    "to": "apps/backend/src/workflows/shared",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/persistence",
+    "to": "apps/backend/src/workflows/visuals",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/playback",
+    "to": "apps/backend/src/workflows/diagnostics",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/playback",
+    "to": "apps/backend/src/workflows/runtime",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/playback",
+    "to": "apps/backend/src/workflows/shared",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/playback",
+    "to": "apps/backend/src/workflows/visuals",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/runtime",
+    "to": "apps/backend/src/workflows/artifacts",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/runtime",
+    "to": "apps/backend/src/workflows/course",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/runtime",
+    "to": "apps/backend/src/workflows/diagnostics",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/runtime",
+    "to": "apps/backend/src/workflows/lesson",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/runtime",
+    "to": "apps/backend/src/workflows/pdf",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/runtime",
+    "to": "apps/backend/src/workflows/persistence",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/runtime",
+    "to": "apps/backend/src/workflows/playback",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/runtime",
+    "to": "apps/backend/src/workflows/shared",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/runtime",
+    "to": "apps/backend/src/workflows/visuals",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/shared",
+    "to": "apps/backend/src/workflows/diagnostics",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/shared",
+    "to": "apps/backend/src/workflows/persistence",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/shared",
+    "to": "apps/backend/src/workflows/runtime",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/visuals",
+    "to": "apps/backend/src/workflows/diagnostics",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/visuals",
+    "to": "apps/backend/src/workflows/lesson",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/visuals",
+    "to": "apps/backend/src/workflows/runtime",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/backend/src/workflows/visuals",
+    "to": "apps/backend/src/workflows/shared",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/app",
+    "to": "apps/web/components",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/app",
+    "to": "apps/web/hooks",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/components",
+    "to": "apps/web/app",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/components",
+    "to": "apps/web/hooks",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/components/library",
+    "to": "apps/web/components/newHome",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/components/newHome",
+    "to": "apps/web/components/library",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/hooks",
+    "to": "apps/web/components",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services",
+    "to": "apps/web/utils",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/auth",
+    "to": "apps/web/services/feedback",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/auth",
+    "to": "apps/web/services/openrouter",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/exercises",
+    "to": "apps/web/services/projects",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/feedback",
+    "to": "apps/web/services/auth",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/feedback",
+    "to": "apps/web/services/openrouter",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/openrouter",
+    "to": "apps/web/services/auth",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/openrouter",
+    "to": "apps/web/services/exercises",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/openrouter",
+    "to": "apps/web/services/feedback",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/openrouter",
+    "to": "apps/web/services/projects",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/projects",
+    "to": "apps/web/services/auth",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/projects",
+    "to": "apps/web/services/openrouter",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/projects/archive",
+    "to": "apps/web/services/projects/repository",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/projects/repository",
+    "to": "apps/web/services/projects/sources",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/projects/sources",
+    "to": "apps/web/services/projects/archive",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/services/projects/sources",
+    "to": "apps/web/services/projects/repository",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "apps/web/utils",
+    "to": "apps/web/services",
+    "rule": {
+      "name": "arch-sibling-directory-cycle",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "hooks/workspace/controller/assessmentPlanning.ts",
+    "to": "components/library/diagnostic/diagnosticFlow.ts",
+    "rule": {
+      "name": "arch-no-hook-to-ui-runtime",
+      "severity": "error"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "hooks/workspace/controller/assessmentPlanning.ts",
+    "to": "components/library/diagnostic/diagnosticStageProjection.ts",
+    "rule": {
+      "name": "arch-no-hook-to-ui-runtime",
+      "severity": "error"
+    }
+  }
+]
