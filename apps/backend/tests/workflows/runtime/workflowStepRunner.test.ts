@@ -1562,6 +1562,45 @@ describe('single workflow step runner', () => {
     });
   });
 
+  test('reports a safe reason when a schema-valid output embeds image data', async () => {
+    const embeddedImage = 'data:image/png;base64,cHJpdmF0ZQ==';
+    const work = step({
+      id: 'work',
+      inputSchema: Text,
+      outputSchema: Text,
+      run: async () => ({ text: embeddedImage }),
+    });
+    const registry = createWorkflowRegistry();
+    const registered = registry.register({
+      current: workflow({
+        compatibilityId: 'test-v1',
+        configSchema: WorkflowExecutionDefaultsSchema,
+        executionDefaults: { maxAttempts: 3, timeoutMs: 60_000 },
+        id: 'unserializable-output',
+        inputSchema: Text,
+        outputSchema: Text,
+        root: work,
+      }),
+    }).current;
+    const store = makeStore();
+    const result = await runWorkflowStepClaim({
+      claim: makeClaim(registered, { nodeInstanceId: 'work' }),
+      registry,
+      services: {},
+      store,
+    });
+
+    expect(result).toMatchObject({
+      failure: {
+        code: 'workflow_step_output_invalid',
+        details: { reason: 'output_serialization_failed' },
+      },
+      status: 'failure-recorded',
+    });
+    expect(store.checkpointStep).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain(embeddedImage);
+  });
+
   test('retries a transient PostgreSQL checkpoint with the same output without rerunning the step', async () => {
     vi.useFakeTimers();
     const run = vi.fn(async () => {

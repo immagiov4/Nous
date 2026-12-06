@@ -5,6 +5,7 @@ import {
 } from '@shared/lesson/lessonGenerationPolicy';
 import { LESSON_INSTRUCTION_PACK_IDS } from '@shared/lesson/lessonInstructionPacks';
 import { GraphSpecSchema, PreBankGraphSpecSchema } from '@shared/lessonStudios/graphSpec';
+import { rewritePdfImagePlaceholders } from '@shared/pdf/pdfImagePlaceholder';
 import {
   LessonSceneSchema,
   PlaybackRangeSchema,
@@ -22,6 +23,7 @@ import {
   PreviousYouTubeCandidateDecisionSchema,
   YouTubeCandidateDecisionSchema,
 } from '../../services/lesson-generation/lessonResearchContract.js';
+import { isRecord } from '../../utils/validation.js';
 
 export { ProjectAssetRefSchema } from '@shared/playback/lessonPlaybackSchema';
 
@@ -522,6 +524,51 @@ export const LessonDocumentAssetsSchema = z.object({
   sourceHash: Sha256HexSchema.optional(),
   usedImages: z.array(LessonPdfImageMetadataSchema),
 });
+
+export const normalizeStoredLessonDocumentAssets = (assets: unknown): unknown => {
+  if (!isRecord(assets)) return assets;
+  const { usedImages } = assets;
+  return {
+    ...assets,
+    sourceHash: Sha256HexSchema.safeParse(assets.sourceHash).data,
+    usedImages: Array.isArray(usedImages)
+      ? usedImages.filter(
+          image => !(isRecord(image) && typeof image.dataUrl === 'string' && image.asset == null)
+        )
+      : usedImages,
+  };
+};
+
+type LessonResultImageContent = {
+  content: string;
+  contentBlocks: z.infer<typeof LessonResultBlockSchema>[];
+  imageRefs: z.infer<typeof LessonPdfImageReferenceSchema>[];
+};
+
+/** Project snapshots retain embedded images. Durable lesson results can carry only asset references. */
+export const projectLessonResultImages = (
+  lesson: LessonResultImageContent,
+  assets: z.infer<typeof LessonDocumentAssetsSchema> | null | undefined,
+  lessonTitle: string
+): LessonResultImageContent => {
+  const imageIds = new Set(assets?.usedImages.map(image => image.id));
+  const prunePlaceholders = (markdown: string) =>
+    rewritePdfImagePlaceholders(markdown, ({ assetId, fullMatch }) =>
+      imageIds.has(assetId.trim()) ? fullMatch : ''
+    );
+  const content = prunePlaceholders(lesson.content);
+  return {
+    content: content.trim() ? content : lessonTitle,
+    contentBlocks: lesson.contentBlocks.flatMap<LessonResultImageContent['contentBlocks'][number]>(
+      block => {
+        if (block.type !== 'markdown') return [block];
+        const markdown = prunePlaceholders(block.markdown);
+        return markdown.trim() ? [{ ...block, markdown }] : [];
+      }
+    ),
+    imageRefs: lesson.imageRefs.filter(reference => imageIds.has(reference.assetId)),
+  };
+};
 
 export const LessonGenerationInputDataSchema = z.object({
   coverageGaps: z.array(z.string()).optional(),

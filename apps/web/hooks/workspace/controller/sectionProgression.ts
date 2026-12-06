@@ -739,7 +739,11 @@ export const createSectionCommands = (context: WorkspaceControllerContext) => {
       }
       if (!isGenerationCurrent()) return 'ignored-busy';
 
-      if (projectLibrary.getCurrentProjectId() === projectId) {
+      // Hydrated project revisions can contain images omitted from the durable result.
+      if (
+        result.projectRevision === undefined &&
+        projectLibrary.getCurrentProjectId() === projectId
+      ) {
         domain.updateSection(section.id, currentSection => ({
           ...currentSection,
           content: result.content,

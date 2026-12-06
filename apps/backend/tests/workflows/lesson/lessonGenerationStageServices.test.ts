@@ -1635,9 +1635,12 @@ describe('lesson generation production stages', () => {
     const lesson = completedProject.learningPlan?.modules?.[0]?.children?.[0];
     if (!lesson) throw new Error('Missing test lesson.');
     const assetId = 'a'.repeat(64);
+    const savedImage = '{{PDF_IMAGE:pdf-1|alt=Diagramma}}';
+    const legacyImage = '{{PDF_IMAGE:pdf-legacy|alt=Immagine storica}}';
+    const savedContent = ['Lezione esistente', savedImage, legacyImage].join('\n\n');
     Object.assign(lesson, {
-      content: 'Lezione esistente',
-      contentBlocks: [{ markdown: 'Lezione esistente', type: 'markdown' }],
+      content: savedContent,
+      contentBlocks: [{ markdown: savedContent, type: 'markdown' }],
       generationWarnings: [
         {
           code: 'lesson_pdf_image_extraction_incomplete',
@@ -1646,7 +1649,10 @@ describe('lesson generation production stages', () => {
           stage: 'sources',
         },
       ],
-      imageRefs: [{ alt: 'Diagramma', assetId: 'pdf-1' }],
+      imageRefs: [
+        { alt: 'Diagramma', assetId: 'pdf-1' },
+        { alt: 'Immagine storica', assetId: 'pdf-legacy' },
+      ],
       quiz: [
         {
           correctIndex: 1,
@@ -1673,6 +1679,7 @@ describe('lesson generation production stages', () => {
           textAfter: '',
           textBefore: '',
         },
+        { dataUrl: 'data:image/png;base64,cHJldmlvdXM=', id: 'pdf-legacy' },
       ],
     };
     completedProject.researchDossiersBySectionId = {
@@ -1705,8 +1712,8 @@ describe('lesson generation production stages', () => {
       kind: 'already-completed',
       result: {
         alreadyCompleted: true,
-        content: 'Lezione esistente',
-        documentAssets: completedProject.documentAssets,
+        content: expect.stringContaining(savedImage),
+        documentAssets: { usedImages: [expect.objectContaining({ id: 'pdf-1' })] },
         imageRefs: [{ alt: 'Diagramma', assetId: 'pdf-1' }],
         projectRevision: 4,
         quiz: [expect.objectContaining({ question: 'Qual è la risposta?' })],
@@ -1721,6 +1728,14 @@ describe('lesson generation production stages', () => {
         ],
       },
     });
+    expect(outcome.kind === 'already-completed' && outcome.result.content).not.toContain(
+      'PDF_IMAGE:pdf-legacy'
+    );
+    expect(outcome.kind === 'already-completed' && outcome.result.contentBlocks).toEqual([
+      { markdown: expect.stringContaining(savedImage), type: 'markdown' },
+    ]);
+    expect(JSON.stringify(outcome)).not.toContain('PDF_IMAGE:pdf-legacy');
+    expect(lesson.content).toBe(savedContent);
     expect(resolveSourceMaterials).not.toHaveBeenCalled();
   });
 });
