@@ -1,6 +1,8 @@
-import type { TransactionSql } from 'postgres';
+import { randomUUID } from 'node:crypto';
+import postgres, { type TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 import { findProjectLessonSection } from '../../../src/projects/lessons/projectLesson.js';
+import { PostgresProjectStore } from '../../../src/projects/persistence/postgresProjectStore.js';
 import { applyProjectPatch } from '../../../src/projects/persistence/projectPatch.js';
 import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
 import { normalizeLessonStructure } from '../../../src/services/lesson-generation/lessonGenerationNormalization.js';
@@ -20,12 +22,25 @@ import {
 } from '../../../src/workflows/lesson/lessonGenerationPersistence.js';
 import { readCompletedResult } from '../../../src/workflows/lesson/lessonGenerationStageServices.js';
 import {
+  LessonPersistenceStateSchema,
   LessonVisualsStateSchema,
   SublessonReadyStateSchema,
 } from '../../../src/workflows/lesson/lessonGenerationWorkflowContract.js';
+import { materializeWorkflowStart } from '../../../src/workflows/persistence/materialization.js';
+import { runWorkflowStepClaim } from '../../../src/workflows/runtime/workflowStepRunner.js';
+import { WorkflowExecutionDefaultsSchema } from '../../../src/workflows/shared/config.js';
+import {
+  createWorkflowRegistry,
+  step,
+  workflow,
+} from '../../../src/workflows/shared/definition.js';
 import { snapshotImmutableJson } from '../../../src/workflows/shared/jsonSnapshot.js';
 import { InMemoryProjectStore } from '../../helpers/inMemoryProjectStore.js';
 import { preparedPlayback } from '../../helpers/lessonPlayback.js';
+import {
+  claimNextStep,
+  createStore,
+} from '../persistence/postgresWorkflowStore.integration.fixture.js';
 
 const NOW = '2026-07-29T22:30:00.000Z';
 const PDF_ASSET_ID = 'a'.repeat(64);
@@ -216,6 +231,120 @@ const context = (input: ReturnType<typeof visualsState>) => ({
 });
 
 describe('durable lesson generation persistence', () => {
+  test.runIf(process.env.RUN_SUPABASE_LOCAL_TESTS === '1')(
+    'commits an embedded-image rollback row through the migrated PostgreSQL checkpoint',
+    async () => {
+      const sql = postgres(
+        process.env.DATABASE_URL || 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+      );
+      const userId = randomUUID();
+      const runId = randomUUID();
+      const projectId = randomUUID();
+      const projectStore = new PostgresProjectStore(undefined, sql);
+      const store = createStore(sql);
+      const persistence = store.lessonGenerationPersistence;
+      try {
+        await sql`
+          insert into auth.users (id, aud, role, created_at, updated_at)
+          values (${userId}, 'authenticated', 'authenticated', now(), now())
+        `;
+        const { snapshot } = await projectStore.saveProject(userId, {
+          ...project(),
+          id: projectId,
+          source: null,
+          documentAssets: {
+            imageCount: 1,
+            kind: 'pdf',
+            usedImages: [{ id: 'pdf-old', dataUrl: 'data:image/png;base64,cHJldmlvdXM=' }],
+          },
+        });
+        const input = LessonVisualsStateSchema.parse({
+          ...visualsState(snapshot),
+          content: 'Regenerated lesson text',
+          contentBlocks: [{ type: 'markdown', markdown: 'Regenerated lesson text' }],
+          documentAssetOwners: [],
+          documentAssets: null,
+          generatedVisuals: [],
+          imageRefs: [],
+          request: { forceRegenerate: true, projectId, sectionId: 'lesson-1', userId },
+          visualAssetOwners: [],
+        });
+        const build = createLessonPersistenceStage({
+          loadProject: projectStore.loadProject.bind(projectStore),
+          now: () => NOW,
+        });
+        const registry = createWorkflowRegistry();
+        const definition = registry.register({
+          current: workflow({
+            compatibilityId: 'test-v1',
+            configSchema: WorkflowExecutionDefaultsSchema,
+            executionDefaults: { maxAttempts: 1, timeoutMs: 60_000 },
+            id: 'lesson-document-asset-rollback-contract',
+            inputSchema: LessonVisualsStateSchema,
+            outputSchema: LessonPersistenceStateSchema,
+            root: step({
+              id: 'persist-reviewed-lesson',
+              inputSchema: LessonVisualsStateSchema,
+              outputSchema: LessonPersistenceStateSchema,
+              run: ({ input, execution }) => build({ ...context(input), execution }, true),
+              commit: ({ execution, input, output, transaction }) =>
+                persistence.persistLesson({ execution, input, output, transaction }),
+            }),
+          }),
+        }).current;
+        const config = definition.executionDefaults;
+        await store.createRun({
+          config,
+          definitionHash: definition.definitionHash,
+          definitionHashVersion: definition.definitionHashVersion,
+          id: runId,
+          input,
+          materialization: materializeWorkflowStart(definition, input, { resolvedConfig: config }),
+          projectId,
+          requestKey: runId,
+          userId,
+          workflowId: definition.id,
+        });
+        const claim = await claimNextStep(store, definition, 'lesson-rollback-contract');
+        if (!claim) throw new Error('Expected the lesson persistence claim.');
+        await expect(
+          runWorkflowStepClaim({ claim, registry, services: {}, store })
+        ).resolves.toMatchObject({
+          status: 'checkpointed',
+        });
+        const committed = await projectStore.loadProject(userId, projectId);
+        expect(committed && findProjectLessonSection(committed, 'lesson-1')).toMatchObject({
+          content: input.content,
+          lastGenerationRunId: runId,
+        });
+        expect(committed?.documentAssets).toMatchObject({ usedImages: [] });
+        const [record] = await sql`
+          select node.output, rollback.document_assets_json::jsonb as assets
+          from public.workflow_node_runs node
+          join public.lesson_document_asset_rollbacks rollback using (run_id, node_instance_id)
+          where node.run_id = ${runId} and node.node_instance_id = ${claim.nodeInstanceId}
+        `;
+        expect(record?.assets).toEqual(snapshot.documentAssets);
+        await persistence.undoLesson({
+          ...context(input),
+          execution: { runId, nodeInstanceId: claim.nodeInstanceId },
+          output: LessonPersistenceStateSchema.parse(record?.output),
+        });
+        const restored = await projectStore.loadProject(userId, projectId);
+        expect(restored && findProjectLessonSection(restored, 'lesson-1')).toMatchObject({
+          content: 'Lezione precedente',
+        });
+        expect(restored?.documentAssets).toEqual(snapshot.documentAssets);
+      } finally {
+        try {
+          await sql`delete from auth.users where id = ${userId}`;
+        } finally {
+          await sql.end();
+        }
+      }
+    }
+  );
+
   test('saves regenerated text through a durable checkpoint and restores a previous embedded image', async () => {
     const dataUrl = 'data:image/png;base64,cHJldmlvdXM=';
     const siblingDataUrl = 'data:image/png;base64,b3RoZXI=';
