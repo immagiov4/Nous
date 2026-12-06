@@ -189,6 +189,8 @@ const getArtifactNodes = (workflowConfig = config) => {
   return { generate, images, imageWorker: images.worker, review, reviewStep: review.body };
 };
 
+const productionRegistry = createProductionRegistry();
+
 describe('lesson visual workflows', () => {
   const bankEntry = {
     lessonId: input.sectionId,
@@ -1032,7 +1034,7 @@ describe('lesson visual workflows', () => {
   test.each([
     34, 35,
   ])('prevents fresh direct OpenAI image spend in retry workflow set %s', async version => {
-    const registry = createProductionRegistry();
+    const registry = productionRegistry;
     const workflowId = 'retry-lesson-visual';
     const boundary = workflowSets
       .find(set => set.version === version)

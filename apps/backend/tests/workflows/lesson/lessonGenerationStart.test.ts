@@ -16,6 +16,7 @@ import { createWorkflowRegistry } from '../../../src/workflows/shared/definition
 import { GlobalModelConfigSchema } from '../../../src/workflows/shared/modelConfigSchema.js';
 
 const models = getGlobalModelConfig();
+const productionRegistry = createProductionRegistry();
 const config = {
   maxAttempts: 3,
   models,
@@ -29,7 +30,7 @@ describe('lesson generation workflow start', () => {
     const image = { provider: 'openai', model: 'gpt-image-2.6-flare' } as const;
     const createRun = vi.fn().mockResolvedValue({ created: true, run: { id: 'image-run' } });
     const starter = createLessonGenerationStarter({
-      registry: createProductionRegistry(),
+      registry: productionRegistry,
       resolveModels: async () => ({ ...models, modelProfile: { ...profile, image } }),
       store: { createRun },
     });
