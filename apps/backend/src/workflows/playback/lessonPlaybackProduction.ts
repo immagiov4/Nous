@@ -212,6 +212,7 @@ function resolvePlaybackBankPanel(
     models: Awaited<ReturnType<typeof resolveLiveWorkflowModels>>;
     signal: AbortSignal;
     runId: string;
+    supportsStaticImageAnnotations: boolean;
   }
 ) {
   let unavailable = false;
@@ -226,6 +227,7 @@ function resolvePlaybackBankPanel(
         visualTarget: target.title,
         provider: resolveLessonVisualModelConfig(target.models).artifact.provider,
         signal: target.signal,
+        supportsStaticImageAnnotations: target.supportsStaticImageAnnotations,
       });
       if (!result.scene) {
         panelUnavailable ||= 'unavailable' in result;
@@ -341,7 +343,8 @@ export const createProductionLessonPlaybackServices = (
     stackStageLimit,
     requireWhiteboardValue = false,
     phase,
-    useVisualBank = false
+    useVisualBank = false,
+    supportsStaticImageAnnotations = false
   ) => {
     const { config, input, signal, execution, idempotencyKey, providerEffect } = context;
     const diagnostics = playbackStageDiagnostics(context);
@@ -427,6 +430,7 @@ export const createProductionLessonPlaybackServices = (
             models,
             signal,
             runId: execution.runId,
+            supportsStaticImageAnnotations,
           })
         : undefined;
     const preparationInput: Parameters<typeof prepareLessonPlaybackVisuals>[0] = {
@@ -439,6 +443,7 @@ export const createProductionLessonPlaybackServices = (
       allowedSceneRelationKinds,
       supportsConceptLayout,
       allowedGeometryStudios,
+      supportsStaticImageAnnotations,
       supportsBankGraphForms,
       useOrderedSceneSelection,
       useClosedLoopSelection,

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import { chromium, firefox, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
-import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, inject, test } from 'vitest';
 import { withMutedAudio } from '../../../../../scripts/development/browser-audio';
 import viteConfig from '../../../vite.config';
 
@@ -157,6 +158,112 @@ async function expectPainted(page: Page) {
   }, bytes.toString('base64'));
   expect(greenPixels).toBeGreaterThan(0);
 }
+
+test('listening shows a static project illustration before and after a seek', async () => {
+  const browser = await engine.launch(withMutedAudio({ headless: true }));
+  const evidence = process.env.NOUS_IMAGE_LIFECYCLE_EVIDENCE;
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1200, height: 900 },
+      recordVideo: evidence ? { dir: evidence } : undefined,
+    });
+    if (evidence) await context.tracing.start({ screenshots: true, snapshots: true });
+    try {
+      const page = await context.newPage();
+      const requests: string[] = [];
+      await openLesson(page, requests, { query: '?photography=static' });
+      await page.locator(raster).waitFor({ state: 'visible', timeout: 7000 });
+      const initial = await page.locator(raster).boundingBox();
+      expect(initial?.width).toBeGreaterThan(0);
+      await expectPainted(page);
+      await page.getByRole('button', { name: 'Seek forward' }).click();
+      await expectPainted(page);
+      expect(await page.locator(raster).boundingBox()).toEqual(initial);
+      expect(
+        await page.locator(`${chart} [visibility="visible"], ${chart} path[d]:not([d=""])`).count()
+      ).toBe(0);
+      expect(requests).toHaveLength(1);
+    } finally {
+      if (evidence) await context.tracing.stop({ path: `${evidence}/static-listening.zip` });
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}, 25_000);
+
+test('listening paints a continuous zoom-out without rebuilding the image viewport', async () => {
+  const browser = await engine.launch(withMutedAudio({ headless: true }));
+  const evidence = process.env.NOUS_IMAGE_LIFECYCLE_EVIDENCE;
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1200, height: 900 },
+      recordVideo: evidence ? { dir: evidence } : undefined,
+    });
+    if (evidence) await context.tracing.start({ screenshots: true, snapshots: true });
+    try {
+      const page = await context.newPage();
+      await openLesson(page, [], { query: '?photography=zoom-out' });
+      const image = page.locator(raster);
+      await image.waitFor({ state: 'visible' });
+      await page
+        .locator(`${chart} title`)
+        .getByText('First subnet', { exact: true })
+        .waitFor({ state: 'attached' });
+      await page.getByRole('button', { name: 'Play transition' }).click();
+      const frames = await image.evaluate(async raster => {
+        const viewport = raster.parentElement;
+        const backdrop = viewport?.querySelector('.image-annotation-backdrop');
+        if (!viewport || !backdrop) throw new Error('Expected the image viewport and backdrop');
+        const read = () => {
+          const { x, y, width, height } = raster.getBoundingClientRect();
+          return {
+            x,
+            y,
+            width,
+            height,
+            viewport: viewport.getAttribute('style'),
+            backdropWidth: backdrop.getBoundingClientRect().width,
+            label: raster.closest('.chart')?.querySelector('title')?.textContent,
+          };
+        };
+        const observed = [read()];
+        const cueDeadline = performance.now() + 8000;
+        while (observed[0].label !== 'Overview' && performance.now() < cueDeadline) {
+          await new Promise(requestAnimationFrame);
+          observed[0] = read();
+        }
+        if (observed[0].label !== 'Overview') throw new Error('Overview cue did not play');
+        const endAt = performance.now() + 750;
+        while (performance.now() < endAt) {
+          await new Promise(requestAnimationFrame);
+          observed.push(read());
+        }
+        return observed;
+      });
+      if (evidence)
+        await writeFile(`${evidence}/zoom-out-frames.json`, JSON.stringify(frames, null, 2));
+      const last = frames.at(-1);
+      assert(last);
+      expect(frames[0].width).toBeGreaterThan(last.width);
+      expect(last.width).toBeCloseTo(last.backdropWidth, 1);
+      for (const axis of ['x', 'y', 'width', 'height'] as const) {
+        const direction = Math.sign(frames[0][axis] - last[axis]);
+        const reversals = frames.slice(1).filter((frame, index) => {
+          const movement = frame[axis] - frames[index][axis];
+          return direction ? direction * movement > 0 : movement !== 0;
+        });
+        expect(reversals, `${axis} reversed`).toEqual([]);
+      }
+      expect(new Set(frames.map(frame => frame.viewport)).size).toBe(1);
+    } finally {
+      if (evidence) await context.tracing.stop({ path: `${evidence}/zoom-out-listening.zip` });
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}, 25_000);
 
 test('autoplay keeps painting the same project image through beats and a reader update', async () => {
   const browser = await engine.launch(withMutedAudio({ headless: true }));

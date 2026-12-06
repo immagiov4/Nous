@@ -800,6 +800,9 @@ export const createLessonVisualWorkflows = <
       }),
       ...(visualContract.supportsImageAnnotate
         ? {
+            ...(visualContract.supportsStaticImageAnnotations
+              ? {}
+              : { supportsStaticImageAnnotations: false }),
             stageStudioImage: raster =>
               stageAsset({
                 ...raster,

@@ -138,6 +138,7 @@ export type GenerateLessonSceneInput = Omit<RenderResolvedLessonVisualInput, 'pl
   /** Starts independent preparation after validation, while icons are chosen. */
   readonly onValidatedScene?: (scene: LessonScene) => void;
   readonly stageStudioImage?: StageStudioImage;
+  readonly supportsStaticImageAnnotations?: boolean;
 };
 
 const SceneIconQueriesSchema = z.strictObject({
@@ -1604,6 +1605,7 @@ async function tryImageStudio(
       stage: studio.imageAnnotate,
       signal: input.signal,
       propagateFailure,
+      supportsStaticImageAnnotations: input.supportsStaticImageAnnotations,
     });
     if (result.scene) {
       console.info('[lesson-studio] selected', {

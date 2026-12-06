@@ -1,6 +1,6 @@
 import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import type { GeometryLessonScene } from '@shared/playback/lessonScene';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import GeneratedVisualFrame from '../../components/shared/GeneratedVisualFrame';
 import ResolvedPdfImage from '../../components/shared/ResolvedPdfImage';
@@ -47,15 +47,20 @@ async function syntheticAsset() {
 function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['asset'] }) {
   const [open, setOpen] = useState(true);
   const [readerRevision, setReaderRevision] = useState(0);
+  const [listeningTime, setListeningTime] = useState(2);
+  const playbackStart = useRef<number | null>(null);
   const options = new URLSearchParams(location.search);
   const dark = options.has('dark');
   const photography = options.get('photography');
-  const listening = photography === 'listening';
-  const title = listening
-    ? 'Sfera e ombra sul piano blu'
-    : photography === 'reader'
-      ? 'Raggi da una sorgente puntiforme'
-      : 'Reading a /25 network prefix';
+  const staticImage = photography === 'static';
+  const zoomOut = photography === 'zoom-out';
+  const listening = photography === 'listening' || staticImage || zoomOut;
+  const title =
+    photography === 'listening'
+      ? 'Sfera e ombra sul piano blu'
+      : photography === 'reader'
+        ? 'Raggi da una sorgente puntiforme'
+        : 'Reading a /25 network prefix';
   const sunburst = {
     kind: 'generated',
     provider: 'openai',
@@ -69,14 +74,16 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
     items: [],
     note: '',
     quote: '',
-    autoplay: true,
+    autoplay: !staticImage,
     narration:
       'Start with the address range. Focus on the first subnet. Now trace the second subnet.',
-    studioCues: [
-      { anchor: 'Start with the address range.' },
-      { anchor: 'Focus on the first subnet.' },
-      { anchor: 'Now trace the second subnet.' },
-    ],
+    studioCues: staticImage
+      ? []
+      : [
+          { anchor: 'Start with the address range.' },
+          { anchor: 'Focus on the first subnet.' },
+          { anchor: 'Now trace the second subnet.' },
+        ],
     geometryStudio: {
       id: 'image-annotate',
       asset: { ...asset },
@@ -88,11 +95,19 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
           width: WIDTH,
           height: HEIGHT,
         },
-        beats: [
-          { at: 'b1' },
-          { at: 'b2', label: 'First subnet', region: { x: 0, y: 0, w: 1, h: 0.48 } },
-          { at: 'b3', label: 'Second subnet', region: { x: 0, y: 0.52, w: 1, h: 0.48 } },
-        ],
+        beats: staticImage
+          ? []
+          : [
+              { at: 'b1' },
+              {
+                at: 'b2',
+                label: 'First subnet',
+                region: { x: 0, y: 0, w: zoomOut ? 0.4 : 1, h: 0.48 },
+              },
+              zoomOut
+                ? { at: 'b3', label: 'Overview' }
+                : { at: 'b3', label: 'Second subnet', region: { x: 0, y: 0.52, w: 1, h: 0.48 } },
+            ],
       },
     },
   };
@@ -110,6 +125,21 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
     const [block] = segmentLessonPlayback(sources);
     return (
       <main style={{ height: '100dvh', display: 'flex' }}>
+        {staticImage && (
+          <button type="button" onClick={() => setListeningTime(7)}>
+            Seek forward
+          </button>
+        )}
+        {zoomOut && (
+          <button
+            type="button"
+            onClick={() => {
+              playbackStart.current = performance.now();
+            }}
+          >
+            Play transition
+          </button>
+        )}
         <LessonPlaybackStage
           block={{ ...block, prepared: { scene, motion: [] } }}
           content={
@@ -119,8 +149,21 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
               isDarkMode: dark,
             } as WorkspaceReaderContentModel
           }
-          duration={8}
-          time={2}
+          duration={zoomOut ? 3 : 8}
+          time={listeningTime}
+          alignment={
+            zoomOut
+              ? { status: 'aligned', onsets: Array.from({ length: 15 }, (_, index) => index / 5) }
+              : undefined
+          }
+          readTime={
+            zoomOut
+              ? () =>
+                  playbackStart.current === null
+                    ? 1.8
+                    : 1.8 + (performance.now() - playbackStart.current) / 1000
+              : undefined
+          }
         />
       </main>
     );

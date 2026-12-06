@@ -4225,7 +4225,27 @@ test.each(
   ]);
 });
 
-test('a picture without a visible annotation uses the catalog', async () => {
+test('a suitable Commons picture can play without annotation beats', async () => {
+  const input = illustratorInput();
+  const raster = createCanvas(7, 3).toBuffer('image/png');
+  mockIllustrationFetch(new Response(new Uint8Array(raster)));
+  generateStructuredOutputMock.mockResolvedValueOnce(commonsSceneProposal).mockResolvedValueOnce({
+    chosen: 1,
+    annotation: { title: 'Punto di fuga', alt: 'Linee convergenti', beats: [] },
+  });
+  expect(await generateLessonScene(input)).toMatchObject({
+    kind: 'scene',
+    scene: {
+      type: 'geometry',
+      autoplay: false,
+      studioCues: [],
+      geometryStudio: { id: 'image-annotate', spec: { beats: [] } },
+    },
+  });
+  expect(input.stageStudioImage).toHaveBeenCalledOnce();
+});
+
+test('a nonempty annotation without visible marks uses the catalog', async () => {
   const input = illustratorInput();
   const raster = createCanvas(7, 3).toBuffer('image/png');
   mockIllustrationFetch(new Response(new Uint8Array(raster)));

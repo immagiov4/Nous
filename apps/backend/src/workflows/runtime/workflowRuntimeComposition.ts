@@ -8,6 +8,7 @@ import {
   FrozenCommonsLessonSceneSchema,
   FrozenComparisonIntegrationSceneSchema,
   FrozenConceptLayoutSceneSchema,
+  FrozenNonemptyAnnotationLessonSceneSchema,
   FrozenPreDiagramStudioSceneSchema,
   FrozenUnlinkedFormulaSceneSchema,
   LessonSceneSchema,
@@ -204,7 +205,7 @@ const DEFAULT_WORKFLOW_POLL_INTERVAL_MS = 1_000;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 37;
+export const WORKFLOW_SET_VERSION = 38;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -337,10 +338,10 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     timeoutMs: GENERATION_WORKFLOW_TIMEOUT_MS,
     visual,
   };
-  const bankSceneSchemas = [
-    sceneSchema,
-    ...[LessonSceneSchema].filter(schema => !schemasMatch(schema, sceneSchema)),
-  ];
+  const frozenBankSceneSchema = FrozenNonemptyAnnotationLessonSceneSchema;
+  const defaultBankSceneFallback = schemasMatch(sceneSchema, LessonSceneSchema)
+    ? []
+    : [LessonSceneSchema];
   // Whiteboard definitions predate generated Image Annotate provenance.
   const whiteboardSceneSchema = sceneSchema.extend({
     geometryStudio: FrozenCommonsLessonSceneSchema.shape.geometryStudio,
@@ -454,8 +455,12 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       },
     };
   };
-  const hybridScenes = createHybridScenes(bankSceneSchemas[0], true);
-  const frozenHybridScenes = bankSceneSchemas.map(schema => createHybridScenes(schema));
+  const hybridScenes = createHybridScenes(sceneSchema, true);
+  const defaultHybridSceneFallbacks = defaultBankSceneFallback.map(schema =>
+    createHybridScenes(schema, true)
+  );
+  const previousHybridScenes = createHybridScenes(frozenBankSceneSchema, true);
+  const frozenHybridScenes = createHybridScenes(frozenBankSceneSchema);
   const previousWhiteboardProfiles = stackSceneSchemas.map(schema =>
     createStackSceneWorkflows(schema, true)
   );
@@ -761,7 +766,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   registry.register({
     current: hybridScenes.retry,
     previous: [
-      ...frozenHybridScenes.slice(1).map(definition => definition.retry),
+      ...defaultHybridSceneFallbacks.map(definition => definition.retry),
+      previousHybridScenes.retry,
       ...frozenProfiledScenes.map(definition => definition.retry),
       profiledScenes.retry,
       ...previousWhiteboardProfiles.map(definition => definition.retry),
@@ -842,7 +848,9 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   registry.register({
     current: hybridScenes.lesson,
     previous: [
-      ...frozenHybridScenes.map(definition => definition.lesson),
+      ...defaultHybridSceneFallbacks.map(definition => definition.lesson),
+      previousHybridScenes.lesson,
+      frozenHybridScenes.lesson,
       ...frozenProfiledScenes.map(definition => definition.lesson),
       profiledScenes.lesson,
       ...previousWhiteboardProfiles.map(definition => definition.lesson),
@@ -987,10 +995,12 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       persistBankPanels
     );
   registry.register({
-    current: createBankPlayback(bankSceneSchemas[0], true, true),
+    current: createBankPlayback(sceneSchema, true, true),
     previous: [
-      ...bankSceneSchemas.map(schema => createBankPlayback(schema, true)),
-      ...bankSceneSchemas.map(schema => createBankPlayback(schema)),
+      ...defaultBankSceneFallback.map(schema => createBankPlayback(schema, true, true)),
+      createBankPlayback(frozenBankSceneSchema, true, true),
+      createBankPlayback(frozenBankSceneSchema, true),
+      createBankPlayback(frozenBankSceneSchema),
       ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema, true, true)),
       ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema, true)),
       ...stackSceneSchemas.map(schema => createWhiteboardPlayback(schema)),

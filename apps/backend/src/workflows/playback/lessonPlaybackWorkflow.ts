@@ -4,6 +4,7 @@ import type { LessonSceneRelationKind, LessonSceneType } from '@shared/playback/
 import {
   sceneGeometryStudioIds,
   sceneSupportsBankGraphForms,
+  sceneSupportsStaticImageAnnotations,
 } from '@shared/playback/lessonSceneRegistry';
 import * as z from 'zod';
 import {
@@ -90,7 +91,8 @@ export interface LessonPlaybackServices {
     stackStageLimit?: number,
     requireWhiteboardValue?: boolean,
     phase?: PlaybackPreparationPhase,
-    useVisualBank?: boolean
+    useVisualBank?: boolean,
+    supportsStaticImageAnnotations?: boolean
   ) => Promise<LessonPlaybackResult>;
   persistPlayback: (
     context: StepCommitContext<
@@ -150,6 +152,7 @@ export const createLessonPlaybackWorkflow = (
   const supportsFencedCode = 'fencedCode' in blockSchema.shape.prepared.unwrap().shape;
   const supportsSpokenMath = 'spokenMath' in blockSchema.shape.prepared.unwrap().shape;
   const sceneSchema = blockSchema.shape.prepared.unwrap().shape.scene.unwrap();
+  const supportsStaticImageAnnotations = sceneSupportsStaticImageAnnotations(sceneSchema);
   const sceneTypes = sceneSchema.shape.type.options;
   const relationKinds = sceneSchema.shape.relation.unwrap().shape.kind.options;
   const supportsUnlinkedFormulaSymbols =
@@ -182,6 +185,8 @@ export const createLessonPlaybackWorkflow = (
       stackStageLimit,
       requireWhiteboardValue,
     ] as const;
+    if (supportsStaticImageAnnotations)
+      return context.services.preparePlayback(...args, phase, useVisualBank, true);
     if (useVisualBank) return context.services.preparePlayback(...args, phase, true);
     return phase
       ? context.services.preparePlayback(...args, phase)

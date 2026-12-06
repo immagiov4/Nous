@@ -11,6 +11,14 @@ export const IMAGE_CREDIT_LINE_PX = 16;
 const unit = z.number().min(0).max(1);
 const point = z.tuple([unit, unit]);
 const region = z.object({ x: unit, y: unit, w: unit.gt(0), h: unit.gt(0) });
+const beats = z.array(
+  z.object({
+    at: z.string().regex(/^b[1-9]\d*$/u),
+    label: z.string().min(1).regex(/\S/u).optional(),
+    region: region.optional(),
+    showOverlay: z.boolean().optional(),
+  })
+);
 
 export const ImageAnnotationDraftSchema = z.object({
   title: z.string().min(1).regex(/\S/u),
@@ -22,17 +30,7 @@ export const ImageAnnotationDraftSchema = z.object({
       from: z.array(point).min(2),
     })
     .optional(),
-  beats: z
-    .array(
-      z.object({
-        at: z.string().regex(/^b[1-9]\d*$/u),
-        label: z.string().min(1).regex(/\S/u).optional(),
-        region: region.optional(),
-        showOverlay: z.boolean().optional(),
-      })
-    )
-    .min(1)
-    .max(4),
+  beats: beats.max(4),
 });
 
 export function isCommonsLink(value: string): boolean {
@@ -50,14 +48,19 @@ const imageDimensions = {
   height: z.number().int().positive(),
 };
 
-/** Kept for workflow definitions that were deployed with Commons-only annotations. */
-export const CommonsImageAnnotateStoredSpecSchema = ImageAnnotationDraftSchema.extend({
+const commonsImageAnnotateSpec = ImageAnnotationDraftSchema.extend({
   image: CommonsImageCreditSchema.extend(imageDimensions),
+});
+
+/** Durable definitions before static illustrations require at least one beat. */
+export const NonemptyImageAnnotationBeatsSchema = beats.min(1).max(4);
+export const CommonsImageAnnotateStoredSpecSchema = commonsImageAnnotateSpec.extend({
+  beats: NonemptyImageAnnotationBeatsSchema,
 });
 
 export const ImageAnnotateStoredSpecSchema = ImageAnnotationDraftSchema.extend({
   image: z.discriminatedUnion('kind', [
-    CommonsImageAnnotateStoredSpecSchema.shape.image.extend({
+    commonsImageAnnotateSpec.shape.image.extend({
       kind: z.literal('commons').optional(),
     }),
     GeneratedImageProvenanceSchema.extend(imageDimensions),

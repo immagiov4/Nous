@@ -14,6 +14,7 @@ import { playbackMode } from '@shared/playback/lessonSceneAnimation';
 import type { ProjectLessonVisual } from '@shared/project/projectAsset';
 import { collectProjectAssetReferences } from '@shared/project/projectBackupAssets';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { fromJSONSchema } from 'zod';
 import { discreteMathCases } from '../../helpers/discreteMath';
 
 vi.mock('../../../src/services/speech/speechPreparationCache.js', () => ({
@@ -116,6 +117,54 @@ beforeEach(() => {
   audio.mockResolvedValue(preparedAudio);
   sceneGeneration.mockResolvedValue({ kind: 'scene', scene });
   motion.mockResolvedValue(events);
+});
+
+test('prepares an approved self-evident panel as a static playback scene', async () => {
+  const request = input();
+  const asset = { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 12, mediaType: 'image/png' };
+  structured.mockImplementationOnce(async ({ output }) =>
+    fromJSONSchema(output.schema).parse({
+      chosen: 1,
+      annotation: { title: 'Sfera e ombra', alt: 'Una sfera proietta un’ombra', beats: [] },
+    })
+  );
+  const prepared = await prepareLessonPlaybackVisuals(
+    {
+      ...request,
+      resolveBankScene: async narration =>
+        (
+          await annotateCourseBankPanel({
+            approved: {
+              asset,
+              width: 640,
+              height: 480,
+              provenance: { kind: 'generated', provider: 'openai', model: 'sunburst' },
+            },
+            raster: { bytes: new Uint8Array([0]), mediaType: 'image/png' },
+            narration,
+            language: 'it',
+            target: 'Sfera e ombra',
+            decisionId: 'approved-static',
+            model: { model: 'luna', provider: 'openrouter', reasoningEffort: 'low' },
+            signal: request.signal,
+          })
+        ).scene,
+    },
+    true
+  );
+  expect(prepared?.scene).toMatchObject({
+    type: 'geometry',
+    studioCues: [],
+    geometryStudio: { id: 'image-annotate', asset, spec: { beats: [] } },
+  });
+  expect(sceneGeneration).not.toHaveBeenCalled();
+  expect(structured).toHaveBeenCalledWith(
+    expect.objectContaining({
+      system: expect.stringMatching(
+        /highlights and zooms are optional.*beats: \[\].*never highlight the entire background or a trivial background surface/i
+      ),
+    })
+  );
 });
 
 test.each([

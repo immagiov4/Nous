@@ -29,6 +29,7 @@ export type AnnotateBankPanel = (input: {
   provider: BankConfig['textProvider'];
   consumerRunId?: string;
   signal: AbortSignal;
+  supportsStaticImageAnnotations?: boolean;
 }) => Promise<
   | Awaited<ReturnType<typeof annotateCourseBankPanel>>
   | { aligned: false; unavailable: true; scene?: never }
@@ -100,6 +101,7 @@ export function createCourseBankConsumers(
     provider,
     consumerRunId,
     signal,
+    supportsStaticImageAnnotations,
   }) => {
     const { userId, projectId, sectionId } = target;
     const decisionId = randomUUID();
@@ -134,11 +136,16 @@ export function createCourseBankConsumers(
         language: entry.targetLanguage,
         model: lunaVisualModel(provider),
         signal,
+        supportsStaticImageAnnotations,
       });
       console.info('[course-visual-bank] Panel alignment', {
         ...diagnostic,
         aligned: result.aligned,
         annotated: Boolean(result.scene),
+        annotationBeats:
+          result.scene?.geometryStudio.id === 'image-annotate'
+            ? result.scene.geometryStudio.spec.beats.length
+            : undefined,
       });
       return result;
     } catch (error) {

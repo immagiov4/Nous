@@ -169,9 +169,9 @@ describe('workflow runtime production composition', () => {
   });
 
   test('registers expanded studio plans alongside the deployed studio contracts', () => {
-    expect(WORKFLOW_SET_VERSION).toBe(37);
+    expect(WORKFLOW_SET_VERSION).toBe(38);
     expect(frozenContracts.filter(set => set.version > 17).map(set => set.version)).toEqual([
-      18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37,
+      18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
     ]);
     // The original v18 draft stripped operation and cue occurrence at the checkpoint.
     expect(

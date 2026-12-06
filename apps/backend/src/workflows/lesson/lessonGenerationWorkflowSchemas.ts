@@ -9,6 +9,7 @@ import { LessonSceneSchema, ProjectAssetRefSchema } from '@shared/playback/lesso
 import {
   sceneGeometryStudioIds,
   sceneSupportsBankGraphForms,
+  sceneSupportsStaticImageAnnotations,
 } from '@shared/playback/lessonSceneRegistry';
 import type { ProjectLessonVisual } from '@shared/project/projectAsset';
 import * as z from 'zod';
@@ -388,6 +389,8 @@ const createLessonVisualContractSchemas = ({
     supportsBankGraphForms: sceneSupportsBankGraphForms(sceneSchema),
     allowedGeometryStudios,
     supportsImageAnnotate: allowedGeometryStudios.includes('image-annotate'),
+    supportsStaticImageAnnotations:
+      includeScene && sceneSupportsStaticImageAnnotations(sceneSchema),
     supportsConceptLayout: 'conceptLayout' in sceneSchema.shape,
     useOrderedSceneSelection,
     useClosedLoopSelection,

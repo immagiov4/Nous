@@ -72,6 +72,7 @@ interface PrepareLessonPlaybackBlockInput {
   readonly supportsBankGraphForms?: boolean;
   readonly studioLanguage?: string;
   readonly stageStudioImage?: GenerateLessonSceneInput['stageStudioImage'];
+  readonly supportsStaticImageAnnotations?: boolean;
   readonly stageAudio?: (
     audio: Pick<PreparedPlaybackAudio, 'bytes' | 'mediaType'>
   ) => Promise<ProjectAssetRef>;
@@ -235,6 +236,7 @@ const playbackStudioContext = (input: PrepareLessonPlaybackBlockInput, speech: s
         studioNarration: speech,
         studioLanguage: input.studioLanguage,
         stageStudioImage: input.stageStudioImage,
+        supportsStaticImageAnnotations: input.supportsStaticImageAnnotations,
         // Playback already has its narration and may already have a recording of it.
         studioBeatPolicy: 'authored' as const,
       }

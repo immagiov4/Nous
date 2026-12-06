@@ -105,6 +105,7 @@ export async function resolveImageAnnotation(input: {
   stage: StageStudioImage;
   signal: AbortSignal;
   propagateFailure?: boolean;
+  supportsStaticImageAnnotations?: boolean;
 }) {
   const retrievalStartedAt = performance.now();
   let retrievalEndedAt: number | undefined;
@@ -147,14 +148,16 @@ export async function resolveImageAnnotation(input: {
             available.map(({ candidate, raster }) => ({
               image: toGeneratedImageDataUrl(raster),
               fileName: candidate.file,
-            }))
+            })),
+            input.supportsStaticImageAnnotations
           ),
           signal: input.signal,
         })
     );
     const choice = decodeCommonsChoice(
       selected,
-      available.map(({ candidate }) => candidate)
+      available.map(({ candidate }) => candidate),
+      input.supportsStaticImageAnnotations
     );
     const reasons = commonsRejectionReasons(selected);
     for (const [index, { candidate }] of available.entries()) {
@@ -254,7 +257,7 @@ function imageAnnotationScene(input: {
     items: [],
     note: '',
     quote: '',
-    autoplay: true,
+    autoplay: spec.data.beats.length > 0,
     narration: input.narration,
     studioCues,
   };
@@ -285,19 +288,26 @@ export async function annotateCourseBankPanel(input: {
   decisionId: string;
   model: ResolvedStructuredModel;
   signal: AbortSignal;
+  supportsStaticImageAnnotations?: boolean;
 }): Promise<{ aligned: boolean; scene?: GeometryLessonScene }> {
   if (!input.narration.trim()) return { aligned: false };
   const segmented = segmentStudioPhrases(input.narration);
   const phrases = segmented.length ? segmented : [input.narration.trim()];
   const numbered = phrases.map((phrase, index) => `${index + 1}. ${phrase}`).join('\n');
   const image = `data:${input.raster.mediaType};base64,${Buffer.from(input.raster.bytes).toString('base64')}`;
-  const request = bankImageVisionRequest(numbered, input.language, image, input.target);
+  const request = bankImageVisionRequest(
+    numbered,
+    input.language,
+    image,
+    input.target,
+    input.supportsStaticImageAnnotations
+  );
   const response = await runWithWorkflowAiCallAttribution(
     { decisionId: input.decisionId, role: 'studio-selection' },
     () =>
       generateStructuredOutput<unknown>({ ...request, model: input.model, signal: input.signal })
   );
-  const choice = decodeImageChoice(response);
+  const choice = decodeImageChoice(response, input.supportsStaticImageAnnotations);
   if (choice?.chosen !== 1) return { aligned: false };
   const { asset, width, height, provenance } = input.approved;
   const draft = imageAnnotationScene({
