@@ -439,8 +439,8 @@ function fixture() {
           : {
               verdict: 'drop',
               suggestedMedium: 'simple_diagram',
-              reason: 'Unclear',
-              reasonCode: 'legibility',
+              reason: 'The hand has six visible digits.',
+              reasonCode: 'accuracy',
               bleedDetected: false,
             }
       ),
@@ -507,7 +507,7 @@ test('sends one addressed illustration brief per occupied atlas cell in crop ord
   const { context, plan, services, steps } = fixture();
   const prompts = [
     'Show a sphere on a blue surface. No text.',
-    'Show a cube.',
+    'Show a child reaching for a cube.',
     'Show a prism.',
     'Show a cone.',
     'Show a cylinder on a green surface. No text.',
@@ -566,7 +566,11 @@ test('resumes after atlas staging, keeps only an isolated WebP crop and records 
         provenance: { kind: 'generated', credit: 'AI illustration' },
       },
     },
-    { status: 'dropped', fallbackRoute: 'simple_diagram', luna: { reason: 'Unclear' } },
+    {
+      status: 'dropped',
+      fallbackRoute: 'simple_diagram',
+      luna: { verdict: 'drop', reasonCode: 'accuracy', reason: 'The hand has six visible digits.' },
+    },
   ]);
   const cropInput = services.stageCrop.mock.calls[0]?.[0];
   const image = await loadImage(Buffer.from(cropInput?.bytes ?? []));
@@ -579,7 +583,12 @@ test('resumes after atlas staging, keeps only an isolated WebP crop and records 
     expect.arrayContaining([
       expect.objectContaining({ event: 'atlas-failed', batchId: batch.batchId }),
       expect.objectContaining({ event: 'atlas-staged', cleanup: 'pending', reused: true }),
-      expect.objectContaining({ event: 'panel-reviewed', verdict: 'drop', panelIndex: 1 }),
+      expect.objectContaining({
+        event: 'panel-reviewed',
+        verdict: 'drop',
+        panelIndex: 1,
+        reason: 'accuracy',
+      }),
       expect.objectContaining({ event: 'atlas-reviewed', approvalRate: 0.5 }),
     ])
   );
@@ -716,24 +725,46 @@ test.each([
   expect(services.review).not.toHaveBeenCalled();
 });
 
-test('keeps Commons failure local and keeps mixed layouts in lesson order', async () => {
+test('keeps Commons and schematic anatomy briefs out of the atlas when Commons fails', async () => {
   const { context, plan, services, steps } = fixture();
   services.resolveCommons.mockRejectedValueOnce(new Error('Wikimedia unavailable'));
   services.plan.mockResolvedValueOnce({
     briefs: [
       { ...generated, lessonId: '4' },
       { ...generated, lessonId: '3', gridLayout: '4x3' },
-      { ...generated, lessonId: '2', route: 'commons', fallbackRoute: 'none' },
+      {
+        ...generated,
+        lessonId: '2',
+        route: 'commons',
+        subjectEn: 'Infant palmar grasp',
+        fallbackRoute: 'simple_diagram',
+        commonsQuery: {
+          subjectTarget: 'Riflesso di prensione palmare',
+          targetWiki: 'it',
+          query: 'infant palmar grasp reflex',
+        },
+      },
+      {
+        ...generated,
+        lessonId: '2',
+        route: 'simple_diagram',
+        subjectEn: 'Reflexive and voluntary grasp motor pathways',
+      },
       { ...generated, lessonId: '1' },
     ],
   });
   const planned = await plan();
   const packed = await steps.pack.run({ ...context, input: planned });
-  expect(planned.entries.find(entry => entry.lessonId === '2')).toMatchObject({
-    route: 'commons',
-    status: 'failed',
-    fallbackReason: 'commons-failed',
-  });
+  expect(services.resolveCommons).toHaveBeenCalledOnce();
+  expect(planned.entries.filter(entry => entry.lessonId === '2')).toMatchObject([
+    {
+      route: 'commons',
+      status: 'failed',
+      fallbackReason: 'commons-failed',
+      fallbackRoute: 'simple_diagram',
+    },
+    { route: 'simple_diagram', status: 'dropped' },
+  ]);
   expect(
     packed.batches.map(batch => [batch.gridLayout, batch.briefs.map(brief => brief.lessonId)])
   ).toEqual([['4x4', ['1', '3', '4']]]);
