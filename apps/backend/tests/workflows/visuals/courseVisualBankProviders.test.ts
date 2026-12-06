@@ -32,5 +32,7 @@ test.each([
   const request = vi.mocked(generateStructuredOutput).mock.lastCall?.[0];
   expect(JSON.parse(request?.prompt ?? '{}')).toMatchObject({
     targetLanguage: 'Italian (it)',
+    subjectEn: 'Knee implant',
+    promptEn: 'Label the femoral and tibial components',
   });
 });

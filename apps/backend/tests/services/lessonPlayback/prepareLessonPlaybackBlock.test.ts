@@ -158,13 +158,6 @@ test('prepares an approved self-evident panel as a static playback scene', async
     geometryStudio: { id: 'image-annotate', asset, spec: { beats: [] } },
   });
   expect(sceneGeneration).not.toHaveBeenCalled();
-  expect(structured).toHaveBeenCalledWith(
-    expect.objectContaining({
-      system: expect.stringMatching(
-        /highlights and zooms are optional.*beats: \[\].*never highlight the entire background or a trivial background surface/i
-      ),
-    })
-  );
 });
 
 test.each([

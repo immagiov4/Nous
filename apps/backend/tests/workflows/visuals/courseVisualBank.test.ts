@@ -420,7 +420,10 @@ function fixture() {
         .map(lesson => ({ ...generated, lessonId: lesson.lessonId })),
     })),
     imageAvailability: vi.fn((): 'enabled' | 'disabled' | 'missing-key' => 'enabled'),
-    generateAtlas: vi.fn(async () => ({ bytes, mediaType: 'image/png' as const })),
+    generateAtlas: vi.fn<CourseVisualBankServices['generateAtlas']>(async () => ({
+      bytes,
+      mediaType: 'image/png',
+    })),
     resolveCommons: vi.fn(async () => undefined),
     review: vi
       .fn<CourseVisualBankServices['review']>()
@@ -497,6 +500,38 @@ test.each([
   ).toEqual([
     { layout: '4x4', lessons: Array.from({ length: 16 }, (_, index) => String(index)) },
     ...(count === 17 ? [{ layout: '4x4', lessons: ['16'] }] : []),
+  ]);
+});
+
+test('sends one addressed illustration brief per occupied atlas cell in crop order', async () => {
+  const { context, plan, services, steps } = fixture();
+  const prompts = [
+    'Show a sphere on a blue surface. No text.',
+    'Show a cube.',
+    'Show a prism.',
+    'Show a cone.',
+    'Show a cylinder on a green surface. No text.',
+  ];
+  services.plan.mockResolvedValueOnce({
+    briefs: prompts.map((promptEn, index) => ({
+      ...generated,
+      lessonId: String(index),
+      promptEn,
+    })),
+  });
+  const { target, batches } = await steps.pack.run({ ...context, input: await plan() });
+  const [batch] = batches;
+  if (!batch) throw new Error('Expected an atlas batch');
+  await steps.atlas.run({ ...context, input: { target, batch } });
+
+  const request = services.generateAtlas.mock.lastCall?.[0];
+  if (!request) throw new Error('Expected an atlas request');
+  expect(JSON.parse(request.prompt.split('\n').at(-1) ?? '')).toEqual([
+    { row: 1, column: 1, subjectEn: 'Example', promptEn: prompts[0] },
+    { row: 1, column: 2, subjectEn: 'Example', promptEn: prompts[1] },
+    { row: 1, column: 3, subjectEn: 'Example', promptEn: prompts[2] },
+    { row: 1, column: 4, subjectEn: 'Example', promptEn: prompts[3] },
+    { row: 2, column: 1, subjectEn: 'Example', promptEn: prompts[4] },
   ]);
 });
 

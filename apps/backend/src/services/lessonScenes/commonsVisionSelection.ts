@@ -43,8 +43,11 @@ const NonemptyVisionSelectionSchema = VisionSelectionSchema.extend({
   }).nullable(),
 });
 
-const OPTIONAL_HIGHLIGHTS =
-  ' Highlights and zooms are optional. Return beats: [] for a simple, self-evident image (for example one or two obvious objects on a plain background). Add a beat only when a multi-part or non-obvious detail genuinely benefits from a visual callout during narration. Never highlight the entire background or a trivial background surface such as the plane behind the objects.';
+const OPTIONAL_HIGHLIGHTS = [
+  'For an aligned image, return a title and alt text with beats: [] by default. Keep simple, self-evident pictures static: a sphere or cylinder and its visible shadow need no beats, even when narration names the object, shadow, surface, or edge.',
+  'Add beats only for distinct, non-obvious parts or mappings in a dense or multi-part image where a narration-synced callout helps locate or trace a detail. For example, a mapping from a page table to scattered memory frames can merit a callout.',
+  'Never highlight the whole background, a trivial supporting surface, or an obvious object merely to name it. Check that the named detail sits inside the rectangle, keep connected parts in view when the relation matters, and omit repeated regions.',
+].join(' ');
 
 const COMMONS_VISION_SYSTEM = [
   'Choose one of the attached images, numbered 1 onward in the order provided, or return null for chosen and annotation.',
@@ -72,7 +75,9 @@ export function commonsVisionRequest(
       ),
     },
     prompt: `LESSON LANGUAGE: ${JSON.stringify(language)}\n\nNUMBERED NARRATION:\n${numbered}\n\nWIKIMEDIA FILE NAMES (JSON array in image order):\n${JSON.stringify(candidates.map(({ fileName }) => fileName))}`,
-    system: COMMONS_VISION_SYSTEM + (supportsStaticImageAnnotations ? OPTIONAL_HIGHLIGHTS : ''),
+    system: supportsStaticImageAnnotations
+      ? `${COMMONS_VISION_SYSTEM} ${OPTIONAL_HIGHLIGHTS}`
+      : COMMONS_VISION_SYSTEM,
   };
 }
 
