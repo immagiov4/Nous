@@ -32,18 +32,16 @@ test('highlights the hovered reading part and selects its TTS chunk without chan
   vi.spyOn(paragraphs[0] as HTMLElement, 'getBoundingClientRect').mockReturnValue(
     createRect(80, 40)
   );
-  vi.spyOn(paragraphs[1] as HTMLElement, 'getBoundingClientRect').mockReturnValue(
-    createRect(140, 60)
-  );
+  const readRect = vi
+    .spyOn(paragraphs[1] as HTMLElement, 'getBoundingClientRect')
+    .mockReturnValue(createRect(140, 60));
   const onSelectChunk = vi.fn();
-
-  const { result } = renderHook(() =>
-    useTtsTextPicker({
-      chunkTexts: ['Prima parte della lezione.', 'Seconda parte con un esempio.'],
-      contentRef: { current: container } as RefObject<HTMLDivElement | null>,
-      onSelectChunk,
-    })
-  );
+  const options = {
+    chunkTexts: ['Prima parte della lezione.', 'Seconda parte con un esempio.'],
+    contentRef: { current: container } as RefObject<HTMLDivElement | null>,
+    onSelectChunk,
+  };
+  const { result } = renderHook(() => useTtsTextPicker(options));
 
   act(() => {
     result.current.setIsActive(true);
@@ -65,9 +63,37 @@ test('highlights the hovered reading part and selects its TTS chunk without chan
     );
   });
 
+  expect(readRect).toHaveBeenCalledTimes(1);
   expect(onSelectChunk).toHaveBeenCalledWith(1);
   expect(result.current.isActive).toBe(false);
   expect(container.textContent).toContain('Seconda parte con un esempio.');
+});
+
+test('refreshes hover and confirmation geometry after a layout change between frames', async () => {
+  const container = document.createElement('div');
+  container.innerHTML = '<p>Readable text.</p>';
+  const paragraph = container.querySelector('p');
+  if (!paragraph) throw new Error('Missing fixture paragraph');
+  const readRect = vi.spyOn(paragraph, 'getBoundingClientRect').mockReturnValue(createRect(80, 40));
+  const options = {
+    chunkTexts: ['Readable text.'],
+    contentRef: { current: container },
+    onSelectChunk: vi.fn(),
+  };
+  const { result } = renderHook(() => useTtsTextPicker(options));
+  act(() => result.current.setIsActive(true));
+
+  act(() => paragraph.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientY: 90 })));
+  expect(result.current.overlayRects[0]?.top).toBe(80);
+  await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  readRect.mockReturnValue(createRect(140, 40));
+  act(() =>
+    paragraph.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientY: 150 }))
+  );
+  expect(result.current.overlayRects[0]?.top).toBe(140);
+  act(() => paragraph.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 150 })));
+  expect(result.current.confirmationRects[0]?.top).toBe(140);
+  expect(readRect).toHaveBeenCalledTimes(2);
 });
 
 test('selects rendered prose entities while retaining literal inline-code entities', async () => {

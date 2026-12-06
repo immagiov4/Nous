@@ -24,7 +24,7 @@ declare module 'signalsmith-stretch' {
         setUpdateInterval(seconds: number, update: () => void): Promise<unknown>;
         stop(): Promise<unknown>;
         addBuffers(channels: Float32Array[]): Promise<number>;
-        dropBuffers(): Promise<unknown>;
+        dropBuffers(toSeconds?: number): Promise<unknown>;
       }
     >;
   };

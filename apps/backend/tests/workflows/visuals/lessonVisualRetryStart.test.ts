@@ -1,15 +1,26 @@
 import { describe, expect, test, vi } from 'vitest';
-
+import { findProjectLessonSection } from '../../../src/projects/lessons/projectLesson.js';
 import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
 import type { CreateWorkflowRunInput } from '../../../src/workflows/persistence/postgresWorkflowStore.js';
 import { createWorkflowRegistry } from '../../../src/workflows/shared/definition.js';
 import type { WorkflowRun } from '../../../src/workflows/shared/types.js';
-import { buildLessonVisualContextFingerprint } from '../../../src/workflows/visuals/lessonVisualContext.js';
+import {
+  buildLessonVisualContextFingerprint,
+  buildLessonVisualLayoutFingerprint,
+} from '../../../src/workflows/visuals/lessonVisualContext.js';
+import {
+  buildLessonVisualRetryCommitPatch,
+  buildLessonVisualRetryUndoPatch,
+  ProjectLessonVisualTargetError,
+} from '../../../src/workflows/visuals/lessonVisualPersistence.js';
 import {
   createLessonVisualRetryStarter,
   LessonVisualRetryTargetError,
 } from '../../../src/workflows/visuals/lessonVisualRetryStart.js';
-import { createLessonVisualWorkflows } from '../../../src/workflows/visuals/lessonVisualWorkflow.js';
+import {
+  createLessonVisualWorkflows,
+  LessonVisualWorkflowInputSchema,
+} from '../../../src/workflows/visuals/lessonVisualWorkflow.js';
 
 const visualConfig = {
   artifact: { model: 'artifact', provider: 'openrouter' as const, reasoningEffort: 'low' as const },
@@ -90,11 +101,17 @@ const createRunResult = (input: CreateWorkflowRunInput): WorkflowRun => ({
 
 const makeStarter = (projectSnapshot: ProjectSnapshot | null = project) => {
   const registry = createWorkflowRegistry();
-  const workflows = createLessonVisualWorkflows({
-    maxAttempts: 3,
-    timeoutMs: 60_000,
-    visual: visualConfig,
-  });
+  const workflows = createLessonVisualWorkflows(
+    {
+      maxAttempts: 3,
+      timeoutMs: 60_000,
+      visual: visualConfig,
+    },
+    undefined,
+    undefined,
+    false,
+    true
+  );
   registry.register({ current: workflows.retry });
   const createRun = vi.fn(async (input: CreateWorkflowRunInput) => ({
     created: true,
@@ -118,6 +135,97 @@ const makeStarter = (projectSnapshot: ProjectSnapshot | null = project) => {
 };
 
 describe('lesson visual retry start', () => {
+  test('commits a text fallback by removing the failed visual and can restore it on undo', () => {
+    const section = findProjectLessonSection(project, 'section-1');
+    if (!section?.contentBlocks) throw new Error('Expected the retry fixture.');
+    const result = {
+      assetOwners: [],
+      target: {
+        plan: retryPlan,
+        projectId: project.id,
+        sectionId: 'section-1',
+        userId: 'user-1',
+        contextFingerprint: buildLessonVisualContextFingerprint({
+          lessonMarkdown: String(section.content),
+          sectionDescription: String(section.description),
+          sectionTitle: String(section.title),
+        }),
+      },
+      visual: null,
+      textFallback: {
+        slotIndex: 1,
+        layoutFingerprint: buildLessonVisualLayoutFingerprint(section.contentBlocks.slice(0, 1)),
+        createdAt: '2026-07-29T10:01:00.000Z',
+      },
+    };
+    const patch = buildLessonVisualRetryCommitPatch({ snapshot: project, revision: 1 }, result);
+    expect(patch.section?.contentBlocks).toEqual([
+      project.learningPlan.modules[0].children[0].contentBlocks[0],
+    ]);
+    expect(patch.section?.generatedVisuals).toEqual([]);
+    const snapshot = { ...project, learningPlan: { sections: [{ ...section, ...patch.section }] } };
+    expect(
+      buildLessonVisualRetryUndoPatch({ snapshot, revision: 2 }, result)?.section?.contentBlocks
+    ).toEqual(section.contentBlocks);
+  });
+
+  test('rejects undo if another retry removed a preceding slot', async () => {
+    const section = findProjectLessonSection(project, 'section-1');
+    if (!section?.contentBlocks) throw new Error('Expected the retry fixture.');
+    const previousSlot = {
+      type: 'generated-visual',
+      slotId: 'earlier',
+      retryPlan: { ...retryPlan, slotId: 'earlier' },
+    };
+    const followingPassage = { type: 'markdown', markdown: 'The next passage.' };
+    const snapshot = {
+      ...project,
+      learningPlan: {
+        sections: [
+          {
+            ...section,
+            contentBlocks: [previousSlot, ...section.contentBlocks, followingPassage],
+          },
+        ],
+      },
+    };
+    const { starter } = makeStarter(snapshot);
+    const { run } = await starter.start({
+      projectId: project.id,
+      sectionId: 'section-1',
+      userId: 'user-1',
+      slotId: retryPlan.slotId,
+      requestKey: 'restore-after-concurrent-retry',
+    });
+    const workflowInput = LessonVisualWorkflowInputSchema.parse(run.input);
+    const result = {
+      assetOwners: [],
+      target: workflowInput,
+      visual: null,
+      textFallback: {
+        slotIndex: workflowInput.retrySlotIndex ?? -1,
+        layoutFingerprint: workflowInput.retryLayoutFingerprint,
+        createdAt: '2026-07-29T10:01:00.000Z',
+      },
+    };
+    const committed = buildLessonVisualRetryCommitPatch({ snapshot, revision: 1 }, result);
+    const restoredFrom = {
+      ...project,
+      learningPlan: {
+        sections: [
+          {
+            ...section,
+            ...committed.section,
+            contentBlocks: committed.section?.contentBlocks?.slice(1),
+          },
+        ],
+      },
+    };
+    expect(() =>
+      buildLessonVisualRetryUndoPatch({ snapshot: restoredFrom, revision: 3 }, result)
+    ).toThrow(ProjectLessonVisualTargetError);
+  });
+
   test('starts from the authoritative project snapshot with frozen model resolution', async () => {
     const { createRun, loadProject, resolveVisualConfig, starter } = makeStarter();
 
@@ -141,6 +249,10 @@ describe('lesson visual retry start', () => {
       expect.objectContaining({
         dedupeKey: JSON.stringify(['retry-lesson-visual', 'project-1', 'section-1', 'slot-1']),
         input: {
+          hasSourceImage: false,
+          retryLayoutFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/u),
+          retrySlotIndex: 1,
+          studioLanguage: 'Italiano',
           contextFingerprint: buildLessonVisualContextFingerprint({
             lessonMarkdown: '## Intreccio\n\nTrama e ordito si incrociano.',
             sectionDescription: 'Riconoscere trama e ordito.',

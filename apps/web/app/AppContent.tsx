@@ -3,25 +3,33 @@ import type {
   FeedbackProductSurface,
 } from '@shared/account/feedbackDiagnosticsContract';
 import type { LessonQuizState } from '@shared/lesson/lessonQuizState';
-import { useCallback, useEffect } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { LibraryScreenContainer } from '../components/library/LibraryScreenContainer.tsx';
 import { getNewHomePageFromPathname } from '../components/newHome/NewHomeView.tsx';
 import LoadingScreen from '../components/shared/LoadingScreen';
 import SurfaceErrorBoundary from '../components/shared/SurfaceErrorBoundary.tsx';
-import { ReadingScreenContainer } from '../components/workspace/ReadingScreenContainer.tsx';
+import type { ReaderCommands } from '../components/workspace/ReadingScreenContainer.tsx';
 import { useLibraryAssistantChat } from '../hooks/library/useLibraryAssistantChat.ts';
 import { useProjectLibrary } from '../hooks/library/useProjectLibrary.ts';
-import { useUiPreferencesPersistence } from '../hooks/workspace/useUiPreferencesPersistence.ts';
+import { useWorkspaceControllerState } from '../hooks/workspace/controller/state.ts';
 import { useWorkspaceController } from '../hooks/workspace/useWorkspaceController.ts';
 import { useWorkspaceDomain } from '../hooks/workspace/useWorkspaceDomain.ts';
 import { useWorkspaceFileActions } from '../hooks/workspace/useWorkspaceFileActions.ts';
 import { useWorkspaceNavigation } from '../hooks/workspace/useWorkspaceNavigation.ts';
-import { useWorkspaceReaderState } from '../hooks/workspace/useWorkspaceReaderState.ts';
+import type { ReaderSessionPreferences } from '../hooks/workspace/useWorkspaceReaderState.ts';
+import { useWorkspaceTheme } from '../hooks/workspace/useWorkspaceTheme.ts';
 import { translateUiMessage as t } from '../i18n/uiMessages.ts';
 import { setFeedbackProductContext } from '../services/feedback/browserDiagnostics.ts';
 import { selectBlockingProgress, selectBlockingReasoning } from '../services/workspace/workflow.ts';
 import { AppState } from '../types';
 import { useAppDialogs } from './useAppDialogs.tsx';
+
+const ReadingScreenContainer = lazy(async () => {
+  const { ReadingScreenContainer } = await import(
+    '../components/workspace/ReadingScreenContainer.tsx'
+  );
+  return { default: ReadingScreenContainer };
+});
 
 export const getFeedbackProductSurface = ({
   hasContextAnswer,
@@ -70,6 +78,12 @@ export const getFeedbackProductReferences = ({
 const AppContent = () => {
   const { appOverlays, notify, requestConfirmation } = useAppDialogs();
   const domain = useWorkspaceDomain();
+  const controllerState = useWorkspaceControllerState();
+  const theme = useWorkspaceTheme();
+  const [hasContextAnswer, setHasContextAnswer] = useState(false);
+  const readerCommandsRef = useRef<ReaderCommands | null>(null);
+  const [readerSessionPreferences, setReaderSessionPreferences] =
+    useState<ReaderSessionPreferences | null>(null);
 
   const projectLibrary = useProjectLibrary({
     domainState: domain.domainState,
@@ -89,22 +103,25 @@ const AppContent = () => {
     [getDomainState, patchSectionLearnerState, updateSection]
   );
 
-  const readerState = useWorkspaceReaderState({
-    projectId: projectLibrary.currentProjectId,
-    activeSection: domain.activeSection,
-    activeSectionId: domain.activeSectionId,
-    documentAssets: domain.documentAssets,
-    learningPlan: domain.learningPlan,
-    quiz: domain.quiz,
-    onQuizStateChange: handleQuizStateChange,
-    sectionContent: domain.sectionContent,
-    syllabus: domain.syllabus,
-  });
-
-  useUiPreferencesPersistence({
-    uiPreferences: readerState.uiPreferences,
-    applyUiPreferences: readerState.applyUiPreferences,
-  });
+  const registerReaderCommands = useCallback((commands: ReaderCommands) => {
+    readerCommandsRef.current = commands;
+    return () => {
+      readerCommandsRef.current = null;
+    };
+  }, []);
+  const stopAudio = useCallback(
+    (reset?: boolean) => readerCommandsRef.current?.stopAudio(reset),
+    []
+  );
+  const closeContextAnswer = useCallback(() => readerCommandsRef.current?.closeContextAnswer(), []);
+  const setIsFocusMode = useCallback(
+    (value: boolean) => readerCommandsRef.current?.setIsFocusMode(value),
+    []
+  );
+  const setIsMobileSidebarOpen = useCallback(
+    (value: boolean) => readerCommandsRef.current?.setIsMobileSidebarOpen(value),
+    []
+  );
 
   const libraryAssistantChat = useLibraryAssistantChat({
     folders: projectLibrary.libraryFolders,
@@ -116,9 +133,10 @@ const AppContent = () => {
   });
 
   const controller = useWorkspaceController({
+    controllerState,
     domain,
     projectLibrary,
-    stopAudio: readerState.ttsPlayer.stopAudio,
+    stopAudio,
   });
 
   const { isLibraryLoading, openingProjectId, savedProjects, screenState, workflowState } =
@@ -133,7 +151,7 @@ const AppContent = () => {
         savedProjects,
       }),
       surface: getFeedbackProductSurface({
-        hasContextAnswer: Boolean(readerState.readerContext.contextAnswer),
+        hasContextAnswer,
         isAssessmentActive:
           controller.assessmentMessages.length > 0 || workflowState.assessment.status === 'pending',
         pathname: globalThis.location.pathname,
@@ -145,7 +163,7 @@ const AppContent = () => {
     controller.currentProjectId,
     controller.assessmentMessages.length,
     openingProjectId,
-    readerState.readerContext.contextAnswer,
+    hasContextAnswer,
     savedProjects,
     screenState,
     workflowState.assessment.status,
@@ -179,13 +197,13 @@ const AppContent = () => {
     currentProjectId: controller.currentProjectId,
     isLibraryLoading,
     notifyError: notify,
-    onCloseContextAnswer: readerState.readerContext.closeContextAnswer,
+    onCloseContextAnswer: closeContextAnswer,
     onGoToLibrary: controller.goToLibrary,
     onOpenProject: controller.openProject,
     openingProjectId,
     screenState,
-    setIsFocusMode: readerState.readerChrome.setIsFocusMode,
-    setIsMobileSidebarOpen: readerState.readerChrome.setIsMobileSidebarOpen,
+    setIsFocusMode,
+    setIsMobileSidebarOpen,
   });
 
   useEffect(() => {
@@ -204,7 +222,7 @@ const AppContent = () => {
       {screenState === AppState.LIBRARY && (
         <LibraryScreenContainer
           controller={controller}
-          readerState={readerState}
+          theme={theme}
           projectLibrary={projectLibrary}
           libraryAssistantChat={libraryAssistantChat}
           fileActions={fileActions}
@@ -216,7 +234,7 @@ const AppContent = () => {
       {screenState === AppState.PLANNING && (
         <LoadingScreen
           message={t('Analisi Volume in Corso...')}
-          isDarkMode={readerState.readerChrome.isDarkMode}
+          isDarkMode={theme.isDarkMode}
           reasoningText={loadingReasoningText}
           progress={loadingProgress}
           subMessage={loadingStatus || t('Costruzione piano...')}
@@ -224,15 +242,24 @@ const AppContent = () => {
       )}
       {screenState === AppState.READING && (
         <SurfaceErrorBoundary resetKey={controller.currentProjectId} surface="reader">
-          <ReadingScreenContainer
-            controller={controller}
-            readerState={readerState}
-            projectLibrary={projectLibrary}
-            fileActions={fileActions}
-            navigation={navigation}
-            notify={notify}
-            screenState={screenState}
-          />
+          <Suspense
+            fallback={<LoadingScreen message={loadingStatus} isDarkMode={theme.isDarkMode} />}
+          >
+            <ReadingScreenContainer
+              controller={controller}
+              theme={theme}
+              onContextAnswerChange={setHasContextAnswer}
+              onQuizStateChange={handleQuizStateChange}
+              registerReaderCommands={registerReaderCommands}
+              initialSessionPreferences={readerSessionPreferences}
+              onSessionPreferencesChange={setReaderSessionPreferences}
+              projectLibrary={projectLibrary}
+              fileActions={fileActions}
+              navigation={navigation}
+              notify={notify}
+              screenState={screenState}
+            />
+          </Suspense>
         </SurfaceErrorBoundary>
       )}
       {appOverlays}

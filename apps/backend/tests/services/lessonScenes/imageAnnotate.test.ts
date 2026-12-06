@@ -4,10 +4,103 @@ import {
   checkImageAnnotateLayout,
 } from '@shared/lessonStudios/imageAnnotate';
 import { drawImageAnnotation } from '@shared/lessonStudios/imageAnnotateDraw';
-import { ImageAnnotateSpecSchema } from '@shared/lessonStudios/imageAnnotateSpec';
+import {
+  ImageAnnotateSpecSchema,
+  ImageAnnotationSchema,
+} from '@shared/lessonStudios/imageAnnotateSpec';
+import { MOVE } from '@shared/lessonStudios/motion';
 import { boxDistance } from '@shared/lessonStudios/vectorBounds';
 import { assert, expect, test } from 'vitest';
 import { imageAnnotateGold } from './imageAnnotateGold';
+
+test('draws a zero-beat illustration at the same bounds throughout playback', () => {
+  const spec = ImageAnnotateSpecSchema.parse({ ...imageAnnotateGold[0], beats: [] });
+  const drawing = drawImageAnnotation(spec, [], readerStudioViewports.desktop, 'blob:illustration');
+  const [clip] = drawing.surface.children;
+  const image = clip.children.find(node => node.tag === 'image');
+  const shade = clip.children.find(node => node.tag === 'path');
+  expect(drawing.checks).toEqual([]);
+  expect(drawing.cuts).toEqual([]);
+  drawing.seek(0, false);
+  const initial = { ...image?.attrs };
+  expect(initial).toMatchObject({ href: 'blob:illustration', width: expect.any(Number) });
+  for (const time of [16, 500, 3000, 0]) {
+    drawing.seek(time, false);
+    expect(image?.attrs).toEqual(initial);
+    expect(shade?.attrs.d).toBe('');
+    expect(shade?.opacity).toBe(0);
+    for (const mark of clip.children.filter(node => ['line', 'circle'].includes(node.tag)))
+      expect(mark.attrs.visibility).toBe('hidden');
+  }
+});
+
+test('zooms out monotonically inside one raster viewport', () => {
+  const spec = ImageAnnotateSpecSchema.parse({
+    ...imageAnnotateGold[0],
+    beats: [
+      { at: 'b1', region: { x: 0.1, y: 0.2, w: 0.3, h: 0.3 } },
+      { at: 'b2', label: 'Overview' },
+    ],
+  });
+  const viewport = readerStudioViewports.desktop;
+  const overviewAt = 2000;
+  const drawing = drawImageAnnotation(spec, [0, overviewAt], viewport);
+  const [clip] = drawing.surface.children;
+  const image = clip.children.find(node => node.tag === 'image');
+  assert(image);
+  drawing.seek(-1, false);
+  const overview = { ...image.attrs };
+  const viewportBefore = { ...clip.attrs };
+  drawing.seek(overviewAt, false);
+  const zoomed = { ...image.attrs };
+  expect(Number(zoomed.width)).toBeGreaterThan(Number(overview.width));
+  let previous = zoomed;
+  const duration = MOVE.duration * 1000;
+  for (let frame = 1; frame <= 32; frame++) {
+    drawing.seek(overviewAt + (duration * frame) / 32, false);
+    for (const coordinate of ['x', 'y', 'width', 'height']) {
+      const direction = Math.sign(Number(overview[coordinate]) - Number(zoomed[coordinate]));
+      expect(
+        direction * (image.number(coordinate) - Number(previous[coordinate]))
+      ).toBeGreaterThanOrEqual(0);
+    }
+    expect(clip.attrs).toEqual(viewportBefore);
+    previous = { ...image.attrs };
+  }
+  expect(image.attrs).toEqual(overview);
+});
+
+test('preserves legacy Commons specs and draws generated panels without a Commons link', () => {
+  const legacy = imageAnnotateGold[0];
+  expect(ImageAnnotationSchema.parse(legacy)).toEqual(legacy);
+  expect(ImageAnnotateSpecSchema.parse(legacy)).toEqual(legacy);
+  const image = {
+    kind: 'generated',
+    provider: 'openrouter',
+    model: 'example/image-model',
+    atlasId: 'atlas-1',
+    panelIndex: 0,
+    width: legacy.image.width,
+    height: legacy.image.height,
+  };
+  const spec = ImageAnnotateSpecSchema.parse({ ...legacy, image });
+  expect(spec.image).toEqual({ ...image, credit: 'AI illustration' });
+  expect(ImageAnnotationSchema.parse({ ...legacy, image })).toEqual(spec);
+  expect(
+    checkImageAnnotateLayout(
+      buildImageAnnotateLayout(spec, [250, 2250, 4250], readerStudioViewports.desktop)
+    )
+  ).toEqual([]);
+  expect(
+    ImageAnnotateSpecSchema.safeParse({ ...legacy, image: { ...image, model: ' ' } }).success
+  ).toBe(false);
+  expect(
+    ImageAnnotateSpecSchema.safeParse({
+      ...legacy,
+      image: { ...legacy.image, kind: 'commons', source: 'https://example.com/image' },
+    }).success
+  ).toBe(false);
+});
 
 test.each(
   Object.entries({

@@ -23,6 +23,7 @@ const {
   isDurableSublessonRequestForSection,
   LessonGenerationBusyError,
   LessonSourceUnavailableError,
+  notifyCachedLessonOpened,
   resolveDurableSublessonRequestForParent,
   resolveDurableSublessonRequestForSection,
   retainDurableLessonForceRegenerationIntent,
@@ -123,6 +124,47 @@ describe('generateDurableLesson', () => {
     vi.useRealTimers();
   });
 
+  test.each([
+    { workflowId: 'course-visual-bank', status: 'completed', reopens: true },
+    { workflowId: 'course-visual-bank', status: 'failed', reopens: false },
+    { workflowId: 'lesson-generation', status: 'failed', reopens: true },
+    { workflowId: 'lesson-generation', status: 'cancelled', reopens: true },
+    { workflowId: 'lesson-generation', status: 'expired', reopens: true },
+  ])('rechecks the reader dependency for $workflowId in state $status', async ({
+    workflowId,
+    status,
+    reopens,
+  }) => {
+    const dependencyState = (status: string) =>
+      Response.json({
+        success: true,
+        state: { run: { id: 'dependency', projectId: 'project-1', status, workflowId } },
+      });
+    const open = 'http://localhost:3301/api/lesson-workflows/lessons/open';
+    const dependency = 'http://localhost:3301/api/workflows/runs/dependency';
+    fetchWithSupabaseAuthMock
+      .mockResolvedValueOnce(Response.json({ waitForRunId: 'dependency' }, { status: 202 }))
+      .mockResolvedValueOnce(dependencyState('running'))
+      .mockResolvedValueOnce(dependencyState(status))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    const reopening = notifyCachedLessonOpened('project-1', 'lesson-1');
+    await advancePoll();
+    expect(fetchWithSupabaseAuthMock).toHaveBeenCalledTimes(2);
+    await advancePoll();
+    await reopening;
+    expect(fetchWithSupabaseAuthMock.mock.calls.map(([url]) => url)).toEqual([
+      open,
+      dependency,
+      dependency,
+      ...(reopens ? [open] : []),
+    ]);
+    if (reopens)
+      expect(fetchWithSupabaseAuthMock.mock.calls[3][1].body).toEqual(
+        JSON.stringify({ projectId: 'project-1', sectionId: 'lesson-1' })
+      );
+  });
+
   test('detects a retained sublesson request by its parent identity', () => {
     globalThis.sessionStorage.setItem(
       'nous:lesson-workflow-request:project-1:sublesson:lesson-1',
@@ -190,6 +232,36 @@ describe('generateDurableLesson', () => {
       3,
       'http://localhost:3301/api/lesson-workflows/runs/run-1',
       { cache: 'no-store' }
+    );
+  });
+
+  test.each([
+    'running',
+    'failed',
+  ])('opens reviewed text and resumes visuals when the workflow is %s', async status => {
+    const job = {
+      id: 'run-1',
+      projectId: 'project-1',
+      sectionId: 'lesson-1',
+      stage: 'verification',
+      status: 'running',
+    };
+    fetchWithSupabaseAuthMock
+      .mockResolvedValueOnce(response(job, 202))
+      .mockResolvedValueOnce(response({ ...job, status, result: completedResult }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const settled = vi.fn();
+    const lesson = generateDurableLesson({ projectId: 'project-1', sectionId: 'lesson-1' });
+    void lesson.then(settled, () => {});
+    await advancePoll();
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining(completedResult));
+    await expect(lesson).resolves.toMatchObject(completedResult);
+    expect(fetchWithSupabaseAuthMock).toHaveBeenNthCalledWith(
+      3,
+      'http://localhost:3301/api/lesson-workflows/lessons/open',
+      expect.objectContaining({
+        body: JSON.stringify({ projectId: 'project-1', sectionId: 'lesson-1' }),
+      })
     );
   });
 

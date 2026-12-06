@@ -42,13 +42,14 @@ export class ProjectSourceStorageError extends Error {
   }
 }
 
-const readStorageConflictStatus = (message: string | undefined): number | undefined => {
+const readStorageObjectStatus = (message: string | undefined): number | undefined => {
   if (!message) return undefined;
   try {
     const payload: unknown = JSON.parse(message);
-    return isRecord(payload) && (payload.statusCode === '409' || payload.statusCode === 409)
-      ? 409
-      : undefined;
+    if (!isRecord(payload)) return undefined;
+    if (payload.statusCode === '409' || payload.statusCode === 409) return 409;
+    if (payload.statusCode === '404' || payload.statusCode === 404) return 404;
+    return undefined;
   } catch {
     return undefined;
   }
@@ -84,6 +85,9 @@ export interface SupabaseProjectSourceStorageConfig {
 }
 
 type RequestErrorCode = 'delete-failed' | 'download-failed' | 'range-invalid' | 'upload-failed';
+
+const normalizeMediaType = (value: string | null): string | undefined =>
+  value?.split(';', 1)[0]?.trim().toLowerCase();
 
 const trimTrailingSlashes = (value: string): string => {
   let end = value.length;
@@ -205,8 +209,8 @@ export class SupabaseProjectSourceStorage {
       }
     );
 
-    const actualMimeType = response.headers.get('Content-Type')?.split(';', 1)[0]?.toLowerCase();
-    if (expected.mimeType && actualMimeType !== expected.mimeType.toLowerCase()) {
+    const actualMimeType = normalizeMediaType(response.headers.get('Content-Type'));
+    if (expected.mimeType && actualMimeType !== normalizeMediaType(expected.mimeType)) {
       throw new ProjectSourceStorageError('integrity-mismatch');
     }
 
@@ -299,9 +303,7 @@ export class SupabaseProjectSourceStorage {
       const message = await readDiagnosticResponseText(response);
       throw new ProjectSourceStorageError(errorCode, response.status, {
         ...(message ? { cause: new Error(message) } : {}),
-        ...(errorCode === 'upload-failed' && response.status === 400
-          ? { storageStatus: readStorageConflictStatus(message) }
-          : {}),
+        ...(response.status === 400 ? { storageStatus: readStorageObjectStatus(message) } : {}),
       });
     }
     return response;

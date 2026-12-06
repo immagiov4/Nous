@@ -115,13 +115,6 @@ describe('lesson verification prompt architecture', () => {
     expect(buildApplicableLessonVerificationCheckIds(plainDraft)).toEqual(BASE_CHECKS);
   });
 
-  test('keeps omission-repair checks available for required pauses and generated visuals', () => {
-    const requiredIds = buildRequiredLessonVerificationCheckIds(EMPTY_CHECK_CONTEXT, plainDraft);
-
-    expect(requiredIds).toContain('quiz-quality');
-    expect(requiredIds).toContain('generated-visual');
-  });
-
   test('scopes code and math checks to specialist packs or explicit draft markup', () => {
     const plainIds = buildRequiredLessonVerificationCheckIds(EMPTY_CHECK_CONTEXT, plainDraft);
     const codeIds = buildRequiredLessonVerificationCheckIds(

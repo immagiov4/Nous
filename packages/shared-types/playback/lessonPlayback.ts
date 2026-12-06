@@ -90,6 +90,9 @@ export interface PlaybackAudio {
   readonly durationSeconds: number;
 }
 
+/** Guided synthesis collapses whitespace before sending the utterance to the provider. */
+export const playbackSpeechKey = (speech: string): string => speech.replaceAll(/\s+/gu, ' ').trim();
+
 export interface LessonPlaybackBlock {
   /** `${index}`, stable for one lesson version. */
   readonly id: string;
@@ -102,6 +105,7 @@ export interface LessonPlaybackBlock {
     readonly spokenMath?: readonly PlaybackSpokenMath[];
     readonly fencedCode?: readonly PlaybackFencedCodeDecision[];
     readonly textOnlyRanges?: readonly PlaybackRange[];
+    readonly evaluatedBankSignature?: string;
     readonly scene?: LessonScene;
     readonly sections?: readonly {
       readonly range: PlaybackRange;

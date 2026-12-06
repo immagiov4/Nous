@@ -44,6 +44,7 @@ import {
   decodeStudioDraft,
   segmentStudioPhrases,
 } from '../../../src/services/lessonScenes/lessonStudioSelection.js';
+import { studioOperandSyntax } from '../../../src/services/lessonScenes/studioOperandGrounding.js';
 import { CodexAppServerError } from '../../../src/services/providers/codexAppServer.js';
 import { resolveLessonVisualModelConfig } from '../../../src/services/visuals/lessonVisualModelConfig.js';
 import type { LessonPlaybackServices } from '../../../src/workflows/playback/lessonPlaybackWorkflow.js';
@@ -196,6 +197,71 @@ const compositeWhiteboard = () => ({
       { from: 'ada', to: 'bruno', kind: 'arrow' },
     ],
   },
+});
+
+test('uses the compact diagram route directly for a simple diagram', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  generateStructuredOutputMock.mockImplementation(async ({ output }) => {
+    if (output.name === 'lesson_specialist_claim') return { studio: 'graph' };
+    if (output.name === 'lesson_whiteboard_extraction') return compactWhiteboard();
+    return { supported: true };
+  });
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      simpleDiagramsOnly: true,
+    })
+  ).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } },
+  });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_source_review',
+  ]);
+});
+
+test('routes a geometric drawing through the catalog in the hybrid engine', async () => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
+  const passage = 'Passaggio. Due pareti sfalsate lasciano una via a zig zag.';
+  const drawing = {
+    route: 'diagram',
+    spec: {
+      kind: 'drawing',
+      title: 'Passaggio',
+      world: [12, 6],
+      parts: [
+        { id: 'left', kind: 'segment', from: [4, 1], to: [4, 4] },
+        { id: 'right', kind: 'segment', from: [8, 2], to: [8, 5] },
+        {
+          id: 'passage',
+          kind: 'arrow',
+          points: [
+            [2, 5],
+            [6, 3],
+            [10, 1],
+          ],
+        },
+      ],
+      beats: [{ show: ['left', 'right', 'passage'] }],
+    },
+  };
+  generateStructuredOutputMock.mockImplementation(async ({ output }) => {
+    if (output.name === 'lesson_specialist_claim') return { studio: 'none', imageFit: false };
+    if (output.name === 'lesson_whiteboard_source_review')
+      return { supported: true, addsMeaning: true };
+    if (output.name.startsWith('lesson_whiteboard_')) return drawing;
+    return sceneDraft(passage);
+  });
+  await expect(
+    generateLessonScene({
+      ...whiteboardInput,
+      requireWhiteboardValue: true,
+      simpleDiagramsOnly: true,
+      lessonMarkdown: passage,
+      studioNarration: passage,
+    })
+  ).resolves.toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
 });
 
 test('repairs an unplaceable whiteboard fork and returns the catalog when it still cannot fit', async () => {
@@ -877,7 +943,6 @@ test.each([
 });
 
 test.each([
-  { names: ['Ada', 'Ivo', 'Eva', 'Ugo'], keepsBoard: true },
   {
     names: ['Guardia deposito', 'Controllo qualità', 'Distribuzione', 'Spedizioni'],
     keepsBoard: true,
@@ -954,20 +1019,18 @@ test.each([
         },
       },
     });
-    if (names[0] === 'Guardia deposito') {
-      if (
-        result.kind !== 'scene' ||
-        result.scene.type !== 'geometry' ||
-        result.scene.geometryStudio.id !== 'diagram'
-      )
-        throw new Error('Expected the composite whiteboard');
-      const { spec } = result.scene.geometryStudio;
-      const cues = studioReaderCues(result.scene);
-      expect(buildDiagram(spec, diagramViewports.desktop, cues).checks).toEqual([]);
-      expect(buildDiagram(spec, diagramViewports.compactPhoneInline, cues).checks).toContain(
-        'camera-framing'
-      );
-    }
+    if (
+      result.kind !== 'scene' ||
+      result.scene.type !== 'geometry' ||
+      result.scene.geometryStudio.id !== 'diagram'
+    )
+      throw new Error('Expected the composite whiteboard');
+    const { spec } = result.scene.geometryStudio;
+    const cues = studioReaderCues(result.scene);
+    expect(buildDiagram(spec, diagramViewports.desktop, cues).checks).toEqual([]);
+    expect(buildDiagram(spec, diagramViewports.compactPhoneInline, cues).checks).toContain(
+      'camera-framing'
+    );
     expect(whiteboardRoles().at(-1)).toBe('lesson_whiteboard_source_review');
   } else {
     expect(result).toMatchObject({ kind: 'scene', scene: { type: 'concepts' } });
@@ -2125,6 +2188,57 @@ test.each([
 });
 
 test.each([
+  { language: 'English', phrase: 'Start with 1.250 and 2.5.', input: [1.25, 2.5] },
+  { language: 'English', phrase: 'Start with 1.250 and 2.5.', input: [1250, 2.5], rejected: true },
+  { language: 'en-US', phrase: 'Start with [1,250, 2.5].', input: [1250, 2.5] },
+  { language: 'English', phrase: 'Start with three, one, and two.', input: [3, 1, 2] },
+  {
+    language: 'English',
+    phrase: 'Start with minus one hundred and two, and twenty-one point zero five.',
+    input: [-102, 21.05],
+  },
+  { language: 'Italiano', phrase: 'Partiamo da 1.250 e 2,5.', input: [1250, 2.5] },
+  { language: 'Italiano', phrase: 'Partiamo da tre, uno e due.', input: [3, 1, 2] },
+  { language: 'de-DE', phrase: 'Beginnen wir mit [1.250; 2,5].', input: [1250, 2.5] },
+  { language: 'fr-FR', phrase: 'Commençons avec [1\u202f250; 2,5].', input: [1250, 2.5] },
+])('grounds $phrase with $language and proposed input $input', async ({
+  language,
+  phrase,
+  input,
+  rejected,
+}) => {
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({
+      ...bubbleDraft,
+      operandsAt: 1,
+      spec: { ...bubbleDraft.spec, input, callouts: [] },
+    })
+    .mockResolvedValue(null);
+  const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    await generateLessonScene({
+      ...studioRequest,
+      ...italianStudioInput(phrase),
+      studioLanguage: language,
+    });
+    const outcome = log.mock.calls.find(([event]) =>
+      ['[lesson-studio] selected', '[lesson-studio] fallback'].includes(event)
+    )?.[1];
+    expect(outcome).toMatchObject(
+      rejected
+        ? { reason: 'operand-grounding', rejectedField: 'spec.input' }
+        : {
+            operandEvidence: [
+              { field: 'spec.input', source: 'narration', start: 0, end: phrase.length },
+            ],
+          }
+    );
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test.each([
   { section: 'Partiamo da [3, 4].', quote: '[3, 4]', accepted: true },
   { section: 'Partiamo da [3, 4, 5].', quote: '3, 4', accepted: false },
   { section: 'Partiamo da [3, 4, 5].', quote: '[3, 4]', accepted: false },
@@ -2399,20 +2513,17 @@ test('rejects a plot when its coefficients are stated only outside the cited phr
   }
 });
 
-test.each([
-  undefined,
-  'English',
-])('uses the catalog for studio narration with language %s', async studioLanguage => {
+test('uses the catalog when studio narration has no language metadata', async () => {
   generateStructuredOutputMock.mockResolvedValue(sceneDraft(studioNarration));
   const log = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
-    await generateLessonScene({ ...studioRequest, studioLanguage });
+    await generateLessonScene({ ...studioRequest, studioLanguage: undefined });
     expect(generateStructuredOutputMock).toHaveBeenCalledTimes(1);
     expect(generateStructuredOutputMock.mock.calls[0][0].output.name).toBe('lesson_scene');
     expect(log).toHaveBeenCalledWith(
       '[lesson-scene] studio selection skipped',
       expect.objectContaining({
-        studioSelection: 'unsupported-language',
+        studioSelection: 'missing-language',
       })
     );
   } finally {
@@ -2454,6 +2565,73 @@ test.each([
   if (scene?.type !== 'algorithm') throw new Error('Expected a binary-search draft');
   expect(checkStudioOperands(scene, { operandsAt: 1 }, [narration], '').rejectedField).toBe(
     grounded ? undefined : 'spec.target'
+  );
+});
+
+test.each([
+  { clause: 'Search for three', grounded: true },
+  { clause: 'Search for three or seven', grounded: false },
+  { clause: 'Search for three million', grounded: false },
+  { clause: 'Do not search for three', grounded: false },
+])('grounds the cited English binary-search target in "$clause"', ({ clause, grounded }) => {
+  const narration = `Apply binary search on [1, 3, 7]. ${clause} in the list.`;
+  const syntax = studioOperandSyntax('English');
+  const draft = {
+    type: 'algorithm',
+    studio: 'array-algorithm',
+    spec: { algorithm: 'binary-search', input: [1, 3, 7], target: 3, callouts: [] },
+    operandSources: [
+      { field: 'spec.input', quote: '[1, 3, 7]' },
+      { field: 'spec.algorithm', quote: 'binary search' },
+      { field: 'spec.target', quote: clause.match(/search for three/iu)?.[0] },
+    ],
+  };
+  const phrases = segmentStudioPhrases(narration, 'English');
+  const scene = decodeStudioDraft(draft, narration, phrases);
+  if (!scene) throw new Error('Expected a binary-search draft');
+  expect(checkStudioOperands(scene, draft, phrases, narration, true, syntax).rejectedField).toBe(
+    grounded ? undefined : 'spec.target'
+  );
+});
+
+test('rejects an illustrative binary search when the English passage states a target', () => {
+  const narration = 'Apply binary search on a sorted list. Search for three in the list.';
+  const phrases = segmentStudioPhrases(narration, 'English');
+  const scene = decodeStudioDraft(
+    {
+      type: 'algorithm',
+      studio: 'array-algorithm',
+      spec: {
+        algorithm: 'binary-search',
+        input: [1, 3, 7],
+        target: 3,
+        callouts: [{ at: 1, event: 'found' }],
+      },
+    },
+    narration,
+    phrases
+  );
+  if (!scene) throw new Error('Expected a binary-search example');
+  const draft = {
+    type: 'algorithm',
+    studio: 'array-algorithm',
+    inputMode: 'example',
+    spec: { algorithm: 'binary-search' },
+    operandSources: [{ field: 'spec.algorithm', quote: 'binary search' }],
+  };
+  const syntax = studioOperandSyntax('English');
+  expect(
+    checkStudioOperands(
+      scene,
+      draft,
+      phrases,
+      'Apply binary search on a sorted list.',
+      true,
+      syntax
+    ).rejectedField
+  ).toBeUndefined();
+  expect(checkStudioOperands(scene, draft, phrases, narration, true, syntax).rejectedField).toBe(
+    'spec.input'
   );
 });
 
@@ -3238,7 +3416,8 @@ test('asks Terra on the standard tier and falls back when scene elements collide
 
 const commonsSceneProposal = {
   type: 'image-annotate',
-  concept: { it: 'Punto di fuga', en: 'Vanishing point' },
+  concept: { target: 'Punto di fuga', en: 'Vanishing point' },
+  targetWiki: 'it',
   query: 'perspective vanishing point',
 };
 
@@ -3704,9 +3883,12 @@ test.each([
     .mockResolvedValueOnce({
       chosen: 1,
       annotation: {
+        subjectFit: 'main-subject',
         title: 'Punto di fuga',
         alt: 'Linee convergenti',
-        beats: [{ at: 'b1', region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
+        beats: [
+          { at: 'b1', anchorQuote: 'punto di fuga', region: { x: 0.25, y: 0, w: 0.5, h: 1 } },
+        ],
       },
     })
     .mockResolvedValue(sceneDraft(illustratorInput().lessonMarkdown));
@@ -3748,9 +3930,12 @@ test.each([
         return {
           chosen: 1,
           annotation: {
+            subjectFit: 'main-subject',
             title: 'Punto di fuga',
             alt: 'Linee convergenti',
-            beats: [{ at: 'b1', region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
+            beats: [
+              { at: 'b1', anchorQuote: 'punto di fuga', region: { x: 0.25, y: 0, w: 0.5, h: 1 } },
+            ],
           },
         };
       throw new Error(`Unexpected scene request: ${output.name}`);
@@ -3780,6 +3965,16 @@ test.each([
   };
   const baseline = await generate('images,graph');
   expect(await generate('images,graph,graph-bank')).toEqual(baseline);
+});
+
+test('a provider transport failure during Commons-only selection remains retryable', async () => {
+  const input = { ...illustratorInput(), commonsOrTextOnly: true, allowTextFallback: true };
+  const error = new TypeError('fetch failed');
+  generateStructuredOutputMock
+    .mockRejectedValueOnce(error)
+    .mockResolvedValueOnce({ type: 'catalog' });
+  await expect(generateLessonScene(input)).rejects.toBe(error);
+  await expect(generateLessonScene(input)).resolves.toEqual({ kind: 'text' });
 });
 
 test('a stalled Commons request releases the step to the catalog within five seconds', async () => {
@@ -3823,8 +4018,7 @@ test('a stalled Commons request releases the step to the catalog within five sec
     expect(log).toHaveBeenCalledWith('[lesson-studio] proposed', {
       decisionId: offered.decisionId,
       studio: 'image-annotate',
-      subject: commonsSceneProposal.concept,
-      query: commonsSceneProposal.query,
+      targetWiki: commonsSceneProposal.targetWiki,
     });
     expect(log).toHaveBeenCalledWith(
       '[lesson-studio] Commons retrieval',
@@ -3902,6 +4096,94 @@ test('a completed preview reaches vision even when another preview uses the rema
   }
 });
 
+test.each([
+  {
+    studioLanguage: 'English',
+    wiki: 'simple',
+    narration: 'Parallel lines converge at a vanishing point.',
+    title: 'Vanishing point',
+    alt: 'Lines converging toward the center',
+  },
+  {
+    studioLanguage: 'English',
+    wiki: 'en',
+    narration: 'Parallel lines converge at a vanishing point.',
+    title: 'Vanishing point',
+    alt: 'Lines converging toward the center',
+  },
+  {
+    studioLanguage: 'Español',
+    wiki: 'es',
+    narration: 'Las líneas paralelas convergen en un punto de fuga.',
+    title: 'Punto de fuga',
+    alt: 'Líneas que convergen hacia el centro',
+  },
+  {
+    studioLanguage: 'Italiano',
+    wiki: 'it',
+    narration: commonsNarration,
+    title: 'Punto di fuga',
+    alt: 'Linee che convergono verso il centro',
+  },
+])('stages an annotated Commons image for $studioLanguage narration using the $wiki edition', async ({
+  studioLanguage,
+  wiki,
+  narration,
+  title,
+  alt,
+}) => {
+  const input = {
+    ...illustratorInput(),
+    studioLanguage,
+    studioNarration: narration,
+    lessonMarkdown: narration,
+  };
+  const raster = createCanvas(7, 3).toBuffer('image/png');
+  const fetch = mockIllustrationFetch(new Response(new Uint8Array(raster)));
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({
+      ...commonsSceneProposal,
+      concept: { target: title, en: 'Vanishing point' },
+      targetWiki: wiki,
+    })
+    .mockResolvedValueOnce({
+      chosen: 1,
+      annotation: {
+        subjectFit: 'main-subject',
+        title,
+        alt,
+        beats: [
+          {
+            at: 'b1',
+            anchorQuote: title.toLowerCase(),
+            label: title,
+            region: { x: 0.25, y: 0, w: 0.5, h: 1 },
+          },
+        ],
+      },
+    })
+    .mockResolvedValue(sceneDraft(narration));
+
+  await expect(generateLessonScene(input)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: {
+      geometryStudio: {
+        id: 'image-annotate',
+        spec: { title, alt, beats: [{ label: title }] },
+      },
+    },
+  });
+  const articles = fetch.mock.calls
+    .map(([url]) => url)
+    .filter(url => url.searchParams.get('list') === 'search')
+    .map(url => [url.hostname, url.searchParams.get('srsearch')]);
+  const englishArticle = ['en.wikipedia.org', 'Vanishing point'];
+  expect(articles).toEqual(
+    wiki === 'en' ? [englishArticle] : [[`${wiki}.wikipedia.org`, title], englishArticle]
+  );
+  expect(input.stageStudioImage).toHaveBeenCalledOnce();
+});
+
 test('a chosen Commons thumbnail is read once and staged with actual raster dimensions and credit', async () => {
   const input = {
     ...illustratorInput(),
@@ -3920,9 +4202,10 @@ test('a chosen Commons thumbnail is read once and staged with actual raster dime
   generateStructuredOutputMock.mockResolvedValueOnce(commonsSceneProposal).mockResolvedValueOnce({
     chosen: 1,
     annotation: {
+      subjectFit: 'main-subject',
       title: 'Punto di fuga',
       alt: 'Linee convergenti',
-      beats: [{ at: 'b1', region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
+      beats: [{ at: 'b1', anchorQuote: 'punto di fuga', region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
     },
   });
   expect(await generateLessonScene(input)).toMatchObject({
@@ -3953,6 +4236,11 @@ test('a chosen Commons thumbnail is read once and staged with actual raster dime
   const [request] = generateStructuredOutputMock.mock.calls[1];
   expect(request.images).toEqual([expect.stringMatching(/^data:image\/png;base64,/u)]);
   expect(request.prompt).toContain(JSON.stringify(['File:Test.jpg']));
+  expect(request.system).toMatch(/complex multi-part diagrams.*must include beats/u);
+  expect(request.system).toMatch(/printed labels.*different language.*label.*lesson language/u);
+  expect(request.system).toContain('beats: [] only for simple, self-evident single-subject');
+  expect(request.system).toMatch(/exact and unique quotation within its numbered phrase/u);
+  expect(request.system).toContain('actual number of the phrase containing anchorQuote');
 });
 
 test.each([
@@ -4018,7 +4306,7 @@ test.each(
   mockIllustrationFetch(new Response(new Uint8Array(raster)));
   const calls: ReturnType<typeof currentWorkflowAiCallAttribution>[] = [];
   const answers = [
-    { type: 'image-annotate', concept: { it, en }, query: en },
+    { type: 'image-annotate', concept: { target: it, en }, targetWiki: 'it', query: en },
     { chosen: null, annotation: null },
     sceneDraft(narration),
   ];
@@ -4037,7 +4325,68 @@ test.each(
   ]);
 });
 
-test('a picture without a visible annotation uses the catalog', async () => {
+test('does not stage a Commons image that shows only an example of nervous-system development', async () => {
+  const narration =
+    'Motor control changes as the nervous system develops. The cortex begins to take on functions handled by deeper structures. A newborn grasping a finger is one example.';
+  const input = {
+    ...illustratorInput(),
+    lessonMarkdown: narration,
+    studioNarration: narration,
+    studioLanguage: 'English',
+  };
+  const raster = createCanvas(7, 3).toBuffer('image/png');
+  mockIllustrationFetch(new Response(new Uint8Array(raster)));
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({
+      type: 'image-annotate',
+      concept: { target: 'Grasp reflex', en: 'Grasp reflex' },
+      targetWiki: 'en',
+      query: 'newborn grasp reflex',
+    })
+    .mockResolvedValueOnce({
+      chosen: 1,
+      annotation: {
+        subjectFit: 'incidental',
+        title: 'Grasp reflex',
+        alt: 'A newborn wraps its fingers around an adult finger',
+        beats: [],
+      },
+    })
+    .mockResolvedValueOnce(sceneDraft(narration));
+
+  await expect(generateLessonScene(input)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { type: 'concepts' },
+  });
+  expect(input.stageStudioImage).not.toHaveBeenCalled();
+});
+
+test('a suitable Commons picture can play without annotation beats', async () => {
+  const input = illustratorInput();
+  const raster = createCanvas(7, 3).toBuffer('image/png');
+  mockIllustrationFetch(new Response(new Uint8Array(raster)));
+  generateStructuredOutputMock.mockResolvedValueOnce(commonsSceneProposal).mockResolvedValueOnce({
+    chosen: 1,
+    annotation: {
+      subjectFit: 'main-subject',
+      title: 'Punto di fuga',
+      alt: 'Linee convergenti',
+      beats: [],
+    },
+  });
+  expect(await generateLessonScene(input)).toMatchObject({
+    kind: 'scene',
+    scene: {
+      type: 'geometry',
+      autoplay: false,
+      studioCues: [],
+      geometryStudio: { id: 'image-annotate', spec: { beats: [] } },
+    },
+  });
+  expect(input.stageStudioImage).toHaveBeenCalledOnce();
+});
+
+test('a nonempty annotation without visible marks uses the catalog', async () => {
   const input = illustratorInput();
   const raster = createCanvas(7, 3).toBuffer('image/png');
   mockIllustrationFetch(new Response(new Uint8Array(raster)));
@@ -4046,9 +4395,10 @@ test('a picture without a visible annotation uses the catalog', async () => {
     .mockResolvedValueOnce({
       chosen: 1,
       annotation: {
+        subjectFit: 'main-subject',
         title: 'Punto di fuga',
         alt: 'Linee convergenti',
-        beats: [{ at: 'b1' }],
+        beats: [{ at: 'b1', anchorQuote: 'punto di fuga' }],
       },
     })
     .mockResolvedValueOnce(sceneDraft(commonsNarration));
@@ -4060,7 +4410,8 @@ test('a picture without a visible annotation uses the catalog', async () => {
 });
 
 test('a Commons label that cannot fit uses the catalog with the measured stage and decision ID', async () => {
-  const input = illustratorInput();
+  const narration = 'Le linee parallele convergono nello stesso punto di fuga.';
+  const input = { ...illustratorInput(), lessonMarkdown: narration, studioNarration: narration };
   const raster = createCanvas(7, 3).toBuffer('image/png');
   mockIllustrationFetch(new Response(new Uint8Array(raster)));
   generateStructuredOutputMock
@@ -4068,12 +4419,13 @@ test('a Commons label that cannot fit uses the catalog with the measured stage a
     .mockResolvedValueOnce({
       chosen: 1,
       annotation: {
+        subjectFit: 'main-subject',
         title: 'Punto di fuga',
         alt: 'Linee convergenti',
-        beats: [{ at: 'b1', label: 'Le linee parallele convergono nello stesso punto di fuga.' }],
+        beats: [{ at: 'b1', anchorQuote: narration, label: narration }],
       },
     })
-    .mockResolvedValueOnce(sceneDraft(commonsNarration));
+    .mockResolvedValueOnce(sceneDraft(narration));
   const log = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
     expect(await generateLessonScene(input)).toMatchObject({

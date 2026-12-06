@@ -190,8 +190,8 @@ function Invoke-Smoke([string[]]$RunOptions = @()) {
   Write-Output 'Healthy: database'
 }
 
-function Invoke-SourceStorageTool([string[]]$ToolArgs) {
-  Invoke-Compose (@('--profile', 'tools', 'run', '--rm', '-T', 'source-storage-tools') + $ToolArgs)
+function Invoke-ProjectStorageTool([string[]]$ToolArgs) {
+  Invoke-Compose (@('--profile', 'tools', 'run', '--build', '--rm', '-T', 'source-storage-tools') + $ToolArgs)
 }
 
 function Get-Sha256([string]$Path) {
@@ -310,7 +310,7 @@ switch ($Command) {
         "pg_dump `"`$DATABASE_URL`" --format=custom --exclude-schema=storage --file=`"/backups/$databasePartName`" && pg_restore --list `"/backups/$databasePartName`" >/dev/null"
       )
       $databaseSha256 = Get-Sha256 $databasePartPath
-      Invoke-SourceStorageTool @(
+      Invoke-ProjectStorageTool @(
         'bun', 'run', 'scripts/evidence/project-source-storage-artifact.ts',
         'backup', "/backups/$workName/artifact", $databaseSha256
       )
@@ -319,7 +319,7 @@ switch ($Command) {
       if ($LASTEXITCODE -ne 0) { throw 'Project source archive creation failed.' }
       & tar -xf $storagePartPath -C $verifyDirectory
       if ($LASTEXITCODE -ne 0) { throw 'Project source archive extraction failed.' }
-      Invoke-SourceStorageTool @(
+      Invoke-ProjectStorageTool @(
         'bun', 'run', 'scripts/evidence/project-source-storage-artifact.ts',
         'verify', "/backups/$verifyName", $databaseSha256
       )
@@ -346,7 +346,7 @@ switch ($Command) {
       -not (Test-Path -LiteralPath $backupPath -PathType Leaf) -or
       -not (Test-Path -LiteralPath $storagePath -PathType Leaf)
     ) {
-      throw 'Set CONFIRM_RESTORE=nous-reader and pass the matching dump and project-sources archive.'
+      throw 'Set CONFIRM_RESTORE=nous-reader and pass the matching dump and project Storage archive.'
     }
 
     $backupDirectory = Join-Path $Root 'deploy/backups'
@@ -354,7 +354,7 @@ switch ($Command) {
     $restoreId = [Guid]::NewGuid().ToString('N')
     $databaseCopyName = ".restore-$restoreId.dump"
     $databaseCopyPath = Join-Path $backupDirectory $databaseCopyName
-    $restoreName = ".restore-project-sources.$restoreId"
+    $restoreName = ".restore-project-storage.$restoreId"
     $restoreDirectory = Join-Path $backupDirectory $restoreName
     New-Item -ItemType Directory -Path $restoreDirectory | Out-Null
 
@@ -363,7 +363,7 @@ switch ($Command) {
       $databaseSha256 = Get-Sha256 $databaseCopyPath
       & tar -xf $storagePath -C $restoreDirectory
       if ($LASTEXITCODE -ne 0) { throw 'Project source archive extraction failed.' }
-      Invoke-SourceStorageTool @(
+      Invoke-ProjectStorageTool @(
         'bun', 'run', 'scripts/evidence/project-source-storage-artifact.ts',
         'verify', "/backups/$restoreName", $databaseSha256
       )
@@ -371,7 +371,7 @@ switch ($Command) {
         '--profile', 'tools', 'run', '--rm', '-T', 'db-tools', 'sh', '-ec',
         "pg_restore --list `"/backups/$databaseCopyName`" >/dev/null && pg_restore --dbname=`"`$DATABASE_URL`" --clean --if-exists --no-owner --exit-on-error --single-transaction `"/backups/$databaseCopyName`""
       )
-      Invoke-SourceStorageTool @(
+      Invoke-ProjectStorageTool @(
         'bun', 'run', 'scripts/evidence/project-source-storage-artifact.ts',
         'restore', "/backups/$restoreName", $databaseSha256
       )

@@ -15,10 +15,10 @@ const stretch = vi.hoisted(() => ({
   }),
   connect: vi.fn(),
   disconnect: vi.fn(),
-  schedule: vi.fn(async () => ({})),
+  schedule: vi.fn(async (_change: { input?: number }) => ({})),
   stop: vi.fn(async () => {}),
   addBuffers: vi.fn(async (_channels: Float32Array[]) => 0),
-  dropBuffers: vi.fn(async () => {}),
+  dropBuffers: vi.fn(async (_toSeconds?: number) => {}),
 }));
 vi.mock('signalsmith-stretch', () => ({ default: vi.fn(async () => stretch) }));
 let clock: {
@@ -62,7 +62,8 @@ const recording = (index: number, duration = 1) => ({
   } as unknown as AudioBuffer,
 });
 
-beforeEach(async () => {
+beforeEach(() => {
+  vi.useFakeTimers();
   sources.length = 0;
   gains.length = 0;
   vi.stubGlobal(
@@ -94,10 +95,10 @@ beforeEach(async () => {
     return clock;
   });
   audio = new LessonPlaybackAudio();
-  await audio.ready();
 });
 afterEach(() => {
   audio.close();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -107,20 +108,16 @@ test('unity schedules contiguous native sources on one clock', async () => {
   audio.onPosition = positions;
   audio.onEnded = ended;
   await audio.start([recording(0), recording(1)], 0, 1, new AbortController().signal);
-  expect(stretch.addBuffers.mock.calls.map(([channels]) => [...channels[0]])).toEqual([
-    [0, 0],
-    [1, 1],
-  ]);
   expect(sources.map(source => source.start.mock.calls)).toEqual([[[0, 0]], [[1, 0]]]);
   expect(stretch.connect).not.toHaveBeenCalled();
   clock.currentTime = 1;
-  clockNotifications.update();
+  vi.advanceTimersByTime(100);
   expect(audio.position).toEqual({ index: 1, time: 0, duration: 1 });
   expect(positions).toHaveBeenLastCalledWith({ index: 1, time: 0, duration: 1 });
   expect(stretch.schedule).not.toHaveBeenCalled();
   expect(ended).not.toHaveBeenCalled();
   clock.currentTime = 2;
-  clockNotifications.update();
+  vi.advanceTimersByTime(100);
   expect(ended).toHaveBeenCalledTimes(1);
 });
 
@@ -130,7 +127,11 @@ test('serializes overlapping appends without duplicating or reordering samples',
     audio.append([recording(0), recording(1)]),
     audio.append([recording(0), recording(1), recording(2)]),
   ]);
-  expect(stretch.addBuffers.mock.calls.map(([channels]) => channels[0][0])).toEqual([0, 1, 2]);
+  expect(sources.map(source => source.start.mock.calls[0])).toEqual([
+    [0, 0],
+    [1, 0],
+    [2, 0],
+  ]);
   clock.currentTime = 2;
   expect(audio.position).toEqual({ index: 2, time: 0, duration: 1 });
 });
@@ -139,7 +140,7 @@ test('speed changes preserve position and pitch without restarting buffers', asy
   await audio.start([recording(0, 10), recording(1, 10)], 2, 1, new AbortController().signal);
   clock.currentTime = 3;
   audio.changeSpeed(2);
-  await audio.append([]);
+  await vi.waitFor(() => expect(stretch.schedule).toHaveBeenCalled());
   expect(stretch.schedule).toHaveBeenLastCalledWith({
     active: true,
     input: 5 + (128 / 48_000) * 2,
@@ -150,7 +151,7 @@ test('speed changes preserve position and pitch without restarting buffers', asy
   });
   clock.currentTime = 5;
   expect(audio.position).toEqual({ index: 0, time: 9, duration: 10 });
-  expect(stretch.dropBuffers).toHaveBeenCalledTimes(1);
+  expect(stretch.dropBuffers).not.toHaveBeenCalled();
   audio.pause();
   clock.currentTime = 9;
   expect(audio.position).toEqual({ index: 0, time: 9, duration: 10 });
@@ -164,7 +165,7 @@ test('a pause while buffers are loading prevents the stale stream from starting'
         release = () => resolve(1);
       })
   );
-  const start = audio.start([recording(0)], 0, 1, new AbortController().signal);
+  const start = audio.start([recording(0)], 0, 1.5, new AbortController().signal);
   await vi.waitFor(() => expect(stretch.addBuffers).toHaveBeenCalled());
   audio.pause();
   release();
@@ -254,7 +255,7 @@ test('audio clock notifications advance passages when animation frames are suspe
   audio.onPosition = positions;
   await audio.start([recording(0), recording(1)], 0, 1, new AbortController().signal);
   clock.currentTime = 1;
-  clockNotifications.update();
+  vi.advanceTimersByTime(100);
   expect(positions).toHaveBeenLastCalledWith({ index: 1, time: 0, duration: 1 });
 });
 
@@ -266,32 +267,29 @@ test('a late append reports exhaustion instead of skipping the next clip opening
   await audio.append([recording(0), recording(1)]);
   expect(ended).toHaveBeenCalledTimes(1);
   expect(audio.position).toEqual({ index: 0, time: 1, duration: 1 });
-  expect(stretch.addBuffers).toHaveBeenCalledTimes(1);
+  expect(stretch.addBuffers).not.toHaveBeenCalled();
 });
 
-test('native append schedules the complete opening before a delayed worklet acknowledgement', async () => {
+test('native append schedules the full opening while a speed change loads its worklet', async () => {
   await audio.start([recording(0)], 0, 1, new AbortController().signal);
-  clock.currentTime = 0.99;
   let release = () => {};
-  stretch.addBuffers.mockImplementationOnce(
+  vi.mocked(SignalsmithStretch).mockImplementationOnce(
     () =>
       new Promise(resolve => {
-        release = () => resolve(2);
+        release = () =>
+          resolve(stretch as unknown as Awaited<ReturnType<typeof SignalsmithStretch>>);
       })
   );
-  const appending = audio.append([recording(1)]);
-  try {
-    await vi.waitFor(() => expect(stretch.addBuffers).toHaveBeenCalledTimes(2));
-    clock.currentTime = 1.05;
-    clockNotifications.update();
-    expect(sources.map(source => source.start.mock.calls)).toEqual([[[0, 0]], [[1, 0]]]);
-    expect(audio.position?.index).toBe(1);
-    expect(audio.position?.duration).toBe(1);
-    expect(audio.position?.time).toBeCloseTo(0.05);
-  } finally {
-    release();
-    await appending;
-  }
+  clock.currentTime = 0.99;
+  const transition = audio.changeSpeed(1.5);
+  await audio.append([recording(1)]);
+  clock.currentTime = 1.05;
+  expect(sources.map(source => source.start.mock.calls)).toEqual([[[0, 0]], [[1, 0]]]);
+  expect(audio.position?.index).toBe(1);
+  audio.changeSpeed(1);
+  release();
+  await transition;
+  expect(stretch.schedule).not.toHaveBeenCalled();
 });
 
 test('initialization failure rejects start and an explicit unlock creates a working session', async () => {
@@ -300,11 +298,10 @@ test('initialization failure rejects start and an explicit unlock creates a work
   audio = new LessonPlaybackAudio();
   const failed = vi.fn();
   audio.onError = failed;
-  await expect(audio.ready()).rejects.toThrow('Module load failed');
-  await vi.waitFor(() => expect(failed).toHaveBeenCalled());
-  await expect(audio.start([recording(0)], 0, 1, new AbortController().signal)).rejects.toThrow(
+  await expect(audio.start([recording(0)], 0, 1.5, new AbortController().signal)).rejects.toThrow(
     'Module load failed'
   );
+  expect(failed).toHaveBeenCalled();
   await audio.unlock();
   await audio.start([recording(0)], 0, 1, new AbortController().signal);
   clock.currentTime = 1;
@@ -324,7 +321,7 @@ test('a context constructor failure is observable and retry creates a context', 
   audio = new LessonPlaybackAudio();
   const failed = vi.fn();
   audio.onError = failed;
-  await expect(audio.ready()).rejects.toThrow('Context failed');
+  await expect(audio.unlock()).rejects.toThrow('Context failed');
   await vi.waitFor(() => expect(failed).toHaveBeenCalled());
   await audio.unlock();
   await audio.start([recording(0)], 0, 1, new AbortController().signal);
@@ -342,7 +339,8 @@ test('resume rejection reports an error and an explicit unlock recovers', async 
   expect(audio.position).toEqual({ index: 0, time: 0, duration: 1 });
 });
 
-test('a failed stop from the retired session cannot interrupt playback after retry', async () => {
+test('an error from a retired worklet cannot interrupt playback after retry', async () => {
+  await audio.start([recording(0)], 0, 1.5, new AbortController().signal);
   let rejectStop = (_error: Error) => {};
   stretch.stop.mockImplementationOnce(
     () =>
@@ -350,20 +348,63 @@ test('a failed stop from the retired session cannot interrupt playback after ret
         rejectStop = reject;
       })
   );
-  clock.resume.mockRejectedValueOnce(new Error('Resume failed'));
-  const failed = vi.fn();
-  audio.onError = failed;
-  await expect(audio.start([recording(0)], 0, 1, new AbortController().signal)).rejects.toThrow(
-    'Resume failed'
-  );
+  audio.pause();
   await vi.waitFor(() => expect(stretch.stop).toHaveBeenCalled());
+  clock.resume.mockRejectedValueOnce(new Error('Resume failed'));
+  await expect(audio.unlock()).rejects.toThrow('Resume failed');
   await audio.unlock();
   await audio.start([recording(0)], 0, 1, new AbortController().signal);
-  const errorsBeforeRetiredStop = failed.mock.calls.length;
+  const failed = vi.fn();
+  audio.onError = failed;
   rejectStop(new Error('Retired context closed'));
-  await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(errorsBeforeRetiredStop));
-  await new Promise<void>(resolve => queueMicrotask(resolve));
-  clock.currentTime = 1;
-  expect(failed).toHaveBeenCalledTimes(errorsBeforeRetiredStop);
-  expect(audio.position?.time).toBe(1);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(failed).not.toHaveBeenCalled();
+  expect(audio.position?.index).toBe(0);
+});
+
+test('unity unlock, decode, start and append leave the stretcher unloaded', async () => {
+  vi.clearAllMocks();
+  const nativeAudio = new LessonPlaybackAudio();
+  const first = recording(0);
+  Object.assign(clock, { decodeAudioData: vi.fn(async () => first.buffer) });
+  try {
+    await nativeAudio.unlock();
+    expect(await nativeAudio.decode(Uint8Array.of(42))).toBe(first.buffer);
+    await nativeAudio.start([first], 0, 1, new AbortController().signal);
+    await nativeAudio.append([recording(1)]);
+    expect(SignalsmithStretch).not.toHaveBeenCalled();
+    expect(stretch.addBuffers).not.toHaveBeenCalled();
+  } finally {
+    nativeAudio.close();
+  }
+});
+
+test('hydrates from the retained passage, drops heard PCM at its boundary and releases the worklet at unity', async () => {
+  await audio.start(
+    [recording(0), recording(1), recording(2), recording(3)],
+    0,
+    1,
+    new AbortController().signal
+  );
+  clock.currentTime = 2.25;
+  audio.evictBefore(1);
+  audio.changeSpeed(1.5);
+  await vi.waitFor(() => expect(stretch.schedule).toHaveBeenCalled());
+  expect(stretch.addBuffers.mock.calls.map(([channels]) => channels[0][0])).toEqual([1, 2, 3]);
+  const schedule = stretch.schedule.mock.lastCall?.[0];
+  expect(schedule).toEqual(
+    expect.objectContaining({ input: expect.closeTo(1.25 + (128 / 48_000) * 1.5) })
+  );
+  clock.currentTime = 3;
+  audio.evictBefore(2);
+  await audio.append([]);
+  expect(stretch.dropBuffers).toHaveBeenLastCalledWith(1);
+
+  audio.changeSpeed(1);
+  await audio.append([recording(4)]);
+  clock.currentTime += 128 / 48_000;
+  await vi.waitFor(() => expect(stretch.dropBuffers).toHaveBeenLastCalledWith());
+  expect(stretch.disconnect).toHaveBeenCalled();
+  expect(stretch.addBuffers).toHaveBeenCalledTimes(3);
+  expect(audio.position).toEqual(expect.objectContaining({ index: 3 }));
 });

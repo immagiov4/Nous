@@ -25,6 +25,13 @@ import {
   getProjectImportUploadStatus,
   storeProjectImportChunk,
 } from '../../../src/projects/sources/projectImportChunks.js';
+import {
+  getProjectSourceLockKey,
+  PostgresProjectSourceDeletionQueue,
+  queueProjectSourceDeletions,
+} from '../../../src/projects/sources/projectSourceDeletionQueue.js';
+import { ProjectSourceStorageError } from '../../../src/projects/sources/projectSourceStorage.js';
+import { DEFAULT_WORKFLOW_LEASE_MS } from '../../../src/workflows/runtime/workflowStepRunner.js';
 import { preparedPlayback } from '../../helpers/lessonPlayback.js';
 
 const runWorkflowContract = process.env.RUN_WORKFLOW_INTEGRATION_TESTS === '1';
@@ -96,6 +103,198 @@ const projectSnapshot: ProjectSnapshot = {
 };
 
 describe.skipIf(!shouldRun)('transactional project patch integration', () => {
+  test('reads the library projections without transferring sources to the outline or indexes to the source view', async () => {
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const store = new PostgresProjectStore(undefined, sql);
+    const source = await store.loadProjectsById(userId, [projectId, projectId], 'sources');
+    expect(source.map(project => project.id)).toEqual([projectId, projectId]);
+    expect(source[0]?.source).toMatchObject({
+      file: { data: 'c291cmNl', name: 'source.txt' },
+      kind: 'document',
+    });
+    expect(source[0]?.source).not.toHaveProperty('sources');
+    expect(source[0]?.source).not.toHaveProperty('ref');
+    expect(source[0]).not.toHaveProperty('documentIndex');
+    expect(source[0]).not.toHaveProperty('learningPlan');
+    const [outline] = await store.loadProjectsById(userId, [projectId], 'outline');
+    expect(outline.learningPlan).toEqual(projectSnapshot.learningPlan);
+    expect(outline).not.toHaveProperty('source');
+    expect(outline).not.toHaveProperty('documentIndex');
+    await expect(store.loadProjectsById(randomUUID(), [projectId], 'sources')).resolves.toEqual([]);
+  });
+
+  test('uses the owner and project index for the asset lookups performed by deletion', async () => {
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const plan = await sql.begin(async transaction => {
+      const unrelatedProject = `${projectId}-unrelated`;
+      await transaction`
+        insert into public.projects (user_id, id, meta, updated_at, last_opened_at)
+        values (${userId}, ${unrelatedProject}, '{}'::jsonb, now(), now())
+      `;
+      await transaction`
+        insert into public.project_assets (
+          id, user_id, project_id, origin_kind, idempotency_key,
+          content_hash, byte_size, media_type, object_path
+        )
+        select sha, ${userId}, ${unrelatedProject}, 'archive-import', sha, sha, 1, 'image/png', sha
+        from (
+          select encode(sha256(convert_to(${unrelatedProject} || ordinal::text, 'UTF8')), 'hex') as sha
+          from generate_series(1, 1000) as ordinal
+        ) as fixtures
+      `;
+      await transaction`analyze public.project_assets`;
+      const rows = await transaction<Array<{ 'QUERY PLAN': string }>>`
+        explain select object_path from public.project_assets
+        where user_id = ${userId} and project_id = ${projectId}
+        order by object_path for update
+      `;
+      await transaction`delete from public.project_assets where project_id = ${unrelatedProject}`;
+      await transaction`delete from public.projects where id = ${unrelatedProject}`;
+      return rows;
+    });
+    expect(plan.map(row => row['QUERY PLAN']).join('\n')).toMatch(
+      /Index Scan (?:using|on) project_assets_owner_project_idx/u
+    );
+  });
+
+  test('wakes on a committed deletion, skips a failing head and preserves all active source references', async () => {
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const db = sql;
+    const prefix = `cleanup-${randomUUID()}`;
+    const failed = `${prefix}/a-failed`;
+    const missing = `${prefix}/b-missing`;
+    const original = `${prefix}/source/original`;
+    const file = `${prefix}/file/original`;
+    const entry = `${prefix}/source/entries/notes.txt`;
+    const locked = `${prefix}/locked/original`;
+    const paths = [failed, missing, original, file, entry, locked];
+    const hash = 'a'.repeat(64);
+    const worker = {
+      leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+      objectPaths: paths,
+      workerId: 'queue-test',
+    };
+    const deleted: string[] = [];
+    const queue = new PostgresProjectSourceDeletionQueue(db, {
+      delete: async path => {
+        deleted.push(path);
+        if (path === failed) throw new ProjectSourceStorageError('delete-failed', 503);
+        if (path === missing) throw new ProjectSourceStorageError('delete-failed', 404);
+      },
+    });
+    const wake = createDeferred();
+    const listening = await db.listen('workflow_asset_cleanup', wake.resolve);
+    try {
+      await db.begin(async transaction => {
+        await transaction`
+          insert into public.project_sources
+            (user_id, project_id, source_id, source_hash, name, mime_type, byte_size, object_path, source_kind)
+          values (${userId}, ${projectId}, 'zip', ${hash}, 'test.zip', 'application/zip', 1, ${original}, 'archive')
+        `;
+        await transaction`
+          insert into public.project_source_files
+            (user_id, project_id, source_id, source_hash, name, mime_type, byte_size, object_path, position)
+          values (${userId}, ${projectId}, 'file', ${hash}, 'file.txt', 'text/plain', 1, ${file}, 0)
+        `;
+        await transaction`
+          insert into public.project_source_entries
+            (user_id, project_id, path, kind, content_kind, source_hash, byte_size, object_path)
+          values (${userId}, ${projectId}, 'notes.txt', 'file', 'text', ${hash}, 1, ${entry})
+        `;
+        await queueProjectSourceDeletions(transaction, paths);
+      });
+      await wake.promise;
+      await db.begin(async transaction => {
+        await transaction`select pg_advisory_xact_lock(hashtextextended(${getProjectSourceLockKey(locked)}, 0))`;
+        for (const _path of paths) await expect(queue.cleanupNext(worker)).resolves.toBe(true);
+        await expect(queue.cleanupNext(worker)).resolves.toBe(false);
+      });
+      expect(deleted).toEqual([failed, missing]);
+      const retries = await db<
+        Array<{ object_path: string; attempt_count: number; last_error: string | null }>
+      >`
+        select object_path, attempt_count, last_error from public.project_source_deletions
+        where object_path = any(${paths}::text[]) order by object_path
+      `;
+      expect(retries).toEqual([
+        {
+          object_path: failed,
+          attempt_count: 1,
+          last_error: '{"code":"delete-failed","status":503}',
+        },
+        { object_path: locked, attempt_count: 1, last_error: null },
+      ]);
+    } finally {
+      await listening.unlisten();
+      await db`delete from public.project_source_deletions where object_path = any(${paths}::text[])`;
+      await db`delete from public.project_sources where user_id = ${userId} and project_id = ${projectId}`;
+    }
+  });
+
+  test('keeps the deletion queued when the last reference is removed during cleanup', async () => {
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const db = sql;
+    const deletionProject = `${projectId}-cleanup-race`;
+    const path = `${deletionProject}/original`;
+    const beforeAcknowledgement = createDeferred();
+    const acknowledge = createDeferred();
+    const delayedSql = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property !== 'reserve') return Reflect.get(target, property, receiver);
+        return async () =>
+          new Proxy(await db.reserve(), {
+            apply(reserved, thisArg, args) {
+              const query = Reflect.apply(reserved, thisArg, args);
+              if (!args[0].join('').includes('delete from public.project_source_deletions'))
+                return query;
+              beforeAcknowledgement.resolve();
+              return acknowledge.promise.then(() => query);
+            },
+          });
+      },
+    });
+    const deleted: string[] = [];
+    const cleanup = new PostgresProjectSourceDeletionQueue(delayedSql, {
+      delete: async objectPath => {
+        deleted.push(objectPath);
+      },
+    });
+    const claim = {
+      leaseMs: DEFAULT_WORKFLOW_LEASE_MS,
+      objectPaths: [path],
+      workerId: 'reference-race',
+    };
+    const store = new PostgresProjectStore(undefined, db);
+    await db.begin(async transaction => {
+      await transaction`
+        insert into public.projects (user_id, id, meta, updated_at, last_opened_at)
+        values (${userId}, ${deletionProject}, '{}'::jsonb, now(), now())
+      `;
+      await transaction`
+        insert into public.project_sources
+          (user_id, project_id, source_id, source_hash, name, mime_type, byte_size, object_path, source_kind)
+        values (${userId}, ${deletionProject}, 'source', ${'a'.repeat(64)}, 'source.txt', 'text/plain', 1, ${path}, 'file')
+      `;
+      await queueProjectSourceDeletions(transaction, [path]);
+    });
+
+    const firstCleanup = cleanup.cleanupNext(claim);
+    try {
+      await beforeAcknowledgement.promise;
+      await store.deleteProject(userId, deletionProject);
+      acknowledge.resolve();
+      await expect(firstCleanup).resolves.toBe(true);
+      expect(deleted).toEqual([]);
+      await expect(cleanup.cleanupNext(claim)).resolves.toBe(true);
+      expect(deleted).toEqual([path]);
+    } finally {
+      acknowledge.resolve();
+      await firstCleanup;
+      await db`delete from public.project_source_deletions where object_path = ${path}`;
+      await db`delete from public.projects where user_id = ${userId} and id = ${deletionProject}`;
+    }
+  });
+
   test('cancellation during a source-less PostgreSQL import rolls back before commit', async () => {
     if (!sql) throw new Error('Workflow integration database is required.');
     const uploadId = randomUUID();
@@ -243,6 +442,76 @@ describe.skipIf(!shouldRun)('transactional project patch integration', () => {
       await store.deleteProject(userId, id);
     }
   });
+  test.each([
+    true,
+    false,
+  ])('keeps canonical reads and exports after narrow writes (plan: %s)', async hasPlan => {
+    if (!sql) throw new Error('Workflow integration database is required.');
+    const store = new PostgresProjectStore(undefined, sql);
+    const id = `project-fields-${randomUUID()}`;
+    const documentIndex = {
+      kind: 'pdf-text-index',
+      parsedAt: createdAt,
+      chunks: [],
+    };
+    const updatedAt = '2026-07-01T10:00:00.000Z';
+    try {
+      const { meta: before } = await store.saveProject(userId, {
+        ...projectSnapshot,
+        id,
+        source: null,
+        documentIndex,
+        learningPlan: hasPlan ? projectSnapshot.learningPlan : null,
+      });
+      await expect(
+        store.patchProject(randomUUID(), id, { activeSectionId: 'private' })
+      ).rejects.toBeInstanceOf(ProjectNotFoundError);
+      const renamed = await store.patchProject(
+        userId,
+        id,
+        { title: '  Nuovo titolo  ', updatedAt },
+        { expectedRevision: before.revision }
+      );
+      expect(renamed).toEqual({ ...before, title: 'Nuovo titolo', updatedAt, revision: 2 });
+      await expect(
+        store.patchProject(userId, id, { activeSectionId: 'stale' }, { expectedRevision: 1 })
+      ).rejects.toBeInstanceOf(ProjectRevisionConflictError);
+      const navigated = await store.patchProject(
+        userId,
+        id,
+        { activeSectionId: 'section-1', state: 'READING', updatedAt: createdAt },
+        { expectedRevision: 1, rebaseMode: PROJECT_PATCH_REBASE_MODE.navigation }
+      );
+      expect(navigated).toEqual({ ...renamed, revision: 3 });
+      await expect(store.loadProjectWithRevision(userId, id)).resolves.toMatchObject({
+        revision: 3,
+        snapshot: { activeSectionId: 'section-1', state: 'READING', updatedAt },
+      });
+      const cleared = await store.patchProject(userId, id, { activeSectionId: null, updatedAt });
+      expect(cleared.revision).toBe(4);
+      const loaded = await store.loadProjectWithRevision(userId, id);
+      expect(loaded).toMatchObject({
+        revision: 4,
+        snapshot: {
+          title: 'Nuovo titolo',
+          learningPlan: hasPlan ? { ...projectSnapshot.learningPlan, title: 'Nuovo titolo' } : null,
+          activeSectionId: null,
+          updatedAt,
+          documentIndex,
+        },
+      });
+      await expect(store.exportProject(userId, id)).resolves.toEqual(loaded?.snapshot);
+      const [row] = await sql`
+        select document_index, snapshot -> 'learningPlan' as learning_plan
+        from public.project_snapshots where user_id = ${userId} and id = ${id}
+      `;
+      expect(row.document_index).toEqual(documentIndex);
+      expect(row.learning_plan).toEqual(loaded?.snapshot.learningPlan);
+    } finally {
+      await store.deleteProject(userId, id);
+    }
+  });
+
   beforeAll(async () => {
     if (!sql) throw new Error('Workflow integration database is required.');
     await sql`

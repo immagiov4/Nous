@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { assessPdfTextQuality } from '@shared/pdf/pdfTextQuality';
 import { COURSE_SOURCE_UPLOAD_LIMITS } from '@shared/source/courseSourceUpload';
 import { createSourceArchivePreview } from '@shared/source/sourceArchivePreview';
@@ -7,7 +6,7 @@ import type {
   SourceArchivePdfWarningDetail,
   SourceArchivePdfWarningReason,
 } from '@shared/source/sourceArchiveWarnings';
-import JSZip from 'jszip';
+import type { Entry } from 'yauzl';
 import { PDF_SOURCE_EXTRACTION_OPTIONS } from '../../services/pdf/pdfSourceLimits.js';
 import {
   extractPdfText,
@@ -15,7 +14,13 @@ import {
   PdfTextExtractionTimeoutError,
 } from '../../services/pdf/pdfTextExtractor.js';
 import { encodePdfDataUrl } from '../../utils/pdfDataUrl.js';
-import { openFileSourceArchive } from './fileSourceArchive.js';
+import {
+  isZipDirectory,
+  openSourceArchive,
+  SourceArchivePreparationError,
+} from './fileSourceArchive.js';
+
+export { SourceArchivePreparationError } from './fileSourceArchive.js';
 
 export interface SourceArchiveLimits {
   maxEntries: number;
@@ -41,13 +46,6 @@ export class SourceArchivePreparationCapacityError extends Error {
   constructor() {
     super('È già in corso la preparazione di un archivio ZIP. Riprova tra poco.');
     this.name = 'SourceArchivePreparationCapacityError';
-  }
-}
-
-export class SourceArchivePreparationError extends Error {
-  constructor(reason: string) {
-    super(`Invalid source archive: ${reason}.`);
-    this.name = 'SourceArchivePreparationError';
   }
 }
 
@@ -124,44 +122,6 @@ export interface SourceArchiveIndex {
   totalExpandedBytes: number;
 }
 
-interface JsZipCompressedObject {
-  uncompressedSize?: number;
-}
-
-interface JsZipUint8Stream {
-  on(event: 'data', callback: (chunk: Uint8Array) => void): JsZipUint8Stream;
-  on(event: 'end', callback: () => void): JsZipUint8Stream;
-  on(event: 'error', callback: (error: Error) => void): JsZipUint8Stream;
-  pause(): JsZipUint8Stream;
-  resume(): JsZipUint8Stream;
-}
-
-interface JsZipEntryWithMetadata extends JSZip.JSZipObject {
-  _data?: JsZipCompressedObject;
-  internalStream(type: 'uint8array'): JsZipUint8Stream;
-}
-
-interface JsZipCentralEntry {
-  decompressed?: JsZipCompressedObject;
-  dir: boolean;
-  fileNameStr: string;
-}
-
-interface JsZipCentralDirectory {
-  files: JsZipCentralEntry[];
-  load(data: Uint8Array): void;
-}
-
-type JsZipCentralDirectoryConstructor = new (options: {
-  decodeFileName(bytes: Uint8Array): string;
-}) => JsZipCentralDirectory;
-
-// JSZip intentionally keeps this metadata private. The exact dependency version is pinned because
-// original directory paths and duplicate central-directory records are lost by the public loader.
-const JsZipCentralDirectoryParser = createRequire(import.meta.url)(
-  'jszip/lib/zipEntries.js'
-) as JsZipCentralDirectoryConstructor;
-
 const invalidArchive = (reason: string) => new SourceArchivePreparationError(reason);
 
 export const assertSourceArchiveCompressedSize = (byteLength: number): void => {
@@ -203,32 +163,6 @@ const normalizeArchivePath = (path: string, directory: boolean) => {
   return normalizedPath;
 };
 
-const parseCentralDirectory = (archiveBytes: Uint8Array) => {
-  const parser = new JsZipCentralDirectoryParser({
-    decodeFileName: bytes => new TextDecoder().decode(bytes),
-  });
-
-  try {
-    parser.load(archiveBytes);
-  } catch {
-    throw invalidArchive('unreadable ZIP');
-  }
-
-  return parser.files;
-};
-
-const readUncompressedSize = (entry: JsZipCentralEntry) => {
-  const uncompressedSize = entry.decompressed?.uncompressedSize;
-  if (
-    typeof uncompressedSize !== 'number' ||
-    !Number.isSafeInteger(uncompressedSize) ||
-    uncompressedSize < 0
-  ) {
-    throw invalidArchive('missing uncompressed size metadata');
-  }
-  return uncompressedSize;
-};
-
 const validateTreePaths = (
   entriesByPath: Map<string, { directory: boolean; uncompressedSize: number }>
 ) => {
@@ -243,28 +177,25 @@ const validateTreePaths = (
   }
 };
 
-const inspectCentralDirectory = (
-  centralEntries: JsZipCentralEntry[],
-  limits: SourceArchiveLimits
-) => {
-  if (centralEntries.length > limits.maxEntries) {
-    throw invalidArchive('entry limit exceeded');
-  }
-
+const inspectCentralDirectory = (centralEntries: Entry[], limits: SourceArchiveLimits) => {
   const entriesByPath = new Map<string, { directory: boolean; uncompressedSize: number }>();
   let totalExpandedBytes = 0;
 
   for (const entry of centralEntries) {
-    const path = normalizeArchivePath(entry.fileNameStr, entry.dir);
+    const directory = isZipDirectory(entry);
+    const path = normalizeArchivePath(entry.fileName, directory);
     if (entriesByPath.has(path)) {
       throw invalidArchive(`duplicate path "${path}"`);
     }
 
-    const uncompressedSize = readUncompressedSize(entry);
-    if (!entry.dir && uncompressedSize > limits.maxEntryBytes) {
+    const { uncompressedSize } = entry;
+    if (!Number.isSafeInteger(uncompressedSize) || uncompressedSize < 0) {
+      throw invalidArchive('missing uncompressed size metadata');
+    }
+    if (!directory && uncompressedSize > limits.maxEntryBytes) {
       throw invalidArchive(`file size limit exceeded for "${path}"`);
     }
-    if (!entry.dir) {
+    if (!directory) {
       totalExpandedBytes += uncompressedSize;
       if (
         !Number.isSafeInteger(totalExpandedBytes) ||
@@ -275,73 +206,13 @@ const inspectCentralDirectory = (
     }
 
     entriesByPath.set(path, {
-      directory: entry.dir,
+      directory,
       uncompressedSize,
     });
   }
 
   validateTreePaths(entriesByPath);
   return { entriesByPath, totalExpandedBytes };
-};
-
-const loadArchive = async (archiveBytes: Uint8Array) => {
-  try {
-    return await JSZip.loadAsync(archiveBytes, {
-      checkCRC32: false,
-      createFolders: false,
-    });
-  } catch {
-    throw invalidArchive('unreadable ZIP');
-  }
-};
-
-const validateLoadedEntrySize = (
-  entry: JsZipEntryWithMetadata,
-  path: string,
-  expectedSize: number
-) => {
-  const size = entry._data?.uncompressedSize;
-  // Empty JSZip entries expose promises, so the directory remains authoritative for their size.
-  if (size === undefined && expectedSize === 0) return;
-  if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0)
-    throw invalidArchive('missing uncompressed size metadata');
-  if (size !== expectedSize) throw invalidArchive(`inconsistent uncompressed size for "${path}"`);
-};
-
-const mapLoadedEntries = (
-  loadedArchive: JSZip,
-  centralEntriesByPath: Map<string, { directory: boolean; uncompressedSize: number }>
-) => {
-  const loadedEntriesByPath = new Map<string, JsZipEntryWithMetadata>();
-
-  for (const loadedEntry of Object.values(loadedArchive.files)) {
-    const path = normalizeArchivePath(
-      loadedEntry.unsafeOriginalName ?? loadedEntry.name,
-      loadedEntry.dir
-    );
-    if (loadedEntriesByPath.has(path)) {
-      throw invalidArchive(`duplicate path "${path}"`);
-    }
-    loadedEntriesByPath.set(path, loadedEntry as JsZipEntryWithMetadata);
-  }
-
-  if (loadedEntriesByPath.size !== centralEntriesByPath.size) {
-    throw invalidArchive('duplicate path');
-  }
-
-  for (const [path, metadata] of centralEntriesByPath) {
-    const loadedEntry = loadedEntriesByPath.get(path);
-    if (loadedEntry?.dir !== metadata.directory) {
-      throw invalidArchive(`inconsistent path "${path}"`);
-    }
-    if (metadata.directory) {
-      continue;
-    }
-
-    validateLoadedEntrySize(loadedEntry, path, metadata.uncompressedSize);
-  }
-
-  return loadedEntriesByPath;
 };
 
 const addParentDirectories = (
@@ -368,70 +239,6 @@ const decodeUtf8 = (content: Uint8Array) => {
     return undefined;
   }
 };
-
-const readEntryContent = (
-  loadedEntry: JsZipEntryWithMetadata,
-  path: string,
-  expectedSize: number,
-  maxEntryBytes: number,
-  remainingExpandedBytes: number,
-  deadlineAt: number
-): Promise<Uint8Array> =>
-  new Promise((resolve, reject) => {
-    const content = new Uint8Array(expectedSize);
-    const stream = loadedEntry.internalStream('uint8array');
-    let offset = 0;
-    let settled = false;
-    let deadlineTimer: ReturnType<typeof globalThis.setTimeout> | undefined;
-
-    const fail = (error: Error) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      if (deadlineTimer !== undefined) globalThis.clearTimeout(deadlineTimer);
-      stream.pause();
-      reject(error);
-    };
-
-    deadlineTimer = globalThis.setTimeout(
-      () => fail(invalidArchive('preparation deadline exceeded')),
-      Math.max(1, deadlineAt - Date.now())
-    );
-
-    stream
-      .on('data', chunk => {
-        const nextOffset = offset + chunk.byteLength;
-        if (nextOffset > maxEntryBytes) {
-          fail(invalidArchive(`file size limit exceeded for "${path}"`));
-          return;
-        }
-        if (nextOffset > remainingExpandedBytes) {
-          fail(invalidArchive('expanded size limit exceeded'));
-          return;
-        }
-        if (nextOffset > expectedSize) {
-          fail(invalidArchive(`inconsistent uncompressed size for "${path}"`));
-          return;
-        }
-        content.set(chunk, offset);
-        offset = nextOffset;
-      })
-      .on('error', () => fail(invalidArchive(`cannot decompress "${path}"`)))
-      .on('end', () => {
-        if (settled) {
-          return;
-        }
-        if (offset !== expectedSize) {
-          fail(invalidArchive(`inconsistent uncompressed size for "${path}"`));
-          return;
-        }
-        settled = true;
-        if (deadlineTimer !== undefined) globalThis.clearTimeout(deadlineTimer);
-        resolve(content);
-      })
-      .resume();
-  });
 
 const compareEntryPaths = (
   left: Pick<SourceArchiveEntry, 'path'>,
@@ -472,26 +279,6 @@ const withTimeout = async <T>(promise: Promise<T>, timeoutMs: number): Promise<T
     if (timeout !== undefined) {
       globalThis.clearTimeout(timeout);
     }
-  }
-};
-
-const withArchivePreparationDeadline = async <T>(
-  promise: Promise<T>,
-  deadlineAt: number
-): Promise<T> => {
-  let timeout: ReturnType<typeof globalThis.setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_resolve, reject) => {
-        timeout = globalThis.setTimeout(
-          () => reject(invalidArchive('preparation deadline exceeded')),
-          Math.max(1, deadlineAt - Date.now())
-        );
-      }),
-    ]);
-  } finally {
-    if (timeout !== undefined) globalThis.clearTimeout(timeout);
   }
 };
 
@@ -597,46 +384,13 @@ const openArchiveContent = async (
   limits: SourceArchiveLimits,
   deadlineAt: number
 ) => {
-  if (typeof input === 'string') {
-    const archive = await openFileSourceArchive(input, limits.maxEntries, deadlineAt).catch(() => {
-      throw invalidArchive('unreadable ZIP');
-    });
-    try {
-      return {
-        ...inspectCentralDirectory(archive.entries, limits),
-        close: archive.close,
-        read: (path: string) =>
-          archive.read(path, deadlineAt).catch(() => {
-            throw invalidArchive(`cannot decompress "${path}"`);
-          }),
-      };
-    } catch (error) {
-      archive.close();
-      throw error;
-    }
+  const archive = await openSourceArchive(input, limits, deadlineAt);
+  try {
+    return { ...archive, ...inspectCentralDirectory(archive.entries, limits) };
+  } catch (error) {
+    archive.close();
+    throw error;
   }
-  const inspected = inspectCentralDirectory(parseCentralDirectory(input), limits);
-  const entries = mapLoadedEntries(
-    await withArchivePreparationDeadline(loadArchive(input), deadlineAt),
-    inspected.entriesByPath
-  );
-  return {
-    ...inspected,
-    close: () => {},
-    read: (path: string, remaining: number) => {
-      const entry = entries.get(path),
-        metadata = inspected.entriesByPath.get(path);
-      if (!entry || !metadata) throw invalidArchive(`missing path "${path}"`);
-      return readEntryContent(
-        entry,
-        path,
-        metadata.uncompressedSize,
-        limits.maxEntryBytes,
-        remaining,
-        deadlineAt
-      );
-    },
-  };
 };
 
 export async function* streamSourceArchive(

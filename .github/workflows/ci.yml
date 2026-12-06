@@ -31,23 +31,85 @@ jobs:
           actual=$(docker run --rm --entrypoint printenv nous-backend-ci NOUS_RELEASE_COMMIT)
           test "$actual" = "$commit"
 
+      - name: Smoke-test backend runtime dependencies
+        run: |
+          docker run --rm -i --entrypoint bun nous-backend-ci --tsconfig-override apps/backend/tsconfig.json - <<'BUN'
+          import assert from 'node:assert/strict';
+          import { existsSync } from 'node:fs';
+          import { isParseableMermaid } from './apps/backend/src/services/visuals/mermaidValidation.ts';
+
+          assert.equal(typeof (await import('./apps/backend/src/server.ts')).startBackend, 'function');
+          await import('@shared/lessonStudios/musicStaff');
+          await import('@shared/lessonStudios/studioTypography');
+
+          const { dependencies } = await Bun.file('apps/backend/package.json').json();
+          for (const name of Object.keys(dependencies)) {
+            const specifier = name === '@tabler/icons' ? '@tabler/icons/outline/point.svg' : name;
+            assert.ok(import.meta.resolve(specifier).startsWith('file:///app/node_modules/'), specifier);
+          }
+          const excluded = [
+            'playwright', 'react', 'react-dom', 'remotion', 'framer-motion', 'vite', 'vitest',
+            'eslint', '@biomejs/biome', 'supabase', 'fallow', 'dependency-cruiser', '@sonar/scan',
+            '@mariozechner',
+          ];
+          for (const name of excluded) {
+            assert.ok(!existsSync(`/app/node_modules/${name}`), `Unexpected dependency: ${name}`);
+          }
+          assert.ok(!existsSync('/app/packages/playtest'), 'Playtest sources were shipped');
+
+          const { loadImage } = await import('@napi-rs/canvas');
+          const { Resvg } = await import('@resvg/resvg-js');
+          const { PDFParse } = await import('pdf-parse');
+          await import('pdfjs-dist/legacy/build/pdf.mjs');
+          const png = new Resvg('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>').render().asPng();
+          assert.equal((await loadImage(png)).width, 1);
+          assert.ok(await isParseableMermaid('graph TD\nA-->B', new AbortController().signal));
+
+          // The inline image has no named XObject. Only the patched parser can extract it.
+          const content = 'q 1 0 0 1 0 0 cm\nBI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID\nff0000>\nEI\nQ\n';
+          const objects = [
+            '<< /Type /Catalog /Pages 2 0 R >>',
+            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Contents 4 0 R >>',
+            `<< /Length ${content.length} >>\nstream\n${content}endstream`,
+          ];
+          let pdf = '%PDF-1.4\n';
+          const offsets = objects.map((object, index) => {
+            const offset = pdf.length;
+            pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+            return offset;
+          });
+          const xref = pdf.length;
+          pdf += `xref\n0 5\n0000000000 65535 f \n${offsets.map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}`;
+          pdf += `trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+          const parser = new PDFParse({ data: Buffer.from(pdf) });
+          try {
+            const { pages } = await parser.getImage({ imageThreshold: 0, imageBuffer: true });
+            assert.equal(pages[0]?.images[0]?.width, 1);
+          } finally {
+            await parser.destroy();
+          }
+          BUN
+
   test:
     runs-on: ubuntu-latest
-    needs: [quality-coverage, browser-proofs, supabase-contract]
+    needs: [quality-coverage, browser-proofs, supabase-contract, docker-dependencies]
     if: always()
 
     steps:
-      - name: Require quality, browser and Supabase checks
+      - name: Require quality, browser, Supabase and Docker checks
         env:
           QUALITY_RESULT: ${{ needs.quality-coverage.result }}
           BROWSER_RESULT: ${{ needs.browser-proofs.result }}
           SUPABASE_RESULT: ${{ needs.supabase-contract.result }}
+          DOCKER_RESULT: ${{ needs.docker-dependencies.result }}
         shell: node {0}
         run: |
           console.log(`quality-coverage: ${process.env.QUALITY_RESULT}`);
           console.log(`browser-proofs: ${process.env.BROWSER_RESULT}`);
           console.log(`supabase-contract: ${process.env.SUPABASE_RESULT}`);
-          process.exit([process.env.QUALITY_RESULT, process.env.BROWSER_RESULT, process.env.SUPABASE_RESULT].every(result => result === 'success') ? 0 : 1);
+          console.log(`docker-dependencies: ${process.env.DOCKER_RESULT}`);
+          process.exit([process.env.QUALITY_RESULT, process.env.BROWSER_RESULT, process.env.SUPABASE_RESULT, process.env.DOCKER_RESULT].every(result => result === 'success') ? 0 : 1);
 
   static-checks:
     runs-on: ubuntu-latest
@@ -393,6 +455,8 @@ jobs:
 
   supabase-contract:
     runs-on: ubuntu-latest
+    env:
+      NOUS_CI_POSTGRES_MAJOR: '17'
     permissions:
       contents: read
       packages: read
@@ -433,7 +497,9 @@ jobs:
       - name: Start Local Supabase
         env:
           SUPABASE_AUTH_SMTP_PASS: ci-placeholder-not-used
-        run: bunx supabase start
+        run: |
+          sed -i -E "s/^major_version = [0-9]+$/major_version = $NOUS_CI_POSTGRES_MAJOR/" supabase/config.toml
+          bunx supabase start
 
       - name: Verify persisted application values
         id: persisted-values

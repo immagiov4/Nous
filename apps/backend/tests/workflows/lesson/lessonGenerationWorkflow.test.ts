@@ -288,6 +288,77 @@ describe('lesson generation workflow', () => {
     );
   });
 
+  test('commits reviewed text before starting the optional visual worker', async () => {
+    const definition = createLessonGenerationWorkflow(config, undefined, undefined, true);
+    const generation = [...indexWorkflowNodes(definition).values()].find(
+      entry => entry.node.id === 'generate-lesson'
+    )?.node;
+    if (generation?.kind !== 'sequence') throw new Error('Expected the lesson sequence.');
+    const persistLesson = vi.fn<LessonGenerationWorkflowServices['persistLesson']>();
+    const normalizeLesson = vi.fn<LessonGenerationWorkflowServices['normalizeLesson']>(
+      async () => visualsState
+    );
+    const services = makeServices({
+      buildLessonPersistence: async () => ({
+        ...persistenceState,
+        committedSourceFingerprint: 'f'.repeat(64),
+      }),
+      normalizeLesson,
+      persistLesson,
+    });
+    const from = generation.nodes.findIndex(node => node.id === 'generate-learning-aids') + 1;
+    let input: unknown = aidsState;
+    const execution = { runId: 'run-1', nodeInstanceId: 'root/persist-reviewed-lesson' };
+    for (const node of generation.nodes.slice(from)) {
+      if (node.kind === 'fanOut') break;
+      if (node.kind !== 'step') throw new Error('Expected a text checkpoint before rendering.');
+      const parsed = node.inputSchema.parse(input);
+      const output = await node.run({
+        input: parsed,
+        services,
+        config,
+        execution,
+        idempotencyKey: 'reviewed',
+        attemptNumber: 1,
+        retryFeedback: '',
+        signal: new AbortController().signal,
+      });
+      input = node.outputSchema.parse(output);
+      await node.commit?.({
+        services,
+        config,
+        input: parsed,
+        output: input,
+        execution,
+        transaction: {} as TransactionSql,
+        idempotencyKey: 'reviewed',
+      });
+    }
+    expect(normalizeLesson).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          lesson: expect.objectContaining({
+            draft: expect.objectContaining({ contentBlocks: visualsState.contentBlocks }),
+          }),
+          visualResults: [],
+        }),
+      })
+    );
+    expect(persistLesson).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        input: visualsState,
+        output: expect.objectContaining({
+          result: expect.objectContaining({
+            content: visualsState.content,
+            contentBlocks: visualsState.contentBlocks,
+            generatedVisuals: [],
+          }),
+        }),
+        publishRevision: true,
+      })
+    );
+  });
+
   test('routes YouTube bypass and fallback from durable state only', () => {
     const researchRoute = findNode('route-youtube-research') as RouteByDefinition<
       LessonSourcesState,
@@ -718,6 +789,41 @@ describe('lesson generation workflow', () => {
     expect(visualFanOut.inputs(filteredState).map(input => input.plan.slotId)).toEqual([
       visualPlan.slotId,
     ]);
+  });
+
+  test.each([
+    ['missing-image', false],
+    ['registered-image', true],
+  ] as const)('uses source images in visual routing only when %s is available', (assetId, available) => {
+    const visualFanOut = findNode('render-visuals') as FanOutDefinition<
+      LessonAidsState,
+      LessonVisualWorkflowInput,
+      LessonVisualWorkflowResult,
+      unknown,
+      LessonGenerationWorkflowConfig,
+      LessonGenerationWorkflowServices
+    >;
+    const state = LessonAidsStateSchema.parse({
+      ...aidsState,
+      draft: {
+        ...aidsState.draft,
+        imageRefs: [{ assetId, alt: 'Printed diagram', caption: '', anchorHeading: '' }],
+      },
+      lessonInputData: {
+        ...aidsState.lessonInputData,
+        imageCandidates: [{ id: 'registered-image', sourceOrder: 0, visibleLabel: 'Diagram' }],
+      },
+      pdfImages: [
+        {
+          id: 'registered-image',
+          asset: { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 64, mediaType: 'image/png' },
+          sourceOrder: 0,
+          textBefore: '',
+          textAfter: '',
+        },
+      ],
+    });
+    expect(visualFanOut.inputs(state)[0]?.hasSourceImage).toBe(available);
   });
 
   test('takes studio narration from the structured slot even with a later inline reference', () => {

@@ -454,6 +454,7 @@ const executeStepCallback = async <Services>(input: {
                 runId: input.claim.runId,
               }),
               idempotencyKey: workflowStepIdempotencyKey(input.claim),
+              workflowId: input.claim.workflowId,
               input: input.resolved.input,
               ...(input.claim.previousAttemptFailure
                 ? { previousAttemptFailure: input.claim.previousAttemptFailure }

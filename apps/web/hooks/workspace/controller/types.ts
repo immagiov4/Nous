@@ -39,6 +39,7 @@ import type {
 } from '../../../types.ts';
 import type { ArchiveRollbackDeleteOptions } from '../../library/useProjectLibrary.ts';
 import type { AssessmentSessionState } from './assessmentSession.ts';
+import type { useWorkspaceControllerState } from './state.ts';
 
 type OpenRouterServiceModule = typeof import('../../../services/openrouter/index.ts');
 
@@ -381,6 +382,7 @@ export interface WorkspaceControllerCommands {
 }
 
 export interface UseWorkspaceControllerArgs {
+  controllerState: ReturnType<typeof useWorkspaceControllerState>;
   domain: WorkspaceDomainControllerAdapter;
   openRouter?: OpenRouterServiceModule;
   projectLibrary: WorkspaceProjectLibraryAdapter;

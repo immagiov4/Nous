@@ -61,6 +61,18 @@ function prefersNewAlignment(
     adoptedAlignment && (request.preferAlignedCues || request.visuals?.[index]?.preferAlignedCues);
 }
 
+function indexAcousticOnsets(spans: readonly (Span | undefined)[]) {
+  // A later word with an earlier onset always wins. Keep only the onsets that can win.
+  const acousticOnsets: (Span & { wordIndex: number })[] = [];
+  for (let wordIndex = spans.length - 1; wordIndex >= 0; wordIndex--) {
+    const span = spans[wordIndex];
+    const last = acousticOnsets.at(-1);
+    if (span && !Number.isNaN(span.startMs) && (!last || span.startMs < last.startMs))
+      acousticOnsets.push({ ...span, wordIndex });
+  }
+  return acousticOnsets.reverse();
+}
+
 /** Passage-scoped acoustic timing. A new clock refreshes spans before retaining heard boundaries.
  * Range spans use absolute passage milliseconds, so paragraph progress can share this mapping.
  */
@@ -70,7 +82,8 @@ export function createCaptionTiming(speech: string, request: TimingRequest) {
   let previousFillTime = 0;
   // Presentation can complete before an acoustic boundary is eligible for retention.
   const completedWords = new Set<number>();
-  let acousticSpans: (Span | undefined)[] = [];
+  let acousticOnsets: ReturnType<typeof indexAcousticOnsets> = [];
+  let reachedWord: number | undefined;
   let spokenWord: number | undefined;
   let previous: CaptionTimingClock | undefined;
   let result: {
@@ -111,9 +124,13 @@ export function createCaptionTiming(speech: string, request: TimingRequest) {
           spans[reference.index] = captionAnchorSpan({ ...timing, anchors: [reference.anchor] });
       }
       if (request.visuals) spans = request.visuals.map(visual => visualCaptionSpan(timing, visual));
-      if (request.words) spans = request.words.map(range => captionRangeSpan({ ...timing, range }));
-      // Following tracks the recording, independently of retained presentation and its lead.
-      acousticSpans = spans;
+      if (request.words) {
+        const direct = request.words === current.speechRanges && !current.aligned;
+        spans = request.words.map((range, index) =>
+          captionRangeSpan({ ...timing, range, wordIndex: direct ? index : undefined })
+        );
+      }
+      acousticOnsets = indexAcousticOnsets(spans);
       let events = request.itemRanges
         ? request.itemRanges.map((range, index): TimedMotionEvent => {
             const span = captionRangeSpan({ ...timing, range });
@@ -197,9 +214,20 @@ export function createCaptionTiming(speech: string, request: TimingRequest) {
       }
       previousFillTime = time;
       const { spans } = this.read(current, time);
-      spokenWord = undefined;
-      for (const [index, span] of acousticSpans.entries())
-        if (span && span.startMs <= time * 1000) spokenWord = index;
+      const heardMs = time * 1000;
+      let low = 0;
+      let high = acousticOnsets.length;
+      while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if (acousticOnsets[middle].startMs <= heardMs) low = middle + 1;
+        else high = middle;
+      }
+      const lastOnset = acousticOnsets[low - 1];
+      reachedWord = lastOnset?.wordIndex;
+      spokenWord =
+        lastOnset && (!current.aligned?.[0]?.hasExplicitEnd || heardMs < lastOnset.endMs)
+          ? reachedWord
+          : undefined;
       if (time < 0) return spans.map(() => 0);
       const lead = Math.min(CAPTION_FILL_LEAD_SECONDS * rate, Math.max(0, time - fillBoundary));
       const presentedMs = Math.max(0, time + lead) * 1000;
@@ -214,6 +242,7 @@ export function createCaptionTiming(speech: string, request: TimingRequest) {
         return Math.max(0, Math.min(1, (presentedMs - span.startMs) / (span.endMs - span.startMs)));
       });
     },
+    reachedWord: () => reachedWord,
     spokenWord: () => spokenWord,
     /** Latest refresh only; no narration, word data, DOM references or accumulated history. */
     snapshot: () => transition,

@@ -20,6 +20,8 @@ Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec
 
 The application processes requests through a centralized pipeline that handles observability, security, and data parsing. Every request receives a unique `x-request-id` correlation ID to trace operations across logs and performance timings.
 
+The AI proxy records `ai_generation` cancellation when the HTTP client disconnects. Use the same request ID to match the cancellation to the HTTP lifecycle event and distinguish it from a provider failure. During shutdown, `[Backend] Closed project revision streams.` reports the number of SSE responses closed by the server.
+
 ### Security and Authentication
 Most API routes require authentication. The system uses `resolveCurrentUser` and `resolveCurrentUserForPasswordSetup` middleware to identify users before they access protected resources. Public routes like `/health` and `/api/status` remain open for deployment probes.
 
@@ -27,6 +29,7 @@ Sources: [apps/backend/src/index.ts](https://github.com/immagiov4/Nous/blob/21ec
 
 ### Payload Management
 The backend enforces specific body size limits based on the route to prevent resource exhaustion.
+Protected routes resolve the current user before parsing the body. Public routes use their own parsing path, and the library export download validates its one-time ticket independently of session authentication.
 
 | Route Group | Body Limit |
 | :--- | :--- |
@@ -48,8 +51,9 @@ flowchart TD
     Corr --> CORS[CORS Validation]
     CORS --> Auth{Requires Auth?}
     Auth -- Yes --> ResolveUser[Resolve Current User]
-    Auth -- No --> Router[API Router]
-    ResolveUser --> Router
+    Auth -- No --> Parse[Parse Request Body]
+    ResolveUser --> Parse
+    Parse --> Router[API Router]
     Router --> Handler[Specific Route Handler]
     Handler --> Log[Emit Workflow Log]
     Log --> Res[Send Response]
@@ -117,3 +121,8 @@ sequenceDiagram
 Sources: [apps/web/tests/scripts/productionDeployment.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/web/tests/scripts/productionDeployment.test.ts), [apps/backend/tests/routes/course/courseWorkflows.test.ts](https://github.com/immagiov4/Nous/blob/21ec8b9ef2e9c48eae54d59ba738a6dc8f10dee6/apps/backend/tests/routes/courseWorkflows.test.ts)
 
 The Backend API Routes architecture ensures that expensive AI operations are handled asynchronously via workflows while providing a consistent, secure, and observable interface for the frontend application.
+
+### Smaller library and playback reads
+
+- `POST /api/projects/projects/by-id` accepts `view: "sources"` for source files and their references or `view: "outline"` for course overview and structure. Results follow the requested ID order. Omit the view to receive full snapshots.
+- `GET /api/workflows/runs/:runId?view=playback-status` returns the authorized run lifecycle and `persistBlockCompleted`. Omit the view for the full state with waits and published events. Use the response's `Content-Length` to compare the JSON body sizes.

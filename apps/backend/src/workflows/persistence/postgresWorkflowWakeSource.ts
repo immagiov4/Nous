@@ -23,6 +23,10 @@ const NOTIFICATION_CHANNELS: ReadonlyArray<{
   { channel: 'workflow_undo_ready', wake: 'undo' },
   { channel: 'workflow_notification_ready', wake: 'notification' },
   { channel: 'workflow_cleanup', wake: 'cancellation-reconciliation' },
+  { channel: 'workflow_asset_cleanup', wake: 'asset-cleanup' },
+  { channel: 'workflow_wait_expiry', wake: 'wait-expiry' },
+  { channel: 'workflow_step_recovery', wake: 'step-recovery' },
+  { channel: 'workflow_undo_recovery', wake: 'undo-recovery' },
 ];
 
 export class PostgresWorkflowWakeSource implements WorkflowRuntimeWakeSource {

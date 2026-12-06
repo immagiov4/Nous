@@ -3,10 +3,14 @@
 }
 
 .image-annotation-credit {
-  position: absolute;
-  inset: var(--image-credit-top, auto) var(--image-credit-right, 0px) auto 0;
+  position: relative;
   color: var(--ink-secondary);
   text-align: right;
+}
+
+.image-annotation .image-annotation-credit {
+  position: absolute;
+  inset: var(--image-credit-top, auto) var(--image-credit-right, 0px) auto 0;
 }
 
 .image-annotation-credit-button {
@@ -42,9 +46,9 @@
   display: none;
   max-inline-size: 100%;
   padding: 0.5rem;
-  border: 1px solid var(--scene-outline);
+  border: 1px solid var(--scene-outline, var(--border-subtle));
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--surface, var(--bg-surface));
   text-align: start;
   overflow-wrap: anywhere;
 }

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+
 import { renderHook } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
+import { useWorkspaceControllerState } from '../../../hooks/workspace/controller/state.ts';
 import type { CreateWorkspaceControllerArgs } from '../../../hooks/workspace/controller/types.ts';
 import {
   useWorkspaceController,
@@ -23,6 +25,7 @@ test('every controller instance of one mount shares the interview session', () =
   } as unknown as WorkspaceProjectLibraryAdapter;
   const { rerender } = renderHook(() =>
     useWorkspaceController({
+      controllerState: useWorkspaceControllerState(),
       domain: {} as WorkspaceDomainControllerAdapter,
       projectLibrary,
       stopAudio: () => {},

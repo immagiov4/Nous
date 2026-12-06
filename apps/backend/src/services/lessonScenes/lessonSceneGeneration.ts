@@ -120,6 +120,11 @@ export type GenerateLessonSceneInput = Omit<RenderResolvedLessonVisualInput, 'pl
   readonly useClosedLoopSelection?: boolean;
   readonly stackStageLimit?: number;
   readonly requireWhiteboardValue?: boolean;
+  readonly simpleDiagramsOnly?: boolean;
+  readonly skipDiagram?: boolean;
+  readonly commonsOrTextOnly?: boolean;
+  readonly decisionId?: string;
+  readonly skipCommons?: boolean;
   readonly narration?: string;
   /** Canonical speech of this planned visual's owning playback block during lesson generation. */
   readonly studioNarration?: string;
@@ -133,6 +138,7 @@ export type GenerateLessonSceneInput = Omit<RenderResolvedLessonVisualInput, 'pl
   /** Starts independent preparation after validation, while icons are chosen. */
   readonly onValidatedScene?: (scene: LessonScene) => void;
   readonly stageStudioImage?: StageStudioImage;
+  readonly supportsStaticImageAnnotations?: boolean;
 };
 
 const SceneIconQueriesSchema = z.strictObject({
@@ -1379,7 +1385,7 @@ function studioSelection(
   const allowsAlgorithm = input.allowedSceneTypes?.includes('algorithm');
   const allowsGeometry = input.allowedSceneTypes?.includes('geometry');
   if (!narration || !(allowsAlgorithm || allowsGeometry)) return undefined;
-  const decisionId = randomUUID();
+  const decisionId = input.decisionId ?? randomUUID();
   const skip = (reason: string): undefined => {
     console.info('[lesson-scene] studio selection skipped', {
       decisionId,
@@ -1388,9 +1394,8 @@ function studioSelection(
     });
   };
   if (enabled !== 'all' && enabled.size === 0) return skip('disabled');
-  if (!/^(?:it(?:-[a-z0-9]+)*|italiano|italian)$/iu.test(input.studioLanguage?.trim() ?? '')) {
-    return skip('unsupported-language');
-  }
+  const language = input.studioLanguage?.trim();
+  if (!language) return skip('missing-language');
   const allows = (id: string) => enabled === 'all' || enabled.has(id);
   const allowsGeometryStudio = (id: GeometryStudioId) =>
     allows(id) && (input.allowedGeometryStudios?.includes(id) ?? true);
@@ -1408,9 +1413,11 @@ function studioSelection(
     ? geometrySelection(allowsGeometryStudio, planBeats, input.expandedStudioMechanisms)
     : undefined;
   const imageAnnotate =
-    allowsGeometry && allowsGeometryStudio('image-annotate') ? input.stageStudioImage : undefined;
+    allowsGeometry && !input.skipCommons && allowsGeometryStudio('image-annotate')
+      ? input.stageStudioImage
+      : undefined;
   if (!(algorithm || geometry || imageAnnotate)) return skip('no-compatible-studio');
-  const phrases = segmentStudioPhrases(narration);
+  const phrases = segmentStudioPhrases(narration, language);
   if (!phrases.length) return skip('no-numbered-phrases');
   const numbered = phrases.map((phrase, index) => `${index + 1}. ${phrase}`).join('\n');
   const offered = [
@@ -1425,6 +1432,7 @@ function studioSelection(
   });
   return {
     narration,
+    language,
     phrases,
     numbered,
     algorithm,
@@ -1577,13 +1585,18 @@ async function tryImageStudio(
   recoverCatalog = true
 ): Promise<StudioSelectionOutcome> {
   if (!studio.imageAnnotate) return undefined;
-  const subject = await selectImageSubject({ ...studio, model, signal: input.signal });
+  const propagateFailure = input.commonsOrTextOnly;
+  const subject = await selectImageSubject({
+    ...studio,
+    model,
+    signal: input.signal,
+    propagateFailure,
+  });
   if (subject?.type === 'image-annotate') {
     console.info('[lesson-studio] proposed', {
       decisionId: studio.decisionId,
       studio: 'image-annotate',
-      subject: subject.concept,
-      query: subject.query,
+      targetWiki: subject.targetWiki,
     });
     const result = await resolveImageAnnotation({
       ...studio,
@@ -1591,6 +1604,8 @@ async function tryImageStudio(
       model,
       stage: studio.imageAnnotate,
       signal: input.signal,
+      propagateFailure,
+      supportsStaticImageAnnotations: input.supportsStaticImageAnnotations,
     });
     if (result.scene) {
       console.info('[lesson-studio] selected', {
@@ -1674,6 +1689,7 @@ async function evaluateStudioDraft(
     ? await checkStudioCandidate(candidate, draft, phrases, {
         section: authored ? section : narration,
         decisionId: studio.decisionId,
+        language: studio.language,
         requireCitations: !authored,
       })
     : { failedChecks: [], rejectedField: undefined, operandEvidence: [] };
@@ -1927,6 +1943,7 @@ function diagramSelection(
 ) {
   const narration = input.studioNarration;
   if (
+    input.skipDiagram ||
     !narration ||
     // The reader clock needs separate spoken words for the first two reveals.
     !/\S\s+\S/u.test(narration) ||
@@ -1944,6 +1961,7 @@ function diagramSelection(
     model,
     signal: input.signal,
     requireWhiteboardValue: input.requireWhiteboardValue,
+    simpleDiagramsOnly: input.simpleDiagramsOnly,
     allowTextFallback: input.allowTextFallback,
     tryImage: async () => {
       if (!offered?.imageAnnotate) return undefined;
@@ -2012,6 +2030,7 @@ export async function generateLessonScene(
   const selection = catalogSelection(input, enabledStudios);
   const { types, studio: offered } = selection;
   const model = resolveStudioSelectionModel(config);
+  if (input.commonsOrTextOnly) return commonsSceneOrText(offered, types, input, model);
   if (offered?.bankGraphForms) {
     const bankOutcome = await tryBankGraph(offered, input, model);
     if (bankOutcome) return bankOutcome;
@@ -2028,6 +2047,39 @@ export async function generateLessonScene(
     const imageOutcome = await tryImageStudio(offered, types, input, model);
     if (imageOutcome) return imageOutcome;
   }
+  return generateCatalogScene(input, { config, enabledStudios, model, selection, diagram });
+}
+
+async function commonsSceneOrText(
+  offered: StudioSelection | undefined,
+  types: readonly LessonSceneType[],
+  input: GenerateLessonSceneInput,
+  model: StudioModel
+) {
+  const outcome = offered?.imageAnnotate
+    ? await tryImageStudio(offered, types, input, model, false)
+    : undefined;
+  if (
+    outcome?.kind === 'scene' &&
+    outcome.scene.type === 'geometry' &&
+    outcome.scene.geometryStudio?.id === 'image-annotate'
+  )
+    return outcome;
+  return { kind: 'text' as const };
+}
+
+async function generateCatalogScene(
+  input: GenerateLessonSceneInput & { allowTextFallback?: boolean },
+  settings: {
+    config: GlobalModelConfig;
+    enabledStudios: Awaited<ReturnType<typeof getResolvedLessonSceneConfig>>['enabledStudios'];
+    model: StudioModel;
+    selection: ReturnType<typeof catalogSelection>;
+    diagram: Awaited<ReturnType<typeof diagramSelection>>;
+  }
+): Promise<LessonSceneOutcome | { kind: 'text' }> {
+  const { config, enabledStudios, model, selection, diagram } = settings;
+  const offered = selection.studio;
   const isWhiteboardHandoff = input.requireWhiteboardValue && diagram?.route === 'catalog';
   const { requiresVisual, catalogInput } = catalogInputAfterDiagram(input, diagram);
   const catalog = isWhiteboardHandoff
@@ -2070,7 +2122,8 @@ export async function generateLessonScene(
       return { ...outcome, preserveVisualOnRetry: true as const };
     return outcome;
   };
-  const decisionId = offered?.decisionId ?? diagram?.decisionId;
+  const diagramDecisionId = diagram && 'decisionId' in diagram ? diagram.decisionId : undefined;
+  const decisionId = offered?.decisionId ?? diagramDecisionId ?? input.decisionId;
   const role = studio ? 'studio-selection' : 'catalog-fallback';
   const attribution: WorkflowAiCallAttribution | undefined = decisionId
     ? { decisionId, role }
@@ -2086,7 +2139,7 @@ export async function generateLessonScene(
         cause,
         durationMs: Math.round(performance.now() - startedAt),
       });
-      if (isWhiteboardHandoff && catalogInput.allowTextFallback) return { kind: 'text' };
+      if (isWhiteboardHandoff && catalogInput.allowTextFallback) return { kind: 'text' as const };
       throw error;
     }
     if (!studio && !isInvalidLessonVisualStructuredOutput(error)) throw error;

@@ -3,7 +3,7 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
   LIBRARY_ARCHIVE_MANIFEST_PATH,
@@ -82,26 +82,41 @@ export class LibraryExportWorkspace {
     await rm(partialPath, { force: true });
 
     const zip = new JSZip();
+    let activeInput: ReturnType<typeof createReadStream> | undefined;
     for (const checkpoint of checkpoints) {
-      zip.file(
-        checkpoint.archivePath,
-        createReadStream(this.resolveArchivePath(runId, checkpoint.archivePath), { signal }),
-        { binary: true, compression: 'STORE' }
-      );
+      const sourcePath = this.resolveArchivePath(runId, checkpoint.archivePath);
+      const readProjectArchive = async function* () {
+        const input = createReadStream(sourcePath, { signal });
+        activeInput = input;
+        try {
+          yield* input;
+        } finally {
+          activeInput = undefined;
+          input.destroy();
+        }
+      };
+      zip.file(checkpoint.archivePath, Readable.from(readProjectArchive(), { objectMode: false }), {
+        binary: true,
+        compression: 'STORE',
+      });
     }
     zip.file(LIBRARY_ARCHIVE_MANIFEST_PATH, JSON.stringify(manifest), {
       compression: 'DEFLATE',
     });
-    await pipeline(
-      zip.generateNodeStream({
-        compression: 'DEFLATE',
-        compressionOptions: { level: 9 },
-        streamFiles: true,
-        type: 'nodebuffer',
-      }) as Readable,
-      createWriteStream(partialPath, { flags: 'wx', mode: 0o600, signal }),
-      { signal }
-    );
+    try {
+      await pipeline(
+        zip.generateNodeStream({
+          compression: 'DEFLATE',
+          compressionOptions: { level: 9 },
+          streamFiles: true,
+          type: 'nodebuffer',
+        }) as Readable,
+        createWriteStream(partialPath, { flags: 'wx', mode: 0o600, signal }),
+        { signal }
+      );
+    } finally {
+      activeInput?.destroy();
+    }
     signal?.throwIfAborted();
     await rm(path, { force: true });
     await rename(partialPath, path);

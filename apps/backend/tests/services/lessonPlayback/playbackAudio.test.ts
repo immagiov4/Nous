@@ -1,7 +1,12 @@
+import * as childProcesses from 'node:child_process';
+import { once } from 'node:events';
 import { Mp3Encoder } from '@breezystack/lamejs';
 import { MPEGDecoder } from 'mpg123-decoder';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { synthesizeSpeech } from '../../../src/services/speech/speechPreparation.js';
+import { buildConformingSpeechMp3 } from '../../fixtures/speechMp3.js';
+
+vi.mock('node:child_process', { spy: true });
 
 const { generateSpeech, getConfig } = vi.hoisted(() => ({
   generateSpeech: vi.fn(),
@@ -14,6 +19,7 @@ vi.mock('../../../src/services/speech/ttsClient.js', () => ({
 vi.mock('../../../src/config/modelConfig.js', () => ({ getResolvedGlobalModelConfig: getConfig }));
 
 import { preparePlaybackAudio } from '../../../src/services/lessonPlayback/playbackAudio.js';
+import { encodeSpeechAudio } from '../../../src/services/speech/speechAudio.js';
 import { MAX_TTS_TEXT_CHARS } from '../../../src/services/speech/ttsClient.js';
 import { mp3DurationSeconds } from '../../../src/utils/mp3Duration.js';
 import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/diagnostics/workflowSubstageDiagnostics.js';
@@ -49,6 +55,118 @@ const pcmWav = (channels = 1) => {
 };
 
 const request = () => ({ text: 'Una frase.', voice: 'Kore', signal: new AbortController().signal });
+
+test.each([
+  'stream',
+  'single frame',
+])('keeps an already conforming MP3 %s byte for byte', async input => {
+  const mp3 = buildConformingSpeechMp3();
+  const bytes = input === 'single frame' ? mp3.slice(0, 192) : mp3;
+  generateSpeech.mockResolvedValue({
+    audioBuffer: bytes.buffer,
+    contentType: 'audio/mpeg',
+    model: 'tts-model',
+    voice: 'Kore',
+  });
+  const result = await preparePlaybackAudio(request());
+  expect(result.bytes).toEqual(Buffer.from(bytes));
+  expect(result.durationSeconds).toBe(mp3DurationSeconds(bytes));
+});
+
+test.each([
+  'default',
+  'worker',
+])('rejects an MP3 with valid headers and corrupt Layer III payloads (%s)', async mode => {
+  const bytes = Buffer.from(buildConformingSpeechMp3());
+  for (let offset = 0; offset < bytes.length; offset += 192 + ((bytes[offset + 2] >>> 1) & 1)) {
+    bytes.fill(0xff, offset + 4, offset + 13);
+  }
+  expect(mp3DurationSeconds(bytes)).toBeGreaterThan(0);
+  const actual = await vi.importActual<typeof childProcesses>('node:child_process');
+  const spawn = vi.spyOn(childProcesses, 'spawn');
+  if (mode === 'worker') {
+    spawn.mockImplementation((...params) =>
+      actual.spawn(
+        params[0] === 'ffmpeg' ? 'nous-test-missing-ffmpeg' : params[0],
+        params[1],
+        params[2]
+      )
+    );
+  }
+  try {
+    await expect(
+      encodeSpeechAudio({ audioBuffer: Uint8Array.from(bytes).buffer, contentType: 'audio/mpeg' })
+    ).rejects.toThrow();
+  } finally {
+    spawn.mockRestore();
+  }
+});
+
+test('encodes on a responsive event loop when ffmpeg is unavailable', async () => {
+  const actual = await vi.importActual<typeof childProcesses>('node:child_process');
+  const spawn = vi
+    .spyOn(childProcesses, 'spawn')
+    .mockImplementation((...params) =>
+      actual.spawn(
+        params[0] === 'ffmpeg' ? 'nous-test-missing-ffmpeg' : params[0],
+        params[1],
+        params[2]
+      )
+    );
+  try {
+    let completed = false;
+    const encoding = encodeSpeechAudio({ audioBuffer: pcmWav(2), contentType: 'audio/wav' }).then(
+      result => {
+        completed = true;
+        return result;
+      }
+    );
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(completed).toBe(false);
+    const result = await encoding;
+    expect(result.bytes.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xf3, 0x84]));
+    expect(result.durationSeconds).toBe(1);
+    expect(mp3DurationSeconds(result.bytes)).toBeGreaterThanOrEqual(1);
+  } finally {
+    spawn.mockRestore();
+  }
+});
+
+test('passes cancellation through playback and reaps the encoder before rejecting', async () => {
+  const actual = await vi.importActual<typeof childProcesses>('node:child_process');
+  const { promise: spawned, resolve } = Promise.withResolvers<childProcesses.ChildProcess>();
+  const spawn = vi.spyOn(childProcesses, 'spawn').mockImplementation((...params) => {
+    const child = actual.spawn(params[0], params[1], params[2]);
+    child.once('spawn', () => resolve(child));
+    return child;
+  });
+  const controller = new AbortController();
+  const reason = new Error('Stopped playback encoding');
+  try {
+    generateSpeech.mockResolvedValue({
+      audioBuffer: pcmWav(2),
+      contentType: 'audio/wav',
+      model: 'tts-model',
+      voice: 'Kore',
+    });
+    const encoding = preparePlaybackAudio({ ...request(), signal: controller.signal });
+    const rejected = expect(encoding).rejects.toBe(reason);
+    const child = await Promise.race([
+      spawned,
+      encoding.then(() => {
+        throw new Error('Encoding completed without launching a process.');
+      }),
+    ]);
+    const closed = once(child, 'close');
+    controller.abort(reason);
+    await rejected;
+    expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
+    await closed;
+  } finally {
+    controller.abort();
+    spawn.mockRestore();
+  }
+});
 
 test('observes separate provider and encoding stages and content-free speech counts', async () => {
   generateSpeech.mockResolvedValue({
@@ -219,8 +337,8 @@ test.each([
 
 test('keeps a long standard-reader paragraph within provider request bounds and returns playable audio', async () => {
   generateSpeech.mockResolvedValue({
-    audioBuffer: pcmWav(),
-    contentType: 'audio/wav',
+    audioBuffer: buildConformingSpeechMp3().buffer,
+    contentType: 'audio/mpeg',
     model: 'tts-model',
     voice: 'Kore',
   });

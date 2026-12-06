@@ -29,7 +29,6 @@ import type {
   LibraryFolder,
   LibraryScopeSummary,
   LibraryTree,
-  ProjectSnapshot,
   SavedProjectMeta,
   SectionAnnotationArtifactRef,
   StoredLessonVisual,
@@ -100,7 +99,7 @@ type LibraryAssistantMessage = UIMessage<unknown, Record<string, never>, Library
 
 interface UseLibraryAssistantChatArgs {
   folders: LibraryFolder[];
-  loadProjectsById: (ids: string[]) => Promise<ProjectSnapshot[]>;
+  loadProjectsById: import('../../services/library/toolExecutor.ts').LibraryAssistantDataSource['loadProjectsById'];
   projects: SavedProjectMeta[];
   saveLessonArtifactNote?: (input: {
     artifactRefs?: SectionAnnotationArtifactRef[];

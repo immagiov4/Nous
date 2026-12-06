@@ -3,10 +3,13 @@ import type {
   LessonWorkflowSnapshot,
   LessonWorkflowStage,
 } from '@shared/lesson/lessonWorkflowContract';
+import * as z from 'zod';
 
 import { translateUiMessage as t, type UiMessage } from '../../../i18n/uiMessages.ts';
 import type { LessonNode, PdfDocumentAssets, ResearchLessonDossier } from '../../../types.ts';
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';
+import { pushNousDebugTrace } from '../../core/debugTrace.ts';
+import { getErrorMessage } from '../../core/errorMessage.ts';
 import { logBackendFailureCorrelationId } from '../../feedback/browserDiagnostics.ts';
 import { getBackendUrl } from '../transport/config.ts';
 import {
@@ -23,6 +26,91 @@ import {
   resolveWorkflowFailureMessage,
   resolveWorkflowRequestByKey,
 } from '../transport/workflowClientTransport.ts';
+
+const pendingLessonOpenNotifications = new Set<string>();
+
+export function notifyVisualBankOfCachedLesson(projectId: string, sectionId: string): void {
+  const key = JSON.stringify([projectId, sectionId]);
+  if (pendingLessonOpenNotifications.has(key)) return;
+  pendingLessonOpenNotifications.add(key);
+  void notifyCachedLessonOpened(projectId, sectionId)
+    .catch(error =>
+      pushNousDebugTrace('cached-lesson:visual-bank-notification-failed', {
+        errorMessage: getErrorMessage(error),
+        projectId,
+        sectionId,
+      })
+    )
+    .finally(() => pendingLessonOpenNotifications.delete(key));
+}
+
+const LessonOpenWaitSchema = z.object({ waitForRunId: z.string().min(1) });
+const LessonOpenRunStateSchema = z.object({
+  success: z.literal(true),
+  state: z.object({
+    run: z.object({
+      id: z.string(),
+      projectId: z.string(),
+      workflowId: z.string().optional(),
+      status: z.enum([
+        'queued',
+        'running',
+        'waiting',
+        'completed',
+        'failed',
+        'cancelled',
+        'expired',
+      ]),
+    }),
+  }),
+});
+
+async function waitForLessonOpenRun(projectId: string, runId: string): Promise<boolean> {
+  const state = await pollWorkflow<{
+    status: z.infer<typeof LessonOpenRunStateSchema>['state']['run']['status'];
+    workflowId?: string;
+  }>({
+    initialState: { status: 'queued' },
+    isTerminal: ({ status }) => status !== 'queued' && status !== 'running' && status !== 'waiting',
+    readState: async () => {
+      const response = await fetchWithSupabaseAuth(
+        `${getBackendUrl()}/api/workflows/runs/${encodeURIComponent(runId)}`,
+        { cache: 'no-store' }
+      );
+      const errorMessage = 'Could not read the lesson open dependency.';
+      assertWorkflowPollResponse(response, errorMessage);
+      const {
+        state: { run },
+      } = LessonOpenRunStateSchema.parse(await readWorkflowPollJson(response, errorMessage));
+      if (run.id !== runId || run.projectId !== projectId) throw new Error(errorMessage);
+      return run;
+    },
+  });
+  return state.status === 'completed' || state.workflowId === 'lesson-generation';
+}
+
+export async function notifyCachedLessonOpened(
+  projectId: string,
+  sectionId: string
+): Promise<void> {
+  const awaitedRuns = new Set<string>();
+  for (;;) {
+    const response = await fetchWithSupabaseAuth(
+      `${getBackendUrl()}/api/lesson-workflows/lessons/open`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, sectionId }),
+      }
+    );
+    if (!response.ok) throw new Error(`Lesson open returned ${response.status}`);
+    if (response.status !== 202) return;
+    const { waitForRunId } = LessonOpenWaitSchema.parse(await response.json());
+    if (awaitedRuns.has(waitForRunId) || !(await waitForLessonOpenRun(projectId, waitForRunId)))
+      return;
+    awaitedRuns.add(waitForRunId);
+  }
+}
 
 const LESSON_GENERATION_ERROR = 'La generazione della lezione non è riuscita. Riprova.';
 const LESSON_GENERATION_TIMEOUT_ERROR =
@@ -299,7 +387,7 @@ const readWorkflowJob = (
   return null;
 };
 
-const waitForTerminalRun = async (
+const waitForReadableLesson = async (
   initialJob: LessonWorkflowSnapshot,
   onProgressStage?: (stage: LessonWorkflowStage) => void,
   onWorkflowSnapshot?: (snapshot: LessonWorkflowSnapshot) => void
@@ -307,7 +395,7 @@ const waitForTerminalRun = async (
   let reportedStage: LessonWorkflowStage | null = null;
   return pollWorkflow({
     initialState: initialJob,
-    isTerminal: job => job.status !== 'queued' && job.status !== 'running',
+    isTerminal: job => Boolean(job.result) || (job.status !== 'queued' && job.status !== 'running'),
     onState: job => {
       onWorkflowSnapshot?.(job);
       if (job.stage === reportedStage) return;
@@ -346,6 +434,29 @@ const throwForTerminalFailure = (job: LessonWorkflowSnapshot): never => {
       : (job.errorCode && LESSON_TERMINAL_PHASE_MESSAGES[job.errorCode]) || LESSON_GENERATION_ERROR;
   throw new Error(resolveWorkflowFailureMessage(job.errorCode, fallbackMessage));
 };
+
+function readSavedLessonResult(
+  job: LessonWorkflowSnapshot,
+  projectId: string,
+  sectionId = job.sectionId
+): DurableLessonResult {
+  if (!job.result && job.status !== 'completed') throwForTerminalFailure(job);
+  try {
+    const result = parseCompletedResult(job, projectId, sectionId);
+    const waitsForVisualBank =
+      Array.isArray(result.warnings) &&
+      result.warnings.some(
+        warning => warning?.code === 'lesson_visual_generation_incomplete' && warning.sourceId
+      );
+    if (job.status === 'running' || job.status === 'failed' || waitsForVisualBank) {
+      notifyVisualBankOfCachedLesson(projectId, sectionId);
+    }
+    return result;
+  } catch (error) {
+    logBackendFailureCorrelationId(job.correlationId);
+    throw error;
+  }
+}
 
 interface DurableLessonRequest {
   endpoint: 'lessons' | 'sublessons';
@@ -419,15 +530,9 @@ const runDurableLessonRequest = async ({
     throw new Error(LESSON_GENERATION_ERROR);
   }
 
-  const terminalJob = await waitForTerminalRun(job, onProgressStage, onWorkflowSnapshot);
+  const terminalJob = await waitForReadableLesson(job, onProgressStage, onWorkflowSnapshot);
   clearRequest();
-  if (terminalJob.status !== 'completed') throwForTerminalFailure(terminalJob);
-  try {
-    return parseCompletedResult(terminalJob, projectId, expectedSectionId ?? terminalJob.sectionId);
-  } catch (error) {
-    logBackendFailureCorrelationId(terminalJob.correlationId);
-    throw error;
-  }
+  return readSavedLessonResult(terminalJob, projectId, expectedSectionId);
 };
 
 export interface DurableLessonRecovery {
@@ -512,15 +617,13 @@ const resumeRetainedLessonRequest = async ({
     throw new Error(LESSON_GENERATION_ERROR);
   }
 
-  const terminalJob = await waitForTerminalRun(recovery.job, onProgressStage, onWorkflowSnapshot);
+  const terminalJob = await waitForReadableLesson(
+    recovery.job,
+    onProgressStage,
+    onWorkflowSnapshot
+  );
   clearLessonRequestState(recovery.storageKey, recovery.requestKey);
-  if (terminalJob.status !== 'completed') throwForTerminalFailure(terminalJob);
-  try {
-    return parseCompletedResult(terminalJob, projectId, sectionId);
-  } catch (error) {
-    logBackendFailureCorrelationId(terminalJob.correlationId);
-    throw error;
-  }
+  return readSavedLessonResult(terminalJob, projectId, sectionId);
 };
 
 const retireTerminalRetainedSublessonRequest = async (

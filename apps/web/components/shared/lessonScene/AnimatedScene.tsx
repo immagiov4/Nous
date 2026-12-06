@@ -142,11 +142,36 @@ type AnimatedSceneProps = {
 };
 
 const StudioAnimatedScene = lazy(async () => {
-  const { algorithmRenderer: createStudio } = await import('./studios/algorithmRenderer.ts');
+  const {
+    algorithmRenderer: createStudio,
+    isStudioInterFontLoaded,
+    loadStudioInterFont,
+  } = await import('./studios/algorithmRenderer.ts');
   return {
-    default: (props: AnimatedSceneProps) => (
-      <AnimatedSceneContent {...props} createStudio={createStudio} />
-    ),
+    default: function StudioWithFont(props: AnimatedSceneProps) {
+      const [font, setFont] = useState<'loading' | 'ready' | { error: unknown }>(() =>
+        isStudioInterFontLoaded() ? 'ready' : 'loading'
+      );
+      useEffect(() => {
+        if (font !== 'loading') return;
+        let mounted = true;
+        // A failed asset request must not reject the cached renderer import.
+        void loadStudioInterFont().then(
+          () => {
+            if (mounted) setFont('ready');
+          },
+          (error: unknown) => {
+            if (mounted) setFont({ error });
+          }
+        );
+        return () => {
+          mounted = false;
+        };
+      }, [font]);
+      if (font === 'loading') return <div aria-busy="true" />;
+      if (font !== 'ready') throw font.error;
+      return <AnimatedSceneContent {...props} createStudio={createStudio} />;
+    },
   };
 });
 
@@ -199,7 +224,7 @@ function AnimatedSceneContent({
   imageLayoutFallback,
   projectId,
   scene: sourceScene,
-  readFrame,
+  readFrame: sourceFrame,
   createStudio,
 }: AnimatedSceneProps & {
   readonly createStudio?: typeof algorithmRenderer;
@@ -219,6 +244,8 @@ function AnimatedSceneContent({
   const standalonePlayback = useRef({ scene, imageUrl, elapsedMs: 0 });
   const [catalogFallback, setCatalogFallback] = useState<AnimatedLessonScene | null>(null);
   const annotationPending = Boolean(annotation && !imageUrl);
+  const staticAnnotation = annotation?.spec.beats.length === 0;
+  const readFrame = staticAnnotation ? undefined : sourceFrame;
   const [completedPath, setCompletedPath] = useState<GuidedPathLessonScene | null>(null);
   const staticPath =
     scene.type === 'guided-path' &&
@@ -284,7 +311,13 @@ function AnimatedSceneContent({
     }
     const updatePlayback = () => {
       pause();
-      if (intersecting && scene.autoplay && !document.hidden && elapsedMs < durationMs) {
+      if (
+        !staticAnnotation &&
+        intersecting &&
+        scene.autoplay &&
+        !document.hidden &&
+        elapsedMs < durationMs
+      ) {
         if (!shouldAnimate) return;
         frameId = requestAnimationFrame(tick);
       }
@@ -312,6 +345,7 @@ function AnimatedSceneContent({
     imageUrl,
     annotationPending,
     annotationUnavailable,
+    staticAnnotation,
   ]);
 
   if (annotationUnavailable) return <UnavailableAnnotation />;

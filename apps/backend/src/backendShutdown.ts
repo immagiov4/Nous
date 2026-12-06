@@ -6,6 +6,7 @@ interface BackendShutdownResources {
   closeCodex: ShutdownAction;
   closeHttpServer: ShutdownAction;
   closeLibraryExports: ShutdownAction;
+  closeProjectRevisionStreams: () => number;
   closeWorkflow: ShutdownAction;
   stopFeedback: ShutdownAction;
 }
@@ -16,6 +17,7 @@ export const closeBackendResources = async ({
   closeCodex,
   closeHttpServer,
   closeLibraryExports,
+  closeProjectRevisionStreams,
   closeWorkflow,
   stopFeedback,
 }: BackendShutdownResources): Promise<void> => {
@@ -29,6 +31,11 @@ export const closeBackendResources = async ({
   };
 
   const httpClosed = attempt(closeHttpServer);
+  await attempt(() => {
+    console.info('[Backend] Closed project revision streams.', {
+      subscribers: closeProjectRevisionStreams(),
+    });
+  });
   await attempt(stopFeedback);
   await attempt(closeLibraryExports);
   await attempt(closeCodex);

@@ -35,10 +35,10 @@ import {
   createLibraryExportRouter,
 } from './routes/library/libraryExports.js';
 import { createProjectAssetRouter } from './routes/library/projectAssets.js';
-import projectsRouter from './routes/library/projects.js';
+import projectsRouter, { createProjectRevisionStream } from './routes/library/projects.js';
 import imagesRouter from './routes/media/images.js';
 import pdfRouter from './routes/media/pdf.js';
-import sttRouter from './routes/media/stt.js';
+import sttRouter, { parseSttAudio } from './routes/media/stt.js';
 import ttsRouter from './routes/media/tts.js';
 import voicesRouter from './routes/media/voices.js';
 import youtubeRouter from './routes/media/youtube.js';
@@ -206,6 +206,8 @@ export interface CreateAppOptions {
 
 export const createApp = (options: CreateAppOptions = {}) => {
   const app = express();
+  const projectRevisionStream = createProjectRevisionStream();
+  const parseJson = express.json({ limit: DEFAULT_JSON_BODY_LIMIT });
   const allowedOrigins = parseAllowedOrigins();
   const backendConfig = getBackendServerConfig(loadServerConfig());
   const backendOrigins = new Set([
@@ -325,8 +327,6 @@ export const createApp = (options: CreateAppOptions = {}) => {
       exposedHeaders: ['x-request-id', 'Server-Timing'],
     })
   );
-  app.use('/api/openrouter', express.json({ limit: OPENROUTER_JSON_BODY_LIMIT }));
-  app.use('/api/pdf', express.json({ limit: PDF_JSON_BODY_LIMIT }));
   app.use(
     '/api/projects',
     createLibraryExportDownloadRouter(options.libraryExportApi ?? unavailableLibraryExportApi)
@@ -346,36 +346,46 @@ export const createApp = (options: CreateAppOptions = {}) => {
     express.json({ limit: projectImportConfig.directMaxBytes + 1_024 })
   );
   app.use('/api/projects', express.json({ limit: PROJECTS_JSON_BODY_LIMIT }));
-  app.use('/api/stt', express.json({ limit: STT_JSON_BODY_LIMIT }));
-  app.use('/api/feedback', express.json({ limit: FEEDBACK_JSON_BODY_LIMIT }));
-  app.use(express.json({ limit: DEFAULT_JSON_BODY_LIMIT }));
-
-  app.use('/api/tts', resolveCurrentUser, ttsRouter);
-  app.use('/api/auth', resolveCurrentUserForPasswordSetup, authRouter);
-  app.use('/api/account', resolveCurrentUser, createAccountRouter());
-  app.use('/api/stt', resolveCurrentUser, sttRouter);
-  app.use('/api/images', resolveCurrentUser, imagesRouter);
-  app.use('/api/voices', voicesRouter);
-  app.use('/api/status', statusRouter);
-  app.use('/api/waitlist', waitlistRouter);
-  app.use('/api/pdf', resolveCurrentUser, pdfRouter);
-  app.use('/api/youtube', resolveCurrentUser, youtubeRouter);
-  app.use('/api/chat', resolveCurrentUser, chatRouter);
-  app.use('/api/codex', resolveCurrentUser, codexRouter);
-  app.use('/api/feedback', resolveCurrentUser, feedbackRouter);
+  app.use('/api/tts', resolveCurrentUser, parseJson, ttsRouter);
+  app.use('/api/auth', resolveCurrentUserForPasswordSetup, parseJson, authRouter);
+  app.use('/api/account', resolveCurrentUser, parseJson, createAccountRouter());
+  app.use(
+    '/api/stt',
+    resolveCurrentUser,
+    parseSttAudio,
+    express.json({ limit: STT_JSON_BODY_LIMIT }),
+    sttRouter
+  );
+  app.use('/api/images', resolveCurrentUser, parseJson, imagesRouter);
+  app.use('/api/voices', parseJson, voicesRouter);
+  app.use('/api/status', parseJson, statusRouter);
+  app.use('/api/waitlist', parseJson, waitlistRouter);
+  app.use('/api/pdf', resolveCurrentUser, express.json({ limit: PDF_JSON_BODY_LIMIT }), pdfRouter);
+  app.use('/api/youtube', resolveCurrentUser, parseJson, youtubeRouter);
+  app.use('/api/chat', resolveCurrentUser, parseJson, chatRouter);
+  app.use('/api/codex', resolveCurrentUser, parseJson, codexRouter);
+  app.use(
+    '/api/feedback',
+    resolveCurrentUser,
+    express.json({ limit: FEEDBACK_JSON_BODY_LIMIT }),
+    feedbackRouter
+  );
   app.use(
     '/api/artifact-drafts',
     resolveCurrentUser,
+    parseJson,
     createArtifactDraftRouter(options.artifactDraftApi ?? unavailableArtifactDraftApi)
   );
   app.use(
     '/api/course-interviews',
     resolveCurrentUser,
+    parseJson,
     createCourseInterviewRouter(options.courseInterviewApi ?? unavailableCourseInterviewApi)
   );
   app.use(
     '/api/course-workflows',
     resolveCurrentUser,
+    parseJson,
     createCourseWorkflowRouter(
       options.courseGenerationApi ?? unavailableCourseGenerationApi,
       options.pdfMappingRepairApi ?? unavailablePdfMappingRepairApi
@@ -384,14 +394,21 @@ export const createApp = (options: CreateAppOptions = {}) => {
   app.use(
     '/api/lesson-workflows',
     resolveCurrentUser,
+    parseJson,
     createLessonWorkflowRouter(options.lessonGenerationApi ?? unavailableLessonGenerationApi)
   );
   app.use(
     '/api/workflows',
     resolveCurrentUser,
+    parseJson,
     createWorkflowRouter(options.workflowRuntimeApi ?? unavailableWorkflowRuntimeApi)
   );
-  app.use('/api/openrouter', resolveCurrentUser, openRouterProxyRouter);
+  app.use(
+    '/api/openrouter',
+    resolveCurrentUser,
+    express.json({ limit: OPENROUTER_JSON_BODY_LIMIT }),
+    openRouterProxyRouter
+  );
   app.use(
     '/api/projects',
     createProjectAssetRouter(options.projectAssetReader ?? unavailableProjectAssetReader)
@@ -410,15 +427,18 @@ export const createApp = (options: CreateAppOptions = {}) => {
     '/api/projects',
     createLessonPlaybackRouter(options.lessonPlaybackApi ?? unavailableLessonPlaybackApi)
   );
+  app.get('/api/projects/events', projectRevisionStream.handle);
   app.use('/api/projects', projectsRouter);
   if (options.workflowOutboxAdmin) {
     app.use(
       '/api/admin/workflow-outbox',
       resolveCurrentUser,
+      parseJson,
       createWorkflowOutboxAdminRouter(options.workflowOutboxAdmin)
     );
   }
-  app.use('/api/admin', resolveCurrentUser, adminRouter);
+  app.use('/api/admin', resolveCurrentUser, parseJson, adminRouter);
+  app.use(parseJson);
 
   app.get('/', (_req, res) => {
     res.redirect('http://localhost:5173');
@@ -482,7 +502,7 @@ export const createApp = (options: CreateAppOptions = {}) => {
     }
   );
 
-  return app;
+  return Object.assign(app, { closeProjectRevisionStreams: projectRevisionStream.close });
 };
 
 export default createApp;

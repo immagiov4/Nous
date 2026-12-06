@@ -16,6 +16,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp } from '../../../src/index.js';
 import { LibrarySiblingSetChangedError } from '../../../src/projects/library/librarySiblingOrder.js';
+import { subscribeToProjectRevisions } from '../../../src/projects/persistence/projectEvents.js';
 import { setProjectStoreForTesting } from '../../../src/projects/persistence/projectStore.js';
 import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
 import {
@@ -153,6 +154,42 @@ describe('/api/projects', () => {
     } else {
       process.env.LOCAL_USER_ID = previousLocalUserId;
     }
+  });
+
+  test('preserves accepted diagnostic drafts when workflow cleanup requests it', async () => {
+    const diagnosticStore = new InMemoryProjectStore(
+      (userId, projectId) => userId === 'owner' && projectId === 'accepted'
+    );
+    await diagnosticStore.saveProject('owner', createSnapshot('accepted', 'Accepted'));
+    await diagnosticStore.saveProject('owner', createSnapshot('draft', 'Draft'));
+    const options = { preserveAcceptedDiagnostics: true };
+
+    await expect(diagnosticStore.deleteProject('owner', 'accepted', options)).resolves.toBeNull();
+    await expect(diagnosticStore.deleteProject('owner', 'draft', options)).resolves.toEqual(
+      expect.any(Number)
+    );
+    await expect(diagnosticStore.loadProject('owner', 'accepted')).resolves.toMatchObject({
+      id: 'accepted',
+    });
+  });
+
+  test.each([
+    ['sources', 'sources'],
+    ['outline', 'outline'],
+    ['unknown', undefined],
+    [undefined, undefined],
+  ] as const)('loads the requested project view for the signed-in owner (%s)', async (view, expected) => {
+    process.env.LOCAL_USER_ID = 'projection-owner';
+    const ids = ['project-b', 'project-a'];
+    const rows = ids.map(id => createSnapshot(id, id));
+    const load = vi.spyOn(store, 'loadProjectsById').mockResolvedValue(rows);
+    const response = await request(createApp())
+      .post('/api/projects/projects/by-id')
+      .send({ ids, view });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ success: true, projects: rows });
+    expect(load).toHaveBeenCalledExactlyOnceWith('projection-owner', ids, expected);
   });
 
   test.each([
@@ -2914,15 +2951,33 @@ describe('/api/projects', () => {
     expect(generationResponse.status).toBe(200);
     expect(generationResponse.body.meta.revision).toBe(2);
 
-    const staleNavigationResponse = await request(app)
-      .patch(`/api/projects/projects/${projectId}`)
-      .send({
-        expectedRevision: 1,
-        patch: { activeSectionId: 'lesson-1', state: 'READING' },
-        rebaseMode: PROJECT_PATCH_REBASE_MODE.navigation,
-      });
-    expect(staleNavigationResponse.status).toBe(200);
-    expect(staleNavigationResponse.body.meta.revision).toBe(3);
+    const onRevision = vi.fn();
+    const unsubscribe = subscribeToProjectRevisions('local-user', onRevision);
+    try {
+      const staleNavigationResponse = await request(app)
+        .patch(`/api/projects/projects/${projectId}`)
+        .send({
+          expectedRevision: 1,
+          patch: { activeSectionId: 'lesson-1', state: 'READING' },
+          rebaseMode: PROJECT_PATCH_REBASE_MODE.navigation,
+        });
+      expect(staleNavigationResponse.status).toBe(200);
+      expect(staleNavigationResponse.body.meta.revision).toBe(3);
+      const staleRename = await request(app)
+        .patch(`/api/projects/projects/${projectId}`)
+        .send({ expectedRevision: 2, patch: { title: 'Titolo scaduto' } });
+      expect(staleRename.status).toBe(409);
+      const rename = await request(app)
+        .patch(`/api/projects/projects/${projectId}`)
+        .send({ expectedRevision: 3, patch: { title: 'Nuovo titolo' } });
+      expect(rename.status).toBe(200);
+      expect(onRevision.mock.calls).toEqual([
+        [{ projectId, revision: 3 }],
+        [{ projectId, revision: 4 }],
+      ]);
+    } finally {
+      unsubscribe();
+    }
 
     const loadResponse = await request(app).get(`/api/projects/projects/${projectId}`);
     expect(loadResponse.body.project.activeSectionId).toBe('lesson-1');

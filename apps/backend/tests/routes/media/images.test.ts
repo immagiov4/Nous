@@ -9,7 +9,8 @@ const imageClientMocks = vi.hoisted(() => ({
 }));
 const ORIGINAL_ENV = { ...process.env };
 
-vi.mock('../../../src/services/visuals/imageClient.js', () => ({
+vi.mock('../../../src/services/visuals/imageClient.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../src/services/visuals/imageClient.js')>()),
   imageClient: {
     generateImage: imageClientMocks.generateImage,
     listModels: imageClientMocks.listModels,
@@ -43,6 +44,7 @@ describe('POST /api/images/generate', () => {
 
   afterEach(() => {
     process.env = { ...ORIGINAL_ENV };
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -57,6 +59,32 @@ describe('POST /api/images/generate', () => {
       selectedModel: expect.any(String),
       models: [{ id: 'google/gemini-3.1-flash-lite-image', name: 'Nano Banana 2 Lite' }],
     });
+  });
+
+  test('keeps direct OpenAI off the standalone route even with an enabled server key', async () => {
+    vi.stubEnv('OPENAI_IMAGE_ENABLED', 'true');
+    vi.stubEnv('OPENAI_API_KEY', 'test-key');
+    const resolved = await modelConfig.getResolvedModelConfigForUser({});
+    const [profile] = modelConfig.migrateFlatModelConfig(resolved).profiles;
+    const image = { provider: 'openai' as const, model: 'gpt-image-2' };
+    vi.spyOn(modelConfig, 'getResolvedModelConfigForUser').mockResolvedValue({
+      ...resolved,
+      modelProfile: { ...profile, image },
+    });
+
+    const app = createApp();
+    const models = await request(app).get('/api/images/models');
+    const generation = await request(app).post('/api/images/generate').send({ prompt: 'Leaf' });
+
+    expect(generation.status).toBe(422);
+    expect(generation.body).toMatchObject({
+      success: false,
+      code: 'OPENAI_IMAGE_REQUIRES_WORKFLOW',
+    });
+    expect(models.status).toBe(200);
+    expect(models.body).toMatchObject({ available: false, selectedModel: image.model });
+    expect(imageClientMocks.generateImage).not.toHaveBeenCalled();
+    expect(imageClientMocks.listModels).not.toHaveBeenCalled();
   });
 
   test('reports the resolved OpenRouter image target when the flat field differs', async () => {

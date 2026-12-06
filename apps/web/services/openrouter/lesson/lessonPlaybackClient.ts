@@ -100,6 +100,7 @@ const PlaybackRunSchema = z.object({
   success: z.literal(true),
   state: z.object({
     nodes: z.array(z.object({ definitionId: z.string(), status: z.string() })).optional(),
+    persistBlockCompleted: z.boolean().optional(),
     run: z.object({
       id: z.string(),
       projectId: z.string(),
@@ -164,17 +165,20 @@ export const waitForLessonPlayback = async (
     const readState = async () => {
       changed = false;
       const response = await fetchWithSupabaseAuth(
-        `${getBackendUrl()}/api/workflows/runs/${encodeURIComponent(runId)}`,
+        `${getBackendUrl()}/api/workflows/runs/${encodeURIComponent(runId)}?view=playback-status`,
         { cache: 'no-store', signal }
       );
       assertWorkflowPollResponse(response, PLAYBACK_ERROR);
       const {
-        state: { run, nodes },
+        state: { run, nodes, persistBlockCompleted },
       } = PlaybackRunSchema.parse(await readWorkflowPollJson(response, PLAYBACK_ERROR));
       if (run.id !== runId || run.projectId !== projectId) throw new Error(PLAYBACK_ERROR);
       const persisted =
         allowEarlyPersistence &&
-        nodes?.some(node => node.definitionId === 'persist-block' && node.status === 'completed');
+        (persistBlockCompleted ??
+          nodes?.some(
+            node => node.definitionId === 'persist-block' && node.status === 'completed'
+          ));
       return { ...run, persisted };
     };
     const initialState = await readState().catch(error => {

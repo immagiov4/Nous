@@ -1,3 +1,4 @@
+import { createServer, ServerResponse } from 'node:http';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -67,6 +68,95 @@ describe('/api/openrouter proxy', () => {
     process.env = { ...ORIGINAL_ENV };
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  test.each([
+    'openrouter',
+    'codex',
+  ] as const)('cancels %s when the HTTP client disconnects', async provider => {
+    const started = Promise.withResolvers<AbortSignal | undefined>();
+    const released = Promise.withResolvers<never>();
+    const waitForCancellation = (signal?: AbortSignal) => {
+      started.resolve(signal);
+      signal?.addEventListener('abort', () => released.reject(signal.reason), { once: true });
+      return released.promise;
+    };
+    if (provider === 'codex') {
+      codexMocks.runCodexAppServerTurn.mockImplementationOnce(({ signal }) =>
+        waitForCancellation(signal)
+      );
+    } else {
+      fetchMock.mockImplementationOnce((_url, options) => waitForCancellation(options?.signal));
+    }
+    const requestId = 'c0d918da-c54a-4a63-a5da-001397b19768';
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const server = createServer(createApp());
+    const pending = request(server)
+      .post('/api/openrouter/chat/completions')
+      .set('authorization', `Bearer ${authenticateProvider(provider)}`)
+      .set('X-Nous-Model-Slot', 'artifact')
+      .set('X-Request-Id', requestId)
+      .send({ messages: [{ role: 'user', content: 'Hello' }], stream: true });
+    pending.end(() => {});
+    try {
+      const signal = await started.promise;
+      pending.abort();
+      await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+      expect(warning).toHaveBeenCalledWith(
+        expect.stringContaining(`"action":"cancelled","correlationId":"${requestId}"`)
+      );
+    } finally {
+      pending.abort();
+      released.reject(new Error('Test request ended.'));
+      server.close();
+    }
+  });
+
+  test.each([
+    'completes',
+    'times out',
+  ] as const)('handles Codex when its writer is blocked and the turn %s', async turn => {
+    const saturated = Promise.withResolvers<ServerResponse>();
+    const write = ServerResponse.prototype.write;
+    const loggedError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const writes = vi.spyOn(ServerResponse.prototype, 'write').mockImplementationOnce(function (
+      this: ServerResponse,
+      ...args: Parameters<typeof write>
+    ) {
+      Reflect.apply(write, this, args);
+      saturated.resolve(this);
+      return false;
+    });
+    codexMocks.runCodexAppServerTurn.mockImplementationOnce(async ({ onTextDelta }) => {
+      onTextDelta('First');
+      onTextDelta(' second');
+      if (turn === 'times out') throw new CodexAppServerError('Turn expired.', 'timeout');
+      return 'First second';
+    });
+    const completion = request(createApp())
+      .post('/api/openrouter/chat/completions')
+      .set('authorization', `Bearer ${authenticateProvider('codex')}`)
+      .set('X-Nous-Model-Slot', 'artifact')
+      .send({ messages: [{ role: 'user', content: 'Hello' }], stream: true })
+      .then(response => response);
+    const response = await saturated.promise;
+    try {
+      if (turn === 'times out') {
+        await vi.waitFor(() =>
+          expect(loggedError).toHaveBeenCalledWith(
+            expect.stringContaining('"failureCode":"timeout"')
+          )
+        );
+      } else {
+        await new Promise(resolve => setImmediate(resolve));
+        expect(writes).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      response.emit('drain');
+      await completion;
+    }
+    const expected = turn === 'times out' ? '"error":' : '"content":" second"';
+    expect((await completion).text).toContain(expected);
   });
 
   test.each([

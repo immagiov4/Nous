@@ -22,6 +22,26 @@ export const toPostgresDefinitionBoundaryArrays = (
   workflowIds: definitions.map(definition => definition.workflowId),
 });
 
+/** SQL predicate for the workflow run joined as `run`. */
+export const matchesWorkflowDefinition = (
+  sql: postgres.Sql | postgres.TransactionSql,
+  definitions: readonly WorkflowDefinitionBoundary[]
+) => {
+  const { definitionHashes, definitionHashVersions, workflowIds } =
+    toPostgresDefinitionBoundaryArrays(definitions);
+  return sql`exists (
+    select 1
+    from unnest(
+      ${sql.array(workflowIds)}::text[],
+      ${sql.array(definitionHashes)}::text[],
+      ${sql.array(definitionHashVersions)}::integer[]
+    ) as supported(workflow_id, definition_hash, definition_hash_version)
+    where supported.workflow_id = run.workflow_id
+      and supported.definition_hash = run.definition_hash
+      and supported.definition_hash_version = run.definition_hash_version
+  )`;
+};
+
 export const insertMaterializedNode = async (
   sql: postgres.TransactionSql,
   runId: string,
@@ -93,14 +113,17 @@ export const insertWorkflowAiUsage = async (
       insert into public.workflow_ai_usage (
         id, run_id, node_instance_id, attempt_number, provider, model, input_tokens,
         output_tokens, reasoning_tokens, cache_read_tokens, cache_write_tokens, provider_cost,
-        reported_after_interruption, decision_id, call_role
+        reported_after_interruption, decision_id, call_role,
+        input_text_tokens, input_image_tokens, output_image_tokens, estimated_cost_usd
       ) values (
         ${usage.id}, ${usage.runId}, ${usage.nodeInstanceId}, ${usage.attemptNumber}, ${usage.provider},
         ${usage.model}, ${usage.inputTokens ?? null}, ${usage.outputTokens ?? null},
         ${usage.reasoningTokens ?? null}, ${usage.cacheReadTokens ?? null},
         ${usage.cacheWriteTokens ?? null}, ${usage.providerCost ?? null},
         ${usage.reportedAfterInterruption ?? false},
-        ${usage.attribution?.decisionId ?? null}, ${usage.attribution?.role ?? null}
+        ${usage.attribution?.decisionId ?? null}, ${usage.attribution?.role ?? null},
+        ${usage.inputTextTokens ?? null}, ${usage.inputImageTokens ?? null},
+        ${usage.outputImageTokens ?? null}, ${usage.estimatedCostUsd ?? null}
       )
       on conflict (id) do nothing
     `;

@@ -1,7 +1,10 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { PostgresProjectAssetStore } from '../../projects/assets/postgresProjectAssetStore.js';
 import type { ProjectAssetObjectStorage } from '../../projects/assets/projectAsset.js';
 import { PostgresProjectAssetDeletionQueue } from '../../projects/assets/projectAssetDeletionQueue.js';
+import { ProjectNotFoundError } from '../../projects/persistence/projectRevision.js';
+import { PostgresProjectSourceDeletionQueue } from '../../projects/sources/projectSourceDeletionQueue.js';
 import { buildSha256HexDigest } from '../../utils/hash.js';
 import { createCorrelationId } from '../../utils/requestObservability.js';
 import { PostgresCourseGenerationPersistence } from '../course/generation/courseGenerationPersistence.js';
@@ -14,6 +17,7 @@ import {
   consoleWorkflowLogger,
   emitWorkflowLog,
   type WorkflowLogger,
+  type WorkflowRuntimeLoop,
 } from '../diagnostics/workflowObservability.js';
 import { PostgresLessonGenerationPersistence } from '../lesson/lessonGenerationPersistence.js';
 import { parseStepFailure } from '../runtime/retryPolicy.js';
@@ -21,6 +25,7 @@ import type { WorkflowRuntimeStore } from '../runtime/workflowRuntimeWorker.js';
 import { canonicalJson } from '../shared/schemaFingerprint.js';
 import type { JsonValue, WorkflowRun, WorkflowStepPolicies } from '../shared/types.js';
 import { PostgresWorkflowDefinitionReconciliationStore } from '../shared/workflowDefinitionReconciler.js';
+import { createCourseVisualBankPersistence } from '../visuals/courseVisualBank/persistence.js';
 import { PostgresLessonVisualPersistence } from '../visuals/lessonVisualPersistence.js';
 import type { WorkflowStartMaterialization } from './materialization.js';
 import { PostgresDiagnosticSnapshotStore } from './postgresDiagnosticSnapshotStore.js';
@@ -56,6 +61,7 @@ import {
   createWorkflowRunState,
   type WorkflowDurableEventState,
   type WorkflowNodeRunState,
+  type WorkflowRunLifecycleState,
   type WorkflowRunState,
   type WorkflowSignalWaitState,
 } from './workflowReadModel.js';
@@ -88,7 +94,12 @@ interface WorkflowRequestRunRow extends WorkflowRunRow {
   request_fingerprint: string | null;
 }
 
-interface WorkflowRunStateRow extends WorkflowRunRow {
+type WorkflowRunLifecycleRow = Omit<
+  WorkflowRunRow,
+  'input' | 'output' | 'resolved_config' | 'step_policies' | 'step_policies_version' | 'user_id'
+>;
+
+interface WorkflowRunStateRow extends WorkflowRunLifecycleRow {
   events: Array<{
     createdAt: string;
     eventType: string;
@@ -301,7 +312,7 @@ const bindRunRequest = async (
   `;
 };
 
-const mapRun = (row: WorkflowRunRow): WorkflowRun => ({
+const mapRunLifecycle = (row: WorkflowRunLifecycleRow): WorkflowRunLifecycleState => ({
   cancellationRequested: row.cancellation_requested,
   cleanupStatus: row.cleanup_status,
   ...(row.completed_at === null ? {} : { completedAt: toIsoString(row.completed_at) }),
@@ -310,19 +321,23 @@ const mapRun = (row: WorkflowRunRow): WorkflowRun => ({
   definitionHash: row.definition_hash,
   definitionHashVersion: row.definition_hash_version,
   id: row.id,
-  input: row.input,
   ...(row.error === null ? {} : { error: parseStepFailure(row.error) }),
-  ...(row.status === 'completed' ? { output: row.output } : {}),
   ...(row.project_id ? { projectId: row.project_id } : {}),
   requestKey: row.request_key,
-  resolvedConfig: row.resolved_config,
-  stepPolicies: row.step_policies,
-  stepPoliciesVersion: row.step_policies_version,
   status: row.status,
   ...(row.started_at === null ? {} : { startedAt: toIsoString(row.started_at) }),
   updatedAt: toIsoString(row.updated_at),
-  userId: row.user_id,
   workflowId: row.workflow_id,
+});
+
+const mapRun = (row: WorkflowRunRow): WorkflowRun => ({
+  ...mapRunLifecycle(row),
+  input: row.input,
+  ...(row.status === 'completed' ? { output: row.output } : {}),
+  resolvedConfig: row.resolved_config,
+  stepPolicies: row.step_policies,
+  stepPoliciesVersion: row.step_policies_version,
+  userId: row.user_id,
 });
 
 const mapNodeRunState = (row: WorkflowRunStateRow['nodes'][number]): WorkflowNodeRunState => ({
@@ -373,14 +388,18 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
   private readonly logger: WorkflowLogger;
   private readonly ownsConnection: boolean;
   private readonly sql: Sql;
+  private readonly workerQueryScope = new AsyncLocalStorage<true>();
+  private workerQueryCount = 0;
   readonly cancellation: PostgresWorkflowCancellationStore;
   readonly courseGenerationPersistence: PostgresCourseGenerationPersistence;
+  readonly courseVisualBankPersistence: ReturnType<typeof createCourseVisualBankPersistence>;
   readonly definitionReconciliation: PostgresWorkflowDefinitionReconciliationStore;
   readonly lessonGenerationPersistence: PostgresLessonGenerationPersistence;
   readonly lessonVisualPersistence: PostgresLessonVisualPersistence;
   readonly outbox: PostgresWorkflowOutboxStore;
   readonly projectRevisionInbox: PostgresProjectRevisionInbox;
   readonly projectAssetDeletions: PostgresProjectAssetDeletionQueue;
+  readonly projectSourceDeletions: PostgresProjectSourceDeletionQueue;
   readonly projectAssets: PostgresProjectAssetStore;
   readonly diagnosticSnapshots: PostgresDiagnosticSnapshotStore;
   readonly playbackObservations: ReturnType<typeof createPostgresPlaybackObservations>;
@@ -408,7 +427,14 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
     this.logger = logger;
     this.enforceCurrentDefinitions = enforceCurrentDefinitions;
     this.ownsConnection = sqlClient === undefined;
-    this.sql = sqlClient ?? postgres(databaseUrl as string, { max: 10 });
+    this.sql =
+      sqlClient ??
+      postgres(databaseUrl as string, {
+        max: 10,
+        debug: () => {
+          if (this.workerQueryScope.getStore()) this.workerQueryCount++;
+        },
+      });
     this.diagnosticSnapshots = new PostgresDiagnosticSnapshotStore(this.sql);
     this.playbackObservations = createPostgresPlaybackObservations(this.sql);
     this.cancellation = new PostgresWorkflowCancellationStore(this.sql, this.logger);
@@ -421,7 +447,12 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
     );
     this.outbox = new PostgresWorkflowOutboxStore(this.sql, this.logger);
     this.projectAssetDeletions = new PostgresProjectAssetDeletionQueue(this.sql);
+    this.projectSourceDeletions = new PostgresProjectSourceDeletionQueue(this.sql);
     this.projectAssets = new PostgresProjectAssetStore(this.sql, projectAssetStorage);
+    this.courseVisualBankPersistence = createCourseVisualBankPersistence(
+      this.sql,
+      this.projectAssets
+    );
     this.providerEffects = createPostgresWorkflowProviderEffectStore(this.sql);
     this.lessonGenerationPersistence = new PostgresLessonGenerationPersistence({
       assets: this.projectAssets,
@@ -470,9 +501,21 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
     if (this.ownsConnection) await this.sql.end();
   }
 
-  async createRun(input: CreateWorkflowRunInput): Promise<{ created: boolean; run: WorkflowRun }> {
+  async createRun(
+    input: CreateWorkflowRunInput,
+    expectedProjectIncarnation?: string
+  ): Promise<{ created: boolean; run: WorkflowRun }> {
     const requestFingerprint = workflowRequestFingerprint(input);
     const result = await this.sql.begin(async sql => {
+      if (expectedProjectIncarnation !== undefined) {
+        const [project] = await sql`
+          select 1 from public.projects
+          where user_id = ${input.userId} and id = ${input.projectId ?? null}
+            and incarnation_id = ${expectedProjectIncarnation}
+          for share
+        `;
+        if (!project) throw new ProjectNotFoundError();
+      }
       await lockRunIdentity(sql, input);
 
       const requestRun = await findRunByRequestKey(sql, input);
@@ -591,7 +634,9 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
     requestKey: string;
     userId: string;
     workflowId: string;
+    project?: { projectId: string; incarnationId: string };
   }): Promise<WorkflowRun | null> {
+    const { project } = input;
     const rows = await this.sql<WorkflowRunRow[]>`
       select run.*
       from public.workflow_run_requests request
@@ -600,15 +645,58 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
       where request.user_id = ${input.userId}
         and request.workflow_id = ${input.workflowId}
         and request.request_key = ${input.requestKey}
+        ${
+          project
+            ? this.sql`
+          and run.project_id = ${project.projectId}
+          and exists (
+            select 1 from public.projects
+            where id = run.project_id and user_id = run.user_id
+              and incarnation_id = ${project.incarnationId}
+          )
+        `
+            : this.sql``
+        }
       limit 1
     `;
     return rows[0] ? mapRun(rows[0]) : null;
   }
 
-  async getRunState(input: { runId: string; userId: string }): Promise<WorkflowRunState | null> {
+  async getRunState(input: {
+    runId: string;
+    userId: string;
+    projection?: 'playback-status';
+  }): Promise<WorkflowRunState | null> {
+    const lifecycle = this.sql`
+      run.cancellation_requested, run.cleanup_status, run.completed_at,
+      run.correlation_id, run.created_at, run.definition_hash, run.definition_hash_version,
+      run.error, run.id, run.project_id, run.request_key, run.started_at,
+      run.status, run.updated_at, run.workflow_id
+    `;
+    if (input.projection === 'playback-status') {
+      const [row] = await this.sql<Array<WorkflowRunLifecycleRow & { persisted: boolean }>>`
+        select ${lifecycle}, exists (
+          select 1 from public.workflow_node_runs node
+          where node.run_id = run.id
+            and node.node_definition_id = 'persist-block'
+            and node.status = 'completed'
+        ) as persisted
+        from public.workflow_runs run
+        where run.id = ${input.runId} and run.user_id = ${input.userId}
+      `;
+      return row
+        ? {
+            run: mapRunLifecycle(row),
+            persistBlockCompleted: row.persisted,
+            nodes: [],
+            events: [],
+            waits: [],
+          }
+        : null;
+    }
     const rows = await this.sql<WorkflowRunStateRow[]>`
       select
-        run.*,
+        ${lifecycle},
         coalesce(
           (
             select jsonb_agg(
@@ -674,10 +762,68 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
       ? createWorkflowRunState({
           events: row.events.map(mapEventState),
           nodes: row.nodes.map(mapNodeRunState),
-          run: mapRun(row),
+          run: mapRunLifecycle(row),
           waits: row.waits.map(mapWaitState),
         })
       : null;
+  }
+
+  async readNextWake(loop: WorkflowRuntimeLoop, since: Date): Promise<number | null> {
+    const sql = this.sql;
+    const candidates = {
+      'asset-cleanup': () => sql`
+        select cleanup_lease_expires_at as due from public.project_assets where state = 'deletion-pending'
+        union all select cleanup_lease_expires_at from public.project_asset_deletions
+        union all select cleanup_lease_expires_at from public.project_source_deletions
+      `,
+      'cancellation-reconciliation': () => null,
+      notification: () => sql`
+        select available_at as due from public.workflow_outbox where status = 'pending'
+        union all select lease_expires_at from public.workflow_outbox where status = 'delivering'
+      `,
+      step: () => sql`
+        select available_at as due from public.workflow_node_runs where status in ('queued', 'retrying')
+      `,
+      'step-recovery': () => sql`
+        select lease_expires_at as due from public.workflow_node_runs where status = 'running'
+      `,
+      undo: () => sql`
+        select available_at as due from public.workflow_undo_runs where status in ('queued', 'retrying')
+      `,
+      'undo-recovery': () => sql`
+        select lease_expires_at as due from public.workflow_undo_runs where status = 'running'
+      `,
+      'wait-expiry': () => sql`
+        select expires_at as due from public.workflow_waits where status = 'waiting'
+      `,
+    }[loop]();
+    if (!candidates) return null;
+    const [row] = await sql<Array<{ delay: number | null }>>`
+      select (extract(epoch from (min(due) - clock_timestamp())) * 1000)::float8 as delay
+      from (${candidates}) as deadlines
+      where due >= ${since}::timestamptz
+    `;
+    return row.delay;
+  }
+
+  runWithWorkerQueryCount<T>(work: () => Promise<T>): Promise<T> {
+    return this.workerQueryScope.run(true, work);
+  }
+
+  takeWorkerQueryCount(): number {
+    const count = this.workerQueryCount;
+    this.workerQueryCount = 0;
+    return count;
+  }
+
+  async readOldestSourceDeletionRetryAge(): Promise<number | null> {
+    const [row] = await this.sql<Array<{ age: number | null }>>`
+      select (extract(epoch from (clock_timestamp() - min(created_at))) * 1000)::float8 as age
+      from public.project_source_deletions
+      where attempt_count > 0
+        and (cleanup_lease_expires_at is null or cleanup_lease_expires_at <= clock_timestamp())
+    `;
+    return row.age;
   }
 
   async recordAiUsage(usage: WorkflowAiUsageRecord): Promise<void> {

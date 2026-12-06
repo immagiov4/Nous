@@ -27,6 +27,7 @@ trap 'exit 143' TERM
 # This is the last check against this stack. Reset using the old release's migrations,
 # then keep its database and registry intact through the candidate migration and startup.
 echo "Initializing database from release $release"
+sed -i -E "s/^major_version = [0-9]+$/major_version = ${NOUS_CI_POSTGRES_MAJOR:?}/" "$previous/supabase/config.toml"
 bunx supabase --workdir "$previous" db reset --local
 supabase_env=$(bunx supabase status -o env)
 eval "$supabase_env"
@@ -34,6 +35,24 @@ export DATABASE_URL="$DB_URL" SUPABASE_URL="$API_URL"
 export SUPABASE_JWT_SECRET="$JWT_SECRET" SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
 export NODE_ENV=production AUTH_MODE=supabase BACKEND_HOST=127.0.0.1 BACKEND_PORT=3301
 export LIBRARY_EXPORT_ROOT="$RUNNER_TEMP/nous-upgrade-library-exports"
+
+bun -e '
+  import assert from "node:assert/strict";
+  import postgres from "postgres";
+
+  const sql = postgres(process.env.DATABASE_URL);
+  try {
+    const [{ server_version_num }] = await sql`show server_version_num`;
+    console.log(`Upgrade database server_version_num=${server_version_num}`);
+    assert.equal(
+      Math.trunc(Number(server_version_num) / 10_000),
+      Number(process.env.NOUS_CI_POSTGRES_MAJOR),
+      "Unexpected upgrade database major version",
+    );
+  } finally {
+    await sql.end();
+  }
+'
 
 start_and_check_backend() {
   local checkout=$1 commit=$2

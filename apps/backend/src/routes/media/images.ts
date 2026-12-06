@@ -8,6 +8,7 @@ import {
 import {
   DEFAULT_IMAGE_MODEL,
   imageClient,
+  OPENAI_IMAGE_REQUIRES_WORKFLOW,
   toGeneratedImageDataUrl,
 } from '../../services/visuals/imageClient.js';
 
@@ -19,10 +20,10 @@ router.get('/models', async (req: Request, res: Response) => {
     const currentUser = getCurrentUser(req);
     const modelConfig = await getResolvedModelConfigForUser(currentUser);
     const { provider, model } = resolveImageModelConfig(modelConfig);
-    if (provider === 'codex') {
+    if (provider !== 'openrouter') {
       return res.json({
         success: true,
-        available: true,
+        available: provider !== 'openai',
         defaultModel: model,
         selectedModel: model,
         models: [{ id: model, name: model }],
@@ -57,10 +58,15 @@ router.post('/generate', async (req: Request, res: Response) => {
   try {
     const currentUser = getCurrentUser(req);
     const modelConfig = await getResolvedModelConfigForUser(currentUser);
-    const image = await imageClient.generateImage({
-      prompt,
-      ...resolveImageModelConfig(modelConfig),
-    });
+    const selection = resolveImageModelConfig(modelConfig);
+    if (selection.provider === 'openai') {
+      return res.status(422).json({
+        success: false,
+        code: OPENAI_IMAGE_REQUIRES_WORKFLOW,
+        error: 'Generazione immagine non disponibile per questa richiesta.',
+      });
+    }
+    const image = await imageClient.generateImage({ prompt, ...selection });
     if (image.generationId) {
       res.set('X-Generation-Id', image.generationId);
     }

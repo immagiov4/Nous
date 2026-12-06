@@ -1315,5 +1315,395 @@
         "workflowId": "retry-lesson-visual"
       }
     ]
+  },
+  {
+    "version": 32,
+    "current": [
+      {
+        "definitionHash": "b6aef0f4e0a689f138df3d482e8caeff911dfde9ec6e296ab421ec700117a0d0",
+        "definitionHashVersion": 1,
+        "workflowId": "align-playback-recording"
+      },
+      {
+        "definitionHash": "5b92d76220d4f3d4073aee9cf6a86e8742520a2ae7cf6356f53cec7e462d5616",
+        "definitionHashVersion": 1,
+        "workflowId": "course-generation"
+      },
+      {
+        "definitionHash": "99e02b827415f85a72d31e47d0c8af998bcb4b97fe6b036c24481b29ed43df9f",
+        "definitionHashVersion": 1,
+        "workflowId": "course-interview"
+      },
+      {
+        "definitionHash": "34bcd91029af1f82c305466e2cc86432a56b79d5dd0fc6722ac6c65ead7d7aed",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-artifact-draft"
+      },
+      {
+        "definitionHash": "20c2f95ac6c4b92a3f44c43afe71547b9be748385659fb5e2c9fdf69a0af6e31",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-generation"
+      },
+      {
+        "definitionHash": "b77b3e69f6ba0716e41a5ccac486689b6f221f4b85ff6a6aa409e7e4a128db00",
+        "definitionHashVersion": 1,
+        "workflowId": "pdf-mapping-repair"
+      },
+      {
+        "definitionHash": "f09295b19d6c1c6281b4bfffe8d1d41d7539cf702119ac9f131b118cccdbfa1e",
+        "definitionHashVersion": 1,
+        "workflowId": "prepare-lesson-playback-block"
+      },
+      {
+        "definitionHash": "152481a1816388fbc377cc36dae628621368fede0483c036a320afe50a3da554",
+        "definitionHashVersion": 1,
+        "workflowId": "retry-lesson-visual"
+      }
+    ]
+  },
+  {
+    "version": 33,
+    "current": [
+      {
+        "definitionHash": "b6aef0f4e0a689f138df3d482e8caeff911dfde9ec6e296ab421ec700117a0d0",
+        "definitionHashVersion": 1,
+        "workflowId": "align-playback-recording"
+      },
+      {
+        "definitionHash": "5b92d76220d4f3d4073aee9cf6a86e8742520a2ae7cf6356f53cec7e462d5616",
+        "definitionHashVersion": 1,
+        "workflowId": "course-generation"
+      },
+      {
+        "definitionHash": "99e02b827415f85a72d31e47d0c8af998bcb4b97fe6b036c24481b29ed43df9f",
+        "definitionHashVersion": 1,
+        "workflowId": "course-interview"
+      },
+      {
+        "definitionHash": "6db1d43c04ade156c42ff1470b9cf148e2b723e590ef535e7f401bc2812cc71c",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-artifact-draft"
+      },
+      {
+        "definitionHash": "c1a07213ac9d7a1e008cb3a60e5f1a0a1ea9ec74ae71db285f3f01b390d91e30",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-generation"
+      },
+      {
+        "definitionHash": "b77b3e69f6ba0716e41a5ccac486689b6f221f4b85ff6a6aa409e7e4a128db00",
+        "definitionHashVersion": 1,
+        "workflowId": "pdf-mapping-repair"
+      },
+      {
+        "definitionHash": "f09295b19d6c1c6281b4bfffe8d1d41d7539cf702119ac9f131b118cccdbfa1e",
+        "definitionHashVersion": 1,
+        "workflowId": "prepare-lesson-playback-block"
+      },
+      {
+        "definitionHash": "e057899f402be33c40cc3ed327c956fc1d4a64040b9945efe032118e61e7949c",
+        "definitionHashVersion": 1,
+        "workflowId": "retry-lesson-visual"
+      }
+    ]
+  },
+  {
+    "version": 34,
+    "current": [
+      {
+        "definitionHash": "b6aef0f4e0a689f138df3d482e8caeff911dfde9ec6e296ab421ec700117a0d0",
+        "definitionHashVersion": 1,
+        "workflowId": "align-playback-recording"
+      },
+      {
+        "definitionHash": "5b92d76220d4f3d4073aee9cf6a86e8742520a2ae7cf6356f53cec7e462d5616",
+        "definitionHashVersion": 1,
+        "workflowId": "course-generation"
+      },
+      {
+        "definitionHash": "99e02b827415f85a72d31e47d0c8af998bcb4b97fe6b036c24481b29ed43df9f",
+        "definitionHashVersion": 1,
+        "workflowId": "course-interview"
+      },
+      {
+        "definitionHash": "70686cc165b5bb8f81391a07346d61f40637e603b4bb9ca9d003a1269008f19f",
+        "definitionHashVersion": 1,
+        "workflowId": "course-visual-bank"
+      },
+      {
+        "definitionHash": "6db1d43c04ade156c42ff1470b9cf148e2b723e590ef535e7f401bc2812cc71c",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-artifact-draft"
+      },
+      {
+        "definitionHash": "c1a07213ac9d7a1e008cb3a60e5f1a0a1ea9ec74ae71db285f3f01b390d91e30",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-generation"
+      },
+      {
+        "definitionHash": "b77b3e69f6ba0716e41a5ccac486689b6f221f4b85ff6a6aa409e7e4a128db00",
+        "definitionHashVersion": 1,
+        "workflowId": "pdf-mapping-repair"
+      },
+      {
+        "definitionHash": "f09295b19d6c1c6281b4bfffe8d1d41d7539cf702119ac9f131b118cccdbfa1e",
+        "definitionHashVersion": 1,
+        "workflowId": "prepare-lesson-playback-block"
+      },
+      {
+        "definitionHash": "e057899f402be33c40cc3ed327c956fc1d4a64040b9945efe032118e61e7949c",
+        "definitionHashVersion": 1,
+        "workflowId": "retry-lesson-visual"
+      }
+    ]
+  },
+  {
+    "version": 35,
+    "current": [
+      {
+        "definitionHash": "b6aef0f4e0a689f138df3d482e8caeff911dfde9ec6e296ab421ec700117a0d0",
+        "definitionHashVersion": 1,
+        "workflowId": "align-playback-recording"
+      },
+      {
+        "definitionHash": "5b92d76220d4f3d4073aee9cf6a86e8742520a2ae7cf6356f53cec7e462d5616",
+        "definitionHashVersion": 1,
+        "workflowId": "course-generation"
+      },
+      {
+        "definitionHash": "99e02b827415f85a72d31e47d0c8af998bcb4b97fe6b036c24481b29ed43df9f",
+        "definitionHashVersion": 1,
+        "workflowId": "course-interview"
+      },
+      {
+        "definitionHash": "70686cc165b5bb8f81391a07346d61f40637e603b4bb9ca9d003a1269008f19f",
+        "definitionHashVersion": 1,
+        "workflowId": "course-visual-bank"
+      },
+      {
+        "definitionHash": "6db1d43c04ade156c42ff1470b9cf148e2b723e590ef535e7f401bc2812cc71c",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-artifact-draft"
+      },
+      {
+        "definitionHash": "aaef2667d32a47b10052f5d7373ca3921304fe7a11da82723711fa5e07558c78",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-generation"
+      },
+      {
+        "definitionHash": "b77b3e69f6ba0716e41a5ccac486689b6f221f4b85ff6a6aa409e7e4a128db00",
+        "definitionHashVersion": 1,
+        "workflowId": "pdf-mapping-repair"
+      },
+      {
+        "definitionHash": "d92fa1df639b5855178889656663da57f61fc83afa90302ed7943ed2f2e6f692",
+        "definitionHashVersion": 1,
+        "workflowId": "prepare-lesson-playback-block"
+      },
+      {
+        "definitionHash": "571e452ccc783dc8fe5fa8ca8263feeee6537335a2266d2b70b65df460c6fc1f",
+        "definitionHashVersion": 1,
+        "workflowId": "retry-lesson-visual"
+      }
+    ]
+  },
+  {
+    "version": 36,
+    "current": [
+      {
+        "definitionHash": "b6aef0f4e0a689f138df3d482e8caeff911dfde9ec6e296ab421ec700117a0d0",
+        "definitionHashVersion": 1,
+        "workflowId": "align-playback-recording"
+      },
+      {
+        "definitionHash": "5b92d76220d4f3d4073aee9cf6a86e8742520a2ae7cf6356f53cec7e462d5616",
+        "definitionHashVersion": 1,
+        "workflowId": "course-generation"
+      },
+      {
+        "definitionHash": "99e02b827415f85a72d31e47d0c8af998bcb4b97fe6b036c24481b29ed43df9f",
+        "definitionHashVersion": 1,
+        "workflowId": "course-interview"
+      },
+      {
+        "definitionHash": "ba7bf53ed3c398c42c1f6e6c02ee49351dc485d35941391ffbc2ae0a6e04ddb7",
+        "definitionHashVersion": 1,
+        "workflowId": "course-visual-bank"
+      },
+      {
+        "definitionHash": "6db1d43c04ade156c42ff1470b9cf148e2b723e590ef535e7f401bc2812cc71c",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-artifact-draft"
+      },
+      {
+        "definitionHash": "aaef2667d32a47b10052f5d7373ca3921304fe7a11da82723711fa5e07558c78",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-generation"
+      },
+      {
+        "definitionHash": "b77b3e69f6ba0716e41a5ccac486689b6f221f4b85ff6a6aa409e7e4a128db00",
+        "definitionHashVersion": 1,
+        "workflowId": "pdf-mapping-repair"
+      },
+      {
+        "definitionHash": "1369d2f6cb7852b58a6d3ef50380bb7d536c2da419d510462b082aeb3a54380f",
+        "definitionHashVersion": 1,
+        "workflowId": "prepare-lesson-playback-block"
+      },
+      {
+        "definitionHash": "571e452ccc783dc8fe5fa8ca8263feeee6537335a2266d2b70b65df460c6fc1f",
+        "definitionHashVersion": 1,
+        "workflowId": "retry-lesson-visual"
+      }
+    ]
+  },
+  {
+    "version": 37,
+    "current": [
+      {
+        "definitionHash": "b6aef0f4e0a689f138df3d482e8caeff911dfde9ec6e296ab421ec700117a0d0",
+        "definitionHashVersion": 1,
+        "workflowId": "align-playback-recording"
+      },
+      {
+        "definitionHash": "5b92d76220d4f3d4073aee9cf6a86e8742520a2ae7cf6356f53cec7e462d5616",
+        "definitionHashVersion": 1,
+        "workflowId": "course-generation"
+      },
+      {
+        "definitionHash": "99e02b827415f85a72d31e47d0c8af998bcb4b97fe6b036c24481b29ed43df9f",
+        "definitionHashVersion": 1,
+        "workflowId": "course-interview"
+      },
+      {
+        "definitionHash": "b14ea149fb9e7551ccff644b766e0b761ec48de2dba38a34ff9a33c1e9f14ec5",
+        "definitionHashVersion": 1,
+        "workflowId": "course-visual-bank"
+      },
+      {
+        "definitionHash": "6db1d43c04ade156c42ff1470b9cf148e2b723e590ef535e7f401bc2812cc71c",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-artifact-draft"
+      },
+      {
+        "definitionHash": "54c5eb3f70cabf0990b3432e406efb5bdc7637f1d81d7a2634ebf4185e3d3095",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-generation"
+      },
+      {
+        "definitionHash": "b77b3e69f6ba0716e41a5ccac486689b6f221f4b85ff6a6aa409e7e4a128db00",
+        "definitionHashVersion": 1,
+        "workflowId": "pdf-mapping-repair"
+      },
+      {
+        "definitionHash": "e6f39864e748375e348e0abf5a808620e44fef6444c3072fea6499ade0791ef2",
+        "definitionHashVersion": 1,
+        "workflowId": "prepare-lesson-playback-block"
+      },
+      {
+        "definitionHash": "571e452ccc783dc8fe5fa8ca8263feeee6537335a2266d2b70b65df460c6fc1f",
+        "definitionHashVersion": 1,
+        "workflowId": "retry-lesson-visual"
+      }
+    ]
+  },
+  {
+    "version": 38,
+    "current": [
+      {
+        "definitionHash": "b6aef0f4e0a689f138df3d482e8caeff911dfde9ec6e296ab421ec700117a0d0",
+        "definitionHashVersion": 1,
+        "workflowId": "align-playback-recording"
+      },
+      {
+        "definitionHash": "5b92d76220d4f3d4073aee9cf6a86e8742520a2ae7cf6356f53cec7e462d5616",
+        "definitionHashVersion": 1,
+        "workflowId": "course-generation"
+      },
+      {
+        "definitionHash": "99e02b827415f85a72d31e47d0c8af998bcb4b97fe6b036c24481b29ed43df9f",
+        "definitionHashVersion": 1,
+        "workflowId": "course-interview"
+      },
+      {
+        "definitionHash": "b14ea149fb9e7551ccff644b766e0b761ec48de2dba38a34ff9a33c1e9f14ec5",
+        "definitionHashVersion": 1,
+        "workflowId": "course-visual-bank"
+      },
+      {
+        "definitionHash": "6db1d43c04ade156c42ff1470b9cf148e2b723e590ef535e7f401bc2812cc71c",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-artifact-draft"
+      },
+      {
+        "definitionHash": "1addf6eb0c3c19f203bf563b49539472a2ceadf705e439a0592cccfcb82181e1",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-generation"
+      },
+      {
+        "definitionHash": "b77b3e69f6ba0716e41a5ccac486689b6f221f4b85ff6a6aa409e7e4a128db00",
+        "definitionHashVersion": 1,
+        "workflowId": "pdf-mapping-repair"
+      },
+      {
+        "definitionHash": "71a459e85572d10abe4ddce6f9e5192914412c9dc14c364ce4cd193d6499f921",
+        "definitionHashVersion": 1,
+        "workflowId": "prepare-lesson-playback-block"
+      },
+      {
+        "definitionHash": "1d39789229a77dafa386abe1c04e9ecfce30b53d16a1d3dfa44f404a5a576f54",
+        "definitionHashVersion": 1,
+        "workflowId": "retry-lesson-visual"
+      }
+    ]
+  },
+  {
+    "version": 39,
+    "current": [
+      {
+        "definitionHash": "b6aef0f4e0a689f138df3d482e8caeff911dfde9ec6e296ab421ec700117a0d0",
+        "definitionHashVersion": 1,
+        "workflowId": "align-playback-recording"
+      },
+      {
+        "definitionHash": "5b92d76220d4f3d4073aee9cf6a86e8742520a2ae7cf6356f53cec7e462d5616",
+        "definitionHashVersion": 1,
+        "workflowId": "course-generation"
+      },
+      {
+        "definitionHash": "99e02b827415f85a72d31e47d0c8af998bcb4b97fe6b036c24481b29ed43df9f",
+        "definitionHashVersion": 1,
+        "workflowId": "course-interview"
+      },
+      {
+        "definitionHash": "175dadb3987e70a6bd41db668fce15bd29b16602f4bd54e34d1936d74400c989",
+        "definitionHashVersion": 1,
+        "workflowId": "course-visual-bank"
+      },
+      {
+        "definitionHash": "6db1d43c04ade156c42ff1470b9cf148e2b723e590ef535e7f401bc2812cc71c",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-artifact-draft"
+      },
+      {
+        "definitionHash": "648521fea5edee42159296bfeb05042bb67d9903b15fb46e707b248e352c706a",
+        "definitionHashVersion": 1,
+        "workflowId": "lesson-generation"
+      },
+      {
+        "definitionHash": "b77b3e69f6ba0716e41a5ccac486689b6f221f4b85ff6a6aa409e7e4a128db00",
+        "definitionHashVersion": 1,
+        "workflowId": "pdf-mapping-repair"
+      },
+      {
+        "definitionHash": "04707f3185e00ef000de9c2dcaf5d772efbb1b18a13dc74318d75736d1fcf1f6",
+        "definitionHashVersion": 1,
+        "workflowId": "prepare-lesson-playback-block"
+      },
+      {
+        "definitionHash": "cd578cd8147fc80e1c1c023cec0108f4dbc905ccd735d984e41cef1420a28087",
+        "definitionHashVersion": 1,
+        "workflowId": "retry-lesson-visual"
+      }
+    ]
   }
 ]

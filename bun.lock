@@ -91,17 +91,21 @@
       "version": "1.0.0",
       "dependencies": {
         "@breezystack/lamejs": "1.2.7",
+        "@dagrejs/dagre": "1.1.8",
         "@napi-rs/canvas": "0.1.80",
         "@openrouter/ai-sdk-provider": "^2.3.3",
         "@resvg/resvg-js": "^2.6.2",
         "@tabler/icons": "3.49.0",
+        "acorn": "^8.16.0",
         "ai": "^6.0.137",
         "cors": "^2.8.5",
+        "d3": "7.9.0",
         "dotenv": "^17.3.1",
         "express": "^4.21.2",
+        "fontkit": "3.0.0",
         "jsdom": "^29.0.1",
         "jszip": "3.10.1",
-        "katex": "0.16.33",
+        "katex": "0.16.47",
         "mermaid": "12.1.0",
         "mpg123-decoder": "1.0.3",
         "parse5": "8.0.0",
@@ -109,10 +113,15 @@
         "pdfjs-dist": "5.4.296",
         "postgres": "^3.4.9",
         "rehype-raw": "^7.0.0",
+        "remark-gfm": "^4.0.1",
+        "remark-math": "^6.0.0",
         "remark-parse": "^11.0.0",
         "remark-rehype": "^11.1.2",
+        "roughjs": "4.6.6",
+        "svg-path-properties": "2.0.2",
         "three": "0.187.0",
         "unified": "^11.0.5",
+        "vexflow": "4.2.5",
         "yauzl": "3.4.0",
         "zod": "4.3.6",
       },
@@ -2615,8 +2624,6 @@
 
     "node-fetch/data-uri-to-buffer": ["data-uri-to-buffer@4.0.1", "", {}, "sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A=="],
 
-    "nous-backend/katex": ["katex@0.16.33", "", { "dependencies": { "commander": "^8.3.0" }, "bin": "cli.js" }, "sha512-q3N5u+1sY9Bu7T4nlXoiRBXWfwSefNGoKeOwekV+gw0cAXQlz2Ww6BLcmBxVDeXBMUDQv6fK5bcNaJLxob3ZQA=="],
-
     "p-retry/retry": ["retry@0.13.1", "", {}, "sha512-XQBQ3I8W1Cge0Seh+6gjj03LbmRFWuoszgK9ooCpwYIrhhoO80pfq4cUkU5DkknwfOfFteRwlZ56PYOGYyFWdg=="],
 
     "parse-entities/@types/unist": ["@types/unist@2.0.11", "", {}, "sha512-CmBKiL6NNo/OqgmMn95Fk9Whlp2mtvIv+KNpQKN2F4SjvrEesubTRWGYSg+BnWZOnlCaSTU1sMpsBOzgbYhnsA=="],
@@ -2758,8 +2765,6 @@
     "hast-util-from-html/parse5/entities": ["entities@6.0.1", "", {}, "sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g=="],
 
     "hast-util-raw/parse5/entities": ["entities@6.0.1", "", {}, "sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g=="],
-
-    "nous-backend/katex/commander": ["commander@8.3.0", "", {}, "sha512-OkTL9umf+He2DZkUq8f8J9of7yL6RJKI24dVITBmNfZBmri9zYZQrKkuXiKhyfPSu8tUhnVBB1iKXevvnlR4Ww=="],
 
     "schema-utils/ajv/json-schema-traverse": ["json-schema-traverse@1.0.0", "", {}, "sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug=="],
 

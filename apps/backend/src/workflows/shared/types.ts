@@ -94,6 +94,7 @@ export interface StepExecutionContext<Input, Config, Services> {
   attemptNumber: number;
   config: DeepReadonly<Config>;
   readonly execution: WorkflowStepExecutionIdentity;
+  readonly workflowId?: string;
   /** Stable across retries of this node. External adapters must use it to deduplicate effects. */
   readonly idempotencyKey: string;
   input: Input;

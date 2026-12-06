@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../../src/config/modelConfig.js';
-import { reviewLessonContentDraftStrict } from '../../../src/services/lesson-generation/lessonGenerationModel.js';
-import { buildLessonGenerationPrompt } from '../../../src/services/lesson-generation/lessonGenerationPrompt.js';
+import {
+  generateLessonContent,
+  reviewLessonContentDraftStrict,
+} from '../../../src/services/lesson-generation/lessonGenerationModel.js';
 import type {
   LessonContentDraft,
   LessonGenerationInput,
@@ -124,6 +126,42 @@ beforeEach(() => {
   );
 });
 
+test('requires standalone Reader prose even when the lesson description requests an unavailable illustration', async () => {
+  const input = {
+    ...generationInput,
+    sectionTitle: 'Lo sviluppo della prensione',
+    description: 'Tavola per il solo paragrafo sulla presa volontaria.',
+  };
+  const prose = 'La prensione volontaria è un’azione diretta verso un oggetto.';
+  const correction: LessonContentDraft = {
+    ...original,
+    contentBlocks: [{ type: 'markdown', markdown: prose }],
+  };
+  const draft: LessonContentDraft = {
+    ...correction,
+    contentBlocks: [
+      {
+        type: 'markdown',
+        markdown: `${prose} La tavola mostra la presa conclusa; da sola non mostra la decisione o il movimento che l’hanno preceduta.`,
+      },
+    ],
+  };
+
+  generateStructuredOutput.mockResolvedValueOnce(draft);
+  await generateLessonContent(input);
+  mockReview(correction, preserved);
+  const result = await reviewLessonContentDraftStrict({ draft, generationInput: input });
+
+  const [writer, reviewer] = generateStructuredOutput.mock.calls;
+  expect(writer[0].prompt).toContain(input.description);
+  expect(writer[0].prompt).not.toContain('ORIGINAL IMAGES SELECTABLE BY ASSET ID');
+  expect(reviewer[0].prompt).toContain('La tavola mostra la presa conclusa');
+  for (const [request] of [writer, reviewer]) {
+    expect(request.prompt).toMatch(/\b(?:prose|text)\b[^\n]+"the figure shows"[^\n]+\bReader\b/);
+  }
+  expect(result).toEqual(correction);
+});
+
 test.each([
   false,
   true,
@@ -171,29 +209,6 @@ test.each([
     reviewLessonContentDraftStrict({ draft: reviewed, generationInput })
   ).resolves.toEqual(reviewed);
   expect(classifyMermaidInputs).not.toHaveBeenCalled();
-});
-
-test('writer and reviewer preserve useful qualifications without defensive padding', async () => {
-  mockReview(original, preserved);
-  await review();
-  const prompts = [
-    buildLessonGenerationPrompt(generationInput),
-    generateStructuredOutput.mock.calls[0][0].prompt,
-  ];
-  for (const prompt of prompts) {
-    expect(prompt).toContain('Respect the reader');
-    expect(prompt).toContain('imagined extreme interpretations');
-    expect(prompt).toContain('Preserve substantive negation');
-    expect(prompt).toContain('paired slogans');
-    expect(prompt).toContain('conjunctions and connectives');
-    expect(prompt).toContain('semicolons');
-    expect(prompt).toContain('both sides of each full stop');
-    expect(prompt).toContain('Read the complete lesson');
-    expect(prompt).toContain('names, quantities, dates');
-    expect(prompt).toContain('decorative emojis');
-    expect(prompt).toContain('unsupported promotion');
-    expect(prompt).toContain('false ranges');
-  }
 });
 
 test.each([

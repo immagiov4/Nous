@@ -194,8 +194,9 @@ Dispatch route in T3 Code:
 - Write the batch-wide rules once (base on fresh `origin/main`, skills, test scope, PR format,
   merge authority, waiting loop, final status line) to `<run>/common-brief.md`. Each task brief
   points to it and adds its own issues and Requirements map.
-- Begin every Codex brief with: `Do NOT spawn sub-agents or nested tasks; do all work yourself.
-  Never change model or service tier.` A PreToolUse hook rejects briefs without it.
+- In each Codex brief, tell the task to keep its assigned model and service tier unless the user
+  explicitly authorizes a change, and to use the independent review runner required by
+  `$geppetto-verify`. The task owns its implementation.
 - The common brief forbids delegated tasks from using the maintainer's desktop: no Computer Use, no
   desktop control and no new visible windows. Browsers run headless. The only exception is the
   maintainer's already-open Chrome through Chrome control, in tabs, when a logged-in step needs it.
@@ -206,9 +207,10 @@ Dispatch route in T3 Code:
   project with a worktree workspace strategy; a full-send or full-stop request authorizes them.
 - Record each task ID or thread link in the ledger at dispatch.
 
-1. Group overlapping issues by subsystem before creating tasks. Use `gpt-6.1-sol` on the standard (`default`) service tier for all tasks; never pick
-   another model (such as `gpt-6-astra`) or the fast/priority tier, and never let a task spawn
-   sub-agents, unless the user explicitly authorizes it. Reasoning effort:
+1. Group overlapping issues by subsystem before creating tasks. Follow [Task Model Selection](../../../PROJECT_RULES.md#task-model-selection).
+   Verify the latest available `sol` with `orchestrator_capabilities` and use the standard (`default`) service tier.
+   Get explicit user authorization before choosing a different model (including `astra`) or using
+   the `priority` tier. Reasoning effort:
    `low` reasoning for simple, bounded work such as a small UI change expected to take about
    5-10 minutes; `medium` for normal work; `high` for difficult or high-impact work.
    The user's "Light" level maps to `low`. Keep `high` as the maximum unless the user explicitly

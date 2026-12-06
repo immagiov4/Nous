@@ -27,6 +27,16 @@ describe('account routes', () => {
       preferences.delete(userId);
     }),
     readUsage: vi.fn(async () => []),
+    readUsageSummary: vi.fn(async () => ({
+      recordedCalls: 1,
+      tokens: 120,
+      missingTokenCalls: 0,
+      reportedCostUsd: null,
+      estimatedCostUsd: null,
+      missingCostCalls: 1,
+      hasCostEstimateCandidates: true,
+      ratesCheckedAt: null,
+    })),
   };
   const loadPrices = vi.fn<(signal: AbortSignal) => Promise<ModelPrice[]>>(async () => []);
   const app = express()
@@ -84,17 +94,24 @@ describe('account routes', () => {
   };
 
   test('returns recorded totals without consulting prices and estimates only when requested', async () => {
-    vi.mocked(store.readUsage).mockResolvedValueOnce([unpricedGroup]);
     const recorded = await request(app).get('/account/usage').set('authorization', auth('user-a'));
     expect(recorded.body).toMatchObject({
       tokens: 120,
       estimatedCostUsd: null,
       missingCostCalls: 1,
     });
+    expect(store.readUsageSummary).toHaveBeenCalledWith('user-a');
+    expect(store.readUsage).not.toHaveBeenCalled();
     expect(loadPrices).not.toHaveBeenCalled();
     vi.mocked(store.readUsage).mockResolvedValueOnce([
       unpricedGroup,
       { ...unpricedGroup, reportedCostUsd: 0 },
+      {
+        ...unpricedGroup,
+        provider: 'openai',
+        model: 'gpt-image-2.6-sunburst',
+        estimatedCostUsd: 0.02,
+      },
     ]);
     loadPrices.mockResolvedValueOnce([
       {
@@ -108,11 +125,25 @@ describe('account routes', () => {
       .set('authorization', auth('user-b'));
     expect(store.readUsage).toHaveBeenLastCalledWith('user-b');
     expect(estimated.body).toMatchObject({
-      tokens: 240,
+      tokens: 360,
       reportedCostUsd: 0,
-      estimatedCostUsd: 0.14,
+      estimatedCostUsd: 0.16,
       missingCostCalls: 0,
     });
+  });
+
+  test('keeps a zero recorded estimate without looking up current prices', async () => {
+    vi.mocked(store.readUsage).mockResolvedValueOnce([{ ...unpricedGroup, estimatedCostUsd: 0 }]);
+    const result = await request(app)
+      .get('/account/usage?estimate=true')
+      .set('authorization', auth('user-a'));
+    expect.soft(result.body).toMatchObject({
+      estimatedCostUsd: 0,
+      missingCostCalls: 0,
+      hasCostEstimateCandidates: false,
+      ratesCheckedAt: null,
+    });
+    expect(loadPrices).not.toHaveBeenCalled();
   });
 
   test('keeps recorded usage when optional pricing fails', async () => {

@@ -23,8 +23,14 @@ export type WorkflowPublishedEventProjector = (
   state: WorkflowRunState
 ) => readonly WorkflowPublishedEventState[];
 
+interface WorkflowRunStateRequest {
+  projection?: 'playback-status';
+  runId: string;
+  userId: string;
+}
+
 export interface WorkflowRuntimeApi {
-  getRunState(input: { runId: string; userId: string }): Promise<WorkflowPublicRunState | null>;
+  getRunState(input: WorkflowRunStateRequest): Promise<WorkflowPublicRunState | null>;
   receiveSignal(input: {
     payload: JsonValue;
     requestKey: string;
@@ -58,7 +64,7 @@ export interface WorkflowRuntimeApiStore {
   cancellation: {
     request(input: WorkflowCancellationRequest): Promise<WorkflowCancellationRequestResult>;
   };
-  getRunState(input: { runId: string; userId: string }): Promise<WorkflowRunState | null>;
+  getRunState(input: WorkflowRunStateRequest): Promise<WorkflowRunState | null>;
   signals: {
     receive(input: ReceiveWorkflowSignalInput): Promise<ReceiveWorkflowSignalResult>;
   };
@@ -73,6 +79,15 @@ export const createWorkflowRuntimeApi = (input: {
   async getRunState(request) {
     const state = await input.store.getRunState(request);
     if (!state) return null;
+    if (request.projection === 'playback-status') {
+      return {
+        nodes: [],
+        publishedEvents: [],
+        persistBlockCompleted: state.persistBlockCompleted,
+        run: state.run,
+        waits: [],
+      };
+    }
     const publishedEvents =
       input.publishedEventProjectors?.get(state.run.workflowId)?.(state) ?? [];
     return createWorkflowPublicRunState({ publishedEvents, state });

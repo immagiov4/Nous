@@ -2189,6 +2189,26 @@ test('openProject does not download detached PDF bytes when the active lesson is
   assert.equal(sourceLoadCalls, 0);
 });
 
+test('opening an already-saved active lesson from the library notifies the visual bank', async () => {
+  const client = await import('../../../services/openrouter/lesson/lessonGenerationClient.ts');
+  const notify = vi.spyOn(client, 'notifyVisualBankOfCachedLesson').mockImplementation(() => {});
+  try {
+    const snapshot = createProjectSnapshot({
+      id: 'library-saved-lesson',
+      learningPlan: buildPlan({
+        sections: [buildTestLesson({ id: 'cached', content: 'Reviewed text' })],
+      }),
+      activeSectionId: 'cached',
+      state: AppState.READING,
+    });
+    const { controller } = createControllerHarness({ loadedSnapshot: snapshot });
+    expect(await controller.openProject(snapshot.id)).toEqual({ outcome: 'opened' });
+    expect(notify).toHaveBeenCalledExactlyOnceWith(snapshot.id, 'cached');
+  } finally {
+    notify.mockRestore();
+  }
+});
+
 test('openProject starts assessment from stored text sources without rebuilding a file payload', async () => {
   const snapshot = createProjectSnapshot({
     id: 'project-md-direct',

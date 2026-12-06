@@ -135,6 +135,7 @@ describe('AdminPanel', () => {
         },
       ],
       image: [{ id: 'google/model-image' }],
+      openaiImage: [{ id: 'gpt-image-2.6-sunburst' }, { id: 'gpt-image-2.6-flare' }],
       embedding: [{ id: 'google/model-embedding' }],
       tts: [{ id: 'google/model-tts' }],
       voices: ['Zephyr', 'Kore'],
@@ -171,6 +172,60 @@ describe('AdminPanel', () => {
     );
     await waitFor(() =>
       expect(updateAdminUser).toHaveBeenCalledWith('user-1', { modelProfileId: codexProfileId })
+    );
+  });
+
+  test('edits the direct OpenAI image model without offering OpenAI in text or voice', async () => {
+    const user = userEvent.setup();
+    render(<AdminPanel />);
+    await openConfiguration(user);
+    await user.click(screen.getByRole('tab', { name: 'Playback & Media' }));
+    const imageProvider = screen.getByLabelText('Provider Immagini');
+    const imageModel = screen.getByLabelText('Modello Immagini');
+    expect(screen.getByLabelText('Provider Scelta studio')).not.toHaveTextContent('OpenAI');
+    expect(screen.getByLabelText('Provider Voce')).not.toHaveTextContent('OpenAI');
+    await user.selectOptions(imageProvider, 'openai');
+    for (const model of ['gpt-image-2.6-sunburst', 'gpt-image-2.6-flare']) {
+      await user.selectOptions(imageModel, model);
+      await waitFor(() =>
+        expect(saveAdminModelProfiles).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            profiles: expect.arrayContaining([
+              expect.objectContaining({ image: { provider: 'openai', model } }),
+            ]),
+          })
+        )
+      );
+    }
+  });
+
+  test('keeps a saved OpenAI image target editable when the catalog has no OpenAI models', async () => {
+    const user = userEvent.setup();
+    const catalog = await getAdminModelProfileCatalog();
+    vi.mocked(getAdminModelProfileCatalog).mockResolvedValue({ ...catalog, openaiImage: [] });
+    vi.mocked(getAdminModelProfiles).mockResolvedValue({
+      ...namedProfiles,
+      profiles: [
+        {
+          ...namedProfiles.profiles[0],
+          image: { provider: 'openai', model: 'gpt-image-2.6-flare' },
+        },
+        namedProfiles.profiles[1],
+      ],
+    });
+    render(<AdminPanel />);
+    await openConfiguration(user);
+    await user.click(screen.getByRole('tab', { name: 'Playback & Media' }));
+    const provider = screen.getByLabelText('Provider Immagini');
+    const model = screen.getByLabelText('Modello Immagini');
+    expect(provider).toHaveValue('openai');
+    expect(model).toHaveValue('gpt-image-2.6-flare');
+    await user.selectOptions(provider, 'openrouter');
+    await user.selectOptions(model, 'google/model-image');
+    await waitFor(() =>
+      expect(saveAdminModelProfiles).toHaveBeenCalledWith(
+        expect.objectContaining({ profiles: expect.arrayContaining([namedProfiles.profiles[0]]) })
+      )
     );
   });
 

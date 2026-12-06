@@ -417,6 +417,10 @@ export class PostgresLibraryExportRunStore implements LibraryExportRunStore {
       const run = runRows[0];
       if (!run) throw new Error('Library export run not found.');
       await sql`
+        with previous_checkpoint as (
+          select archive_bytes from public.library_export_project_checkpoints
+          where run_id = ${runId} and project_id = ${checkpoint.projectId}
+        ), saved_checkpoint as (
         insert into public.library_export_project_checkpoints (
           run_id, user_id, project_id, project_index, project_incarnation_id, project_revision,
           archive_path, archive_bytes, archive_sha256
@@ -434,15 +438,13 @@ export class PostgresLibraryExportRunStore implements LibraryExportRunStore {
           archive_bytes = excluded.archive_bytes,
           archive_sha256 = excluded.archive_sha256,
           completed_at = clock_timestamp()
-      `;
-      await sql`
+        returning archive_bytes
+        )
         update public.library_export_runs
-        set bytes_written = (
-              select coalesce(sum(archive_bytes), 0)
-              from public.library_export_project_checkpoints
-              where run_id = ${runId}
-            ),
+        set bytes_written = bytes_written + saved_checkpoint.archive_bytes
+              - coalesce((select archive_bytes from previous_checkpoint), 0),
             updated_at = clock_timestamp()
+        from saved_checkpoint
         where id = ${runId}
       `;
     });

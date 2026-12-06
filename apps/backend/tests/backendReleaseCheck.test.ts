@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { runBackendReleaseCheck } from '../src/server.js';
+import { runBackendReleaseCheck, startBackend } from '../src/server.js';
 import {
   WorkflowDefinitionDeploymentConflictError,
   WorkflowDefinitionRegistryDeploymentConflictError,
@@ -30,6 +30,13 @@ vi.mock('../src/projects/library/libraryExport.js', () => ({
 vi.mock('../src/services/feedback/feedbackService.js', () => ({
   startFeedbackOutboxWorker: startFeedback,
   stopFeedbackOutboxWorker: vi.fn(),
+}));
+
+const loadIconIndex = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/lessonScenes/lessonSceneIcons.js', () => ({ loadIconIndex }));
+vi.mock('../src/config/modelConfig.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../src/config/modelConfig.js')>()),
+  getResolvedGlobalModelConfig: async () => ({ embeddingModel: 'test-embedding-model' }),
 }));
 
 const fetchHealth = vi.fn<typeof fetch>();
@@ -66,6 +73,25 @@ test('a compatible candidate serves health on loopback and shuts down without st
   expect(start).not.toHaveBeenCalled();
   expect(startFeedback).not.toHaveBeenCalled();
   expect(recover).not.toHaveBeenCalled();
+});
+
+test('ordinary server startup leaves the icon index idle', async () => {
+  const signals = ['SIGTERM', 'SIGINT'] as const;
+  const previous = signals.map(signal => process.listeners(signal));
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    await startBackend();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(listen).toHaveBeenCalledOnce();
+    expect(start).toHaveBeenCalledOnce();
+    expect(loadIconIndex).not.toHaveBeenCalled();
+  } finally {
+    for (const [index, signal] of signals.entries()) {
+      for (const listener of process.listeners(signal)) {
+        if (!previous[index]?.includes(listener)) process.off(signal, listener);
+      }
+    }
+  }
 });
 
 test.each([

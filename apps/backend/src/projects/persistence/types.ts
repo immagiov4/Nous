@@ -216,7 +216,7 @@ export interface ProjectStore {
     userId: string,
     id: ProjectId,
     options?: { preserveAcceptedDiagnostics: boolean }
-  ) => Promise<void>;
+  ) => Promise<number | null>;
   exportProject: (userId: string, id: ProjectId) => Promise<ProjectSnapshot | null>;
   importProject: (
     userId: string,
@@ -269,7 +269,11 @@ export interface ProjectStore {
     userId: string,
     id: ProjectId
   ) => Promise<ProjectSourceArchiveIndex | null>;
-  loadProjectsById: (userId: string, ids: ProjectId[]) => Promise<ProjectSnapshot[]>;
+  loadProjectsById: (
+    userId: string,
+    ids: ProjectId[],
+    view?: 'sources' | 'outline'
+  ) => Promise<ProjectSnapshot[]>;
   readLibraryExportSnapshot: (userId: string) => Promise<LibraryExportSnapshot>;
   moveFolder: (
     userId: string,

@@ -1,7 +1,16 @@
+import {
+  PROJECT_PATCH_REBASE_MODE,
+  type ProjectWriteOptions,
+} from '@shared/project/projectContract';
 import { measureRequestPhase } from '../../utils/requestObservability.js';
 import { buildProjectMeta } from './projectMeta.js';
-import { applyProjectPatch } from './projectPatch.js';
-import { mergeProjectSnapshotRow } from './projectPersistence.js';
+import { applyProjectPatch, isNavigationProjectPatch } from './projectPatch.js';
+import {
+  mergeProjectMetaRow,
+  mergeProjectSnapshotRow,
+  type StoredProjectMetaRow,
+} from './projectPersistence.js';
+import { ProjectRevisionConflictError } from './projectRevision.js';
 import { commitProjectRevision, type ProjectWriteSql } from './projectRevisionWrite.js';
 import type {
   ProjectPatch,
@@ -50,6 +59,111 @@ export class ProjectTransactionTargetNotFoundError extends Error {
     this.name = 'ProjectTransactionTargetNotFoundError';
   }
 }
+
+type ProjectFieldPatch = { activeSectionId: string | null; state?: string } | { title: string };
+
+export const selectProjectFieldPatch = (
+  patch: ProjectPatch,
+  { rebaseMode }: ProjectWriteOptions
+): ProjectFieldPatch | undefined => {
+  if (
+    (rebaseMode === undefined || rebaseMode === PROJECT_PATCH_REBASE_MODE.navigation) &&
+    patch.activeSectionId !== undefined &&
+    isNavigationProjectPatch(patch) &&
+    (patch.state === undefined || patch.state.trim())
+  ) {
+    return {
+      activeSectionId: patch.activeSectionId,
+      ...(patch.state !== undefined && { state: patch.state.trim() }),
+    };
+  }
+  const title = patch.title?.trim();
+  if (
+    rebaseMode === undefined &&
+    title &&
+    Object.entries(patch).every(
+      ([key, value]) => key === 'title' || key === 'updatedAt' || value === undefined
+    )
+  ) {
+    return { title };
+  }
+};
+
+/** Changes project fields under the same row locks as a full revision write. */
+export const patchProjectFieldsInTransaction = async (
+  sql: ProjectWriteSql,
+  {
+    expectedRevision,
+    patch,
+    projectId,
+    rebaseMode,
+    updatedAt,
+    userId,
+  }: Pick<ProjectWriteOptions, 'expectedRevision' | 'rebaseMode'> &
+    Pick<TransactionalProjectPatchInput, 'projectId' | 'updatedAt' | 'userId'> & {
+      patch: ProjectFieldPatch;
+    }
+): Promise<SavedProjectMeta> => {
+  const rebase = rebaseMode === PROJECT_PATCH_REBASE_MODE.navigation;
+  const [locked] = await measureRequestPhase(
+    'query',
+    () => sql<{ revision: number | string; snapshot_updated_at: string | null }[]>`
+    select project.revision,
+      case when ${rebase}::boolean then project_snapshot.snapshot ->> 'updatedAt' end
+        as snapshot_updated_at
+    from public.projects project
+    join public.project_snapshots project_snapshot
+      on project_snapshot.user_id = project.user_id and project_snapshot.id = project.id
+    where project.user_id = ${userId} and project.id = ${projectId}
+    for update of project, project_snapshot
+  `
+  );
+  if (!locked) throw new ProjectTransactionTargetNotFoundError(projectId);
+  const currentRevision = Number(locked.revision);
+  if (!rebase && expectedRevision !== undefined && expectedRevision !== currentRevision) {
+    throw new ProjectRevisionConflictError({ expectedRevision, currentRevision });
+  }
+  const effectiveUpdatedAt =
+    rebase &&
+    locked.snapshot_updated_at &&
+    Date.parse(locked.snapshot_updated_at) > Date.parse(updatedAt)
+      ? locked.snapshot_updated_at
+      : updatedAt;
+  const [saved] = await measureRequestPhase(
+    'query',
+    () => sql<StoredProjectMetaRow[]>`
+    with patch as (
+      select ${sql.json({ ...patch, updatedAt: effectiveUpdatedAt })}::jsonb as fields
+    ), snapshot_write as (
+      update public.project_snapshots
+      set snapshot = case
+        when patch.fields ? 'title' and jsonb_typeof(snapshot -> 'learningPlan') = 'object'
+          then jsonb_set(snapshot || patch.fields, '{learningPlan,title}', patch.fields -> 'title')
+        when patch.fields ? 'activeSectionId'
+          then jsonb_set(
+            jsonb_set(snapshot, '{activeSectionId}', patch.fields -> 'activeSectionId'),
+            '{updatedAt}', patch.fields -> 'updatedAt'
+          ) || (patch.fields - 'activeSectionId' - 'updatedAt')
+        else snapshot || patch.fields
+      end,
+      updated_at = (patch.fields ->> 'updatedAt')::timestamptz,
+      server_updated_at = now()
+      from patch
+      where user_id = ${userId} and id = ${projectId}
+      returning 1
+    )
+    update public.projects
+    set meta = meta || (patch.fields - 'activeSectionId' - 'state'),
+        updated_at = (patch.fields ->> 'updatedAt')::timestamptz,
+        server_updated_at = now(),
+        revision = revision + 1
+    from patch, snapshot_write
+    where user_id = ${userId} and id = ${projectId}
+    returning meta, revision
+  `
+  );
+  return mergeProjectMetaRow(saved);
+};
 
 const lockProjectInTransaction = async (
   transaction: ProjectWriteSql,

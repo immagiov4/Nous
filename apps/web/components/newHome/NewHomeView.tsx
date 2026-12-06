@@ -114,6 +114,10 @@ interface NewHomeViewProps {
   readonly libraryTree: LibraryTree;
   readonly loadProjectCover: (projectId: string) => Promise<FileData | null>;
   readonly loadProjectSource: (projectId: string) => Promise<FileData | null>;
+  readonly loadProjectSourceById?: (
+    projectId: string,
+    sourceId: string
+  ) => Promise<FileData | null>;
   readonly loadProjectsById: (ids: string[]) => Promise<ProjectSnapshot[]>;
   readonly onCreateFolder: (args: {
     name: string;
@@ -882,51 +886,55 @@ const CourseList = ({
     () => [...libraryFolders].sort((left, right) => left.order - right.order),
     [libraryFolders]
   );
-  const filteredProjects = projects.filter(project => {
-    if (!matchesSearch(project.title, query)) {
-      return false;
-    }
-    if (filter === 'favorites') {
-      return favoriteSet.has(project.id);
-    }
-    if (filter.startsWith('folder:')) {
-      return libraryTree.placementByProjectId[project.id]?.folderId === filter.slice(7);
-    }
-    return true;
-  });
-
-  const groups = useMemo(() => {
-    if (filter === 'favorites') {
-      return [{ id: 'favorites', label: t('Preferiti'), projects: filteredProjects }];
-    }
-    if (filter.startsWith('folder:')) {
-      const folderId = filter.slice(7);
-      return [
-        {
-          id: folderId,
-          label: libraryTree.folderById[folderId]?.name || t('Cartella'),
-          projects: filteredProjects,
-        },
-      ];
-    }
+  const locale = getAppLocale();
+  const { groups, hasMatchingProjects } = useMemo(() => {
+    const favoritesOnly = filter === 'favorites';
+    const selectedFolder = filter.startsWith('folder:') ? filter.slice(7) : null;
+    const search = query.trim().toLocaleLowerCase(locale);
+    const groupFor = (id: string) => {
+      if (favoritesOnly) return favoriteSet.has(id) ? 'favorites' : null;
+      const placement = libraryTree.placementByProjectId[id]?.folderId;
+      if (selectedFolder !== null) return placement === selectedFolder ? selectedFolder : null;
+      return placement || 'root';
+    };
     const projectsByFolder = new Map<string, SavedProjectMeta[]>();
-    filteredProjects.forEach(project => {
-      const folderId = libraryTree.placementByProjectId[project.id]?.folderId || 'root';
-      projectsByFolder.set(folderId, [...(projectsByFolder.get(folderId) || []), project]);
-    });
-    const orderedFolderIds = [
-      ...folders.map(folder => folder.id).filter(folderId => projectsByFolder.has(folderId)),
-      ...(projectsByFolder.has('root') ? ['root'] : []),
-    ];
-    return orderedFolderIds.map(folderId => ({
-      id: folderId,
-      label:
-        folderId === 'root'
-          ? t('Senza cartella')
-          : libraryTree.folderById[folderId]?.name || t('Cartella'),
-      projects: projectsByFolder.get(folderId) || [],
-    }));
-  }, [filter, filteredProjects, folders, libraryTree.folderById, libraryTree.placementByProjectId]);
+    for (const project of projects) {
+      if (!project.title.toLocaleLowerCase(locale).includes(search)) continue;
+      const groupId = groupFor(project.id);
+      if (groupId === null) continue;
+      const groupProjects = projectsByFolder.get(groupId);
+      if (groupProjects) groupProjects.push(project);
+      else projectsByFolder.set(groupId, [project]);
+    }
+
+    const singleGroup = favoritesOnly ? 'favorites' : selectedFolder;
+    const groupIds =
+      singleGroup === null
+        ? [...folders.map(folder => folder.id), 'root'].filter(id => projectsByFolder.has(id))
+        : [singleGroup];
+    const groupLabel = (id: string) => {
+      if (favoritesOnly) return t('Preferiti');
+      if (selectedFolder === null && id === 'root') return t('Senza cartella');
+      return libraryTree.folderById[id]?.name || t('Cartella');
+    };
+    return {
+      groups: groupIds.map(id => ({
+        id,
+        label: groupLabel(id),
+        projects: projectsByFolder.get(id) || [],
+      })),
+      hasMatchingProjects: projectsByFolder.size > 0,
+    };
+  }, [
+    favoriteSet,
+    filter,
+    folders,
+    libraryTree.folderById,
+    libraryTree.placementByProjectId,
+    locale,
+    projects,
+    query,
+  ]);
 
   const selectFilter = (nextFilter: CourseFilter) => {
     setFilter(filter === nextFilter && nextFilter !== 'all' ? 'all' : nextFilter);
@@ -1461,7 +1469,7 @@ const CourseList = ({
               document.body
             )
           : null}
-        {filteredProjects.length === 0 ? (
+        {!hasMatchingProjects ? (
           <div className="rounded-2xl border border-dashed border-stone-300 px-6 py-10 text-center text-sm text-stone-500 dark:border-white/15 dark:text-stone-400">
             {filter === 'favorites'
               ? t('Non hai ancora aggiunto corsi ai preferiti.')
@@ -1828,12 +1836,14 @@ const SourceLibraryPage = ({
   isLoading,
   items,
   loadProjectSource,
+  loadProjectSourceById,
 }: {
   isDarkMode: boolean;
   isLoading: boolean;
   hasLoadError: boolean;
   items: SourceLibraryItem[];
   loadProjectSource: (projectId: string) => Promise<FileData | null>;
+  loadProjectSourceById?: (projectId: string, sourceId: string) => Promise<FileData | null>;
 }) => {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<SourceFilter>('all');
@@ -1973,7 +1983,11 @@ const SourceLibraryPage = ({
                           aria-busy={isOpening}
                           onClick={() => {
                             setOpeningItemId(item.id);
-                            void resolveSourceLibraryItemFile(item, loadProjectSource)
+                            void resolveSourceLibraryItemFile(
+                              item,
+                              loadProjectSource,
+                              loadProjectSourceById
+                            )
                               .then(file => {
                                 if (file) setViewer({ file, item });
                               })
@@ -2036,6 +2050,7 @@ export const NewHomeView = ({
   libraryTree,
   loadProjectCover,
   loadProjectSource,
+  loadProjectSourceById,
   loadProjectsById,
   onCreateFolder,
   onConfirmDeleteFolder,
@@ -2160,6 +2175,7 @@ export const NewHomeView = ({
               isLoading={sourceLibrary.isLoading}
               items={sourceLibrary.items}
               loadProjectSource={loadProjectSource}
+              loadProjectSourceById={loadProjectSourceById}
             />
           ) : (
             <HomePage

@@ -135,8 +135,25 @@ const projectWithArtifactAnnotations = () => ({
 });
 
 describe('project backup asset references', () => {
-  test('keeps Commons credit while restoring and replacing the annotated raster', () => {
+  test.each([
+    'commons',
+    'generated',
+  ])('keeps %s credit while remapping the annotated raster', kind => {
     const gold = imageAnnotateGold[0];
+    const spec =
+      kind === 'commons'
+        ? gold
+        : {
+            ...gold,
+            image: {
+              kind: 'generated',
+              credit: 'AI illustration',
+              provider: 'openrouter',
+              model: 'example/image-model',
+              width: gold.image.width,
+              height: gold.image.height,
+            },
+          };
     const project = (asset: typeof imageRef) => ({
       learningPlan: {
         sections: [
@@ -160,7 +177,7 @@ describe('project backup asset references', () => {
                       { anchor: 'Le rette' },
                       { anchor: 'Le file' },
                     ],
-                    geometryStudio: { id: 'image-annotate', asset, spec: gold },
+                    geometryStudio: { id: 'image-annotate', asset, spec },
                   },
                 },
               },

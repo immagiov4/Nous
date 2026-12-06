@@ -1,41 +1,20 @@
-/// <reference types="react-syntax-highlighter" />
-
 import remarkMath from '@shared/text/remarkPandocMath';
 import {
   type ComponentPropsWithoutRef,
-  type CSSProperties,
+  type ComponentType,
   type HTMLAttributes,
   isValidElement,
   type MouseEvent,
   memo,
   type ReactNode,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import ReactMarkdown from 'react-markdown';
-import bash from 'react-syntax-highlighter/dist/esm/languages/prism/bash';
-import c from 'react-syntax-highlighter/dist/esm/languages/prism/c';
-import cpp from 'react-syntax-highlighter/dist/esm/languages/prism/cpp';
-import csharp from 'react-syntax-highlighter/dist/esm/languages/prism/csharp';
-import css from 'react-syntax-highlighter/dist/esm/languages/prism/css';
-import go from 'react-syntax-highlighter/dist/esm/languages/prism/go';
-import java from 'react-syntax-highlighter/dist/esm/languages/prism/java';
-import javascript from 'react-syntax-highlighter/dist/esm/languages/prism/javascript';
-import json from 'react-syntax-highlighter/dist/esm/languages/prism/json';
-import jsx from 'react-syntax-highlighter/dist/esm/languages/prism/jsx';
-import markdown from 'react-syntax-highlighter/dist/esm/languages/prism/markdown';
-import markup from 'react-syntax-highlighter/dist/esm/languages/prism/markup';
-import python from 'react-syntax-highlighter/dist/esm/languages/prism/python';
-import rust from 'react-syntax-highlighter/dist/esm/languages/prism/rust';
-import sql from 'react-syntax-highlighter/dist/esm/languages/prism/sql';
-import tsx from 'react-syntax-highlighter/dist/esm/languages/prism/tsx';
-import typescript from 'react-syntax-highlighter/dist/esm/languages/prism/typescript';
-import yaml from 'react-syntax-highlighter/dist/esm/languages/prism/yaml';
-import SyntaxHighlighter from 'react-syntax-highlighter/dist/esm/prism-light';
-import oneDark from 'react-syntax-highlighter/dist/esm/styles/prism/one-dark';
-import oneLight from 'react-syntax-highlighter/dist/esm/styles/prism/one-light';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
 import remarkBreaks from 'remark-breaks';
@@ -63,6 +42,7 @@ import ResolvedPdfImage from './ResolvedPdfImage.tsx';
 import SurfaceErrorBoundary from './SurfaceErrorBoundary.tsx';
 
 export interface MarkdownRendererProps {
+  readonly cacheNormalization?: boolean;
   readonly onImageUnavailable?: (imageId: string) => void;
   readonly content: string;
   readonly className?: string;
@@ -187,24 +167,83 @@ const SUPPORTED_CODE_LANGUAGES = new Set([
   'yaml',
 ]);
 
-SyntaxHighlighter.registerLanguage('bash', bash);
-SyntaxHighlighter.registerLanguage('c', c);
-SyntaxHighlighter.registerLanguage('cpp', cpp);
-SyntaxHighlighter.registerLanguage('csharp', csharp);
-SyntaxHighlighter.registerLanguage('css', css);
-SyntaxHighlighter.registerLanguage('go', go);
-SyntaxHighlighter.registerLanguage('java', java);
-SyntaxHighlighter.registerLanguage('javascript', javascript);
-SyntaxHighlighter.registerLanguage('json', json);
-SyntaxHighlighter.registerLanguage('jsx', jsx);
-SyntaxHighlighter.registerLanguage('markdown', markdown);
-SyntaxHighlighter.registerLanguage('markup', markup);
-SyntaxHighlighter.registerLanguage('python', python);
-SyntaxHighlighter.registerLanguage('rust', rust);
-SyntaxHighlighter.registerLanguage('sql', sql);
-SyntaxHighlighter.registerLanguage('tsx', tsx);
-SyntaxHighlighter.registerLanguage('typescript', typescript);
-SyntaxHighlighter.registerLanguage('yaml', yaml);
+export interface MarkdownCodeBlockProps {
+  readonly code: string;
+  readonly isDarkMode: boolean;
+  readonly language: string;
+}
+
+const PlainCode = ({ code, language }: MarkdownCodeBlockProps) => (
+  <code className={`language-${language}`} style={{ fontFamily: 'inherit' }}>
+    {code}
+  </code>
+);
+
+type CodeHighlighter = ComponentType<MarkdownCodeBlockProps>;
+let codeHighlighterPromise: Promise<CodeHighlighter | null> | undefined;
+
+const loadCodeHighlighter = () =>
+  (codeHighlighterPromise ??= import('./MarkdownCodeHighlight.tsx')
+    .then(({ default: Highlight }) => Highlight)
+    .catch(error => {
+      console.error('[Nous][Markdown] Could not load syntax highlighting', error);
+      return null;
+    }));
+
+const FencedCodeBlock = (block: MarkdownCodeBlockProps) => {
+  const preRef = useRef<HTMLPreElement>(null);
+  const [highlighter, setHighlighter] = useState<{ Component: CodeHighlighter } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let stopWaitingForSelection = () => {};
+    void loadCodeHighlighter().then(LoadedHighlight => {
+      const pre = preRef.current;
+      if (!active || !LoadedHighlight || !pre) return;
+
+      const showHighlight = () => {
+        const selection = document.getSelection();
+        if (
+          selection?.rangeCount &&
+          !selection.isCollapsed &&
+          selection.getRangeAt(0).intersectsNode(pre)
+        ) {
+          return;
+        }
+        stopWaitingForSelection();
+        setHighlighter({ Component: LoadedHighlight });
+      };
+      document.addEventListener('selectionchange', showHighlight);
+      stopWaitingForSelection = () =>
+        document.removeEventListener('selectionchange', showHighlight);
+      showHighlight();
+    });
+    return () => {
+      active = false;
+      stopWaitingForSelection();
+    };
+  }, []);
+
+  return (
+    <div className="my-4 overflow-hidden rounded-lg border border-gray-200 shadow-sm dark:border-zinc-700/80">
+      <pre
+        ref={preRef}
+        style={{
+          margin: 0,
+          padding: '1.5rem',
+          fontSize: '0.9rem',
+          fontFamily: '"Fira Code", "Fira Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace',
+          lineHeight: 1.5,
+          tabSize: 2,
+          overflowX: 'auto',
+          backgroundColor: block.isDarkMode ? '#18181b' : '#f9fafb',
+        }}
+      >
+        {highlighter ? <highlighter.Component {...block} /> : <PlainCode {...block} />}
+      </pre>
+    </div>
+  );
+};
 
 const normalizedMarkdownCache = new Map<string, string>();
 
@@ -231,11 +270,7 @@ const getNormalizedMarkdownForRendering = (content: string): string => {
 const articleClassName = (className: string) =>
   `prose relative isolate w-full min-w-0 max-w-none break-words [overflow-wrap:anywhere] marker:text-gray-500 dark:marker:text-zinc-400 [&_*]:max-w-full [&_.katex-display]:max-w-full [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-2 [&_.katex-display]:overscroll-x-contain [&_.katex-display]:[-webkit-overflow-scrolling:touch] [&_.katex-display_.katex]:min-w-max max-sm:[&_.katex-display]:text-[0.94em] [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-4 [&_li]:my-1 [&_figure]:not-prose [&_figure]:mx-0 [&_figure_img]:my-0 [&_mark]:bg-orange-200 [&_mark]:text-gray-900 [&_mark[data-nous-annotation-id]]:cursor-pointer [&_mark[data-lumina-annotation-id]]:cursor-pointer [&_strong_mark]:font-semibold [&_mark_strong]:font-semibold [&_em_mark]:italic [&_mark_em]:italic dark:[&_mark]:bg-amber-700/50 dark:[&_mark]:text-amber-50 ${className}`;
 
-const buildMarkdownComponents = (
-  syntaxTheme: { [key: string]: CSSProperties },
-  isDarkMode: boolean,
-  noteAnnotationIds: Set<string>
-) => ({
+const buildMarkdownComponents = (isDarkMode: boolean, noteAnnotationIds: Set<string>) => ({
   code({ className, children }: CodeRendererProps) {
     if (className) {
       return <code className={className}>{children}</code>;
@@ -256,26 +291,20 @@ const buildMarkdownComponents = (
       ? CODE_LANGUAGE_ALIASES[languageLabel] || languageLabel
       : undefined;
 
-    return language && SUPPORTED_CODE_LANGUAGES.has(language) ? (
-      <div className="my-4 overflow-hidden rounded-lg border border-gray-200 shadow-sm dark:border-zinc-700/80">
-        <SyntaxHighlighter
-          style={syntaxTheme}
-          language={language}
-          PreTag="pre"
-          customStyle={{
-            margin: 0,
-            padding: '1.5rem',
-            fontSize: '0.9rem',
-            backgroundColor: isDarkMode ? '#18181b' : '#f9fafb',
-          }}
-        >
-          {String(codeElement?.props.children).replace(/\n$/, '')}
-        </SyntaxHighlighter>
-      </div>
-    ) : (
-      <pre className="my-4 overflow-x-auto rounded-lg border border-gray-200 bg-gray-50 p-6 text-sm dark:border-zinc-700/80 dark:bg-zinc-900">
-        {children}
-      </pre>
+    if (!language || !SUPPORTED_CODE_LANGUAGES.has(language)) {
+      return (
+        <pre className="my-4 overflow-x-auto rounded-lg border border-gray-200 bg-gray-50 p-6 text-sm dark:border-zinc-700/80 dark:bg-zinc-900">
+          {children}
+        </pre>
+      );
+    }
+
+    return (
+      <FencedCodeBlock
+        code={String(codeElement?.props.children).replace(/\n$/, '')}
+        isDarkMode={isDarkMode}
+        language={language}
+      />
     );
   },
   blockquote({ children }: { children?: ReactNode }) {
@@ -368,17 +397,20 @@ const buildMarkdownComponents = (
 type MarkdownComponents = ReturnType<typeof buildMarkdownComponents>;
 
 interface MarkdownPartProps {
+  readonly cacheNormalization: boolean;
   readonly components: MarkdownComponents;
   readonly content: string;
 }
 
-const MarkdownPart = memo(({ components, content }: MarkdownPartProps) => (
+const MarkdownPart = memo(({ cacheNormalization, components, content }: MarkdownPartProps) => (
   <ReactMarkdown
     remarkPlugins={MARKDOWN_REMARK_PLUGINS}
     rehypePlugins={MARKDOWN_REHYPE_PLUGINS}
     components={components}
   >
-    {getNormalizedMarkdownForRendering(content)}
+    {cacheNormalization
+      ? getNormalizedMarkdownForRendering(content)
+      : normalizeMarkdownForRendering(content)}
   </ReactMarkdown>
 ));
 
@@ -419,6 +451,7 @@ const PdfImageFigure = memo(
 PdfImageFigure.displayName = 'PdfImageFigure';
 
 const MarkdownRenderer = ({
+  cacheNormalization = true,
   onImageUnavailable,
   content,
   className = '',
@@ -436,13 +469,6 @@ const MarkdownRenderer = ({
   const annotationHighlightLayerRef = useRef<HTMLDivElement>(null);
   const annotationHighlightEntriesRef = useRef<SectionAnnotationHighlightEntry[]>([]);
   const usesNativeAnnotationHighlights = supportsSectionAnnotationHighlights();
-  const syntaxTheme = useMemo(
-    () =>
-      isDarkMode
-        ? (oneDark as unknown as { [key: string]: CSSProperties })
-        : (oneLight as unknown as { [key: string]: CSSProperties }),
-    [isDarkMode]
-  );
   const contentParts = useMemo(
     () =>
       parsePdfContentParts(content, lessonAssetsById, lessonImageRefsById, generatedVisualsById),
@@ -463,8 +489,8 @@ const MarkdownRenderer = ({
     [sectionAnnotations, usesNativeAnnotationHighlights]
   );
   const markdownComponents = useMemo(
-    () => buildMarkdownComponents(syntaxTheme, isDarkMode, noteAnnotationIds),
-    [syntaxTheme, isDarkMode, noteAnnotationIds]
+    () => buildMarkdownComponents(isDarkMode, noteAnnotationIds),
+    [isDarkMode, noteAnnotationIds]
   );
   const classNameValue = useMemo(() => articleClassName(className), [className]);
   useLayoutEffect(() => {
@@ -622,7 +648,12 @@ const MarkdownRenderer = ({
 
       {contentParts.map(part =>
         part.type === 'markdown' ? (
-          <MarkdownPart key={part.key} content={part.content} components={markdownComponents} />
+          <MarkdownPart
+            key={part.key}
+            content={part.content}
+            components={markdownComponents}
+            cacheNormalization={cacheNormalization}
+          />
         ) : part.type === 'image' ? (
           <PdfImageFigure
             onImageUnavailable={onImageUnavailable}

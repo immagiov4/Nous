@@ -155,6 +155,7 @@ export function buildImageAnnotateLayout(
 
   return {
     stage,
+    pictureStage,
     cues,
     frameAt,
     pictureFits: scale > 0,
@@ -188,7 +189,7 @@ export function checkImageAnnotateLayout(layout: ReturnType<typeof buildImageAnn
   if (!layout.pictureFits) return ['layout-unavailable'] satisfies StudioCheck[];
   if (!layout.labelsFit) return ['label-placement'] satisfies StudioCheck[];
   const settled = layout.cues.map(cue => layout.frameAt(cue, true));
-  if (!settled.some(frame => frame.focus || frame.rays.length || frame.label))
+  if (settled.length && !settled.some(frame => frame.focus || frame.rays.length || frame.label))
     return ['dead-stage'] satisfies StudioCheck[];
   return checkStudioLayout({
     stage: layout.stage,

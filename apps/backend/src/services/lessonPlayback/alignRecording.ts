@@ -84,7 +84,11 @@ export async function alignRecording(input: {
       const begin = Number(fragment.begin);
       const end = Number(fragment.end);
       if (!Number.isFinite(end) || end < begin) throw new Error('Invalid alignment word end.');
-      return { begin, end };
+      // MP3 decoder padding can extend the last fragment past the stored playback duration.
+      return {
+        begin,
+        end: index === words.length - 1 ? Math.min(end, input.durationSeconds) : end,
+      };
     });
     if (
       !alignedWordTimes(input.speech, input.durationSeconds, {
@@ -95,9 +99,13 @@ export async function alignRecording(input: {
       throw new Error('Invalid recording word onsets.');
     const onsets = await trimRecordingSilence(input.bytes, fragments);
     input.signal.throwIfAborted();
-    const alignment = { status: 'aligned' as const, onsets };
+    const alignment = {
+      status: 'aligned' as const,
+      onsets,
+      ends: fragments.map(fragment => fragment.end),
+    };
     if (!alignedWordTimes(input.speech, input.durationSeconds, alignment))
-      throw new Error('Invalid recording word onsets.');
+      throw new Error('Invalid recording word bounds.');
     return alignment;
   } finally {
     await rm(directory, { recursive: true, force: true });

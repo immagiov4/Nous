@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { LessonPlaybackBlock, PlaybackContentBlock } from '@shared/playback/lessonPlayback';
 import type { PlaybackDecision, PlaybackStall } from '@shared/playback/lessonPlaybackObservations';
 import { isRetiredLessonScene } from '@shared/playback/lessonScene';
+import { LessonSceneSchema, sceneGeometryStudioIds } from '@shared/playback/lessonSceneRegistry';
 import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
 import type { GlobalModelConfig, ModelProfileAssignment } from '../../config/modelConfig.js';
 
@@ -22,6 +23,8 @@ import {
 } from '../runtime/workflowStart.js';
 import type { WorkflowRegistry } from '../shared/definition.js';
 import { snapshotProfiledLiveModels } from '../shared/profiledWorkflowModels.js';
+import type { ReadLessonBank } from '../visuals/courseVisualBank/consumers.js';
+import { bankImageAnnotationEnabled, readPlaybackBankState } from './lessonPlaybackBankState.js';
 import {
   LESSON_PLAYBACK_WORKFLOW_ID,
   type PlaybackObservationStore,
@@ -36,6 +39,8 @@ import {
 export class LessonPlaybackTargetError extends Error {}
 export class LessonPlaybackStaleError extends Error {}
 export class LessonPlaybackVoiceError extends Error {}
+
+const currentGeometryStudios = sceneGeometryStudioIds(LessonSceneSchema);
 
 type RecordedPlaybackResult = { block: LessonPlaybackBlock; voice: string; model: string };
 type PendingPlaybackResult = {
@@ -142,6 +147,7 @@ function pendingPlayback(
 export const createLessonPlaybackApi = (dependencies: {
   projectReader: Pick<ProjectStore, 'loadProjectWithRevision'>;
   resolveTtsModel: () => Promise<string>;
+  readLessonBank?: ReadLessonBank;
   resolveModels?: (assignment: ModelProfileAssignment) => Promise<GlobalModelConfig>;
   registry: WorkflowRegistry;
   store: WorkflowRunCreator;
@@ -162,6 +168,8 @@ export const createLessonPlaybackApi = (dependencies: {
     return {
       project,
       sources: lessonPlaybackContent(section),
+      generatedVisuals: section.generatedVisuals,
+      sourceImage: Array.isArray(section.imageRefs) && section.imageRefs.length > 0,
       playback: readLessonPlayback(section),
     };
   };
@@ -185,7 +193,7 @@ export const createLessonPlaybackApi = (dependencies: {
       if (!ttsClient.getVoiceProfiles().some(profile => profile.id === input.voice)) {
         throw new LessonPlaybackVoiceError();
       }
-      const { project, playback, sources } = await load(input);
+      const { project, playback, sources, generatedVisuals, sourceImage } = await load(input);
       if (playback.lessonKey !== input.lessonKey) throw new LessonPlaybackStaleError();
       const block = playback.blocks.find(candidate => candidate.id === input.blockId);
       if (!block) throw new LessonPlaybackTargetError();
@@ -213,13 +221,22 @@ export const createLessonPlaybackApi = (dependencies: {
       const model = models?.ttsModel ?? (await dependencies.resolveTtsModel());
       const voice = ttsClient.resolveVoice(model, input.voice);
       const recording = { block, voice, model };
-      if (
-        input.visualOnly
-          ? isPlaybackVisualReady(block, sources)
-          : isPlaybackBlockReady(block, voice, model)
-      ) {
-        recordDecision();
-        // Playback receives the saved audio immediately; alignment has its own durable run.
+      const ready = input.visualOnly
+        ? isPlaybackVisualReady(block, sources)
+        : isPlaybackBlockReady(block, voice, model);
+      let visualOnly = input.visualOnly;
+      if (ready) {
+        const { refreshBankVisual } = await readPlaybackBankState({
+          readLessonBank: dependencies.readLessonBank,
+          input,
+          project,
+          block,
+          sources,
+          generatedVisuals,
+          sourceImage,
+          phase: 'visual',
+          useBankPanels: bankImageAnnotationEnabled(currentGeometryStudios),
+        });
         if (!input.visualOnly)
           void dependencies
             .alignRecording?.(
@@ -229,16 +246,25 @@ export const createLessonPlaybackApi = (dependencies: {
             .catch(error =>
               console.warn('[recording-alignment] Could not queue recording.', error)
             );
-        return recording;
+        if (!refreshBankVisual) {
+          recordDecision();
+          return recording;
+        }
+        visualOnly = true;
       }
-      const workflowInput = { ...input, incarnationId: project.incarnationId, model };
+      const workflowInput = {
+        ...input,
+        ...(visualOnly && { visualOnly }),
+        incarnationId: project.incarnationId,
+        model,
+      };
       const { run, created } = await startWorkflowRun({
         ...(models?.modelProfile
           ? { configOverride: { liveModels: snapshotProfiledLiveModels(models) } }
           : {}),
         input: workflowInput,
         // Share the initial narration, then prepare recordings independently of earlier visual work.
-        dedupeKey: preparationKey(workflowInput, preparationKeySuffix(recording, input.visualOnly)),
+        dedupeKey: preparationKey(workflowInput, preparationKeySuffix(recording, visualOnly)),
         projectId: input.projectId,
         requestKey: randomUUID(),
         userId: input.userId,

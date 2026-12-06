@@ -54,7 +54,8 @@ const readMarkdownHeading = (line: TextLine, previousLine?: TextLine) => {
 
 export const parseMarkdownOutline = (text: string, sourceId: string): SourceOutlineNode[] => {
   const lines = splitTextLines(text);
-  const flatNodes: SourceOutlineNode[] = [];
+  const roots: SourceOutlineNode[] = [];
+  const stack: SourceOutlineNode[] = [];
   const duplicateCounts = new Map<string, number>();
   let fenceMarker = '';
 
@@ -66,13 +67,22 @@ export const parseMarkdownOutline = (text: string, sourceId: string): SourceOutl
     const slug = slugify(normalizedTitle);
     const occurrence = (duplicateCounts.get(slug) || 0) + 1;
     duplicateCounts.set(slug, occurrence);
-    flatNodes.push({
+    let parent = stack.at(-1);
+    while (parent && parent.level >= level) {
+      parent.endOffset = startOffset;
+      stack.pop();
+      parent = stack.at(-1);
+    }
+    const node: SourceOutlineNode = {
       children: [],
       id: `${sourceId}:outline:${slug}-${occurrence}`,
       level,
       startOffset,
       title: normalizedTitle,
-    });
+      endOffset: text.length,
+    };
+    (parent?.children ?? roots).push(node);
+    stack.push(node);
   };
 
   for (let index = 0; index < lines.length; index += 1) {
@@ -95,22 +105,6 @@ export const parseMarkdownOutline = (text: string, sourceId: string): SourceOutl
     if (heading) appendHeading(heading.title, heading.level, heading.startOffset);
   }
 
-  flatNodes.forEach((node, index) => {
-    node.endOffset =
-      flatNodes.slice(index + 1).find(nextNode => nextNode.level <= node.level)?.startOffset ??
-      text.length;
-  });
-
-  const roots: SourceOutlineNode[] = [];
-  const stack: SourceOutlineNode[] = [];
-  for (const node of flatNodes) {
-    while (stack.length > 0 && (stack.at(-1) as SourceOutlineNode).level >= node.level) {
-      stack.pop();
-    }
-    const parent = stack.at(-1);
-    (parent?.children || roots).push(node);
-    stack.push(node);
-  }
   return roots;
 };
 

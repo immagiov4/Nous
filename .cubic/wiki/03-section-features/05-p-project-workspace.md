@@ -53,6 +53,8 @@ Sources: [apps/backend/src/projects/library/libraryExport.ts](https://github.com
 
 An export run progresses through specific phases to ensure all projects are successfully archived before creating the master library manifest.
 
+Course archives and library backups retain saved lesson images and their annotations and credits. Restore remaps asset IDs into the destination course. Commons credits keep their work and license links. Generated images keep their provider, model, and any atlas and panel identifiers. The reader displays the restored images and credits.
+
 1.  **Preparation**: The system reads the user's library snapshot, identifying all projects, folders, and placements.
 2.  **Project Archiving**: For each project, the system generates a backup archive containing project JSON and assets. It saves a checkpoint after each successful project write.
 3.  **Library Archiving**: The system aggregates all project archives into a single library ZIP and includes a `manifest.json`.
@@ -141,3 +143,5 @@ The [project routes](../../../apps/backend/src/routes/library/projects.ts) repor
 Interview startup traces identify preserved drafts and safe failure metadata; abandoned starts suppress stale source warnings. [Controller regressions](../../../apps/web/tests/hooks/workspace/useWorkspaceController.test.ts) verify overlapping opens, Stop and answerability of adopted runs. The [Chromium recovery proof](../../../e2e/nous/tests/interviewRecovery.browser.ts) verifies that a failed startup survives reload with the same objective, sources and project identity. These checks establish recovery behavior; they do not identify the cause of a historical provider failure.
 
 After a failed single-course archive import, the [import controller](../../../apps/web/hooks/workspace/controller/projectImport.ts) logs whether rollback could not confirm deletion or confirmed deletion and then failed to reload the library. Each browser console event includes the generated course ID and bounded diagnostics for the import and secondary failure. An incomplete-removal error keeps both original exceptions in its internal cause. The [library hook regressions](../../../apps/web/tests/hooks/library/useProjectLibrary.dom.test.tsx) exercise both outcomes using synthetic repository failures.
+
+Restore rejects archives with invalid image provenance or broken asset references.

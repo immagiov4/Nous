@@ -1,7 +1,7 @@
 import { fetchWithSupabaseAuth } from '../../auth/supabaseAuth.ts';
 import { getBackendUrl } from '../transport/config.ts';
 
-const BASE64_CHUNK_BYTES = 24_576;
+export const MAX_STT_AUDIO_BYTES = 12 * 1024 * 1024;
 const STT_TOTAL_REQUEST_TIMEOUT_MS = 80_000;
 
 export type SttAudioFormat = 'aac' | 'flac' | 'm4a' | 'mp3' | 'ogg' | 'wav' | 'webm';
@@ -10,33 +10,24 @@ interface SttResponse {
   text?: unknown;
 }
 
-const encodeAudioAsBase64 = async (audio: Blob): Promise<string> => {
-  const bytes = new Uint8Array(await audio.arrayBuffer());
-  let binary = '';
-
-  for (let offset = 0; offset < bytes.length; offset += BASE64_CHUNK_BYTES) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + BASE64_CHUNK_BYTES));
-  }
-
-  return btoa(binary);
-};
-
 export const requestSpeechTranscription = async (
   audio: Blob,
   format: SttAudioFormat,
-  language = 'it'
+  language = 'it',
+  signal?: AbortSignal
 ): Promise<string> => {
-  const response = await fetchWithSupabaseAuth(`${getBackendUrl()}/api/stt`, {
+  if (audio.size > MAX_STT_AUDIO_BYTES) {
+    throw new Error('Registrazione troppo lunga.');
+  }
+  const metadata = new URLSearchParams({ format, language });
+  const timeout = AbortSignal.timeout(STT_TOTAL_REQUEST_TIMEOUT_MS);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  requestSignal.throwIfAborted();
+  const response = await fetchWithSupabaseAuth(`${getBackendUrl()}/api/stt?${metadata}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      data: await encodeAudioAsBase64(audio),
-      format,
-      language,
-    }),
-    signal: AbortSignal.timeout(STT_TOTAL_REQUEST_TIMEOUT_MS),
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: audio,
+    signal: requestSignal,
   });
 
   if (!response.ok) {

@@ -28,11 +28,17 @@ export const createAccountRouter = (
       response.once('close', () => {
         if (!response.writableFinished) controller.abort();
       });
-      const groups = await store().readUsage(getCurrentUser(request).id);
+      const userId = getCurrentUser(request).id;
+      if (request.query.estimate !== 'true') {
+        const summary = await store().readUsageSummary(userId);
+        if (!controller.signal.aborted) return response.json(summary);
+        return;
+      }
+      const groups = await store().readUsage(userId);
       if (controller.signal.aborted) return;
       let prices: ModelPrice[] = [];
       let ratesCheckedAt: string | null = null;
-      if (request.query.estimate === 'true' && hasCostEstimateCandidates(groups)) {
+      if (hasCostEstimateCandidates(groups)) {
         try {
           prices = await loadPrices(controller.signal);
           ratesCheckedAt = new Date().toISOString();

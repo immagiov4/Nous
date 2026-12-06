@@ -9,6 +9,7 @@ import {
   validatePlaybackSpokenMath,
 } from './lessonPlayback';
 import { isGridLessonScene, isLessonScene, LessonSceneSchema } from './lessonScene';
+import { alignedWordTimes } from './playbackWordTiming';
 
 export {
   HistoricalLessonSceneSchemas,
@@ -18,7 +19,7 @@ export {
 
 export { ProjectAssetRefSchema };
 
-const PlaybackRangeSchema = z.object({
+export const PlaybackRangeSchema = z.object({
   start: z.number().int().nonnegative(),
   end: z.number().int().nonnegative(),
 });
@@ -102,22 +103,40 @@ const LegacyPlaybackAudioSchema = z.object({
   durationSeconds: z.number().positive(),
 });
 
-export const PlaybackWordAlignmentSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('aligned'), onsets: z.array(z.number().nonnegative()) }),
-  z.object({ status: z.literal('failed') }),
+const WordOnsetsSchema = z.object({
+  status: z.literal('aligned'),
+  onsets: z.array(z.number().nonnegative()),
+});
+const FailedWordAlignmentSchema = z.object({ status: z.literal('failed') });
+export const LegacyPlaybackWordAlignmentSchema = z.discriminatedUnion('status', [
+  WordOnsetsSchema,
+  FailedWordAlignmentSchema,
 ]);
-export const PlaybackAudioSchema = LegacyPlaybackAudioSchema.extend({
+export const PlaybackWordAlignmentSchema = z.discriminatedUnion('status', [
+  WordOnsetsSchema.extend({ ends: z.array(z.number().nonnegative()).optional() }),
+  FailedWordAlignmentSchema,
+]);
+export const PlaybackAudioOnsetsSchema = LegacyPlaybackAudioSchema.extend({
+  wordAlignment: LegacyPlaybackWordAlignmentSchema.optional(),
+});
+const PlaybackAudioSchema = PlaybackAudioOnsetsSchema.extend({
   wordAlignment: PlaybackWordAlignmentSchema.optional(),
 });
+
+const evaluatedBankSignature = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/u)
+  .optional();
 
 export const createLessonPlaybackBlockSchema = (
   sceneSchema = LessonSceneSchema,
   spokenMath = false,
   fencedCode = false,
   legacyVisuals = false,
-  wordAlignment = false,
+  wordAlignment: boolean | 'word-ends' = false,
   visualSections = false,
-  textOnlyVisuals = false
+  textOnlyVisuals = false,
+  bankSignature = false
 ) => {
   const spanSchema = z.object({
     fencedCode: z
@@ -136,6 +155,16 @@ export const createLessonPlaybackBlockSchema = (
         sourceBlockIndex: spanSchema.shape.sourceBlockIndex,
         source: spanSchema.shape.source,
       }) as typeof spanSchema);
+  const legacyAudioSchema = wordAlignment ? PlaybackAudioOnsetsSchema : LegacyPlaybackAudioSchema;
+  const audioSchema = wordAlignment === 'word-ends' ? PlaybackAudioSchema : legacyAudioSchema;
+  const prepared = createPlaybackPreparedSchema(
+    sceneSchema,
+    spokenMath,
+    fencedCode,
+    visualSections,
+    textOnlyVisuals
+  );
+  const bankPrepared = prepared.extend({ evaluatedBankSignature });
   return z.object({
     id: z.string().min(1),
     heading: z.string(),
@@ -157,14 +186,8 @@ export const createLessonPlaybackBlockSchema = (
         ...(legacyVisuals ? [z.object({ kind: z.literal('mermaid'), code: z.string() })] : []),
       ])
     ),
-    prepared: createPlaybackPreparedSchema(
-      sceneSchema,
-      spokenMath,
-      fencedCode,
-      visualSections,
-      textOnlyVisuals
-    ).optional(),
-    audio: z.array(wordAlignment ? PlaybackAudioSchema : LegacyPlaybackAudioSchema),
+    prepared: (bankSignature ? bankPrepared : (prepared as typeof bankPrepared)).optional(),
+    audio: z.array(audioSchema),
   });
 };
 
@@ -173,6 +196,7 @@ export const LessonPlaybackBlockSchema = createLessonPlaybackBlockSchema(
   true,
   true,
   true,
+  'word-ends',
   true,
   true,
   true
@@ -225,6 +249,15 @@ const validVisualSections = (block: LessonPlaybackBlock): boolean => {
   );
 };
 
+function hasInvalidWordEnds(block: LessonPlaybackBlock): boolean {
+  let speech: string | undefined;
+  return block.audio.some(({ durationSeconds, wordAlignment }) => {
+    if (wordAlignment?.status !== 'aligned' || !wordAlignment.ends) return false;
+    speech ??= resolvePlaybackNarration(block).speech;
+    return !alignedWordTimes(speech, durationSeconds, wordAlignment);
+  });
+}
+
 /** Validate imported project data without adding custom checks to durable workflow schemas. */
 export const isValidLessonPlayback = (value: unknown): value is LessonPlayback => {
   const parsed = LessonPlaybackSchema.safeParse(value);
@@ -233,6 +266,7 @@ export const isValidLessonPlayback = (value: unknown): value is LessonPlayback =
     for (const block of parsed.data.blocks) {
       if (block.prepared?.fencedCode) validatePlaybackFencedCode(block, block.prepared.fencedCode);
       if (block.prepared?.spokenMath) validatePlaybackSpokenMath(block, block.prepared.spokenMath);
+      if (hasInvalidWordEnds(block)) return false;
     }
   } catch {
     return false;

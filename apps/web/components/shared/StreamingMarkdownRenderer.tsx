@@ -1,6 +1,7 @@
 import { memo, startTransition, useCallback, useEffect, useRef, useState } from 'react';
 
 import MarkdownRenderer, { type MarkdownRendererProps } from './MarkdownRenderer.tsx';
+import { advanceStreamingMarkdown } from './streamingMarkdownBlocks.ts';
 
 interface StreamingMarkdownRendererProps extends MarkdownRendererProps {
   readonly isStreaming?: boolean;
@@ -9,6 +10,10 @@ interface StreamingMarkdownRendererProps extends MarkdownRendererProps {
 const STREAMING_MARKDOWN_MIN_UPDATE_MS = 48;
 const STREAMING_MARKDOWN_MAX_STALENESS_MS = 140;
 const STREAMING_MARKDOWN_MIN_BATCH_CHARS = 12;
+
+const CompletedMarkdownBlock = memo(function CompletedMarkdownBlock(props: MarkdownRendererProps) {
+  return <MarkdownRenderer {...props} cacheNormalization={false} />;
+});
 
 const hasStreamingBoundary = (nextContent: string, committedContent: string): boolean => {
   const appendedContent = nextContent.slice(committedContent.length);
@@ -32,7 +37,16 @@ const StreamingMarkdownRenderer = ({
   isStreaming = false,
   ...markdownProps
 }: StreamingMarkdownRendererProps) => {
-  const [committedContent, setCommittedContent] = useState(content);
+  const splitStreamingBlocks =
+    isStreaming &&
+    !markdownProps.sectionAnnotationBoundaryContext &&
+    !markdownProps.sectionAnnotations?.length;
+  const [committed, setCommitted] = useState(() =>
+    splitStreamingBlocks
+      ? advanceStreamingMarkdown(content)
+      : { content, completed: [], tailStart: 0 }
+  );
+  const committedContent = committed.content;
   const latestContentRef = useRef(content);
   const lastCommitAtRef = useRef(0);
   const flushTimeoutRef = useRef<number | null>(null);
@@ -52,12 +66,15 @@ const StreamingMarkdownRenderer = ({
       latestContentRef.current = nextContent;
       lastCommitAtRef.current = Date.now();
       startTransition(() => {
-        setCommittedContent(currentContent =>
-          currentContent === nextContent ? currentContent : nextContent
-        );
+        setCommitted(current => {
+          if (current.content === nextContent) return current;
+          return splitStreamingBlocks
+            ? advanceStreamingMarkdown(nextContent, current)
+            : { content: nextContent, completed: [], tailStart: 0 };
+        });
       });
     },
-    [clearPendingFlush]
+    [clearPendingFlush, splitStreamingBlocks]
   );
 
   useEffect(() => {
@@ -112,7 +129,26 @@ const StreamingMarkdownRenderer = ({
     [clearPendingFlush]
   );
 
-  return <MarkdownRenderer {...markdownProps} content={committedContent} />;
+  if (!isStreaming) {
+    return <MarkdownRenderer {...markdownProps} content={content} cacheNormalization />;
+  }
+
+  const completed = splitStreamingBlocks ? committed.completed : [];
+  const tailStart = splitStreamingBlocks ? committed.tailStart : 0;
+  return (
+    <div>
+      {completed.map((block, index) => (
+        // The position is stable as the stream appends, including repeated identical blocks.
+        // biome-ignore lint/suspicious/noArrayIndexKey: Streaming blocks are positional.
+        <CompletedMarkdownBlock key={index} {...markdownProps} content={block} />
+      ))}
+      <MarkdownRenderer
+        {...markdownProps}
+        content={committedContent.slice(tailStart)}
+        cacheNormalization={false}
+      />
+    </div>
+  );
 };
 
 export default memo(StreamingMarkdownRenderer);

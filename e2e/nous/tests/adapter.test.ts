@@ -702,7 +702,9 @@ describe('Nous adapter', () => {
     vi.spyOn(PostgresProjectStore.prototype, 'listProjects').mockResolvedValue([
       { id: 'synthetic-project' },
     ] as Awaited<ReturnType<PostgresProjectStore['listProjects']>>);
-    const deleted = vi.spyOn(PostgresProjectStore.prototype, 'deleteProject').mockResolvedValue();
+    const deleted = vi
+      .spyOn(PostgresProjectStore.prototype, 'deleteProject')
+      .mockResolvedValue(null);
     vi.spyOn(PostgresProjectStore.prototype, 'close').mockResolvedValue();
     const stories = await loadStories(fileURLToPath(new URL('../stories', import.meta.url)));
     const mission = stories.find(story => story.id === 'esame-diritto-privato');
@@ -737,7 +739,9 @@ describe('Nous adapter', () => {
     vi.spyOn(PostgresProjectStore.prototype, 'listProjects').mockResolvedValue([
       { id: 'project' },
     ] as Awaited<ReturnType<PostgresProjectStore['listProjects']>>);
-    const deleted = vi.spyOn(PostgresProjectStore.prototype, 'deleteProject').mockResolvedValue();
+    const deleted = vi
+      .spyOn(PostgresProjectStore.prototype, 'deleteProject')
+      .mockResolvedValue(null);
     vi.spyOn(PostgresProjectStore.prototype, 'close').mockResolvedValue();
     const retirement = Promise.withResolvers<void>();
     vi.mocked(workflowCleanup.settleAccountWorkflows).mockReturnValue(retirement.promise);

@@ -1310,6 +1310,107 @@ describe('durable lesson document stage', () => {
     ]);
   });
 
+  test('bounds staging and captioning, holds source ordering and isolates an optional failure', async () => {
+    const assets = Array.from({ length: 6 }, (_, index) => ({
+      ...extractedImage,
+      id: `pdf-img-${index}`,
+      sourceOrder: index,
+      dataUrl: `data:${extractedImage.mimeType};base64,${Buffer.from([index]).toString('base64')}`,
+    }));
+    let activeStages = 0;
+    let peakStages = 0;
+    let activeCaptions = 0;
+    let peakCaptions = 0;
+    const run = createLessonDocumentSourceStage({
+      assets: {
+        stage: vi.fn(async () => {
+          peakStages = Math.max(peakStages, ++activeStages);
+          await new Promise<void>(resolve => setImmediate(resolve));
+          activeStages -= 1;
+          return storedAsset;
+        }),
+      },
+      captionImage: async ({ image }) => {
+        peakCaptions = Math.max(peakCaptions, ++activeCaptions);
+        await new Promise<void>(resolve => setImmediate(resolve));
+        activeCaptions -= 1;
+        if (image.sourceOrder === 0) throw new Error('Optional caption failed');
+        return image.id;
+      },
+      extractImages: vi.fn().mockResolvedValue({ assets, warnings: [] }),
+      loadProject: vi.fn().mockResolvedValue(project),
+    });
+    const output = await run({
+      attemptNumber: 1,
+      config,
+      execution: { nodeInstanceId: 'stage', runId: 'run-1' },
+      idempotencyKey: 'bounded-captions',
+      input,
+      providerEffect: createMemoryProviderEffect().executor,
+      retryFeedback: '',
+      signal: new AbortController().signal,
+    });
+    expect(peakStages).toBe(4);
+    expect(peakCaptions).toBe(4);
+    expect(output.pdfImages.map(image => image.id)).toEqual(assets.map(image => image.id));
+    expect(output.pdfImages.map(image => image.caption)).toEqual([
+      undefined,
+      ...assets.slice(1).map(image => image.id),
+    ]);
+  });
+
+  test.each([
+    'abort',
+    'checkpoint',
+  ])('does not start queued captions after a fatal %s', async mode => {
+    const controller = new AbortController();
+    const reason = new Error(mode);
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const assets = Array.from({ length: 6 }, (_, index) => ({
+      ...extractedImage,
+      id: `pdf-img-${index}`,
+      sourceOrder: index,
+    }));
+    const providerEffect = createMemoryProviderEffect();
+    const persistEffect = providerEffect.executor.run;
+    const captionKeys: string[] = [];
+    providerEffect.executor.run = async options => {
+      if (options.key === 'extract-images-assets-v2') return persistEffect(options);
+      captionKeys.push(options.key);
+      if (captionKeys.length === 4) started.resolve();
+      if (mode === 'checkpoint' && captionKeys.length === 4) throw reason;
+      await release.promise;
+      return persistEffect(options);
+    };
+    const run = createLessonDocumentSourceStage({
+      assets: { stage: vi.fn().mockResolvedValue(storedAsset) },
+      captionImage: vi.fn().mockResolvedValue('Caption'),
+      extractImages: vi.fn().mockResolvedValue({ assets, warnings: [] }),
+      loadProject: vi.fn().mockResolvedValue(project),
+    });
+    const pending = run({
+      attemptNumber: 1,
+      config,
+      execution: { nodeInstanceId: 'stage', runId: 'run-1' },
+      idempotencyKey: 'fatal-caption',
+      input,
+      providerEffect: providerEffect.executor,
+      retryFeedback: '',
+      signal: controller.signal,
+    });
+    const rejected = expect(pending).rejects.toBe(reason);
+    await started.promise;
+    if (mode === 'abort') controller.abort(reason);
+    release.resolve();
+    await rejected;
+    expect(captionKeys).toEqual(
+      assets
+        .slice(0, 4)
+        .map(image => JSON.stringify(['pdf-image-caption-v1', image.id, storedAsset.hash]))
+    );
+  });
+
   test('retains each completed caption when another caption exhausts the attempt deadline', async () => {
     const controller = new AbortController();
     const providerEffect = createMemoryProviderEffect();

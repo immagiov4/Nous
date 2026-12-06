@@ -1,19 +1,15 @@
-import { interVariable } from '@shared/lessonStudios/interVariable';
 import type { buildSpace3d } from '@shared/lessonStudios/space3d';
-import { STUDIO_INTER_FONT_FAMILY } from '@shared/lessonStudios/studioTypography';
+import {
+  loadStudioInterFont,
+  STUDIO_INTER_FONT_FAMILY,
+} from '@shared/lessonStudios/studioTypography';
 import { Vector2, WebGLRenderer } from 'three';
 
 let loadedFont: Promise<FontFace> | undefined;
 
 export function loadSpace3dFont() {
-  loadedFont ??= new FontFace(
-    STUDIO_INTER_FONT_FAMILY,
-    `url(data:font/woff2;base64,${interVariable})`,
-    {
-      weight: '100 900',
-    }
-  )
-    .load()
+  loadedFont ??= loadStudioInterFont()
+    .then(bytes => new FontFace(STUDIO_INTER_FONT_FAMILY, bytes, { weight: '100 900' }).load())
     .then(font => {
       document.fonts.add(font);
       return font;

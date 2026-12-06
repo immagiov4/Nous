@@ -1,8 +1,6 @@
 import type { SectionPatch } from '@shared/project/projectContract';
 import type { LearningPlan, ProjectSnapshot, WorkspaceDomainState } from '../../../types';
 
-import { findPathNodeById } from '../../../utils/learning/pathNodes.ts';
-
 // Optional fields can disappear in JSON and return at a different insertion position.
 // Signature equality follows stored values, not object construction order.
 const stringifySignaturePart = (value: unknown): string =>
@@ -15,12 +13,7 @@ const stringifySignaturePart = (value: unknown): string =>
   );
 
 const objectSignatureCache = new WeakMap<object, string>();
-
-const buildSignaturePart = <T>(value: T): T | string => {
-  if (!value || typeof value !== 'object') {
-    return value;
-  }
-
+const buildObjectSignature = (value: object): string => {
   const cachedSignature = objectSignatureCache.get(value);
   if (cachedSignature) {
     return cachedSignature;
@@ -30,6 +23,9 @@ const buildSignaturePart = <T>(value: T): T | string => {
   objectSignatureCache.set(value, signature);
   return signature;
 };
+
+const buildSignaturePart = <T>(value: T): T | string =>
+  value && typeof value === 'object' ? buildObjectSignature(value) : value;
 
 type SignatureInput =
   | Pick<
@@ -77,16 +73,52 @@ const sourceIdentityToken = (source: unknown): number => {
   return token;
 };
 
-// Signature used by the autosave loop: identical to buildPersistenceSignature
-// but skips serializing `source` (it never changes after import, so a reference
-// token is enough). NOT interchangeable with buildPersistenceSignature for
-// content-equality checks because two
-// otherwise-identical snapshots loaded from different stores will have
-// different source object identities.
-export const buildAutosaveSignature = (snapshotLike: SignatureInput): string =>
-  JSON.stringify({
+interface PlanSignature {
+  structure: string;
+  sectionIndexes: ReadonlyMap<string, number>;
+  sections: readonly string[];
+}
+
+const planSignatureCache = new WeakMap<LearningPlan, PlanSignature>();
+const buildPlanSignature = (plan: LearningPlan): PlanSignature => {
+  const cached = planSignatureCache.get(plan);
+  if (cached) return cached;
+
+  const sections: string[] = [];
+  const sectionIndexes = new Map<string, number>();
+  const seenIds = new Set<string>();
+  const modules = plan.modules.map(module => ({
+    ...module,
+    children: module.children.map(child => {
+      const firstWithId = child.id && !seenIds.has(child.id);
+      seenIds.add(child.id);
+      if (child.kind !== 'lesson') return child;
+      if (firstWithId) sectionIndexes.set(child.id, sections.length);
+      sections.push(buildObjectSignature(child));
+      return null;
+    }),
+  }));
+  const signature = {
+    structure: stringifySignaturePart({ ...plan, modules }),
+    sectionIndexes,
+    sections,
+  };
+  planSignatureCache.set(plan, signature);
+  return signature;
+};
+
+export interface AutosaveSignature {
+  workspace: string;
+  activeSectionId: SignatureInput['activeSectionId'];
+  plan: PlanSignature | null;
+  acknowledgedSections?: Map<number, string>;
+}
+
+// Source identity is sufficient within one autosave session. Plan signatures share
+// the serialization of lessons that retain their identity across edits.
+export const buildAutosaveSignature = (snapshotLike: SignatureInput): AutosaveSignature => ({
+  workspace: JSON.stringify({
     sourceRef: sourceIdentityToken(snapshotLike.source),
-    learningPlan: buildSignaturePart(snapshotLike.learningPlan),
     documentAssets: buildSignaturePart(snapshotLike.documentAssets ?? null),
     documentIndex: buildSignaturePart(snapshotLike.documentIndex ?? null),
     isLearnMode: snapshotLike.isLearnMode,
@@ -94,20 +126,54 @@ export const buildAutosaveSignature = (snapshotLike: SignatureInput): string =>
     syllabus: buildSignaturePart(snapshotLike.syllabus),
     researchCoursePlan: buildSignaturePart(snapshotLike.researchCoursePlan ?? null),
     researchDossiersBySectionId: buildSignaturePart(snapshotLike.researchDossiersBySectionId ?? {}),
-    activeSectionId: snapshotLike.activeSectionId,
-  });
+  }),
+  activeSectionId: snapshotLike.activeSectionId,
+  plan: snapshotLike.learningPlan ? buildPlanSignature(snapshotLike.learningPlan) : null,
+});
 
-/** Advances only the fields committed by a section PATCH, retaining other dirty edits. */
-export const acknowledgeSectionPatch = (signature: string, patch: SectionPatch): string => {
-  if (!signature) return signature;
-  const baseline: { learningPlan: string | null } = JSON.parse(signature);
-  if (!baseline.learningPlan) return signature;
-  const learningPlan: LearningPlan = JSON.parse(baseline.learningPlan);
-  const section = findPathNodeById(learningPlan.modules, patch.sectionId);
-  if (section?.kind !== 'lesson') return signature;
+const patchedSectionSignature = (section: string, patch: SectionPatch): string => {
+  const lesson: Record<string, unknown> = JSON.parse(section);
   for (const [field, value] of Object.entries(patch)) {
-    if (field !== 'sectionId' && value !== undefined) Object.assign(section, { [field]: value });
+    if (field !== 'sectionId' && value !== undefined) lesson[field] = value;
   }
-  baseline.learningPlan = stringifySignaturePart(learningPlan);
-  return JSON.stringify(baseline);
+  return stringifySignaturePart(lesson);
+};
+
+export const sameAutosaveSignature = (
+  current: AutosaveSignature | null,
+  baseline: AutosaveSignature | null,
+  patch?: SectionPatch
+): boolean => {
+  if (current === baseline && !patch) return true;
+  if (
+    current?.workspace !== baseline?.workspace ||
+    current?.activeSectionId !== baseline?.activeSectionId
+  )
+    return false;
+  if (current?.plan?.structure !== baseline?.plan?.structure) return false;
+  if (!current?.plan || !baseline?.plan) return true;
+  const { plan, acknowledgedSections } = baseline;
+  if (current.plan === plan && !acknowledgedSections && !patch) return true;
+
+  const patchedIndex = patch && plan.sectionIndexes.get(patch.sectionId);
+  return current.plan.sections.every((section, index) => {
+    const saved = acknowledgedSections?.get(index) ?? plan.sections[index];
+    const expected =
+      patch && index === patchedIndex ? patchedSectionSignature(saved, patch) : saved;
+    return (current.acknowledgedSections?.get(index) ?? section) === expected;
+  });
+};
+
+/** Advances one saved section on the caller-owned baseline, leaving its shared plan intact. */
+export const acknowledgeSectionPatch = (
+  baseline: AutosaveSignature | null,
+  patch: SectionPatch
+): void => {
+  const plan = baseline?.plan;
+  const index = plan?.sectionIndexes.get(patch.sectionId);
+  if (!baseline || !plan || index === undefined) return;
+  baseline.acknowledgedSections ??= new Map();
+  const sections = baseline.acknowledgedSections;
+  const saved = sections.get(index) ?? plan.sections[index];
+  sections.set(index, patchedSectionSignature(saved, patch));
 };

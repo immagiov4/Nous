@@ -1,8 +1,12 @@
 import type { PlaybackRange } from './lessonPlayback';
 
-/** Acoustic word onsets in seconds, in canonical narration order. */
+/** Acoustic word bounds in seconds, in canonical narration order. */
 export type PlaybackWordAlignment =
-  | { readonly status: 'aligned'; readonly onsets: readonly number[] }
+  | {
+      readonly status: 'aligned';
+      readonly onsets: readonly number[];
+      readonly ends?: readonly number[];
+    }
   | { readonly status: 'failed' };
 
 export const narrationWords = (speech: string) =>
@@ -31,10 +35,23 @@ export function alignedWordTimes(
     )
   )
     return undefined;
+  const { onsets, ends } = alignment;
+  if (
+    ends &&
+    (ends.length !== onsets.length ||
+      words.some(
+        (_, index) =>
+          !Number.isFinite(ends[index]) ||
+          ends[index] < onsets[index] ||
+          ends[index] > (onsets[index + 1] ?? duration)
+      ))
+  )
+    return undefined;
   return words.map((word, index) => ({
     ...word,
-    onset: alignment.onsets[index],
-    endTime: alignment.onsets[index + 1] ?? duration,
+    onset: onsets[index],
+    endTime: ends?.[index] ?? onsets[index + 1] ?? duration,
+    ...(ends && { hasExplicitEnd: true }),
   }));
 }
 

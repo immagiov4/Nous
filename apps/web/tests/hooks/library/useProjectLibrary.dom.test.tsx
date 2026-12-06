@@ -26,6 +26,7 @@ import * as openRouter from '../../../services/openrouter/index.ts';
 import { createLibraryArchiveBlob } from '../../../services/projects/archive/libraryArchive.ts';
 import { createProjectArchiveBlob } from '../../../services/projects/archive/projectArchive.ts';
 import { acquireProjectImageUrl } from '../../../services/projects/assets/projectImageUrls.ts';
+import * as persistenceSignature from '../../../services/projects/repository/persistenceSignature.ts';
 import { ProjectStorageError } from '../../../services/projects/repository/projectRepository.ts';
 import { normalizeStoredProject } from '../../../services/projects/repository/projectSnapshot.ts';
 import { getSyncState, setSyncState } from '../../../services/projects/repository/syncState.ts';
@@ -747,6 +748,45 @@ describe('useProjectLibrary', () => {
     expect(repositoryMocks.saveProject.mock.calls.at(-1)?.[0].extensions).toEqual({
       integration: 'existing',
       courseInterviewInitialMessage: 'Query optimization',
+    });
+  });
+
+  test('preserves cached title and extensions across projected project reads', async () => {
+    const full = buildSnapshot('draft', {
+      title: 'Saved course',
+      source: null,
+      learningPlan: null,
+      extensions: { integration: 'existing' },
+    });
+    const projection = { ...full, title: undefined, extensions: undefined };
+    repositoryMocks.loadProjectsById
+      .mockResolvedValueOnce([full])
+      .mockResolvedValueOnce([projection]);
+    repositoryMocks.saveProject.mockImplementation(async snapshot => ({
+      meta: { ...buildMeta('draft', full.lastOpenedAt), hasSourceFile: false },
+      snapshot,
+    }));
+    const { result } = renderHook(() =>
+      useProjectLibrary({
+        domainState: createEmptyWorkspaceDomainState(),
+        hydrateSnapshot: vi.fn(),
+      })
+    );
+    await waitFor(() => expect(result.current.isLibraryLoading).toBe(false));
+    await act(async () => {
+      await result.current.loadProjectsById(['draft']);
+      await expect(result.current.loadProjectsById(['draft'], 'sources')).resolves.toEqual([
+        projection,
+      ]);
+    });
+    expect(repositoryMocks.loadProjectsById).toHaveBeenLastCalledWith(['draft'], 'sources');
+    act(() => result.current.setCurrentProjectId('draft'));
+    await act(async () => {
+      await result.current.saveCurrentProject();
+    });
+    expect(repositoryMocks.saveProject.mock.calls.at(-1)?.[0]).toMatchObject({
+      title: full.title,
+      extensions: full.extensions,
     });
   });
 
@@ -2942,9 +2982,16 @@ describe('useProjectLibrary', () => {
       });
 
       expect(repositoryMocks.saveProject).not.toHaveBeenCalled();
-      await act(async () => {
-        await result.current.patchCurrentProject({ activeSectionId: 'lesson-1' });
-      });
+      const buildSignature = vi.spyOn(persistenceSignature, 'buildAutosaveSignature');
+      try {
+        await act(async () => {
+          const save = result.current.patchCurrentProject({ activeSectionId: 'lesson-1' });
+          expect(buildSignature).not.toHaveBeenCalled();
+          await save;
+        });
+      } finally {
+        buildSignature.mockRestore();
+      }
       expect(repositoryMocks.patchProject).toHaveBeenCalledWith(
         'project-1',
         expect.objectContaining({ activeSectionId: 'lesson-1' }),
@@ -3858,6 +3905,7 @@ describe('useProjectLibrary', () => {
       const session = renderHook(() => {
         const { domain, library, reader } = useAnnotationSaveSession();
         const controller = useWorkspaceController({
+          controllerState: useWorkspaceControllerState(),
           domain,
           openRouter: provider,
           projectLibrary: library,
@@ -4009,6 +4057,7 @@ describe('useProjectLibrary', () => {
     const session = renderHook(() => {
       const { domain, library } = useAnnotationSaveSession();
       const controller = useWorkspaceController({
+        controllerState: useWorkspaceControllerState(),
         domain,
         openRouter: provider,
         projectLibrary: library,
@@ -4112,6 +4161,7 @@ describe('useProjectLibrary', () => {
     const session = renderHook(() => {
       const { domain, library } = useAnnotationSaveSession();
       const controller = useWorkspaceController({
+        controllerState: useWorkspaceControllerState(),
         domain,
         openRouter: provider,
         projectLibrary: library,

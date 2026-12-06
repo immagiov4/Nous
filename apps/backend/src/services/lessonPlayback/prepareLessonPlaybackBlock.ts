@@ -7,13 +7,14 @@ import {
   getPlaybackPassageContext,
   type LessonPlaybackBlock,
   motionTargets,
+  type PlaybackAudio,
   type PlaybackContentBlock,
   type PlaybackMotionEvent,
   resolvePlaybackNarration,
 } from '@shared/playback/lessonPlayback';
 import {
   LessonSceneSchema,
-  PlaybackAudioSchema,
+  PlaybackAudioOnsetsSchema,
   PlaybackPreparedSchema,
 } from '@shared/playback/lessonPlaybackSchema';
 import {
@@ -30,7 +31,7 @@ import {
   type PlaybackVisualSection,
   playbackVisualSections,
 } from '@shared/playback/playbackVisualSections';
-import type { ProjectLessonVisual } from '@shared/project/projectAsset';
+import type { ProjectAssetRef, ProjectLessonVisual } from '@shared/project/projectAsset';
 import { type FormulaSpotlightData, formulaSpotlightCovers } from '@shared/text/formulaSpotlight';
 import * as z from 'zod';
 import type { GlobalModelConfig } from '../../config/modelConfig.js';
@@ -71,10 +72,19 @@ interface PrepareLessonPlaybackBlockInput {
   readonly supportsBankGraphForms?: boolean;
   readonly studioLanguage?: string;
   readonly stageStudioImage?: GenerateLessonSceneInput['stageStudioImage'];
+  readonly supportsStaticImageAnnotations?: boolean;
+  readonly stageAudio?: (
+    audio: Pick<PreparedPlaybackAudio, 'bytes' | 'mediaType'>
+  ) => Promise<ProjectAssetRef>;
   readonly useOrderedSceneSelection?: boolean;
   readonly useClosedLoopSelection?: boolean;
   readonly stackStageLimit?: number;
   readonly requireWhiteboardValue?: boolean;
+  readonly simpleDiagramsOnly?: boolean;
+  readonly bankFallbackForPassage?: (speech: string) => 'none' | 'simple_diagram' | undefined;
+  readonly resolveBankScene?: (narration: string) => Promise<LessonScene | undefined>;
+  readonly isBankUnavailable?: () => boolean;
+  readonly onBankUnavailable?: () => void;
   readonly allowedSceneTypes?: readonly LessonSceneType[];
   readonly providerEffect?: WorkflowProviderEffectExecutor;
   readonly ttsModel?: string;
@@ -93,8 +103,14 @@ interface PrepareLessonPlaybackBlockInput {
 
 export interface PreparedLessonPlaybackBlock {
   readonly prepared: NonNullable<LessonPlaybackBlock['prepared']>;
-  readonly audio: PreparedPlaybackAudio;
+  readonly audio: PreparedPlaybackAudio | PlaybackAudio;
 }
+
+// A generated annotation already has its own cues and project asset in the saved lesson.
+const isAttachedImageAnnotation = (scene: LessonScene): boolean =>
+  scene.type === 'geometry' &&
+  scene.geometryStudio?.id === 'image-annotate' &&
+  scene.geometryStudio.spec.image.kind === 'generated';
 
 const existingScenes = ({
   block,
@@ -204,11 +220,15 @@ const hasNonSceneSourceVisual = ({ block, lesson }: PlaybackVisualSource) =>
     return render && render.kind !== 'scene';
   });
 
-export const usesAttachedNonScenePlaybackVisual = (input: PlaybackVisualSource) =>
-  hasNonSceneSourceVisual(input) &&
-  existingScenes(input).length === 0 &&
-  !getPlaybackFormulaMarkdown(input.block, input.lesson.sources) &&
-  playbackVisualSections(input.block, input.lesson.sources ?? []).length === 0;
+export const usesAttachedPlaybackVisual = (input: PlaybackVisualSource): boolean => {
+  const scenes = existingScenes(input);
+  return (
+    (scenes.some(isAttachedImageAnnotation) ||
+      (scenes.length === 0 && hasNonSceneSourceVisual(input))) &&
+    !getPlaybackFormulaMarkdown(input.block, input.lesson.sources) &&
+    playbackVisualSections(input.block, input.lesson.sources ?? []).length === 0
+  );
+};
 
 const playbackStudioContext = (input: PrepareLessonPlaybackBlockInput, speech: string) =>
   input.studioLanguage
@@ -216,6 +236,7 @@ const playbackStudioContext = (input: PrepareLessonPlaybackBlockInput, speech: s
         studioNarration: speech,
         studioLanguage: input.studioLanguage,
         stageStudioImage: input.stageStudioImage,
+        supportsStaticImageAnnotations: input.supportsStaticImageAnnotations,
         // Playback already has its narration and may already have a recording of it.
         studioBeatPolicy: 'authored' as const,
       }
@@ -234,6 +255,7 @@ const generateNarratedScene = async (
   const allowedSceneTypes = compatibleSceneTypes(input);
   const supportsTextOnly = input.supportsTextOnlyVisuals !== false;
   const sourceFormulas = getPlaybackFormulaSources(block, input.lesson.sources);
+  const simpleFallback = input.bankFallbackForPassage?.(block.speech) === 'simple_diagram';
   const authoredFormulaFallback = !supportsTextOnly && sourceFormulas.length > 0;
   let allowTextFallback = supportsTextOnly || authoredFormulaFallback;
   const textFallback = supportsTextOnly ? { textOnly: true as const } : {};
@@ -253,6 +275,8 @@ const generateNarratedScene = async (
       useClosedLoopSelection: input.useClosedLoopSelection,
       stackStageLimit: input.stackStageLimit,
       requireWhiteboardValue: input.requireWhiteboardValue,
+      simpleDiagramsOnly: input.simpleDiagramsOnly || simpleFallback,
+      skipCommons: simpleFallback,
       config: resolveLessonVisualModelConfig(config),
       ...(config.liveModelTargets || config.modelProfile ? { models: config } : {}),
       lessonMarkdown,
@@ -289,16 +313,43 @@ const generateNarratedScene = async (
   return {};
 };
 
+function keepsTextOnly(
+  input: PrepareLessonPlaybackBlockInput,
+  speech: string,
+  range: { start: number; end: number }
+) {
+  const bankFallback = input.bankFallbackForPassage?.(speech);
+  return (
+    bankFallback === 'none' ||
+    (input.resolveBankScene &&
+      !bankFallback &&
+      input.block.prepared?.textOnlyRanges?.some(
+        saved => saved.start === range.start && saved.end === range.end
+      ))
+  );
+}
+
 const prepareScene = async (
   input: PrepareLessonPlaybackBlockInput,
   onValidatedScene?: (scene: LessonScene) => void
-): Promise<{ scene?: LessonScene; textOnly?: true }> => {
+): Promise<{ scene?: LessonScene; textOnly?: true; bankUnavailable?: true }> => {
   const { block } = input;
+  const bankScene = input.bankFallbackForPassage?.(block.speech)
+    ? undefined
+    : await input.resolveBankScene?.(block.speech);
+  if (bankScene) return { scene: bankScene };
+  const withBankUnavailable = <T extends { scene?: LessonScene; textOnly?: true }>(result: T) =>
+    input.isBankUnavailable?.() ? { ...result, bankUnavailable: true as const } : result;
+  if (keepsTextOnly(input, block.speech, { start: 0, end: block.speech.length }))
+    return withBankUnavailable({ textOnly: true });
   const formulas = getPlaybackFormulaMarkdown(block, input.lesson.sources);
   const scenes = existingScenes(input);
   if (!formulas && (scenes.length || hasNonSceneSourceVisual(input))) {
     // Motion events carry no scene id, so a block with several scenes shows them without motion.
-    return scenes.length === 1 ? { scene: scenes[0] } : {};
+    const [scene] = scenes;
+    return withBankUnavailable(
+      scene && scenes.length === 1 && !isAttachedImageAnnotation(scene) ? { scene } : {}
+    );
   }
   const lessonMarkdown = playbackSceneMarkdown(input, formulas);
   // A prepared block must cover its complete speech, not silently inherit the lesson excerpt cut.
@@ -308,7 +359,7 @@ const prepareScene = async (
   if (targetLength > MAX_VISUAL_LESSON_CHARS) {
     throw new Error('Playback block speech exceeds the scene generation text limit.');
   }
-  return generateNarratedScene(input, lessonMarkdown, onValidatedScene);
+  return withBankUnavailable(await generateNarratedScene(input, lessonMarkdown, onValidatedScene));
 };
 
 /** Prepares one block's visual cues and audio; the caller owns its eventual asset reference. */
@@ -449,7 +500,7 @@ const prepareVisuals = async (
       void prepareMotion(scene).catch(() => {});
     };
     try {
-      const { scene, textOnly } = input.providerEffect
+      const { scene, textOnly, bankUnavailable } = input.providerEffect
         ? await input.providerEffect.run({
             key: 'scene',
             outputSchema: z.object({
@@ -457,10 +508,12 @@ const prepareVisuals = async (
               ...(input.supportsTextOnlyVisuals === false
                 ? {}
                 : { textOnly: z.literal(true).optional() }),
+              bankUnavailable: z.literal(true).optional(),
             }),
             operation: () => prepareScene(input, onValidatedScene),
           })
         : await prepareScene(input, onValidatedScene);
+      if (bankUnavailable) input.onBankUnavailable?.();
       const savedMotion = input.providerEffect
         ? await input.providerEffect.run({
             key: 'motion',
@@ -511,9 +564,27 @@ const sectionSceneRequest = (
   return { speech, listType, types, listRule } as const;
 };
 
-const generateSectionScene = async (
+const prepareSectionVisual = async (
   input: PrepareLessonPlaybackBlockInput,
   section: PlaybackVisualSection
+): Promise<{ scene?: LessonScene; bankUnavailable?: true }> => {
+  if (section.items) return generateSectionScene(input, section);
+  const speech = input.block.speech.slice(section.range.start, section.range.end);
+  const fallback = input.bankFallbackForPassage?.(speech);
+  const scene = fallback ? undefined : await input.resolveBankScene?.(speech);
+  if (scene) return { scene };
+  const withBankUnavailable = (result: { scene?: LessonScene }) =>
+    input.isBankUnavailable?.() ? { ...result, bankUnavailable: true as const } : result;
+  if (keepsTextOnly(input, speech, section.range)) return withBankUnavailable({});
+  return withBankUnavailable(
+    await generateSectionScene(input, section, fallback === 'simple_diagram')
+  );
+};
+
+const generateSectionScene = async (
+  input: PrepareLessonPlaybackBlockInput,
+  section: PlaybackVisualSection,
+  simpleFallback = false
 ): Promise<{ scene?: LessonScene }> => {
   const { speech, listType, types, listRule } = sectionSceneRequest(input, section);
   let feedback = listRule;
@@ -535,6 +606,8 @@ const generateSectionScene = async (
       useClosedLoopSelection: input.useClosedLoopSelection,
       stackStageLimit: input.stackStageLimit,
       requireWhiteboardValue: input.requireWhiteboardValue,
+      simpleDiagramsOnly: input.simpleDiagramsOnly || simpleFallback,
+      skipCommons: simpleFallback,
       lessonMarkdown: speech,
       narration: speech,
       ...playbackStudioContext(input, speech),
@@ -566,6 +639,25 @@ const generateSectionScene = async (
   );
 };
 
+const runSectionVisual = async (
+  input: PrepareLessonPlaybackBlockInput,
+  section: PlaybackVisualSection,
+  index: number
+) => {
+  const result = input.providerEffect
+    ? await input.providerEffect.run({
+        key: `visual-section:${index}`,
+        outputSchema: z.object({
+          scene: LessonSceneSchema.optional(),
+          bankUnavailable: z.literal(true).optional(),
+        }),
+        operation: () => prepareSectionVisual(input, section),
+      })
+    : await prepareSectionVisual(input, section);
+  if (result.bankUnavailable) input.onBankUnavailable?.();
+  return result;
+};
+
 /** Prepare and cache structural visuals separately from paid narration. */
 export const prepareLessonPlaybackVisuals = async (
   input: PrepareLessonPlaybackBlockInput,
@@ -583,13 +675,7 @@ export const prepareLessonPlaybackVisuals = async (
   const textOnlyRanges = [];
   for (const [index, section] of sections.entries()) {
     input.signal.throwIfAborted();
-    const result = input.providerEffect
-      ? await input.providerEffect.run({
-          key: `visual-section:${index}`,
-          outputSchema: z.object({ scene: LessonSceneSchema.optional() }),
-          operation: () => generateSectionScene(input, section),
-        })
-      : await generateSectionScene(input, section);
+    const result = await runSectionVisual(input, section, index);
     if (!result.scene) {
       if (section.items || input.supportsTextOnlyVisuals === false)
         throw new Error('A required visual section has no scene.');
@@ -615,9 +701,17 @@ export const prepareLessonPlaybackVisuals = async (
   };
 };
 
+const storedAudioEffectSchema = z.union([
+  PlaybackAudioOnsetsSchema,
+  PlaybackAudioOnsetsSchema.omit({ asset: true }).extend({
+    data: z.string(),
+    mediaType: z.literal('audio/mpeg'),
+  }),
+]);
+
 const prepareAudio = async (
   input: PrepareLessonPlaybackBlockInput
-): Promise<PreparedPlaybackAudio> => {
+): Promise<PreparedLessonPlaybackBlock['audio']> => {
   const { block, voice, signal } = input;
   const generateAudio = () =>
     preparePlaybackAudio({
@@ -627,21 +721,24 @@ const prepareAudio = async (
       diagnostics: input.diagnostics,
       ...(input.ttsModel ? { model: input.ttsModel } : {}),
     });
-  let audio: PreparedPlaybackAudio;
+  let audio: PreparedLessonPlaybackBlock['audio'];
   if (input.providerEffect) {
     const stored = await input.providerEffect.run({
       key: 'audio',
-      outputSchema: PlaybackAudioSchema.omit({ asset: true }).extend({
-        data: z.string(),
-        mediaType: z.literal('audio/mpeg'),
-      }),
+      outputSchema: storedAudioEffectSchema,
       operation: async () => {
-        const { bytes, ...metadata } = await generateAudio();
-        return { ...metadata, data: Buffer.from(bytes).toString('base64') };
+        const { bytes, mediaType, ...metadata } = await generateAudio();
+        return input.stageAudio
+          ? { ...metadata, asset: await input.stageAudio({ bytes, mediaType }) }
+          : { ...metadata, mediaType, data: Buffer.from(bytes).toString('base64') };
       },
     });
-    const { data, ...metadata } = stored;
-    audio = { ...metadata, bytes: Buffer.from(data, 'base64') };
+    if ('data' in stored) {
+      const { data, ...metadata } = stored;
+      audio = { ...metadata, bytes: Buffer.from(data, 'base64') };
+    } else {
+      audio = stored;
+    }
   } else {
     audio = await generateAudio();
   }

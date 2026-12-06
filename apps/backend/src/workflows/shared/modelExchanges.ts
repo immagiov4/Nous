@@ -23,8 +23,10 @@ export const runWithWorkflowAiCallAttribution = <Result>(
 export const currentWorkflowAiCallAttribution = (): WorkflowAiCallAttribution | undefined =>
   callAttribution.getStore();
 
+export const MODEL_EXCHANGE_PROVIDERS = ['codex', 'openai', 'openrouter'] as const;
+
 export interface ModelExchange {
-  provider: 'codex' | 'openrouter';
+  provider: (typeof MODEL_EXCHANGE_PROVIDERS)[number];
   model: string;
   slot?: string;
   role?: string;

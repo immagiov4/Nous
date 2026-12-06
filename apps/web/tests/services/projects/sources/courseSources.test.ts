@@ -252,4 +252,18 @@ test('preserves CRLF Markdown headings and their original source offsets', () =>
   assert.equal(outlines[0]?.startOffset, text.indexOf('# First'));
   assert.equal(outlines[0]?.children[0]?.title, 'Second');
   assert.equal(outlines[0]?.children[0]?.startOffset, text.indexOf('## Second'));
+  assert.equal(outlines[0]?.endOffset, text.length);
+  assert.equal(outlines[0]?.children[0]?.endOffset, text.length);
+});
+
+test('closes nested headings at the next sibling or ancestor, with Setext and fenced text', () => {
+  const text = '# Chapter\n## Topic\n### Detail\n```md\n# Ignored\n```\nTopic\n-----\n# Next';
+  const [chapter, next] = parseMarkdownOutline(text, 'source');
+  const [topic, secondTopic] = chapter.children;
+  assert.equal(chapter.endOffset, text.indexOf('# Next'));
+  assert.equal(topic.endOffset, text.lastIndexOf('Topic'));
+  assert.equal(topic.children[0]?.endOffset, secondTopic.startOffset);
+  assert.equal(secondTopic.endOffset, next.startOffset);
+  assert.equal(secondTopic.id, 'source:outline:topic-2');
+  assert.equal(next.endOffset, text.length);
 });

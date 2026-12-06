@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import type { LessonQuizState } from '@shared/lesson/lessonQuizState';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { resolvePdfMappingWarning } from '../../app/pdfMappingWarning.ts';
 import { useInitialSectionAutoOpen } from '../../app/useInitialSectionAutoOpen.ts';
 import { useReaderShellProps } from '../../app/useReaderShellProps.ts';
@@ -9,7 +10,11 @@ import type { useWorkspaceController } from '../../hooks/workspace/useWorkspaceC
 import type { useWorkspaceFileActions } from '../../hooks/workspace/useWorkspaceFileActions.ts';
 import type { useWorkspaceNavigation } from '../../hooks/workspace/useWorkspaceNavigation.ts';
 import { useWorkspaceReaderActions } from '../../hooks/workspace/useWorkspaceReaderActions.ts';
-import type { useWorkspaceReaderState } from '../../hooks/workspace/useWorkspaceReaderState.ts';
+import {
+  type ReaderSessionPreferences,
+  useWorkspaceReaderState,
+} from '../../hooks/workspace/useWorkspaceReaderState.ts';
+import type { useWorkspaceTheme } from '../../hooks/workspace/useWorkspaceTheme.ts';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import type { AppState } from '../../types.ts';
 import { flattenLessons } from '../../utils/learning/pathNodes.ts';
@@ -22,15 +27,26 @@ import CourseGenerationNotesDialog from './CourseGenerationNotesDialog.tsx';
 import WorkspaceReaderShell from './WorkspaceReaderShell.tsx';
 
 type WorkspaceController = ReturnType<typeof useWorkspaceController>;
-type WorkspaceReaderState = ReturnType<typeof useWorkspaceReaderState>;
 type WorkspaceFileActions = ReturnType<typeof useWorkspaceFileActions>;
 type WorkspaceNavigation = ReturnType<typeof useWorkspaceNavigation>;
 type ProjectLibrary = ReturnType<typeof useProjectLibrary>;
 
+export interface ReaderCommands {
+  readonly closeContextAnswer: () => void;
+  readonly setIsFocusMode: (isFocused: boolean) => void;
+  readonly setIsMobileSidebarOpen: (isOpen: boolean) => void;
+  readonly stopAudio: (reset?: boolean) => void;
+}
+
 interface ReadingScreenContainerProps {
   readonly controller: WorkspaceController;
   readonly projectLibrary: ProjectLibrary;
-  readonly readerState: WorkspaceReaderState;
+  readonly theme: ReturnType<typeof useWorkspaceTheme>;
+  readonly onContextAnswerChange: (hasContextAnswer: boolean) => void;
+  readonly onQuizStateChange: (sectionId: string, state: LessonQuizState) => void;
+  readonly registerReaderCommands: (commands: ReaderCommands) => () => void;
+  readonly initialSessionPreferences: ReaderSessionPreferences | null;
+  readonly onSessionPreferencesChange: (preferences: ReaderSessionPreferences) => void;
   readonly fileActions: WorkspaceFileActions;
   readonly navigation: WorkspaceNavigation;
   readonly notify: (message: string, kind?: 'error' | 'success') => void;
@@ -174,7 +190,12 @@ export const revealLibraryAnnotation = (annotationId: string): boolean => {
 export const ReadingScreenContainer = ({
   controller,
   projectLibrary,
-  readerState,
+  theme,
+  onContextAnswerChange,
+  onQuizStateChange,
+  registerReaderCommands,
+  initialSessionPreferences,
+  onSessionPreferencesChange,
   fileActions,
   navigation,
   notify,
@@ -218,16 +239,47 @@ export const ReadingScreenContainer = ({
     source,
     updateSection,
   } = controller;
+  const readerState = useWorkspaceReaderState({
+    projectId: currentProjectId,
+    activeSection,
+    activeSectionId,
+    documentAssets: controller.documentAssets,
+    learningPlan,
+    quiz: controller.quiz,
+    onQuizStateChange,
+    sectionContent,
+    initialSessionPreferences,
+    onSessionPreferencesChange,
+    syllabus: controller.syllabus,
+    theme,
+  });
   const {
     cancelContextAnswerLessonRetention,
     closeContextAnswer,
     closeContextMenu,
+    contextAnswer,
     contextMenu,
     contextMenuScrollTopRef,
     openContextAnswer,
     retainContextAnswerForLesson,
   } = readerState.readerContext;
-  const { isMobileViewport, setIsMobileSidebarOpen } = readerState.readerChrome;
+  const { isMobileViewport, setIsFocusMode, setIsMobileSidebarOpen } = readerState.readerChrome;
+  const { stopAudio } = readerState.ttsPlayer;
+  useLayoutEffect(
+    () =>
+      registerReaderCommands({
+        closeContextAnswer,
+        setIsFocusMode,
+        setIsMobileSidebarOpen,
+        stopAudio,
+      }),
+    [closeContextAnswer, registerReaderCommands, setIsFocusMode, setIsMobileSidebarOpen, stopAudio]
+  );
+  const hasContextAnswer = Boolean(contextAnswer);
+  useEffect(() => {
+    onContextAnswerChange(hasContextAnswer);
+  }, [hasContextAnswer, onContextAnswerChange]);
+  useEffect(() => () => onContextAnswerChange(false), [onContextAnswerChange]);
 
   const revealPendingAnnotation = useCallback((requestId: number) => {
     if (libraryReferenceRequestIdRef.current !== requestId) return;

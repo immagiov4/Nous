@@ -8,7 +8,7 @@ import type { useProjectLibrary } from '../../hooks/library/useProjectLibrary.ts
 import type { useWorkspaceController } from '../../hooks/workspace/useWorkspaceController.ts';
 import type { useWorkspaceFileActions } from '../../hooks/workspace/useWorkspaceFileActions.ts';
 import type { useWorkspaceNavigation } from '../../hooks/workspace/useWorkspaceNavigation.ts';
-import type { useWorkspaceReaderState } from '../../hooks/workspace/useWorkspaceReaderState.ts';
+import type { useWorkspaceTheme } from '../../hooks/workspace/useWorkspaceTheme.ts';
 import { DIAGNOSTIC_COMPLETION_ERROR, translateUiMessage as t } from '../../i18n/uiMessages.ts';
 import { pushNousDebugTrace } from '../../services/core/debugTrace.ts';
 import { getErrorMessage } from '../../services/core/errorMessage.ts';
@@ -23,7 +23,6 @@ import { CourseControls, describeCourseControls } from './CourseControls.tsx';
 import { CourseLanguageProficiency } from './CourseLanguageProficiency.tsx';
 
 type WorkspaceController = ReturnType<typeof useWorkspaceController>;
-type WorkspaceReaderState = ReturnType<typeof useWorkspaceReaderState>;
 type WorkspaceProjectLibrary = ReturnType<typeof useProjectLibrary>;
 type WorkspaceLibraryAssistantChat = ReturnType<typeof useLibraryAssistantChat>;
 type WorkspaceFileActions = ReturnType<typeof useWorkspaceFileActions>;
@@ -31,7 +30,7 @@ type WorkspaceNavigation = ReturnType<typeof useWorkspaceNavigation>;
 
 interface LibraryScreenContainerProps {
   readonly controller: WorkspaceController;
-  readonly readerState: WorkspaceReaderState;
+  readonly theme: ReturnType<typeof useWorkspaceTheme>;
   readonly projectLibrary: WorkspaceProjectLibrary;
   readonly libraryAssistantChat: WorkspaceLibraryAssistantChat;
   readonly fileActions: WorkspaceFileActions;
@@ -77,7 +76,7 @@ export const renameProjectAndSyncLoadedPlan = async ({
 
 export const LibraryScreenContainer = ({
   controller,
-  readerState,
+  theme,
   projectLibrary,
   libraryAssistantChat,
   fileActions,
@@ -422,7 +421,7 @@ export const LibraryScreenContainer = ({
               ? [...assessmentMessages, { role: 'user', text: confirmedPreferences.text }]
               : assessmentMessages,
           homeChatMode: visibleHomeChatMode,
-          isDarkMode: readerState.readerChrome.isDarkMode,
+          isDarkMode: theme.isDarkMode,
           isLibraryLoading,
           isLibraryModeLoading: libraryAssistantChat.isLoading,
           isNewCourseLoading,
@@ -470,7 +469,7 @@ export const LibraryScreenContainer = ({
           onToggleLibraryContextRef: libraryAssistantChat.toggleAttachedContextRef,
           onUploadSourceClick: fileActions.handleUploadSourceClick,
         }}
-        isDarkMode={readerState.readerChrome.isDarkMode}
+        isDarkMode={theme.isDarkMode}
         isExportingProject={fileActions.isExportingProject}
         isImportingProject={fileActions.isImportingProject}
         isLibraryLoading={isLibraryLoading}
@@ -478,6 +477,7 @@ export const LibraryScreenContainer = ({
         libraryTree={projectLibrary.libraryTree}
         loadProjectCover={projectLibrary.loadStoredProjectCover}
         loadProjectSource={projectLibrary.loadStoredProjectSource}
+        loadProjectSourceById={projectLibrary.loadStoredProjectSourceById}
         loadProjectsById={projectLibrary.loadProjectsById}
         onCreateFolder={projectLibrary.createFolder}
         onConfirmDeleteFolder={folderName =>
@@ -505,9 +505,7 @@ export const LibraryScreenContainer = ({
         onRenameProject={handleRenameProject}
         onNotifyError={notify}
         onSetProjectFavorite={projectLibrary.setProjectFavorite}
-        onToggleDarkMode={() =>
-          readerState.readerChrome.setIsDarkMode(!readerState.readerChrome.isDarkMode)
-        }
+        onToggleDarkMode={() => theme.setIsDarkMode(!theme.isDarkMode)}
         projects={savedProjects}
         saveProjectCover={projectLibrary.saveStoredProjectCover}
       />

@@ -153,6 +153,7 @@ export interface CodexTurnInput {
     execution: CodexToolExecution
   ) => void;
   outputSchema?: JsonObject;
+  readOutputDrain?: () => Promise<void> | undefined;
   reasoningEffort: ReasoningEffort;
   serviceTier?: 'fast';
   signal?: AbortSignal;
@@ -219,6 +220,11 @@ export class CodexJsonRpcClient {
   readonly #notificationListeners = new Set<(method: string, params: unknown) => void>();
   readonly #failureListeners = new Set<(error: unknown) => void>();
   readonly #pendingRequests = new Map<string, PendingRequest>();
+  readonly #pendingLines: string[] = [];
+  #nextPendingLine = 0;
+  #outputPaused = false;
+  #outputDrain?: Promise<void>;
+  #readOutputDrain?: () => Promise<void> | undefined;
   #closed = false;
   #closedReason: unknown;
   #nextRequestId = 1;
@@ -269,7 +275,12 @@ export class CodexJsonRpcClient {
     private readonly requestTimeoutMs = CODEX_REQUEST_TIMEOUT_MS
   ) {
     this.#lineReader = createInterface({ input: process.stdout });
-    this.#lineReader.on('line', line => this.#handleLine(line));
+    this.#lineReader.on('line', line => {
+      if (this.#closed) return;
+      // readline can emit the remaining lines of a chunk after pause().
+      if (this.#outputPaused) this.#pendingLines.push(line);
+      else this.#dispatchLine(line);
+    });
     process.stderr.on('data', this.#onStderr);
     process.once('error', error =>
       this.close(error instanceof Error ? error : new Error(String(error)))
@@ -336,6 +347,11 @@ export class CodexJsonRpcClient {
     return () => this.#notificationListeners.delete(listener);
   }
 
+  /** Pause the dedicated process once the HTTP writer has queued its current output. */
+  pauseOutputWhen(readDrain: () => Promise<void> | undefined): void {
+    this.#readOutputDrain = readDrain;
+  }
+
   onFailure(listener: (error: unknown) => void): () => void {
     this.#failureListeners.add(listener);
     return () => this.#failureListeners.delete(listener);
@@ -354,6 +370,8 @@ export class CodexJsonRpcClient {
     this.#closed = true;
     this.#closedReason = reason;
     this.#stderrPrefix = '';
+    this.#pendingLines.length = 0;
+    this.#outputDrain = undefined;
     this.process.stderr.off('data', this.#onStderr);
     this.#lineReader.close();
     this.process.stdin.end();
@@ -366,6 +384,35 @@ export class CodexJsonRpcClient {
       throw new CodexAppServerError('Codex app-server connection is closed.', 'process');
     }
     this.process.stdin.write(`${JSON.stringify(message)}\n`);
+  }
+
+  #dispatchLine(line: string): void {
+    this.#handleLine(line);
+    const drain = this.#readOutputDrain?.();
+    if (!drain || drain === this.#outputDrain || this.#closed) return;
+    this.#outputDrain = drain;
+    this.#outputPaused = true;
+    this.#lineReader.pause();
+    const resume = () => this.#resumeOutput();
+    // Aborting a write also releases the pipe so the interrupt can reach its terminal state.
+    void drain.then(resume, resume);
+  }
+
+  #resumeOutput(): void {
+    if (this.#closed) return;
+    this.#outputPaused = false;
+    while (
+      !this.#closed &&
+      !this.#outputPaused &&
+      this.#nextPendingLine < this.#pendingLines.length
+    ) {
+      this.#dispatchLine(this.#pendingLines[this.#nextPendingLine++]);
+    }
+    if (this.#nextPendingLine >= this.#pendingLines.length) {
+      this.#pendingLines.length = 0;
+      this.#nextPendingLine = 0;
+    }
+    if (!this.#closed && !this.#outputPaused) this.#lineReader.resume();
   }
 
   #handleLine(line: string): void {
@@ -1284,6 +1331,7 @@ const startCodexAppServerTurn = async (turn: CodexTurnInput): Promise<CodexTurnE
   } catch (error) {
     return failedCodexTurnStartup(turn, error);
   }
+  if (turn.readOutputDrain) client.pauseOutputWhen(turn.readOutputDrain);
   const execution = await startCodexAppServerTurnWithClient(turn, client);
   void execution.settled.then(() => client.close());
   return execution;

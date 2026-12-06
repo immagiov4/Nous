@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest';
 
 type Processor = {
   wasmModule: { _process: (...args: number[]) => void };
-  port: { onmessage: (event: { data: unknown[] }) => void };
+  port: { onmessage: (event: { data: unknown[] }) => void; postMessage: (data: unknown[]) => void };
   process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean;
 };
 
@@ -81,6 +81,11 @@ test('the installed worklet source produces identical samples for one buffer and
   }
   expect(energy).toBeGreaterThan(0);
   expect(maxDifference).toBe(0);
+  const replies = vi.spyOn(split.port, 'postMessage');
+  message(split, 7, 'dropBuffers', 2 - 1 / sampleRate);
+  expect(JSON.stringify(replies.mock.lastCall?.[0])).toBe('[7,{"start":1,"end":3}]');
+  message(split, 8, 'dropBuffers', 2);
+  expect(JSON.stringify(replies.mock.lastCall?.[0])).toBe('[8,{"start":2,"end":3}]');
   const processing = vi.spyOn(split.wasmModule, '_process');
   message(split, 5, 'stop');
   const silent = new Float32Array(quantum);
@@ -89,7 +94,7 @@ test('the installed worklet source produces identical samples for one buffer and
   expect(processing).not.toHaveBeenCalled();
   message(split, 6, 'schedule', {
     active: true,
-    input: 0,
+    input: 2,
     output: environment.currentTime,
     outputTime: environment.currentTime,
     rate: 1.5,

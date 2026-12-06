@@ -360,7 +360,10 @@ describe('indexSourceArchive', () => {
     });
   });
 
-  test('aborts archive preparation after the archive-wide deadline', async () => {
+  test.each([
+    'buffer',
+    'disk',
+  ])('aborts %s archive preparation after the archive-wide deadline', async input => {
     let currentTime = 1_000;
     vi.spyOn(Date, 'now').mockImplementation(() => currentTime);
     const archive = await createArchive([
@@ -373,9 +376,11 @@ describe('indexSourceArchive', () => {
       return { pages: [{ text: usableText }], text: usableText };
     });
 
-    await expect(indexSourceArchive(archive, GENEROUS_LIMITS)).rejects.toThrow(
-      'Invalid source archive: preparation deadline exceeded.'
-    );
+    const result =
+      input === 'buffer'
+        ? indexSourceArchive(archive, GENEROUS_LIMITS)
+        : readArchiveFromDisk(archive, GENEROUS_LIMITS);
+    await expect(result).rejects.toThrow('Invalid source archive: preparation deadline exceeded.');
 
     expect(pdfTextExtractorMocks.extractPdfText).toHaveBeenCalledTimes(1);
   });
@@ -604,47 +609,29 @@ describe('indexSourceArchive', () => {
     ).rejects.toThrow(/expanded size limit/i);
   });
 
-  test('uses JSZip size metadata to reject oversized archives before decompressing entries', async () => {
-    const archive = await createArchive([
+  test('rejects excessive declared expansion before opening any entry stream', async () => {
+    const bytes = await createArchive([
       { content: '1234', path: 'one.txt', type: 'file' },
       { content: '56789', path: 'two.txt', type: 'file' },
     ]);
-    const loaded = await JSZip.loadAsync(archive, { createFolders: false });
-    const asyncSpies = Object.values(loaded.files).map(entry => vi.spyOn(entry, 'async'));
-    vi.spyOn(JSZip, 'loadAsync').mockResolvedValueOnce(loaded);
-
-    await expect(
-      indexSourceArchive(archive, {
-        maxEntries: 2,
-        maxEntryBytes: 5,
-        maxExpandedBytes: 8,
-      })
-    ).rejects.toThrow(/expanded size limit/i);
-    for (const asyncSpy of asyncSpies) {
-      expect(asyncSpy).not.toHaveBeenCalled();
-    }
+    const reads = vi.spyOn(ZipFile.prototype, 'openReadStream');
+    const limits = { maxEntries: 2, maxEntryBytes: 5, maxExpandedBytes: 8 };
+    const message = 'Invalid source archive: expanded size limit exceeded.';
+    await expect(indexSourceArchive(bytes, limits)).rejects.toThrow(message);
+    await expect(readArchiveFromDisk(bytes, limits)).rejects.toThrow(message);
+    expect(reads).not.toHaveBeenCalled();
   });
 
-  test('fails closed before decompression when JSZip omits uncompressed-size metadata', async () => {
-    const archive = await createArchive([{ content: 'source', path: 'source.txt', type: 'file' }]);
-    const loaded = await JSZip.loadAsync(archive, { createFolders: false });
-    const entry = loaded.file('source.txt');
-    expect(entry).not.toBeNull();
-    if (!entry) {
-      throw new Error('Expected source.txt in the test archive.');
-    }
-
-    const internalEntry = entry as typeof entry & {
-      _data?: { uncompressedSize?: number };
-    };
-    const asyncSpy = vi.spyOn(entry, 'async');
-    internalEntry._data = undefined;
-    vi.spyOn(JSZip, 'loadAsync').mockResolvedValueOnce(loaded);
-
-    await expect(indexSourceArchive(archive, GENEROUS_LIMITS)).rejects.toThrow(
-      /missing uncompressed size/i
+  test('rejects a wrong declared ZIP entry size equally through both inputs', async () => {
+    const zip = Buffer.from(
+      await createArchive([{ content: 'source', path: 'source.txt', type: 'file' }])
     );
-    expect(asyncSpy).not.toHaveBeenCalled();
+    const centralHeader = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    expect(centralHeader).toBeGreaterThan(0);
+    zip.writeUInt32LE(7, centralHeader + 24);
+    const message = 'Invalid source archive: inconsistent uncompressed size for "source.txt".';
+    await expect(indexSourceArchive(zip, GENEROUS_LIMITS)).rejects.toThrow(message);
+    await expect(readArchiveFromDisk(zip, GENEROUS_LIMITS)).rejects.toThrow(message);
   });
 });
 
@@ -698,6 +685,22 @@ test('preserves text and binary entries when the archive stays on disk', async (
   });
 });
 
+test.each(['DOS', 'Unix'])('preserves a %s directory without a trailing slash', async platform => {
+  const zip = Buffer.from(await createArchive([{ path: 'chapter', content: '', type: 'file' }]));
+  const centralHeader = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  if (platform === 'Unix') {
+    zip.writeUInt8(3, centralHeader + 5);
+    zip.writeUInt32LE(0o040755 * 0x10000, centralHeader + 38);
+  } else {
+    zip.writeUInt32LE(0x10, centralHeader + 38);
+  }
+  const expected = [{ kind: 'directory', path: 'chapter', explicit: true }];
+  await expect(indexSourceArchive(zip, GENEROUS_LIMITS)).resolves.toMatchObject({
+    entries: expected,
+  });
+  await expect(readArchiveFromDisk(zip, GENEROUS_LIMITS)).resolves.toEqual(expected);
+});
+
 test('rejects traversal and duplicate names through the file-backed archive path', async () => {
   const unsafe = await createArchive([{ path: '../notes.md', content: 'private', type: 'file' }]);
   await expect(readArchiveFromDisk(unsafe, GENEROUS_LIMITS)).rejects.toThrow(
@@ -720,7 +723,7 @@ test('rejects an excessive directory before reading its entries', async () => {
   ]);
   const reads = vi.spyOn(ZipFile.prototype, 'readEntry');
   await expect(readArchiveFromDisk(bytes, { ...GENEROUS_LIMITS, maxEntries: 1 })).rejects.toThrow(
-    SourceArchivePreparationError
+    'Invalid source archive: entry limit exceeded.'
   );
   expect(reads).not.toHaveBeenCalled();
 });

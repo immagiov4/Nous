@@ -345,9 +345,7 @@ export const resolveAiProviderForSlot = (
   config: GlobalModelConfig,
   slot: ModelProviderSlot
 ): AiProvider =>
-  (slot === 'image'
-    ? config.modelProfile?.image.provider
-    : resolveProfileTextModel(config, slot)?.provider) ??
+  (slot === 'image' ? undefined : resolveProfileTextModel(config, slot)?.provider) ??
   config.aiProviderOverrides?.[slot] ??
   config.aiProvider;
 
@@ -554,15 +552,20 @@ export const migrateFlatModelConfig = (config: GlobalModelConfig): ModelProfiles
       ? { provider: 'openrouter', model: 'openai/gpt-6.1-terra', reasoningEffort: 'medium' }
       : reviewLesson;
   const rawImage = resolveImageModelConfig(config);
-  const image = {
-    provider: rawImage.provider,
-    model: sanitizeLegacyModelId(
-      rawImage.provider,
-      rawImage.model,
-      rawImage.provider === 'codex' ? DEFAULT_MODEL_CONFIG.codexArtifactModel : DEFAULT_IMAGE_MODEL,
-      'image'
-    ),
-  };
+  const image =
+    rawImage.provider === 'openai'
+      ? rawImage
+      : {
+          provider: rawImage.provider,
+          model: sanitizeLegacyModelId(
+            rawImage.provider,
+            rawImage.model,
+            rawImage.provider === 'codex'
+              ? DEFAULT_MODEL_CONFIG.codexArtifactModel
+              : DEFAULT_IMAGE_MODEL,
+            'image'
+          ),
+        };
   const studioSelection = sanitizeLegacyTextTarget(
     resolveStudioSelectionModel(config),
     resolveStudioSelectionModel(defaultConfigWithTimestamp()),
@@ -610,7 +613,11 @@ const applyModelProfile = (config: GlobalModelConfig, profile: ModelProfile): Gl
   );
   return {
     ...resolved,
-    aiProviderOverrides: { ...resolved.aiProviderOverrides, image: profile.image.provider },
+    ...(profile.image.provider === 'openai'
+      ? {}
+      : {
+          aiProviderOverrides: { ...resolved.aiProviderOverrides, image: profile.image.provider },
+        }),
     imageModel: profile.image.provider === 'openrouter' ? profile.image.model : config.imageModel,
     artifactVisualReviewEnabled: profile.visualReview.enabled,
     artifactVisualReviewMaxRounds: profile.visualReview.maxRounds,
@@ -731,7 +738,7 @@ export const getResolvedModelConfigForUser = async (
   return applyModelProfile(config, profile);
 };
 
-function readEnabledLessonStudios(): 'all' | ReadonlySet<string> {
+export function readEnabledLessonStudios(): 'all' | ReadonlySet<string> {
   const enabled = process.env.LESSON_STUDIOS_ENABLED;
   const legacy = process.env.LESSON_STUDIO_SELECTION_ENABLED;
   if (enabled === undefined && legacy !== undefined) {

@@ -550,34 +550,64 @@ router.get('/config', (req: Request, res: Response) => {
   }
 });
 
-router.get('/events', (req: Request, res: Response) => {
-  const userId = getCurrentUser(req).id;
-  res.status(200);
-  res.set({
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-    'Content-Type': 'text/event-stream',
-    'X-Accel-Buffering': 'no',
-  });
-  res.flushHeaders();
-  res.write('retry: 2000\n\n');
+export const createProjectRevisionStream = () => {
+  const subscribers = new Set<(onFinished: () => void) => void>();
+  let closing = false;
+  return {
+    handle(req: Request, res: Response): void {
+      if (res.destroyed) return;
+      if (closing) {
+        res.status(503).end();
+        return;
+      }
+      const userId = getCurrentUser(req).id;
+      res.status(200);
+      res.set({
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'Content-Type': 'text/event-stream',
+        'X-Accel-Buffering': 'no',
+      });
+      res.flushHeaders();
+      res.write('retry: 2000\n\n');
 
-  const unsubscribe = subscribeToProjectRevisions(userId, event => {
-    res.write(`data: ${JSON.stringify(event)}\n\n`);
-  });
-  const unsubscribeCatchUp = subscribeToProjectRevisionCatchUps(() => {
-    res.write(`event: ${PROJECT_REVISION_RESYNC_EVENT}\ndata: {}\n\n`);
-  });
-  const heartbeat = globalThis.setInterval(
-    () => res.write(': heartbeat\n\n'),
-    PROJECT_EVENT_HEARTBEAT_MS
-  );
-  req.on('close', () => {
-    globalThis.clearInterval(heartbeat);
-    unsubscribe();
-    unsubscribeCatchUp();
-  });
-});
+      const unsubscribe = subscribeToProjectRevisions(userId, event => {
+        res.write(`data: ${JSON.stringify(event)}\n\n`);
+      });
+      const unsubscribeCatchUp = subscribeToProjectRevisionCatchUps(() => {
+        res.write(`event: ${PROJECT_REVISION_RESYNC_EVENT}\ndata: {}\n\n`);
+      });
+      const heartbeat = globalThis.setInterval(
+        () => res.write(': heartbeat\n\n'),
+        PROJECT_EVENT_HEARTBEAT_MS
+      );
+      const cleanup = () => {
+        subscribers.delete(end);
+        res.off('close', cleanup);
+        globalThis.clearInterval(heartbeat);
+        unsubscribe();
+        unsubscribeCatchUp();
+      };
+      const end = (onFinished: () => void) => {
+        cleanup();
+        if (res.writableNeedDrain) {
+          res.destroy();
+          return;
+        }
+        res.once('finish', onFinished);
+        res.end();
+      };
+      subscribers.add(end);
+      res.once('close', cleanup);
+    },
+    close(onFinished: () => void): number {
+      closing = true;
+      const count = subscribers.size;
+      for (const end of subscribers) end(onFinished);
+      return count;
+    },
+  };
+};
 
 router.get('/projects', async (req: Request, res: Response) => {
   try {
@@ -640,8 +670,10 @@ router.get('/covers/regenerate', (req: Request, res: Response) => {
 
 router.post('/projects/by-id', async (req: Request, res: Response) => {
   try {
-    const ids = readStringArray(getBodyRecord(req.body).ids);
-    const projects = await getProjectStore().loadProjectsById(getCurrentUser(req).id, ids);
+    const body = getBodyRecord(req.body);
+    const ids = readStringArray(body.ids);
+    const view = body.view === 'sources' || body.view === 'outline' ? body.view : undefined;
+    const projects = await getProjectStore().loadProjectsById(getCurrentUser(req).id, ids, view);
     res.json({ success: true, projects });
   } catch (error) {
     sendErrorResponse(res, 500, error, 'Failed to load projects');
@@ -1009,16 +1041,13 @@ router.delete('/projects/:id', async (req: Request, res: Response) => {
   try {
     const userId = getCurrentUser(req).id;
     const projectId = getRouteParam(req.params.id);
-    const existingMeta = (await getProjectStore().listProjects(userId)).find(
-      project => project.id === projectId
-    );
     await cancelProjectSourcePreparation(userId, projectId);
-    await getProjectStore().deleteProject(userId, projectId);
-    if (existingMeta?.revision) {
+    const revision = await getProjectStore().deleteProject(userId, projectId);
+    if (typeof revision === 'number') {
       const event: ProjectRevisionEvent = {
         deleted: true,
         projectId,
-        revision: existingMeta.revision + 1,
+        revision: revision + 1,
       };
       publishProjectRevision(userId, event);
     }

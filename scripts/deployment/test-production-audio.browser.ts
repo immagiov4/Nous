@@ -64,6 +64,8 @@ async function advances(page: Page, previous = 0) {
 async function failsAndRetries(page: Page, url: string, mode: string) {
   workletFailure = mode;
   await page.goto(`${url}?failure=${mode}`);
+  // The worklet is loaded on demand, so a failed module must be tested at processed speed.
+  await page.locator('#speed').click();
   await page.locator('#play').click();
   await page.waitForFunction(() => document.querySelector('output')?.textContent === 'failed');
   assert.equal(await page.locator('#play').textContent(), 'Retry');
@@ -198,18 +200,11 @@ try {
       console.log(
         `${target}: production hook and stage mount, playback, resume, seek, voice and speed pass`
       );
-      await page.close();
-      const failurePage = await browser.newPage();
-      await serveRecordings(failurePage);
-      await failsAndRetries(failurePage, url, 'module-load');
-      console.log(`${browserType.name()}: addModule failure settles and retry advances`);
-      await failurePage.close();
-      const constructorPage = await browser.newPage();
-      await serveRecordings(constructorPage);
-      await failsAndRetries(constructorPage, url, 'processor-constructor');
-      console.log(
-        `${browserType.name()}: processor constructor failure settles and retry advances`
-      );
+      // Each navigation mounts a fresh audio context in the same browser profile.
+      await failsAndRetries(page, url, 'module-load');
+      console.log(`${target}: addModule failure settles and retry advances`);
+      await failsAndRetries(page, url, 'processor-constructor');
+      console.log(`${target}: processor constructor failure settles and retry advances`);
     } catch (error) {
       console.error(`${target}:`, error);
       console.error(

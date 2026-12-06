@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAppLocale, translateUiMessage as t } from '../i18n/uiMessages.ts';
 import {
+  MAX_STT_AUDIO_BYTES,
   requestSpeechTranscription,
   type SttAudioFormat,
 } from '../services/openrouter/speech/sttClient.ts';
@@ -89,6 +90,7 @@ export function useSpeechInput({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recordingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const transcriptionRef = useRef<AbortController | null>(null);
   const failedTranscriptionRef = useRef<FailedTranscription | null>(null);
   const isMountedRef = useRef(true);
   const onTranscriptionRef = useRef(onTranscription);
@@ -132,18 +134,42 @@ export function useSpeechInput({
 
   const transcribeRecording = useCallback(
     async ({ audio, format }: FailedTranscription) => {
+      if (audio.size > MAX_STT_AUDIO_BYTES) {
+        transitionTo('idle');
+        setSpeechInputError({
+          autoDismiss: false,
+          message: t('Trascrizione non riuscita. Riprova.'),
+        });
+        return;
+      }
       const recordingSession = session.current;
+      const transcriptionRequest = new AbortController();
+      transcriptionRef.current?.abort();
+      transcriptionRef.current = transcriptionRequest;
       transitionTo('transcribing');
       setSpeechInputError(null);
 
       try {
-        const transcription = await requestSpeechTranscription(audio, format, language);
-        if (isMountedRef.current && recordingSession === session.current) {
+        const transcription = await requestSpeechTranscription(
+          audio,
+          format,
+          language,
+          transcriptionRequest.signal
+        );
+        if (
+          isMountedRef.current &&
+          transcriptionRef.current === transcriptionRequest &&
+          recordingSession === session.current
+        ) {
           failedTranscriptionRef.current = null;
           onTranscriptionRef.current(transcription);
         }
       } catch {
-        if (isMountedRef.current && recordingSession === session.current) {
+        if (
+          isMountedRef.current &&
+          transcriptionRef.current === transcriptionRequest &&
+          recordingSession === session.current
+        ) {
           failedTranscriptionRef.current = { audio, format };
           setSpeechInputError({
             autoDismiss: false,
@@ -152,7 +178,12 @@ export function useSpeechInput({
           });
         }
       } finally {
-        if (isMountedRef.current && recordingSession === session.current) {
+        if (
+          isMountedRef.current &&
+          transcriptionRef.current === transcriptionRequest &&
+          recordingSession === session.current
+        ) {
+          transcriptionRef.current = null;
           transitionTo('idle');
         }
       }
@@ -268,6 +299,8 @@ export function useSpeechInput({
 
   const cancel = useCallback(() => {
     session.current++;
+    transcriptionRef.current?.abort();
+    transcriptionRef.current = null;
     starting.current = false;
     clearRecordingTimeout();
     const recorder = recorderRef.current;
@@ -304,6 +337,7 @@ export function useSpeechInput({
   }, [reset]);
   const retryFailedTranscription = () => {
     const failed = failedTranscriptionRef.current;
+    failedTranscriptionRef.current = null;
     if (failed) void transcribeRecording(failed);
   };
   return {
@@ -315,7 +349,10 @@ export function useSpeechInput({
     cancelPendingRecording,
     reset,
     retryFailedTranscription,
-    dismissError: () => setSpeechInputError(null),
+    dismissError: () => {
+      failedTranscriptionRef.current = null;
+      setSpeechInputError(null);
+    },
   };
 }
 

@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import { getPlaybackFormulaMarkdown } from '@shared/playback/lessonPlayback';
+import {
+  getPlaybackFormulaMarkdown,
+  resolvePlaybackNarration,
+} from '@shared/playback/lessonPlayback';
 import { type LessonScene, STATIC_LESSON_SCENE_TYPES } from '@shared/playback/lessonScene';
 import { beforeEach, expect, test, vi } from 'vitest';
 
@@ -37,7 +40,9 @@ vi.mock('../../../src/services/lessonPlayback/playbackMotion.js', () => ({
 import { modelTargetKey } from '../../../src/services/providers/modelProfileCatalog.js';
 import { ttsClient } from '../../../src/services/speech/ttsClient.js';
 import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/diagnostics/workflowSubstageDiagnostics.js';
+import { readPlaybackBankState } from '../../../src/workflows/playback/lessonPlaybackBankState.js';
 import { createProductionLessonPlaybackServices } from '../../../src/workflows/playback/lessonPlaybackProduction.js';
+import type { BankEntry } from '../../../src/workflows/visuals/courseVisualBank/contracts.js';
 import { guidedPathScene } from '../../helpers/animatedLessonScenes';
 import {
   playbackAsset,
@@ -150,12 +155,127 @@ test.each([
   }
 });
 
+const plannedBankEntry = {
+  briefId: '["lesson",0]',
+  lessonId: 'lesson',
+  route: 'generated',
+  fallbackRoute: 'none',
+  targetLanguage: 'it',
+  reason: 'Planner decision',
+  subjectEn: 'Example',
+  promptEn: 'Show the example',
+  gridLayout: '4x4',
+} as const;
+
+test.each([
+  'none',
+  'simple_diagram',
+] as const)('uses the playback planner route %s without a Luna verdict', async route => {
+  const { section, snapshot, context } = setup();
+  const block = preparedPlayback(section).blocks[0];
+  const { speech } = resolvePlaybackNarration(block);
+  const state = await readPlaybackBankState({
+    block,
+    project: { snapshot, incarnationId: context.input.incarnationId, revision: 1 },
+    input: context.input,
+    sources: [],
+    generatedVisuals: undefined,
+    sourceImage: false,
+    phase: 'visual',
+    readLessonBank: async () => ({
+      completed: true,
+      entries: [{ ...plannedBankEntry, subjectEn: speech, route, status: 'dropped' }],
+    }),
+  });
+  expect(state.bankFallbackForPassage?.(speech)).toBe(route);
+  expect(state.refreshBankVisual).toBe(true);
+});
+
+test.each([
+  '',
+  'graph',
+])('does not annotate an available bank panel with enabled studios %j', async studios => {
+  vi.stubEnv('LESSON_STUDIOS_ENABLED', studios);
+  try {
+    const { assets, snapshot, context } = setup();
+    const entry: BankEntry = {
+      ...plannedBankEntry,
+      status: 'ready',
+      approved: {
+        asset: playbackAsset,
+        width: 384,
+        height: 256,
+        provenance: { kind: 'generated', provider: 'openai', model: 'sunburst' },
+      },
+    };
+    const annotateBankPanel = vi.fn(async () => ({ aligned: true, scene: imageAnnotateGold }));
+    const services = createProductionLessonPlaybackServices(
+      assets,
+      {
+        loadProjectWithRevision: async () => ({
+          snapshot,
+          incarnationId: 'incarnation-1',
+          revision: 1,
+        }),
+      },
+      { readLessonBank: async () => ({ completed: true, entries: [entry] }), annotateBankPanel }
+    );
+    prepareVisuals.mockImplementationOnce(async input => {
+      await input.resolveBankScene?.(input.block.speech);
+      return { motion: [], textOnlyRanges: [{ start: 0, end: input.block.speech.length }] };
+    });
+    await services.preparePlayback(
+      { ...context, input: { ...context.input, visualOnly: true } },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      ['image-annotate'],
+      undefined,
+      true,
+      undefined,
+      undefined,
+      'visual',
+      true
+    );
+    expect(annotateBankPanel).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 test('reuses a block completed between the API cache read and the run starting', async () => {
   const { assets, services, context } = setup();
   const result = await services.preparePlayback(context);
   expect(result.block.audio[0]?.asset).toEqual(playbackAsset);
   expect(result.assetOwner).toBeUndefined();
   expect(prepare).not.toHaveBeenCalled();
+  expect(assets.stage).not.toHaveBeenCalled();
+});
+
+test('passes checkpointed audio to persist-block without staging it again', async () => {
+  const { assets, context, section, services } = setup();
+  const recording = {
+    ...playbackResult(section).block.audio[0],
+    voice: 'Puck',
+    asset: { ...playbackAsset, id: 'b'.repeat(64) },
+  };
+  prepare.mockResolvedValueOnce({ prepared: { motion: [] }, audio: recording });
+  const result = await services.preparePlayback({
+    ...context,
+    input: { ...context.input, voice: recording.voice },
+  });
+  expect(result).toMatchObject({
+    assetOwner: context.execution.nodeInstanceId,
+    block: { audio: [recording] },
+  });
   expect(assets.stage).not.toHaveBeenCalled();
 });
 

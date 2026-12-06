@@ -132,7 +132,7 @@ export const synthesizeSpeech = async (request: {
     const audio = await ttsClient.generateSpeech({ ...request, text: chunk, speed });
     model = audio.model;
     voice = audio.voice;
-    parts.push((await encodeSpeechAudio(audio)).bytes);
+    parts.push((await encodeSpeechAudio(audio, request.signal)).bytes);
   }
   return {
     model,

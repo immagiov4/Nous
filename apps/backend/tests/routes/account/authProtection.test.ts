@@ -52,6 +52,15 @@ describe('protected backend API routes', () => {
     }
   });
 
+  test('rejects raw STT uploads before the size-limited parser runs', async () => {
+    const response = await request(createApp())
+      .post('/api/stt?format=webm')
+      .type('application/octet-stream')
+      .send(Buffer.alloc(12 * 1024 * 1024 + 1));
+    expect(response.status).toBe(401);
+    expect(response.body).toEqual({ success: false, error: 'Accesso richiesto.' });
+  });
+
   test('keeps health/status public for deployment probes', async () => {
     const app = createApp();
 
@@ -60,5 +69,19 @@ describe('protected backend API routes', () => {
 
     expect(healthResponse.status).toBe(200);
     expect(statusResponse.status).toBe(200);
+  });
+
+  test.each([
+    '/api/chat/context',
+    '/api/openrouter/chat/completions',
+    '/api/pdf/extract-text',
+    '/api/projects/projects',
+    '/api/auth/password-setup',
+    '/api/stt',
+    '/api/feedback',
+  ])('authenticates %s before handing an invalid body to the parser', async path => {
+    const response = await request(createApp()).post(path).type('json').send('{');
+    expect(response.status).toBe(401);
+    expect(response.body).toEqual({ success: false, error: 'Accesso richiesto.' });
   });
 });

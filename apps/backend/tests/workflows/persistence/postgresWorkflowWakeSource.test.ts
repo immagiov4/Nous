@@ -37,14 +37,32 @@ describe('PostgreSQL workflow wake source', () => {
       'workflow_undo_ready',
       'workflow_notification_ready',
       'workflow_cleanup',
+      'workflow_asset_cleanup',
+      'workflow_wait_expiry',
+      'workflow_step_recovery',
+      'workflow_undo_recovery',
     ]);
     registrations[0]?.notify('run-1');
     registrations[1]?.notify('run-2');
     registrations[2]?.notify('run-3');
     registrations[3]?.notify('run-4');
+    registrations[4]?.notify('');
+    registrations[5]?.notify('');
+    registrations[6]?.notify('');
+    registrations[7]?.notify('');
     registrations[0]?.ready();
 
-    expect(wakes).toEqual(['step', 'undo', 'notification', 'cancellation-reconciliation', 'all']);
+    expect(wakes).toEqual([
+      'step',
+      'undo',
+      'notification',
+      'cancellation-reconciliation',
+      'asset-cleanup',
+      'wait-expiry',
+      'step-recovery',
+      'undo-recovery',
+      'all',
+    ]);
 
     await Promise.all([subscription.unsubscribe(), subscription.unsubscribe()]);
     expect(end).toHaveBeenCalledOnce();

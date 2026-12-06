@@ -33,11 +33,10 @@ const findMatchingChunkIndexes = (elementText: string, chunkTexts: string[]): nu
   }
 
   return chunkTexts.flatMap((chunkText, index) => {
-    const normalizedChunkText = normalizeText(chunkText);
     const isMatch =
-      normalizedChunkText === normalizedElementText ||
-      normalizedChunkText.includes(normalizedElementText) ||
-      normalizedElementText.includes(normalizedChunkText);
+      chunkText === normalizedElementText ||
+      chunkText.includes(normalizedElementText) ||
+      normalizedElementText.includes(chunkText);
     return isMatch ? [index] : [];
   });
 };
@@ -45,13 +44,15 @@ const findMatchingChunkIndexes = (elementText: string, chunkTexts: string[]): nu
 const buildReadableChunkMatches = (
   container: HTMLElement,
   chunkTexts: string[]
-): ReadableChunkMatch[] =>
-  buildReadableTextElements(container)
+): ReadableChunkMatch[] => {
+  const normalizedChunks = chunkTexts.map(normalizeText);
+  return buildReadableTextElements(container)
     .map(readableElement => ({
       ...readableElement,
-      chunkIndexes: findMatchingChunkIndexes(readableElement.text, chunkTexts),
+      chunkIndexes: findMatchingChunkIndexes(readableElement.text, normalizedChunks),
     }))
     .filter(match => match.chunkIndexes.length > 0);
+};
 
 const findEventMatch = (
   matches: ReadableChunkMatch[],
@@ -64,12 +65,16 @@ const findEventMatch = (
   return matches.find(match => match.element.contains(eventTarget)) ?? null;
 };
 
-const resolveHoveredChunkIndex = (match: ReadableChunkMatch, clientY: number): number => {
+const resolveHoveredChunkIndex = (
+  match: ReadableChunkMatch,
+  clientY: number,
+  readRect: (element: HTMLElement) => DOMRect
+): number => {
   if (match.chunkIndexes.length === 1) {
     return match.chunkIndexes[0] ?? 0;
   }
 
-  const rect = match.element.getBoundingClientRect();
+  const rect = readRect(match.element);
   const relativeY = rect.height > 0 ? (clientY - rect.top) / rect.height : 0;
   const boundedProgress = Math.min(Math.max(relativeY, 0), 0.999_999);
   const candidateIndex = Math.floor(boundedProgress * match.chunkIndexes.length);
@@ -78,7 +83,8 @@ const resolveHoveredChunkIndex = (match: ReadableChunkMatch, clientY: number): n
 
 const buildOverlayRects = (
   matches: ReadableChunkMatch[],
-  chunkIndex: number
+  chunkIndex: number,
+  readRect: (element: HTMLElement) => DOMRect
 ): TtsTextPickerOverlayRect[] =>
   matches.flatMap(match => {
     const candidateIndex = match.chunkIndexes.indexOf(chunkIndex);
@@ -86,7 +92,7 @@ const buildOverlayRects = (
       return [];
     }
 
-    const rect = match.element.getBoundingClientRect();
+    const rect = readRect(match.element);
     const segmentHeight = rect.height / match.chunkIndexes.length;
     return [
       {
@@ -159,36 +165,54 @@ export const useTtsTextPicker = ({
     const previousCursor = container.style.cursor;
     container.style.cursor = 'crosshair';
 
+    const rects = new Map<HTMLElement, DOMRect>();
+    let frame: number | undefined;
+    let highlighted: { chunkIndex: number; rects: TtsTextPickerOverlayRect[] } | null = null;
+    const readRect = (element: HTMLElement) => {
+      const cached = rects.get(element);
+      if (cached) return cached;
+      const rect = element.getBoundingClientRect();
+      rects.set(element, rect);
+      frame ??= globalThis.requestAnimationFrame(() => {
+        rects.clear();
+        highlighted = null;
+        frame = undefined;
+      });
+      return rect;
+    };
+    const resetHighlight = () => {
+      rects.clear();
+      highlighted = null;
+      clearHighlight();
+    };
     const updateHighlight = (event: MouseEvent) => {
       const match = findEventMatch(matches, event.target);
       if (!match) {
-        clearHighlight();
+        resetHighlight();
         return null;
       }
 
-      const chunkIndex = resolveHoveredChunkIndex(match, event.clientY);
-      const nextRects = buildOverlayRects(matches, chunkIndex);
-      setHoveredChunkIndex(currentIndex =>
-        currentIndex === chunkIndex ? currentIndex : chunkIndex
-      );
+      const chunkIndex = resolveHoveredChunkIndex(match, event.clientY, readRect);
+      if (highlighted?.chunkIndex === chunkIndex) return highlighted;
+      const nextRects = buildOverlayRects(matches, chunkIndex, readRect);
+      highlighted = { chunkIndex, rects: nextRects };
+      setHoveredChunkIndex(chunkIndex);
       setOverlayRects(currentRects =>
         areOverlayRectsEqual(currentRects, nextRects) ? currentRects : nextRects
       );
-      return chunkIndex;
+      return highlighted;
     };
 
     const handlePointerMove = (event: PointerEvent) => {
       updateHighlight(event);
     };
     const handleClick = (event: MouseEvent) => {
-      const chunkIndex = updateHighlight(event);
-      if (chunkIndex === null) {
-        return;
-      }
+      const selection = updateHighlight(event);
+      if (!selection) return;
 
       event.preventDefault();
       event.stopImmediatePropagation();
-      setConfirmationRects(buildOverlayRects(matches, chunkIndex));
+      setConfirmationRects(selection.rects);
       if (confirmationTimeoutRef.current !== null) {
         globalThis.clearTimeout(confirmationTimeoutRef.current);
       }
@@ -196,7 +220,7 @@ export const useTtsTextPicker = ({
         confirmationTimeoutRef.current = null;
         setConfirmationRects([]);
       }, CONFIRMATION_DURATION_MS);
-      onSelectChunk(chunkIndex);
+      onSelectChunk(selection.chunkIndex);
       setIsActive(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -206,18 +230,21 @@ export const useTtsTextPicker = ({
     };
 
     container.addEventListener('pointermove', handlePointerMove);
-    container.addEventListener('pointerleave', clearHighlight);
+    container.addEventListener('pointerleave', resetHighlight);
     container.addEventListener('click', handleClick, true);
     globalThis.addEventListener('keydown', handleKeyDown);
-    globalThis.addEventListener('scroll', clearHighlight, true);
+    globalThis.addEventListener('scroll', resetHighlight, true);
+    globalThis.addEventListener('resize', resetHighlight);
 
     return () => {
       container.style.cursor = previousCursor;
       container.removeEventListener('pointermove', handlePointerMove);
-      container.removeEventListener('pointerleave', clearHighlight);
+      container.removeEventListener('pointerleave', resetHighlight);
       container.removeEventListener('click', handleClick, true);
       globalThis.removeEventListener('keydown', handleKeyDown);
-      globalThis.removeEventListener('scroll', clearHighlight, true);
+      globalThis.removeEventListener('scroll', resetHighlight, true);
+      globalThis.removeEventListener('resize', resetHighlight);
+      if (frame !== undefined) globalThis.cancelAnimationFrame(frame);
     };
   }, [chunkTexts, clearHighlight, contentRef, isActive, onSelectChunk, setIsActive]);
 

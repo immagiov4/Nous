@@ -308,6 +308,10 @@ sh deploy/nous.sh codex-login
 
 Complete the displayed verification flow, then use the authenticated admin provider panel to verify account and model status. Recreating or redeploying the backend preserves the Codex-owned credentials in the named volume. Nous never reads or returns `auth.json`; disabling `CODEX_APP_SERVER_ENABLED` removes the volume mount and prevents the app-server process from starting.
 
+### Direct OpenAI image generation
+
+Set `OPENAI_IMAGE_ENABLED=true` and supply `OPENAI_API_KEY` in the backend deployment environment. Select OpenAI and its model in the image node of an admin model profile. Direct requests use the server key and require a metered workflow attempt. The standalone `/api/images/generate` endpoint returns HTTP 422 with `OPENAI_IMAGE_REQUIRES_WORKFLOW` for direct OpenAI. With the switch off or the key missing, the backend rejects the request before contacting OpenAI. Inspect the workflow failure diagnostics for `OPENAI_IMAGE_DISABLED` or `OPENAI_IMAGE_MISSING_KEY`.
+
 ## Canonical Auth/RLS contract
 
 Migrations in `supabase/migrations/` are the single schema path for both profiles. On a disposable self-hosted or staging environment with `SUPABASE_JWT_SECRET`, run:
@@ -463,7 +467,7 @@ With `SUPABASE_MAGIC_LINK_TEST_EMAIL` configured, `bun run test:supabase-local` 
 
 ## Backup, restore, and proof
 
-Create the paired custom-format Postgres and private project-source Storage backups:
+Create the paired custom-format PostgreSQL dump and private project Storage archive:
 
 ```bash
 sh deploy/nous.sh backup
@@ -474,18 +478,19 @@ The command writes two adjacent files under ignored `deploy/backups/`:
 - `nous-<UTC timestamp>.dump`
 - `nous-<UTC timestamp>.project-sources.tar`
 
-The dump intentionally excludes the Supabase-owned `storage` schema; Storage metadata is not the object payload and must not be restored as application data. The separate archive contains one manifest entry for every distinct `object_path` referenced by `project_sources`, `project_source_files`, and file rows in `project_source_entries`, and no unreferenced payloads. Each entry records its expected SHA-256 and byte size. Downloads are streamed to temporary files, verified, packed, extracted once, and verified again before the two final files are published. The manifest also records the dump SHA-256, so an archive from another backup cannot be paired accidentally. A corrupt, incomplete, changed, or mismatched object fails the command. These integrity checks are not a restore proof. Run the command while application writes are quiesced so the database dump and the immediately derived Storage manifest describe the same application state.
+The dump excludes the Supabase-owned `storage` schema. The `nous-project-storage-v2` manifest identifies each object by bucket and path and records its SHA-256 and byte size. It covers the files referenced by `project_sources`, `project_source_files`, and file rows in `project_source_entries`, plus active `project_assets` and staged assets whose upload has a Storage record. A staged row can exist before its upload. Downloads are streamed to temporary files and checked before packing. The command then extracts the archive and verifies it again, including its link to the dump SHA-256, before publishing the two files. Pause application writes during backup so the dump and Storage manifest describe the same state.
 
-For the required restore proof, use a disposable database or protected staging project:
+For the required restore proof, use a disposable database or protected staging project. Before running restore on a target with a running application, stop every Nous backend connected to the target database or Storage. For Compose deployments, run `docker compose stop backend` with that deployment's project name, env file, and Compose files. Keep PostgreSQL and Supabase Storage available. Leave the backend stopped until both phases succeed so its cleanup worker cannot delete staged asset rows while restore is uploading their objects.
 
 ```bash
 cp .env.production .env.restore-proof
 # point DATABASE_URL, SUPABASE_URL, and SUPABASE_SERVICE_ROLE_KEY at the same
-# disposable target, provisioned with the private project-sources bucket
+# disposable target with the private project-sources and project-assets buckets
 CONFIRM_RESTORE=nous-reader NOUS_ENV_FILE=.env.restore-proof \
   sh deploy/nous.sh restore \
     deploy/backups/<backup>.dump \
     deploy/backups/<backup>.project-sources.tar
+# Start the target backend after restore succeeds, then run these checks.
 NOUS_ENV_FILE=.env.restore-proof sh deploy/nous.sh smoke
 NOUS_ENV_FILE=.env.restore-proof sh deploy/nous.sh contract
 ```
@@ -500,11 +505,13 @@ deploy/nous.ps1 restore `
   deploy/backups/<backup>.project-sources.tar
 ```
 
-Restore parses the dump and fully verifies the Storage archive before changing the database. It then restores the database in one transaction and compares its complete project-source reference set with the manifest before uploading any object. Existing objects are accepted only when their streamed SHA-256 and byte size match; missing objects are uploaded with overwrite disabled and read back for verification. A mismatch, missing payload, extra payload, changed DB reference, failed upload, or failed read-back stops the restore. The command never overwrites a different existing object and never reconstructs an object from legacy concatenated source text.
+Restore parses the dump and verifies the archive before changing the database. After restoring PostgreSQL in one transaction, it checks that the manifest covers all source and active asset references and that every archived staged asset matches a restored row. Existing and newly uploaded objects must match the recorded size and streamed SHA-256. Asset uploads preserve the database media type so the reader can load restored images and audio. Uploads disable overwrites. A mismatch, missing payload, extra payload, failed upload, or failed read-back stops the restore.
+
+Both manifest versions use the same archive suffix. Verification and restore report partial coverage for `nous-project-sources-v1` because those archives recover course sources only. Backup, verification, and restore print the manifest format, object counts and bytes per covered bucket, and the total byte count. Transfer and digest errors identify the affected bucket and path.
 
 If the object phase fails after the database transaction succeeds, treat the target as an incomplete restore: keep it unavailable, correct the Storage/configuration fault, and rerun the same restore pair. The idempotent object rules safely accept bytes already restored by the first attempt.
 
-Record the UTC date, source deployment, both file checksums, target database and Supabase identifiers, restore exit status, `smoke`, and `contract` results in the operator's incident/backup log. Store both backup files together off-host. Never prove restoration against the only production database or its `project-sources` bucket.
+Record the UTC date, source deployment, both file checksums, target database and Supabase identifiers, restore exit status, `smoke`, and `contract` results in the operator's incident/backup log. Store both backup files together off-host. Run the restore proof against a disposable database and its private buckets.
 
 Repository mechanism proof on 2026-07-11: a Postgres 17 custom-format dump was parsed, restored into a separate disposable Postgres 17 instance, and its sentinel row was selected. This verifies the documented archive/restore mechanism, not any operator's current production data.
 
@@ -514,7 +521,7 @@ The v18 workflow set ships array, heap, and geometry studios together and can re
 
 ### Lesson scene studios
 
-`LESSON_STUDIOS_ENABLED` is a comma-separated list of server-side studio names. It defaults to `images,graph,diagram`. Numbered studio selection requires Italian narration and a workflow catalog that supports the studio. The name `image-annotate` is also accepted. Other choices are `array-algorithm`, `heap`, `function-plot`, `plane`, `trajectories`, `space-3d`, `music`, and `graph-bank`. To enable music and image annotation, set `LESSON_STUDIOS_ENABLED=images,music`. An empty value selects the ordinary scene catalog for every lesson. Whitespace around entries is ignored. Names outside this list are ignored.
+`LESSON_STUDIOS_ENABLED` is a comma-separated list of server-side studio names. It defaults to `images,graph,diagram`. Numbered studio selection requires narration, a declared lesson language, and a workflow catalog that supports the studio. The name `image-annotate` is also accepted. Other choices are `array-algorithm`, `heap`, `function-plot`, `plane`, `trajectories`, `space-3d`, `music`, and `graph-bank`. To enable music and image annotation, set `LESSON_STUDIOS_ENABLED=images,music`. An empty value selects the ordinary scene catalog for every lesson. Whitespace around entries is ignored. Names outside this list are ignored.
 
 Workflow set v25 supports experimental Kruskal and topological sort traces. Add `graph-bank` alongside `graph` to try a trace before image annotation. The bank selects a trace only when it can validate the complete graph stated in the lesson. Otherwise the configured scene selection runs with its usual inputs.
 

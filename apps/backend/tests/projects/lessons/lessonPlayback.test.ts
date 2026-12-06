@@ -30,6 +30,24 @@ import {
 } from '../../helpers/lessonPlayback.js';
 
 describe('playback persistence and assets', () => {
+  test('uses the first eligible module lesson ahead of later module and top-level duplicates', () => {
+    const lesson = playbackSection();
+    const { playback: _playback, ...incoming } = lesson;
+    const stored = { ...incoming, playback: preparedPlayback(incoming) };
+    const other = { ...incoming, content: 'Unrelated content', contentBlocks: [] };
+    const previous = playbackProject(other);
+    previous.learningPlan = {
+      ...previous.learningPlan,
+      modules: [
+        { id: 'm1', children: [{ ...other, kind: 'exercise' }, stored] },
+        { id: 'm2', children: [other] },
+      ],
+    };
+    const snapshot = playbackProject(incoming);
+    reconcileLessonPlayback(snapshot, previous);
+    expect(snapshot.learningPlan?.sections?.[0].playback).toEqual(stored.playback);
+  });
+
   test('keeps complete studio narration and its visual when the shared block reaches the TTS limit', () => {
     const scene = (input: number[]) =>
       planStudioScene({
@@ -180,14 +198,14 @@ describe('playback persistence and assets', () => {
     reconcileLessonPlayback(created, previous);
     expect(created.learningPlan?.sections?.[0]).not.toHaveProperty('playback');
   });
-  test.each([
-    { contentBlocks: [{ type: 'markdown', markdown: 'Nuova lezione.' }] },
-    { lastGenerationRunId: 'generation-2' },
-  ])('content replacement invalidates playback and queues its audio: %j', async replacement => {
+  test('replacing all spoken text invalidates playback and queues its audio', async () => {
     const original = playbackSection();
     original.playback = preparedPlayback(original);
     const before = playbackProject(original);
-    const after = playbackProject({ ...original, ...replacement });
+    const after = playbackProject({
+      ...original,
+      contentBlocks: [{ type: 'markdown', markdown: 'Nuova lezione.' }],
+    });
     reconcileLessonPlayback(after, before);
     expect(after.learningPlan?.sections?.[0]).not.toHaveProperty('playback');
     const queued: unknown[] = [];
@@ -341,14 +359,125 @@ describe('playback persistence and assets', () => {
   test.each([
     { title: 'Titolo corretto' },
     { description: 'Contesto corretto' },
-  ])('invalidates preparation when lesson context changes: %j', change => {
+    { lastGenerationRunId: 'generation-2' },
+  ])('preserves audio while invalidating visual preparation when lesson context changes: %j', change => {
     const original = playbackSection();
-    original.playback = preparedPlayback(original);
+    const saved = preparedPlayback(original);
+    original.playback = {
+      ...saved,
+      blocks: saved.blocks.map(block => ({
+        ...block,
+        prepared: {
+          ...block.prepared,
+          textOnlyRanges: [{ start: 0, end: block.speech.length }],
+        },
+      })),
+    };
     const changed = { ...original, ...change };
     const after = playbackProject(changed);
     expect(buildLessonPlaybackKey(changed)).not.toBe(original.playback.lessonKey);
     reconcileLessonPlayback(after, playbackProject(original));
-    expect(after.learningPlan?.sections?.[0]).not.toHaveProperty('playback');
+    const stored = after.learningPlan?.sections?.[0]?.playback;
+    expect(stored?.lessonKey).toBe(buildLessonPlaybackKey(changed));
+    expect(stored?.blocks.map(block => block.audio)).toEqual(
+      original.playback.blocks.map(block => block.audio)
+    );
+    expect(stored?.blocks.map(block => block.prepared)).toEqual(
+      original.playback.blocks.map(() => ({ motion: [] }))
+    );
+    expect(collectProjectAssetReferences(after)).toEqual([playbackAsset]);
+  });
+
+  test('keeps a legacy recording without preparation after a title edit', () => {
+    const section = playbackSection();
+    const saved = preparedPlayback(section);
+    section.playback = {
+      ...saved,
+      blocks: saved.blocks.map(({ prepared: _prepared, ...block }) => block),
+    };
+    const renamed = { ...section, title: 'Updated lesson title' };
+    const after = playbackProject(renamed);
+    reconcileLessonPlayback(after, playbackProject(section));
+    const updated = after.learningPlan?.sections?.[0];
+    expect(updated?.playback?.blocks.map(block => block.audio)).toEqual(
+      saved.blocks.map(block => block.audio)
+    );
+    expect(collectProjectAssetReferences(after)).toEqual([playbackAsset]);
+  });
+
+  test('keeps moved recordings and alignment when only one passage changes', () => {
+    const section = playbackSection();
+    const content = (markdown: string) => [{ type: 'markdown', markdown }];
+    section.contentBlocks = content('## First\n\nAlpha starts.\n\n## Second\n\nBeta remains.');
+    const distinctAsset = { ...playbackAsset, id: 'c'.repeat(64) };
+    const original = preparedPlayback(section);
+    section.playback = {
+      ...original,
+      blocks: original.blocks.map((block, index) => ({
+        ...block,
+        ...(index === 0
+          ? {}
+          : {
+              audio: block.audio.map(audio => ({
+                ...audio,
+                asset: distinctAsset,
+                wordAlignment: { status: 'aligned', onsets: [0, 0.3, 0.8] },
+              })),
+            }),
+      })),
+    };
+    const changed = {
+      ...section,
+      contentBlocks: content('## Second\n\nBeta remains.\n\n## First\n\nAlpha changed.'),
+    };
+    const played = readLessonPlayback(changed);
+    expect(played.blocks).toHaveLength(2);
+    expect(played.blocks.map(block => block.audio)).toEqual([section.playback.blocks[1].audio, []]);
+    const after = playbackProject(changed);
+    reconcileLessonPlayback(after, playbackProject(section));
+    expect(collectProjectAssetReferences(after)).toEqual([distinctAsset]);
+  });
+
+  test('preserves the recording of each repeated passage when both positions shift', () => {
+    const section = playbackSection();
+    const repeated = '## Repeated\n\nSame sentence.\n\n## Repeated\n\nSame sentence.';
+    section.contentBlocks = [{ type: 'markdown', markdown: repeated }];
+    const distinctAsset = { ...playbackAsset, id: 'c'.repeat(64) };
+    const saved = preparedPlayback(section);
+    section.playback = {
+      ...saved,
+      blocks: saved.blocks.map((block, index) => ({
+        ...block,
+        audio:
+          index === 0
+            ? block.audio
+            : block.audio.map(audio => ({ ...audio, asset: distinctAsset })),
+      })),
+    };
+    const after = playbackProject({
+      ...section,
+      contentBlocks: [{ type: 'markdown', markdown: `## Inserted\n\nNew passage.\n\n${repeated}` }],
+    });
+    reconcileLessonPlayback(after, playbackProject(section));
+    expect(
+      after.learningPlan?.sections?.[0]?.playback?.blocks.map(block => block.audio[0]?.asset)
+    ).toEqual([undefined, playbackAsset, distinctAsset]);
+  });
+
+  test('rejects imported recordings whose word end precedes its onset', () => {
+    const section = playbackSection();
+    const saved = preparedPlayback(section);
+    section.playback = {
+      ...saved,
+      blocks: saved.blocks.map(block => ({
+        ...block,
+        audio: block.audio.map(audio => ({
+          ...audio,
+          wordAlignment: { status: 'aligned', onsets: [0.2, 0.8], ends: [0.1, 1.5] },
+        })),
+      })),
+    };
+    expect(() => canonicalizeLessonNodeContent(section)).toThrow();
   });
   test('imported images retain the lesson key while audio and image IDs are remapped', () => {
     const section = playbackSection();
@@ -625,6 +754,12 @@ test('reading source math identifies legacy silent audio while preserving its sa
   expect(actual.audio).toEqual(saved.blocks[0].audio);
   expect(actual.prepared).toBe(saved.blocks[0].prepared);
   expect(readLessonPlayback(section).lessonKey).toBe(saved.lessonKey);
+
+  const renamed = { ...section, title: 'Math title' };
+  expect(readLessonPlayback(renamed).blocks[0].audio).toEqual(saved.blocks[0].audio);
+  const after = playbackProject(renamed);
+  reconcileLessonPlayback(after, playbackProject(section));
+  expect(collectProjectAssetReferences(after)).toEqual([playbackAsset]);
 });
 
 test('reprepares ambiguous historical fences once and then reuses the classified recording', () => {
@@ -651,6 +786,11 @@ test('reprepares ambiguous historical fences once and then reuses the classified
   const restored = readLessonPlayback({ ...section, playback: classified });
   expect(restored.blocks[0].audio).toEqual(classified.blocks[0].audio);
   expect(restored.blocks[0].prepared).toEqual(classified.blocks[0].prepared);
+  const renamed = readLessonPlayback({ ...section, title: 'Updated title', playback: classified });
+  expect(renamed.blocks[0].audio).toEqual(classified.blocks[0].audio);
+  expect(renamed.blocks[0].prepared).toEqual(classified.blocks[0].prepared);
+  const edited = annotatedSection('Introduction.\n\n```text\nAn ordered pair has entries.\n```');
+  expect(readLessonPlayback({ ...edited, playback: classified }).blocks[0].audio).toEqual([]);
   expect(section.content).toBe(
     'Introduction.\n\n```text\nAn ordered pair has two components.\n```'
   );
@@ -682,6 +822,16 @@ test('keeps recorded inline pronunciations and audio when display math gains a s
   expect(restored.audio).toEqual(first.audio);
   expect(restored.prepared).toBe(prepared);
   expect(restored.spans.flatMap(span => (span.math ? [span.math] : []))).toEqual(['$x$']);
+  const renamed = readLessonPlayback({ ...section, description: 'Updated context' }).blocks[0];
+  expect(renamed.audio).toEqual(first.audio);
+  expect(renamed.spans.flatMap(span => (span.math ? [span.math] : []))).toEqual(['$x$']);
+  const changed = readLessonPlayback({
+    ...section,
+    contentBlocks: [
+      { type: 'markdown', markdown: 'Consideriamo $y$.\n\n$$x = 2$$\n\nPoi proseguiamo.' },
+    ],
+  });
+  expect(changed.blocks[0].audio).toEqual([]);
 });
 
 test('preserves current annotation offsets when reusing a recording with silent display mathematics', () => {

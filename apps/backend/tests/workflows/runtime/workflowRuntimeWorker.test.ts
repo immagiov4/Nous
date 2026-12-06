@@ -458,11 +458,17 @@ describe('workflow runtime worker', () => {
     const deliverNotification = vi
       .fn<WorkflowRuntimeWorkerInput<object>['deliverNotification']>(async () => undefined)
       .mockImplementationOnce(() => new Promise<void>(() => undefined));
+    let retryDeadlineRead = false;
     const onLoopError = vi.fn();
     const worker = createWorkflowRuntimeWorker({
       deliverNotification,
       onLoopError,
       pollIntervalMs: POLL_INTERVAL_MS,
+      readNextWake: vi.fn(async loop => {
+        if (loop !== 'notification' || retryDeadlineRead) return null;
+        retryDeadlineRead = true;
+        return POLL_INTERVAL_MS;
+      }),
       reconcileUnavailableDefinitions: reconcileAvailableDefinitions,
       registry,
       services: {},
@@ -478,6 +484,8 @@ describe('workflow runtime worker', () => {
 
     await vi.advanceTimersByTimeAsync(DEFAULT_WORKFLOW_HEARTBEAT_INTERVAL_MS);
 
+    expect(deliverNotification).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
     expect(deliverNotification).toHaveBeenCalledTimes(2);
     expect(deliverNotification).toHaveBeenLastCalledWith(retryClaim, expect.any(AbortSignal));
     expect(deliverNotification.mock.calls[0]?.[1]?.aborted).toBe(true);
@@ -1149,7 +1157,7 @@ describe('workflow runtime worker', () => {
     await worker.stop();
   });
 
-  test('recovers a lost notification through mandatory polling', async () => {
+  test('stays idle until the safety reconciliation when a notification is lost', async () => {
     vi.useFakeTimers();
     const run = vi.fn(async (text: string) => text.toUpperCase());
     const { definition, registry } = registerStepWorkflow(run);
@@ -1174,9 +1182,13 @@ describe('workflow runtime worker', () => {
     await worker.start();
     await vi.advanceTimersByTimeAsync(0);
     expect(run).not.toHaveBeenCalled();
+    vi.mocked(store.steps.claimNext).mockClear();
 
     eligible = true;
-    await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+    await vi.advanceTimersByTimeAsync(DEFAULT_WORKFLOW_LEASE_MS - 1);
+    expect(store.steps.claimNext).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
 
     expect(run).toHaveBeenCalledOnce();
     expect(store.checkpointStep).toHaveBeenCalledOnce();

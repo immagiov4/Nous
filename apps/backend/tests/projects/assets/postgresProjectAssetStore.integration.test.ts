@@ -9,6 +9,7 @@ import {
 
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { queryProjectStorageReferences } from '../../../../../scripts/evidence/project-source-storage-artifact.js';
 import { PostgresProjectAssetStore } from '../../../src/projects/assets/postgresProjectAssetStore.js';
 import {
   buildProjectAssetDescriptor,
@@ -112,6 +113,70 @@ describe.skipIf(!shouldRun || !databaseUrl)('PostgresProjectAssetStore integrati
     `;
     await sql`delete from auth.users where id = ${userId}`;
     await sql.end();
+  });
+
+  test('backup selects active assets and only staged assets with uploaded bytes', async () => {
+    if (!sql) throw new Error('Project asset integration database is required.');
+    const runId = await createWorkflowRun();
+    const fixtures = [
+      { key: 'active', state: 'active' },
+      { key: 'uploaded-staged', state: 'staged' },
+      { key: 'missing-staged', state: 'staged' },
+      { key: 'queued-for-deletion', state: 'deletion-pending' },
+    ].map(({ key, state }) => ({
+      state,
+      descriptor: buildProjectAssetDescriptor({
+        bytes: new TextEncoder().encode(key),
+        idempotencyKey: key,
+        mediaType: 'audio/mpeg',
+        nodeInstanceId,
+        projectId,
+        runId,
+        userId,
+      }),
+    }));
+    const [active, uploaded, missing] = fixtures;
+    if (!active || !uploaded || !missing) throw new Error('Expected backup asset fixtures.');
+    const paths = new Set(fixtures.map(({ descriptor }) => descriptor.objectPath));
+    const rollback = new Error('Roll back the synthetic Storage rows.');
+    await expect(
+      sql.begin(async transaction => {
+        for (const { descriptor, state } of fixtures) {
+          await transaction`
+          insert into public.project_assets (
+            id, user_id, project_id, workflow_run_id, node_instance_id, idempotency_key,
+            content_hash, byte_size, media_type, object_path, state, activated_at, deletion_queued_at
+          ) values (
+            ${descriptor.id}, ${userId}, ${projectId}, ${runId}, ${nodeInstanceId},
+            ${descriptor.idempotencyKey}, ${descriptor.hash}, ${descriptor.byteSize},
+            ${descriptor.mediaType}, ${descriptor.objectPath}, ${state},
+            case when ${state} = 'active' then now() end,
+            case when ${state} = 'deletion-pending' then now() end
+          )
+        `;
+        }
+        await transaction`
+        insert into storage.objects (bucket_id, name) values ('project-assets', ${uploaded.descriptor.objectPath})
+      `;
+        const readPaths = async (operation: 'backup' | 'restore') => {
+          const references = await queryProjectStorageReferences(transaction, operation);
+          return new Set(
+            references.filter(row => paths.has(row.object_path)).map(row => row.object_path)
+          );
+        };
+        expect(await readPaths('backup')).toEqual(
+          new Set([active.descriptor.objectPath, uploaded.descriptor.objectPath])
+        );
+        expect(await readPaths('restore')).toEqual(
+          new Set([
+            active.descriptor.objectPath,
+            uploaded.descriptor.objectPath,
+            missing.descriptor.objectPath,
+          ])
+        );
+        throw rollback;
+      })
+    ).rejects.toBe(rollback);
   });
 
   test('stages idempotently, adopts selected refs, and cleans only the unadopted asset', async () => {
@@ -511,7 +576,9 @@ describe.skipIf(!shouldRun || !databaseUrl)('PostgresProjectAssetStore integrati
       })
     );
 
-    await expect(projectStore.deleteProject(userId, deletionProjectId)).resolves.toBeUndefined();
+    await expect(projectStore.deleteProject(userId, deletionProjectId)).resolves.toEqual(
+      expect.any(Number)
+    );
 
     expect(await sql`select id from public.projects where id = ${deletionProjectId}`).toEqual([]);
     expect(await sql`select id, project_id from public.workflow_runs where id = ${runId}`).toEqual([

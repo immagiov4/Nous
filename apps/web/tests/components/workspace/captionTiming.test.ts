@@ -34,6 +34,17 @@ test('the spoken word follows acoustic timing while fill leads and completed wor
   expect(owner.spokenWord()).toBe(0);
 });
 
+test('explicit word ends finish fill and clear the spoken word during a pause', () => {
+  const owner = createCaptionTiming(speech, { words: narrationWords(speech) });
+  const current = clock(0, [0, 2, 4, 6], [0.5, 2.5, 4.5, 6.5]);
+  owner.fill(current, 0.4);
+  expect(owner.spokenWord()).toBe(0);
+  expect(owner.fill(current, 0.5)).toEqual([1, 0, 0, 0]);
+  expect(owner.spokenWord()).toBeUndefined();
+  owner.fill(current, 2);
+  expect(owner.spokenWord()).toBe(1);
+});
+
 test('explicit seeks reconstruct at their target and restore the lead only as audio advances', () => {
   let heard = 5;
   const current = { ...clock(0, [0, 2, 4, 6]), read: () => ({ blockTime: heard }) };
@@ -59,7 +70,7 @@ test('a seek into a new paragraph starts at the target without presenting later 
     0,
   ]);
 });
-function clock(time: number, onsets?: number[]): CaptionTimingClock {
+function clock(time: number, onsets?: number[], ends?: number[]): CaptionTimingClock {
   return {
     runs: [0, 1, 2, 3].map(index => ({ start: index * 100, width: 100 })),
     width: 400,
@@ -67,7 +78,7 @@ function clock(time: number, onsets?: number[]): CaptionTimingClock {
     headingDuration: 2,
     speechRanges: narrationWords(speech),
     seekRevision: 0,
-    aligned: onsets && alignedWordTimes(speech, 10, { status: 'aligned', onsets }),
+    aligned: onsets && alignedWordTimes(speech, 10, { status: 'aligned', onsets, ends }),
     read: () => ({ blockTime: time }),
   };
 }
@@ -227,4 +238,26 @@ test.each([0.5, 1, 2])('keeps a 600 ms perceived lead at playback rate %s', rate
   const owner = createCaptionTiming(speech, { words: narrationWords(speech) });
   const current = clock(4, [0, 2, 4, 6]);
   expect(owner.fill(current, 4, rate)[2]).toBeCloseTo(0.3 * rate);
+});
+
+test('direct word mapping preserves estimated spans and selects the last word at a shared onset', () => {
+  const baseline = clock(0);
+  const runs = [
+    { start: 0, width: 100 },
+    { start: 100, width: 0 },
+    { start: 100, width: 200 },
+    { start: 300, width: 100 },
+  ];
+  const current = { ...baseline, runs };
+  const owner = createCaptionTiming(speech, { words: current.speechRanges });
+  expect(owner.read(current).spans).toEqual([
+    { startMs: 2000, endMs: 4000 },
+    { startMs: 4000, endMs: 4000 },
+    { startMs: 4000, endMs: 8000 },
+    { startMs: 8000, endMs: 10000 },
+  ]);
+  owner.fill(current, 4);
+  expect(owner.spokenWord()).toBe(2);
+  owner.fill({ ...current, seekRevision: 1 }, 3.9);
+  expect(owner.spokenWord()).toBe(0);
 });

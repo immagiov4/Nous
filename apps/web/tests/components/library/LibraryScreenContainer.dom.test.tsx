@@ -117,11 +117,9 @@ const buildProps = () =>
       libraryTree: {},
       renameProject: vi.fn(),
     },
-    readerState: {
-      readerChrome: {
-        isDarkMode: false,
-        setIsDarkMode: vi.fn(),
-      },
+    theme: {
+      isDarkMode: false,
+      setIsDarkMode: vi.fn(),
     },
     requestConfirmation: vi.fn(async () => true),
   }) as unknown as ComponentProps<typeof LibraryScreenContainer>;

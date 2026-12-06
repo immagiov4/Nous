@@ -33,8 +33,10 @@ import {
 } from '../../services/projects/repository/httpProjectRepository.ts';
 import { recoverLegacyAnnotations } from '../../services/projects/repository/legacyAnnotationRecovery.ts';
 import {
+  type AutosaveSignature,
   acknowledgeSectionPatch,
   buildAutosaveSignature,
+  sameAutosaveSignature,
 } from '../../services/projects/repository/persistenceSignature';
 import {
   type LibraryExportProgressListener,
@@ -244,14 +246,14 @@ export const useProjectLibrary = ({
   });
   const [writeFailureVersion, setWriteFailureVersion] = useState(0);
   const autosaveTimeoutRef = useRef<number | null>(null);
-  const attemptedAutosaveSignatureRef = useRef<string | null>(null);
+  const attemptedAutosaveSignatureRef = useRef<AutosaveSignature | null>(null);
   const handledWriteFailureVersionRef = useRef(0);
   const isProjectHydratedRef = useRef(false);
   const persistentStorageRequestedRef = useRef(false);
   const didLoadInitialStateRef = useRef(false);
   const libraryRefreshVersionRef = useRef(0);
   const committedImportVersionRef = useRef(0);
-  const lastPersistedSignatureRef = useRef<string>('');
+  const lastPersistedSignatureRef = useRef<AutosaveSignature | null>(null);
   const projectWritesRef = useRef(new Map<string, ProjectWriteState>());
   const deletedProjectIdsRef = useRef(new Set<string>());
   const pendingRemoteRevisionRef = useRef<ProjectRevisionEvent | null>(null);
@@ -541,7 +543,7 @@ export const useProjectLibrary = ({
         if (currentProjectIdRef.current !== projectId) return false;
 
         const localSignature = buildAutosaveSignature(domainStateRef.current);
-        if (localSignature !== lastPersistedSignatureRef.current) {
+        if (!sameAutosaveSignature(localSignature, lastPersistedSignatureRef.current)) {
           throw new ProjectStorageError(
             'Il corso contiene modifiche locali non ancora sincronizzate. Attendi il salvataggio e riprova.',
             'revision-conflict'
@@ -564,7 +566,9 @@ export const useProjectLibrary = ({
           );
         }
         if (currentProjectIdRef.current !== projectId) return false;
-        if (buildAutosaveSignature(domainStateRef.current) !== localSignature) {
+        if (
+          !sameAutosaveSignature(buildAutosaveSignature(domainStateRef.current), localSignature)
+        ) {
           // The learner edited while the snapshot loaded, so the write that moved the signature
           // belongs to this session. Drain it and adopt again instead of reporting a conflict.
           if (attempt === 0) return adopt(1);
@@ -986,10 +990,9 @@ export const useProjectLibrary = ({
       const rebaseMode = isNavigationOnlyProjectOverride(overrides)
         ? PROJECT_PATCH_REBASE_MODE.navigation
         : undefined;
-      const persistedSignature = buildAutosaveSignature({
-        ...domainStateRef.current,
-        ...overrides,
-      });
+      const persistedSignature = rebaseMode
+        ? null
+        : buildAutosaveSignature({ ...domainStateRef.current, ...overrides });
       try {
         const meta = await runTrackedProjectWrite(selectedProjectId, async () => {
           expectedRevision = getExpectedRevision(selectedProjectId);
@@ -1000,12 +1003,10 @@ export const useProjectLibrary = ({
           if (
             currentProjectIdRef.current === selectedProjectId &&
             rebaseMode &&
+            overrides.activeSectionId !== undefined &&
             lastPersistedSignatureRef.current
           ) {
-            lastPersistedSignatureRef.current = JSON.stringify({
-              ...JSON.parse(lastPersistedSignatureRef.current),
-              activeSectionId: overrides.activeSectionId,
-            });
+            lastPersistedSignatureRef.current.activeSectionId = overrides.activeSectionId;
           }
           return saved;
         });
@@ -1017,7 +1018,7 @@ export const useProjectLibrary = ({
           !writeState.batchFailed
         ) {
           setStorageError(null);
-          if (!rebaseMode) lastPersistedSignatureRef.current = persistedSignature;
+          if (persistedSignature) lastPersistedSignatureRef.current = persistedSignature;
         }
         const savedRevision = meta.revision;
         if (rebaseMode && didRebaseOverRemoteRevision(expectedRevision, savedRevision)) {
@@ -1066,11 +1067,14 @@ export const useProjectLibrary = ({
         changes.annotations !== undefined &&
         changes.content === undefined &&
         changes.quizState === undefined &&
-        previousSignature === lastPersistedSignatureRef.current &&
+        sameAutosaveSignature(previousSignature, lastPersistedSignatureRef.current) &&
         section?.kind === 'lesson' &&
         getDomainState !== undefined &&
-        buildAutosaveSignature(getDomainState()) ===
-          acknowledgeSectionPatch(lastPersistedSignatureRef.current, { sectionId, ...changes });
+        sameAutosaveSignature(
+          buildAutosaveSignature(getDomainState()),
+          lastPersistedSignatureRef.current,
+          { sectionId, ...changes }
+        );
       const writeOptions: ProjectWriteOptions = annotationRebase
         ? {
             rebaseMode: PROJECT_PATCH_REBASE_MODE.annotations,
@@ -1089,14 +1093,12 @@ export const useProjectLibrary = ({
           });
           if (
             currentProjectIdRef.current === selectedProjectId &&
-            (domainChange === undefined || lastPersistedSignatureRef.current === previousSignature)
+            (domainChange === undefined ||
+              sameAutosaveSignature(lastPersistedSignatureRef.current, previousSignature))
           ) {
-            lastPersistedSignatureRef.current = domainChange
-              ? persistedSignature
-              : acknowledgeSectionPatch(lastPersistedSignatureRef.current, {
-                  sectionId,
-                  ...changes,
-                });
+            if (domainChange) lastPersistedSignatureRef.current = persistedSignature;
+            else
+              acknowledgeSectionPatch(lastPersistedSignatureRef.current, { sectionId, ...changes });
           }
           return saved;
         });
@@ -1456,7 +1458,10 @@ export const useProjectLibrary = ({
       writeState.pendingCount > 0 ||
       autosaveTimeoutRef.current !== null ||
       (isProjectHydratedRef.current &&
-        buildAutosaveSignature(domainStateRef.current) !== lastPersistedSignatureRef.current);
+        !sameAutosaveSignature(
+          buildAutosaveSignature(domainStateRef.current),
+          lastPersistedSignatureRef.current
+        ));
     if (!isProjectHydratedRef.current || hasLocalChanges || isApplyingRemoteRevisionRef.current) {
       return;
     }
@@ -1475,7 +1480,10 @@ export const useProjectLibrary = ({
       const latestPendingEvent = pendingRemoteRevisionRef.current;
       if (
         writeState.pendingCount > 0 ||
-        buildAutosaveSignature(domainStateRef.current) !== lastPersistedSignatureRef.current ||
+        !sameAutosaveSignature(
+          buildAutosaveSignature(domainStateRef.current),
+          lastPersistedSignatureRef.current
+        ) ||
         latestPendingEvent?.projectId !== pendingEvent.projectId ||
         persisted.revision < latestPendingEvent.revision
       ) {
@@ -1675,10 +1683,13 @@ export const useProjectLibrary = ({
   );
 
   const loadProjectsById = useCallback(
-    async (ids: string[]) => {
-      const projects = await projectRepositoryRef.current.loadProjectsById(ids);
-      for (const project of projects) {
-        rememberProjectMetadata(project);
+    async (
+      ids: string[],
+      view?: import('../../services/projects/repository/projectRepository.ts').ProjectBatchReadView
+    ) => {
+      const projects = await projectRepositoryRef.current.loadProjectsById(ids, view);
+      if (!view) {
+        for (const project of projects) rememberProjectMetadata(project);
       }
       return projects;
     },
@@ -1850,7 +1861,7 @@ export const useProjectLibrary = ({
       handledWriteFailureVersionRef.current = writeFailureVersion;
     }
 
-    if (currentPersistenceSignature === lastPersistedSignatureRef.current) {
+    if (sameAutosaveSignature(currentPersistenceSignature, lastPersistedSignatureRef.current)) {
       attemptedAutosaveSignatureRef.current = null;
       return;
     }
@@ -1860,7 +1871,7 @@ export const useProjectLibrary = ({
     }
 
     if (
-      attemptedAutosaveSignatureRef.current === currentPersistenceSignature &&
+      sameAutosaveSignature(attemptedAutosaveSignatureRef.current, currentPersistenceSignature) &&
       !hasNewFailedWriteBatch
     ) {
       return;
@@ -2075,7 +2086,7 @@ export const useProjectLibrary = ({
     setProjectHydrated: (value: boolean) => {
       isProjectHydratedRef.current = value;
       if (value) {
-        lastPersistedSignatureRef.current = currentPersistenceSignature;
+        lastPersistedSignatureRef.current = { ...currentPersistenceSignature };
         void processPendingRemoteRevisionRef.current();
       }
     },

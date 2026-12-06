@@ -209,11 +209,22 @@ export const createWorkflowRouter = (api: WorkflowRuntimeApi): Router => {
       if (!parameters.success) return response.status(400).json(INVALID_REQUEST_RESPONSE);
 
       response.set('Cache-Control', WORKFLOW_CACHE_CONTROL);
+      const playbackStatus = request.query.view === 'playback-status';
       const state = await api.getRunState({
         runId: parameters.data.runId,
         userId: getCurrentUser(request).id,
+        ...(playbackStatus && { projection: 'playback-status' }),
       });
       if (!state) return response.status(404).json(RUN_NOT_FOUND_RESPONSE);
+      if (playbackStatus) {
+        return response.json({
+          success: true,
+          state: {
+            run: toRunStateDto(state).run,
+            persistBlockCompleted: state.persistBlockCompleted,
+          },
+        });
+      }
       return response.json({ state: toRunStateDto(state), success: true });
     })
   );

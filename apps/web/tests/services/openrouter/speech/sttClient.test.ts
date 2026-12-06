@@ -10,7 +10,7 @@ vi.mock('../../../../services/openrouter/transport/config.ts', () => ({
   getBackendUrl: () => 'http://localhost:3301',
 }));
 
-const { requestSpeechTranscription } = await import(
+const { MAX_STT_AUDIO_BYTES, requestSpeechTranscription } = await import(
   '../../../../services/openrouter/speech/sttClient.ts'
 );
 
@@ -19,7 +19,10 @@ describe('requestSpeechTranscription', () => {
     fetchWithSupabaseAuthMock.mockReset();
   });
 
-  test('sends raw browser audio as base64 to the authenticated STT route', async () => {
+  test.each([
+    ['audio/webm;codecs=opus', 'webm'],
+    ['audio/mp4', 'm4a'],
+  ] as const)('sends %s bytes to the authenticated STT route', async (mime, format) => {
     fetchWithSupabaseAuthMock.mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -33,22 +36,37 @@ describe('requestSpeechTranscription', () => {
       )
     );
 
-    const audio = new Blob(['fake audio'], { type: 'audio/webm' });
-    const text = await requestSpeechTranscription(audio, 'webm', 'it');
+    const audio = new Blob(['fake audio'], { type: mime });
+    const text = await requestSpeechTranscription(audio, format, 'it');
 
     expect(text).toBe('Testo trascritto.');
     expect(fetchWithSupabaseAuthMock).toHaveBeenCalledWith(
-      'http://localhost:3301/api/stt',
+      `http://localhost:3301/api/stt?format=${format}&language=it`,
       expect.objectContaining({
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: audio,
       })
     );
-    expect(JSON.parse(String(fetchWithSupabaseAuthMock.mock.calls[0]?.[1]?.body))).toEqual({
-      data: 'ZmFrZSBhdWRpbw==',
-      format: 'webm',
-      language: 'it',
-    });
+  });
+
+  test('rejects an oversized recording before opening the upload', async () => {
+    const audio = new Blob([new Uint8Array(MAX_STT_AUDIO_BYTES + 1)]);
+    await expect(requestSpeechTranscription(audio, 'webm', 'it')).rejects.toThrow();
+    expect(fetchWithSupabaseAuthMock).not.toHaveBeenCalled();
+  });
+
+  test('caller cancellation reaches the upload signal', async () => {
+    fetchWithSupabaseAuthMock.mockImplementation(
+      (_url, { signal }: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        })
+    );
+    const caller = new AbortController();
+    const upload = requestSpeechTranscription(new Blob(['audio']), 'webm', 'it', caller.signal);
+    caller.abort();
+    await expect(upload).rejects.toThrow('aborted');
   });
 
   test('returns a stable error without retrying a rejected backend request', async () => {

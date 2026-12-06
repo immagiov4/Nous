@@ -44,7 +44,7 @@ export const preparePlaybackAudio = async ({
   const requestAudio = () => synthesizeSpeech({ model, signal, text, voice });
   const audio = await (diagnostics?.run('playback-tts', requestAudio) ?? requestAudio());
   signal.throwIfAborted();
-  const encode = () => encodeSpeechAudio(audio);
+  const encode = () => encodeSpeechAudio(audio, signal);
   const prepared = await (diagnostics?.run('playback-encoding', encode) ?? encode());
   signal.throwIfAborted();
   diagnostics?.observePlayback?.({ spokenSeconds: prepared.durationSeconds });

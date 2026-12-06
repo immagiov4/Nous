@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import { buildPdfTextIndex } from '@shared/pdf/pdfTextIndex';
+import {
+  buildPdfPageTextLayout,
+  createChunkPageSpanResolver,
+  resolveChunkPageSpanFromLayout,
+} from '@shared/pdf/pdfTextLayout';
 import { test } from 'vitest';
 import { resolveLessonContextChunks } from '../../../services/openrouter/documentIndex/index.ts';
 import type { PdfTextIndex } from '../../../types.ts';
@@ -61,4 +66,38 @@ test('buildPdfTextIndex stores exact chunk page spans when per-page text is avai
     })),
     [{ id: 'chunk-001', pageStart: 10, pageEnd: 12 }]
   );
+});
+
+test('resolves PDF gaps to the closest nonempty page, preferring the earlier page on ties', () => {
+  const layout = buildPdfPageTextLayout([
+    { pageNumber: 8, text: 'next' },
+    { pageNumber: 3, text: '   ' },
+    { pageNumber: 2, text: 'first' },
+  ]);
+  if (!layout) throw new Error('Expected a PDF page layout.');
+  const [first, , next] = layout.pages;
+  assert.deepEqual(resolveChunkPageSpanFromLayout(first.endOffset, next.startOffset, layout), {
+    startPage: 2,
+    endPage: 2,
+  });
+  assert.deepEqual(resolveChunkPageSpanFromLayout(next.startOffset, next.endOffset, layout), {
+    startPage: 8,
+    endPage: 8,
+  });
+  assert.deepEqual(
+    resolveChunkPageSpanFromLayout(first.endOffset - 1, next.startOffset + 1, layout),
+    { startPage: 2, endPage: 8 }
+  );
+});
+
+test('preserves exact start and end pages for a caller-supplied layout in reverse order', () => {
+  const layout = {
+    text: 'a\n\nb',
+    pages: [
+      { pageNumber: 2, startOffset: 3, endOffset: 4, text: 'b' },
+      { pageNumber: 1, startOffset: 0, endOffset: 1, text: 'a' },
+    ],
+  };
+  assert.deepEqual(resolveChunkPageSpanFromLayout(0, 4, layout), { startPage: 1, endPage: 2 });
+  assert.deepEqual(createChunkPageSpanResolver(layout)(0, 4), { startPage: 1, endPage: 2 });
 });

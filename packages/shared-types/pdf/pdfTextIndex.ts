@@ -9,6 +9,8 @@ import {
 } from './pdfDocumentPolicy';
 import {
   buildPdfPageTextLayout,
+  createChunkPageSpanResolver,
+  findFirstSortedIndex,
   normalizePdfWhitespace,
   type PdfPageTextLayout,
   type PdfTextPage,
@@ -310,6 +312,9 @@ export const buildPdfTextIndex = (
   now: () => string = () => new Date().toISOString()
 ): PdfTextIndex => {
   const pageLayout = buildPdfPageTextLayout(pages);
+  const resolvePageSpan = createChunkPageSpanResolver(pageLayout);
+  const pagesWithProvenance =
+    pageLayout?.pages.flatMap(page => (page.provenance ? [page.pageNumber] : [])) ?? [];
   const normalized = pageLayout ? pageLayout.text : normalizePdfWhitespace(extractedText);
   const sections = buildSections(normalized);
   const fallbackHeadingPath = documentTitle ? [documentTitle] : [];
@@ -323,17 +328,13 @@ export const buildPdfTextIndex = (
           endOffset: normalized.length,
         });
   const chunks = baseChunks.map((chunk, index): PdfTextChunk => {
-    const pageSpan = resolveChunkPageSpanFromLayout(chunk.startOffset, chunk.endOffset, pageLayout);
-    const transcribedPages =
-      pageLayout?.pages
-        .filter(
-          page =>
-            page.provenance &&
-            pageSpan &&
-            page.pageNumber >= pageSpan.startPage &&
-            page.pageNumber <= pageSpan.endPage
+    const pageSpan = resolvePageSpan(chunk.startOffset, chunk.endOffset);
+    const transcribedPages = pageSpan
+      ? pagesWithProvenance.slice(
+          findFirstSortedIndex(pagesWithProvenance, page => page >= pageSpan.startPage),
+          findFirstSortedIndex(pagesWithProvenance, page => page > pageSpan.endPage)
         )
-        .map(page => page.pageNumber) || [];
+      : [];
     // Repeated markers survive chunk selection and older workflow schemas that strip new metadata.
     const markers = transcribedPages
       .map(formatPdfTranscriptionMarker)

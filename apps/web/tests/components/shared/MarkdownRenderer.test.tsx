@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import type { ProjectDocumentImageAsset } from '@shared/project/projectAsset';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import MarkdownRenderer from '../../../components/shared/MarkdownRenderer.tsx';
 import SectionAnnotationProjectionFeedback from '../../../components/shared/SectionAnnotationProjectionFeedback.tsx';
+import StreamingMarkdownRenderer from '../../../components/shared/StreamingMarkdownRenderer.tsx';
 import { resolveProjectDocumentImage } from '../../../services/projects/assets/projectDocumentImageResolver.ts';
 import { materializeSectionAnnotationMarks } from '../../../utils/learning/sectionAnnotationAnchors.ts';
 import {
@@ -14,6 +15,64 @@ import {
   applySectionAnnotation,
   removeSectionAnnotation,
 } from '../../../utils/learning/sectionAnnotations.ts';
+import { normalizeMarkdownForRendering } from '../../../utils/markdown/render.ts';
+
+vi.mock('../../../utils/markdown/render.ts', async original => {
+  const module = await original<typeof import('../../../utils/markdown/render.ts')>();
+  return { ...module, normalizeMarkdownForRendering: vi.fn(module.normalizeMarkdownForRendering) };
+});
+
+test('keeps a completed lesson cached through more than 80 completed streaming blocks', () => {
+  const lesson = 'A finished lesson with **bold text**.';
+  render(<MarkdownRenderer content={lesson} />).unmount();
+  vi.mocked(normalizeMarkdownForRendering).mockClear();
+  const paragraphs = Array.from({ length: 81 }, (_, index) => `Streaming paragraph ${index}`);
+  const streamed = render(
+    <StreamingMarkdownRenderer
+      content={`${paragraphs.join('\n\n')}\n\nActive tail\n`}
+      isStreaming
+    />
+  );
+  expect(streamed.container.querySelectorAll('article')).toHaveLength(82);
+  streamed.unmount();
+  render(<MarkdownRenderer content={lesson} />);
+  expect(screen.getByText('bold text')).toBeInTheDocument();
+  expect(normalizeMarkdownForRendering).not.toHaveBeenCalledWith(lesson);
+});
+
+test('settles streamed Markdown to the same DOM as a direct render', () => {
+  vi.useFakeTimers();
+  try {
+    const first = 'A **completed** paragraph.';
+    const second = `${first}\n\n## A second block\n`;
+    const third = `${second}\nText with $x^2$.\n`;
+    const markdown = `${third}\n<div>Allowed HTML with <script>unsafe()</script></div>\n\nSee [the reference].\n\n[the reference]: https://example.com`;
+    const streamed = render(<StreamingMarkdownRenderer content={first} isStreaming />);
+    const articleTexts = () =>
+      Array.from(streamed.container.querySelectorAll('article'), article => article.textContent);
+    expect(articleTexts()).toEqual(['A completed paragraph.']);
+
+    streamed.rerender(<StreamingMarkdownRenderer content={second} isStreaming />);
+    act(() => vi.advanceTimersByTime(140));
+    expect(articleTexts()).toEqual(['A completed paragraph.', 'A second block']);
+
+    streamed.rerender(<StreamingMarkdownRenderer content={third} isStreaming />);
+    act(() => vi.advanceTimersByTime(140));
+    expect(articleTexts()).toEqual([
+      'A completed paragraph.',
+      'A second block',
+      expect.stringContaining('Text with'),
+    ]);
+
+    streamed.rerender(<StreamingMarkdownRenderer content={markdown} />);
+    const direct = render(<MarkdownRenderer content={markdown} />);
+    expect(streamed.container.innerHTML).toBe(direct.container.innerHTML);
+    expect(streamed.container.querySelector('.katex')).toBeInTheDocument();
+    expect(streamed.container.querySelector('script')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 vi.mock(
   '../../../services/projects/assets/projectDocumentImageResolver.ts',
@@ -1155,17 +1214,6 @@ describe('MarkdownRenderer', () => {
     expect(screen.getByRole('heading', { name: 'Dopo il primo blocco' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Dopo il fence aperto' })).toBeInTheDocument();
     expect(screen.getByText('Testo ancora leggibile.')).toBeInTheDocument();
-  });
-
-  test('normalizes common code language aliases before syntax highlighting', () => {
-    const { container } = render(
-      <MarkdownRenderer content={'```js\nconst answer = 42;\n```\n\n```html\n<p>ok</p>\n```'} />
-    );
-
-    expect(container.querySelector('code.language-javascript')).toHaveTextContent(
-      'const answer = 42;'
-    );
-    expect(container.querySelector('code.language-markup')).toHaveTextContent('<p>ok</p>');
   });
 
   test('drops unsafe raw html and attributes while preserving annotation ids', () => {

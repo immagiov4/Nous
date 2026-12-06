@@ -106,6 +106,57 @@ beforeEach(() => {
 });
 
 describe('useTtsPlayer', () => {
+  test('polls TTS only in the reader and samples time only while audio exists', async () => {
+    vi.useFakeTimers();
+    const { rerender, result, unmount } = renderHook(
+      ({ readerActive }) =>
+        useTtsPlayer({
+          readerActive,
+          projectId: 'project-1',
+          activeSectionId: 'lesson',
+          sectionContent: 'Una frase.',
+        }),
+      { initialProps: { readerActive: false } }
+    );
+    try {
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect({
+        statusRequests: openRouterMocks.checkTTSStatus.mock.calls.length,
+        scheduledTimers: vi.getTimerCount(),
+      }).toEqual({ statusRequests: 0, scheduledTimers: 0 });
+      rerender({ readerActive: true });
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(openRouterMocks.checkTTSStatus).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(1);
+      await act(async () => {
+        result.current.togglePlayPause();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const audio = result.current.audioState.audioElement;
+      if (!audio) throw new Error('Playback did not create an audio element');
+      audio.currentTime = 1.5;
+      await act(async () => vi.advanceTimersByTimeAsync(50));
+      expect(result.current.playerCurrentTime).toBe(1.5);
+      act(() => result.current.stopAudio());
+      rerender({ readerActive: false });
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(openRouterMocks.checkTTSStatus).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+      const newStatus = createDeferred<{ isReady: boolean; isRunning: boolean }>();
+      openRouterMocks.checkTTSStatus.mockReturnValueOnce(newStatus.promise);
+      rerender({ readerActive: true });
+      expect(result.current.ttsConnected).toBe(false);
+      await act(async () => newStatus.resolve({ isReady: true, isRunning: true }));
+      expect(result.current.ttsConnected).toBe(true);
+      expect(openRouterMocks.checkTTSStatus).toHaveBeenCalledTimes(3);
+      expect(openRouterMocks.getTTSVoices).toHaveBeenCalledOnce();
+      expect(openRouterMocks.getTTSModels).toHaveBeenCalledOnce();
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
   test('preserves authored paragraph order', () => {
     const markdown = 'Prima frase. Seconda frase.\n\nTerza frase finale.';
     const { result } = renderHook(() =>
