@@ -6,9 +6,9 @@ import type { LessonQuizState } from '@shared/lesson/lessonQuizState';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { LibraryScreenContainer } from '../components/library/LibraryScreenContainer.tsx';
 import { getNewHomePageFromPathname } from '../components/newHome/NewHomeView.tsx';
-import LoadingScreen from '../components/shared/LoadingScreen';
 import SurfaceErrorBoundary from '../components/shared/SurfaceErrorBoundary.tsx';
 import type { ReaderCommands } from '../components/workspace/ReadingScreenContainer.tsx';
+import ReaderShellSkeleton from '../components/workspace/shell/ReaderShellSkeleton.tsx';
 import { useLibraryAssistantChat } from '../hooks/library/useLibraryAssistantChat.ts';
 import { useProjectLibrary } from '../hooks/library/useProjectLibrary.ts';
 import { useWorkspaceControllerState } from '../hooks/workspace/controller/state.ts';
@@ -20,16 +20,23 @@ import type { ReaderSessionPreferences } from '../hooks/workspace/useWorkspaceRe
 import { useWorkspaceTheme } from '../hooks/workspace/useWorkspaceTheme.ts';
 import { translateUiMessage as t } from '../i18n/uiMessages.ts';
 import { setFeedbackProductContext } from '../services/feedback/browserDiagnostics.ts';
-import { selectBlockingProgress, selectBlockingReasoning } from '../services/workspace/workflow.ts';
 import { AppState } from '../types';
+import CoursePlanningProgress from './CoursePlanningProgress.tsx';
 import { useAppDialogs } from './useAppDialogs.tsx';
 
-const ReadingScreenContainer = lazy(async () => {
-  const { ReadingScreenContainer } = await import(
-    '../components/workspace/ReadingScreenContainer.tsx'
-  );
-  return { default: ReadingScreenContainer };
-});
+const importReader = () =>
+  import('../components/workspace/ReadingScreenContainer.tsx').then(module => ({
+    default: module.ReadingScreenContainer,
+  }));
+
+let readerImport: ReturnType<typeof importReader> | undefined;
+const loadReader = () =>
+  (readerImport ??= importReader().catch(error => {
+    readerImport = undefined;
+    throw error;
+  }));
+
+const ReadingScreenContainer = lazy(loadReader);
 
 export const getFeedbackProductSurface = ({
   hasContextAnswer,
@@ -139,8 +146,14 @@ const AppContent = () => {
     stopAudio,
   });
 
-  const { isLibraryLoading, openingProjectId, savedProjects, screenState, workflowState } =
-    controller;
+  const {
+    isLibraryLoading,
+    openProject,
+    openingProjectId,
+    savedProjects,
+    screenState,
+    workflowState,
+  } = controller;
 
   useEffect(() => {
     setFeedbackProductContext({
@@ -193,13 +206,22 @@ const AppContent = () => {
     savedProjects,
   });
 
+  const openProjectWithReader = useCallback<typeof openProject>(
+    (projectId, options) => {
+      // Start loading the Reader alongside the course. Suspense owns any import error.
+      void loadReader().catch(() => undefined);
+      return openProject(projectId, options);
+    },
+    [openProject]
+  );
+
   const navigation = useWorkspaceNavigation({
     currentProjectId: controller.currentProjectId,
     isLibraryLoading,
     notifyError: notify,
     onCloseContextAnswer: closeContextAnswer,
     onGoToLibrary: controller.goToLibrary,
-    onOpenProject: controller.openProject,
+    onOpenProject: openProjectWithReader,
     openingProjectId,
     screenState,
     setIsFocusMode,
@@ -214,9 +236,6 @@ const AppContent = () => {
     globalThis.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [screenState]);
 
-  const loadingStatus = controller.blockingMessage || t('Caricamento...');
-  const loadingReasoningText = selectBlockingReasoning(workflowState);
-  const loadingProgress = selectBlockingProgress(workflowState);
   return (
     <>
       {screenState === AppState.LIBRARY && (
@@ -232,19 +251,15 @@ const AppContent = () => {
         />
       )}
       {screenState === AppState.PLANNING && (
-        <LoadingScreen
-          message={t('Analisi Volume in Corso...')}
+        <CoursePlanningProgress
           isDarkMode={theme.isDarkMode}
-          reasoningText={loadingReasoningText}
-          progress={loadingProgress}
-          subMessage={loadingStatus || t('Costruzione piano...')}
+          message={controller.blockingMessage}
+          workflowState={workflowState}
         />
       )}
       {screenState === AppState.READING && (
         <SurfaceErrorBoundary resetKey={controller.currentProjectId} surface="reader">
-          <Suspense
-            fallback={<LoadingScreen message={loadingStatus} isDarkMode={theme.isDarkMode} />}
-          >
+          <Suspense fallback={<ReaderShellSkeleton />}>
             <ReadingScreenContainer
               controller={controller}
               theme={theme}
