@@ -12,7 +12,7 @@ const apps = [
   { path: 'apps/web', entry: '.', source: /^(?!\.\.\/|node_modules\/|dist\/|public\/)/ },
   { path: 'apps/backend', entry: 'src', source: /^src\// },
 ];
-const testPath = /(^|\/)tests?\/|\.(test|spec)\.[cm]?[jt]sx?$/;
+const testPath = /(?:(?:^|\/)tests?\/)|(?:\.(?:test|spec)\.[cm]?[jt]sx?$)/;
 
 type DirectoryGraph = Map<string, Map<string, { witness: string; closesFileCycle: boolean }>>;
 type Violation = ICruiseResult['summary']['violations'][number];
@@ -177,6 +177,7 @@ export async function checkArchitecture(workspace: string, mode: Mode) {
     baseline.filter(({ rule }) => rule.name === directoryRule).map(edgeName)
   );
   const violations: Violation[] = [];
+  const reports: ICruiseResult[] = [];
   const node = nativeNode();
   let failed = false;
 
@@ -206,8 +207,12 @@ export async function checkArchitecture(workspace: string, mode: Mode) {
         rule: { name: rule.name, severity: 'error' },
       }));
     violations.push(...layerViolations);
-    failed = (await reportDependencyViolations(report, mode === 'save')) || failed;
+    reports.push(report);
   }
+  const reportedFailures = await Promise.all(
+    reports.map(report => reportDependencyViolations(report, mode === 'save'))
+  );
+  failed = reportedFailures.some(Boolean) || failed;
 
   if (failed) return 1;
   if (mode !== 'check') saveBaseline(baselinePath, violations);
