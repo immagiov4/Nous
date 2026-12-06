@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import {
   existsSync,
@@ -12,11 +12,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { main, runCommand, workerCommand } from './heavy-run.mjs';
 import { processIdentity, processRunning } from './heavy-run-process.mjs';
+import { nativeNode } from './native-node.mjs';
 
 const wrapper = resolve('scripts/automation/heavy-run.mjs');
 const runtime = process.execPath;
@@ -29,22 +30,6 @@ function directory() {
   const path = mkdtempSync(join(tmpdir(), 'nous-heavy-run-'));
   directories.push(path);
   return path;
-}
-
-function nativeNode(): string {
-  if (!process.versions.bun) return process.execPath;
-  // Bun's Vitest runner puts a Node alias on PATH; this fault injection needs native ESM bindings.
-  for (const directory of new Set((process.env.PATH ?? '').split(delimiter))) {
-    const candidate = join(directory, process.platform === 'win32' ? 'node.exe' : 'node');
-    if (!existsSync(candidate)) continue;
-    const probe = spawnSync(candidate, ['-p', 'process.versions.bun ? "" : process.execPath'], {
-      windowsHide: true,
-      encoding: 'utf8',
-    });
-    if (probe.error) throw probe.error;
-    if (probe.status === 0 && probe.stdout.trim()) return probe.stdout.trim();
-  }
-  throw new Error('Native Node is required for filesystem fault injection.');
 }
 
 function start(
