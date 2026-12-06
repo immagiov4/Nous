@@ -181,6 +181,8 @@ The general diagram reader checks each narrated pose at the supported viewport s
 
 Structured whiteboards show their title during the introduction. When aligned audio is available, each entity appears at its first spoken reference. An unnamed entity shares the cue of the closest named entity it belongs with. A connector can appear once both endpoints are visible. The title alone can stay on screen for up to six seconds. Generation estimates the opening and requests a repair if it exceeds the limit. In playback, a first reveal beyond the limit switches to the catalog. For a structured whiteboard, the catalog lists the saved display labels in their groups and puts the connections below them.
 
+Whiteboard connectors keep their positions as other connectors appear. When space permits, parallel connectors use separate tracks and enter boxes at distinct points. Captions sit beside their own connector where the surrounding text and arrows leave room. Generation and playback use the same per-frame clearance checks.
+
 New structured boards need a relation expressed by their boxes and regions. Selection logs `stage: structure` with the decision ID for a board that fails this check, such as a container with a single item and no other relation. Free drawings proceed through the geometry and timing checks to source review. Layout rejections record the first failing viewport.
 
 Saved text-only boards and single-card boards with a callout keep their previous scale so the reader has room for their emphasis marks and callouts.
