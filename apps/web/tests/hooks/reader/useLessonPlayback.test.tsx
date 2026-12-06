@@ -1867,6 +1867,135 @@ test('starts saved audio while the visual-only refresh is pending', async () => 
   await waitFor(() => expect(result.current.playing).toBe(true));
   expect(result.current.blocks[0].prepared?.scene).toEqual(saved.block.prepared.scene);
   expect(audio.start).toHaveBeenCalledOnce();
+  expect(
+    performance
+      .getEntriesByName('nous.playback.passage')
+      .map(entry => (entry as PerformanceMeasure).detail)
+  ).toContainEqual(expect.objectContaining({ runId: 'pending-bank-refresh' }));
+});
+
+test('discards the saved recording if background validation finds a regenerated lesson', async () => {
+  const validation = deferred<Awaited<ReturnType<typeof getLessonPlayback>>>();
+  const visual = deferred<void>();
+  const updated = { ...blocks[0], speech: 'A regenerated passage' };
+  vi.mocked(getLessonPlayback)
+    .mockResolvedValueOnce({ lessonKey: 'old', blocks: blocks.slice(0, 1) })
+    .mockReturnValue(validation.promise);
+  vi.mocked(prepareLessonPlayback)
+    .mockResolvedValueOnce({
+      runId: 'pending-visual-refresh',
+      blockId: blocks[0].id,
+      voice: 'Kore',
+      created: true,
+      visualOnly: true,
+      recorded: { block: blocks[0], voice: 'Kore', model: 'tts' },
+    })
+    .mockResolvedValue({ block: updated, voice: 'Kore', model: 'tts' });
+  vi.mocked(waitForLessonPlayback).mockReturnValue(visual.promise);
+
+  const { result } = renderHook(() => useLessonPlayback(target));
+  await act(async () => result.current.play());
+  expect(result.current.playing).toBe(true);
+  act(() => audio.moveTo(0, 4));
+  expect(result.current.readTime()).toBe(4);
+
+  await act(async () => validation.resolve({ lessonKey: 'new', blocks: [updated] }));
+  expect(result.current.playing).toBe(false);
+  expect(result.current.lessonKey).toBe('new');
+  expect(result.current.blocks).toEqual([updated]);
+  expect(audio.activePosition).toBeNull();
+  expect(result.current.readTime()).toBe(0);
+
+  await act(async () => result.current.play());
+  expect(prepareLessonPlayback).toHaveBeenLastCalledWith(
+    expect.objectContaining({ lessonKey: 'new' }),
+    undefined,
+    expect.any(Function)
+  );
+  expect(audio.start).toHaveBeenCalledTimes(2);
+});
+
+test('refreshing a replacement lesson clears the previous playback failure', async () => {
+  const { result } = renderHook(() => useLessonPlayback(target));
+  await act(async () => result.current.play());
+  act(() => audio.onError?.(new Error('Recording could not be played')));
+  expect(result.current.failed).toBe(true);
+  vi.mocked(getLessonPlayback).mockResolvedValue({ lessonKey: 'replacement', blocks });
+
+  await act(async () => vi.mocked(subscribeToPlaybackChanges).mock.lastCall?.[1]());
+  expect(result.current.lessonKey).toBe('replacement');
+  expect(result.current.failed).toBe(false);
+});
+
+test('starts the replacement recording if the lesson changes during the first audio download', async () => {
+  const validation = deferred<Awaited<ReturnType<typeof getLessonPlayback>>>();
+  const download = deferred<Uint8Array>();
+  const updated = { ...blocks[0], speech: 'A regenerated passage' };
+  vi.mocked(getLessonPlayback)
+    .mockResolvedValueOnce({ lessonKey: 'old', blocks: blocks.slice(0, 1) })
+    .mockReturnValueOnce(validation.promise)
+    .mockResolvedValue({ lessonKey: 'new', blocks: [updated] });
+  vi.mocked(prepareLessonPlayback)
+    .mockResolvedValueOnce({
+      runId: 'pending-visual-refresh',
+      blockId: blocks[0].id,
+      voice: 'Kore',
+      created: true,
+      visualOnly: true,
+      recorded: { block: blocks[0], voice: 'Kore', model: 'tts' },
+    })
+    .mockResolvedValue({ block: updated, voice: 'Kore', model: 'tts' });
+  vi.mocked(downloadProjectAssetBytes).mockReturnValueOnce(download.promise);
+
+  const { result } = renderHook(() => useLessonPlayback(target));
+  act(() => void result.current.play());
+  await waitFor(() => expect(downloadProjectAssetBytes).toHaveBeenCalledOnce());
+  await act(async () => validation.resolve({ lessonKey: 'new', blocks: [updated] }));
+  await act(async () => download.resolve(new Uint8Array([0])));
+
+  expect(result.current.playing).toBe(true);
+  expect(result.current.lessonKey).toBe('new');
+  expect(result.current.blocks).toEqual([updated]);
+  expect(audio.start).toHaveBeenCalledOnce();
+});
+
+test('a late lesson key check cannot restore the scene from before a playback retry', async () => {
+  const validation = deferred<Awaited<ReturnType<typeof getLessonPlayback>>>();
+  const oldDownload = deferred<Uint8Array>();
+  const retryDownload = deferred<Uint8Array>();
+  const old = sceneBlocks[0];
+  const updated = {
+    ...old,
+    prepared: { ...old.prepared, scene: { ...old.prepared.scene, title: 'Upgraded' } },
+  };
+  const playback = { lessonKey: 'same', blocks: [old] };
+  vi.mocked(getLessonPlayback)
+    .mockResolvedValueOnce(playback)
+    .mockReturnValueOnce(validation.promise);
+  vi.mocked(prepareLessonPlayback)
+    .mockResolvedValueOnce({
+      runId: 'pending-visual-refresh',
+      blockId: old.id,
+      voice: 'Kore',
+      created: true,
+      visualOnly: true,
+      recorded: { block: old, voice: 'Kore', model: 'tts' },
+    })
+    .mockResolvedValue({ block: updated, voice: 'Kore', model: 'tts' });
+  vi.mocked(downloadProjectAssetBytes)
+    .mockImplementationOnce((_, __, signal) => pendingUntilAbort(oldDownload.promise, signal))
+    .mockReturnValueOnce(retryDownload.promise);
+  const { result } = renderHook(() => useLessonPlayback(target));
+  act(() => void result.current.play());
+  await waitFor(() => expect(downloadProjectAssetBytes).toHaveBeenCalledOnce());
+  act(() => result.current.pause());
+  act(() => void result.current.play());
+  await waitFor(() => expect(downloadProjectAssetBytes).toHaveBeenCalledTimes(2));
+  await act(async () => validation.resolve(playback));
+  await act(async () => retryDownload.resolve(new Uint8Array([1])));
+
+  expect(result.current.playing).toBe(true);
+  expect(result.current.blocks[0].prepared?.scene).toEqual(updated.prepared.scene);
 });
 
 test('plays the authoritative saved recording when a visual-only upgrade fails', async () => {

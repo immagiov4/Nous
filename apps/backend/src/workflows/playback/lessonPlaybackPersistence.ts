@@ -94,11 +94,7 @@ function portableBankPanelPatch(
 ) {
   const { block, bankPanelAssetIds = [], replaceBankVisual } = result;
   const { prepared } = block;
-  if (
-    !prepared ||
-    (!bankPanelAssetIds.length && !(replaceBankVisual && prepared.evaluatedBankSignature))
-  )
-    return undefined;
+  if (!prepared || (!bankPanelAssetIds.length && !replaceBankVisual)) return undefined;
 
   const savedVisuals = Array.isArray(section.generatedVisuals) ? section.generatedVisuals : [];
   const key = playbackPassageKey(block);
@@ -201,11 +197,12 @@ export const buildLessonPlaybackCommitPatch = (
             (preparedVisual.textOnlyRanges?.length ||
               (preparedVisual.scene && !isRetiredLessonScene(preparedVisual.scene)));
           if (
-            hasIncomingVisual &&
+            preparedVisual &&
             (result.replaceBankVisual ||
-              !saved.prepared?.scene ||
-              isRetiredLessonScene(saved.prepared.scene) ||
-              needsSections)
+              (hasIncomingVisual &&
+                (!saved.prepared?.scene ||
+                  isRetiredLessonScene(saved.prepared.scene) ||
+                  needsSections)))
           ) {
             prepared = {
               ...(saved.prepared ?? preparedVisual),
@@ -217,10 +214,15 @@ export const buildLessonPlaybackCommitPatch = (
                 : {}),
             };
           }
-          if (prepared && preparedVisual?.evaluatedBankSignature) {
+          if (
+            prepared &&
+            (result.bankEvaluationUnavailable || preparedVisual?.evaluatedBankSignature)
+          ) {
             prepared = {
               ...prepared,
-              evaluatedBankSignature: preparedVisual.evaluatedBankSignature,
+              evaluatedBankSignature: result.bankEvaluationUnavailable
+                ? undefined
+                : preparedVisual?.evaluatedBankSignature,
             };
           }
           return {

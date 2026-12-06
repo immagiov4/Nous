@@ -133,7 +133,26 @@ describe.skipIf(!context.enabled)('account Postgres persistence and ownership', 
       (${runId}, 'step', 1, 'openai', 'gpt-image-2.6-sunburst', 10, 20, null, null, null, 0.1),
       (${runId}, 'step', 1, 'openai', 'gpt-image-2.6-sunburst', 10, 30, null, null, null, 0.2),
       (${runId}, 'step', 1, 'openai', 'gpt-image-2.6-sunburst', 10, 20, null, null, null, null)`;
-    const result = summarizeAccountUsage(await store.readUsage(context.userId), [], null);
+    for (const column of [
+      'input_text_tokens',
+      'input_image_tokens',
+      'output_image_tokens',
+      'estimated_cost_usd',
+    ]) {
+      await expect(
+        sql`update public.workflow_ai_usage set ${sql(column)} = -1 where run_id = ${runId}`
+      ).rejects.toMatchObject({ code: '23514' });
+    }
+    const usage = await store.readUsage(context.userId);
+    const openrouter = usage.filter(row => row.provider === 'openrouter');
+    expect(openrouter).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ calls: 2, reportedCostUsd: 0.3, estimatedCostUsd: null }),
+        expect.objectContaining({ calls: 1, reportedCostUsd: null, estimatedCostUsd: null }),
+      ])
+    );
+    expect(openrouter).toHaveLength(2);
+    const result = summarizeAccountUsage(usage, [], null);
     const recorded = await store.readUsageSummary(context.userId);
     const expected = {
       recordedCalls: 7,

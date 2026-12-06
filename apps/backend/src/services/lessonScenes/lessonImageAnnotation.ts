@@ -36,7 +36,11 @@ import {
   decodeCommonsChoice,
   decodeImageChoice,
 } from './commonsVisionSelection.js';
-import { segmentStudioPhrases } from './lessonStudioSelection.js';
+import {
+  addressStudioPhrases,
+  segmentStudioPhrases,
+  studioCueAtOffset,
+} from './lessonStudioSelection.js';
 
 const ImageSubjectSchema = z.strictObject({
   type: z.literal('image-annotate'),
@@ -250,18 +254,22 @@ function imageAnnotationScene(input: {
   supportsStaticImageAnnotations?: boolean;
 }) {
   const studioCues: StudioNarrationCue[] = [];
+  const phraseCues = addressStudioPhrases(input.narration, input.phrases);
   let previousPhrase = 0;
   const beats = input.annotation.beats.flatMap(({ anchorQuote, ...beat }) => {
     const phraseId = Number(beat.at.slice(1));
-    const phrase = input.phrases[phraseId - 1];
-    const offset = studioCueOffset(input.narration, { anchor: anchorQuote });
+    const phrase = phraseCues[phraseId - 1];
+    const quoteOffset = phrase?.anchor.indexOf(anchorQuote) ?? -1;
+    const offset =
+      phrase && quoteOffset >= 0 ? studioCueOffset(input.narration, phrase) + quoteOffset : -1;
     const end = offset + anchorQuote.length;
     const cutsWord =
       /[\p{L}\p{M}\p{N}]$/u.test(anchorQuote) &&
       /^[\p{L}\p{M}\p{N}]/u.test(input.narration.slice(end));
     if (
       phraseId <= previousPhrase ||
-      !phrase?.includes(anchorQuote) ||
+      offset < 0 ||
+      phrase?.anchor.includes(anchorQuote, quoteOffset + 1) ||
       !studioCueStartsWord(input.narration, offset) ||
       cutsWord ||
       (beat.label !== undefined && beat.label.toLowerCase() !== anchorQuote.toLowerCase())
@@ -274,7 +282,7 @@ function imageAnnotationScene(input: {
       return [];
     }
     previousPhrase = phraseId;
-    studioCues.push({ anchor: anchorQuote });
+    studioCues.push(studioCueAtOffset(input.narration, anchorQuote, offset));
     return [beat];
   });
   if (!beats.length && input.supportsStaticImageAnnotations === false)
@@ -327,7 +335,7 @@ export async function annotateCourseBankPanel(input: {
   supportsStaticImageAnnotations?: boolean;
 }): Promise<{ aligned: boolean; scene?: GeometryLessonScene }> {
   if (!input.narration.trim()) return { aligned: false };
-  const segmented = segmentStudioPhrases(input.narration);
+  const segmented = segmentStudioPhrases(input.narration, input.language);
   const phrases = segmented.length ? segmented : [input.narration.trim()];
   const numbered = phrases.map((phrase, index) => `${index + 1}. ${phrase}`).join('\n');
   // Playback has no authored visual plan. Identify its subject before showing the panel.

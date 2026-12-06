@@ -47,7 +47,7 @@ export const PROFILE_TEXT_SLOTS = [
   'research',
 ] as const;
 
-export const ImageTargetSchema = z.discriminatedUnion('provider', [
+const ImageTargetSchema = z.discriminatedUnion('provider', [
   z.strictObject({ provider: z.literal('openrouter'), model: openRouterModel }),
   z.strictObject({ provider: z.literal('codex'), model: unqualifiedModel }),
   z.strictObject({ provider: z.literal('openai'), model: unqualifiedModel }),

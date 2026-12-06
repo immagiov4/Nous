@@ -302,13 +302,18 @@ const visualInputs = (
     sectionDescription: state.lessonInputData.description,
     sectionTitle: state.lessonInputData.sectionTitle,
   });
+  const pdfImageIds = new Set(state.pdfImages.map(image => image.id));
+  const candidateIds = new Set(state.lessonInputData.imageCandidates.map(image => image.id));
+  const hasSourceImage = state.draft.imageRefs.some(
+    reference => pdfImageIds.has(reference.assetId) && candidateIds.has(reference.assetId)
+  );
   return [...collectLessonVisualPlans(state.draft).values()].map(plan => {
     const studioNarration = narrationBySlot.get(structuredPlaybackVisualId(plan.slotId));
     return {
       contextFingerprint,
       ...(useVisualBank
         ? {
-            hasSourceImage: state.draft.imageRefs.length > 0,
+            hasSourceImage,
             studioLanguage: state.lessonInputData.language,
           }
         : {}),

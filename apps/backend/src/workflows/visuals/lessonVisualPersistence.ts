@@ -18,7 +18,10 @@ import {
   LESSON_PROJECT_REVISION_EVENT,
 } from '../runtime/projectRevisionNotifications.js';
 import { failPermanently } from '../runtime/retryPolicy.js';
-import { buildLessonVisualContextFingerprint } from './lessonVisualContext.js';
+import {
+  buildLessonVisualContextFingerprint,
+  buildLessonVisualLayoutFingerprint,
+} from './lessonVisualContext.js';
 import type {
   LessonVisualRetryWorkflowResult,
   LessonVisualWorkflowResult,
@@ -154,7 +157,12 @@ export const buildLessonVisualRetryUndoPatch = (
       throw new ProjectLessonVisualTargetError();
     nextBlocks[slotIndex] = restored;
   } else {
-    if (slotIndex !== undefined || !matchesRetryContext(section, result))
+    if (
+      slotIndex !== undefined ||
+      !matchesRetryContext(section, result) ||
+      result.textFallback.slotIndex > contentBlocks.length ||
+      result.textFallback.layoutFingerprint !== buildLessonVisualLayoutFingerprint(contentBlocks)
+    )
       throw new ProjectLessonVisualTargetError();
     nextBlocks.splice(result.textFallback.slotIndex, 0, restored);
   }

@@ -1113,36 +1113,40 @@ export function planeLayerOperands(layer: Layer): number[] {
 const heapSort = /\b(?:heapsort|ordin[ai]|estra|sort|extract)/iu;
 const extraction = /\b(?:estra|extract)/iu;
 
-const targetLabel = String.raw`(?:(?:il\s+(?:numero|valore|target)|l['’]elemento)\s+)?`;
-const actionSearchKey = String.raw`(?:cerchiamo|cerca|cercare|troviamo|trova|individuiamo|individua)\s+${targetLabel}`;
-const statedSearchKey = String.raw`(?:(?:valore|elemento|numero)\s+(?:da\s+cercare|cercat[oa]|ricercat[oa])|chiave\s+di\s+ricerca)\s*(?:è|vale|[:=])\s*`;
-const searchTarget = new RegExp(
-  String.raw`\b(?:${actionSearchKey}|${statedSearchKey})(${entry})`,
-  'giu'
-);
-
-export function hasStatedStudioSearchTarget(passage: string) {
-  return Boolean(passage.match(searchTarget));
+function searchTargetPatterns(syntax: StudioOperandSyntax) {
+  const label = String.raw`(?:(?:il\s+(?:numero|valore|target)|l['’]elemento|the\s+(?:number|value|target|element))\s+)?`;
+  const action = String.raw`(?:cerchiamo|cerca|cercare|troviamo|trova|individuiamo|individua|search\s+for|look\s+for|find)\s+${label}`;
+  const stated = String.raw`(?:(?:valore|elemento|numero)\s+(?:da\s+cercare|cercat[oa]|ricercat[oa])|chiave\s+di\s+ricerca|(?:search\s+)?(?:target|key))\s*(?:è|vale|is|[:=])\s*`;
+  const operand = syntax.token.source;
+  return {
+    stated: new RegExp(String.raw`\b(?:${action}|${stated})(${operand})`, 'giu'),
+    alternative: new RegExp(
+      String.raw`^\s*(?:(?:o|oppure|e|or|and)\s+|,\s*)${label}${operand}`,
+      'iu'
+    ),
+  };
 }
-const alternativeTarget = new RegExp(
-  String.raw`^\s*(?:(?:o|oppure|e)\s+|,\s*)${targetLabel}${entry}`,
-  'iu'
-);
+
+export function hasStatedStudioSearchTarget(passage: string, syntax = italianOperandSyntax) {
+  return searchTargetPatterns(syntax).stated.test(passage);
+}
 
 /** The key must be named independently of the values in the input list. */
 export function matchesStatedStudioSearchTarget(
   target: number | undefined,
-  narration: string
+  narration: string,
+  syntax = italianOperandSyntax
 ): boolean {
   if (target === undefined) return false;
+  const { stated, alternative } = searchTargetPatterns(syntax);
   const targets = new Set<number>();
   for (const sentence of narration.split(sentenceEnd)) {
-    const matches = [...sentence.matchAll(searchTarget)];
+    const matches = [...sentence.matchAll(stated)];
     if (matches.length && negation.test(sentence)) return false;
     for (const match of matches) {
       const after = sentence.slice(match.index + match[0].length).trimStart();
-      if (alternativeTarget.test(after) || continuesOperand(after)) return false;
-      targets.add(readOperand(match[1]));
+      if (alternative.test(after) || continuesOperand(after, syntax)) return false;
+      targets.add(syntax.read(match[1]));
     }
   }
   return targets.size === 1 && targets.has(target);
@@ -1151,13 +1155,14 @@ export function matchesStatedStudioSearchTarget(
 export function matchesSectionStudioSearchTarget(
   target: number,
   section: string,
-  span: { start: number; end: number }
+  span: { start: number; end: number },
+  syntax: StudioOperandSyntax
 ) {
   const { before, after } = operandSentenceContext(section, span.start, span.end);
   const quote = section.slice(span.start, span.end);
   return (
-    matchesStatedStudioSearchTarget(target, quote) &&
-    matchesStatedStudioSearchTarget(target, `${before}${quote}${after}`)
+    matchesStatedStudioSearchTarget(target, quote, syntax) &&
+    matchesStatedStudioSearchTarget(target, `${before}${quote}${after}`, syntax)
   );
 }
 

@@ -37,12 +37,10 @@ export function projectVisualBankInput(
     });
   }
   const targetLanguage = readProjectLanguage(project);
-  // Project revisions also change on navigation and lesson saves. Hash only the immutable plan inputs.
+  // Hash the planner inputs so unrelated project writes do not invalidate the bank.
   const plan = [...lessons.values()];
   const digest = createHash('sha256')
-    .update(
-      JSON.stringify([targetLanguage, plan.map(({ hasSourceImage: _image, ...brief }) => brief)])
-    )
+    .update(JSON.stringify([targetLanguage, plan]))
     .digest();
   return {
     courseId: project.id,

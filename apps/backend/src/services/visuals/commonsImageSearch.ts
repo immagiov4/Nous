@@ -131,7 +131,8 @@ function candidate(value: unknown, lane: Lane) {
 }
 
 export type CommonsImageCandidate = NonNullable<ReturnType<typeof candidate>>;
-export const WikipediaEditionSchema = z.string().regex(/^[a-z]{2,3}(?:-[a-z0-9]+)*$/u);
+export const LegacyWikipediaEditionSchema = z.string().regex(/^[a-z]{2,3}(?:-[a-z0-9]+)*$/u);
+export const WikipediaEditionSchema = z.string().regex(/^(?:simple|[a-z]{2,3}(?:-[a-z0-9]+)*)$/u);
 type CommonsConcept = {
   concept: { target: string; en: string };
   targetWiki: z.infer<typeof WikipediaEditionSchema> | null;
@@ -377,20 +378,26 @@ export function createCommonsImageSearch(options: {
   async function linkedCandidates({ concept, targetWiki }: CommonsConcept) {
     const articles = await Promise.all([
       ...(targetWiki && (targetWiki !== 'en' || concept.target !== concept.en)
-        ? [article(targetWiki, concept.target)]
+        ? [
+            article(targetWiki, concept.target).catch(() => {
+              options.signal?.throwIfAborted();
+              return null;
+            }),
+          ]
         : []),
       article('en', concept.en),
     ]);
+    const available = articles.filter(result => result !== null);
     const wikidata = await entities(
-      articles.flatMap(result => result.qids),
+      available.flatMap(result => result.qids),
       concept.en
     );
     const categories = await categoryFiles(
-      [...articles.flatMap(result => result.categories), ...wikidata.categories].filter(
+      [...available.flatMap(result => result.categories), ...wikidata.categories].filter(
         (title): title is string => Boolean(title)
       )
     );
-    return [interleave(articles.map(result => result.files)), wikidata.files, categories];
+    return [interleave(available.map(result => result.files)), wikidata.files, categories];
   }
 
   async function collect(input: CommonsConcept) {

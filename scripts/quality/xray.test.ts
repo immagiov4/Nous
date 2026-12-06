@@ -77,7 +77,12 @@ describe('X-ray recorded run review', () => {
       model: 'gpt-image-2.6-sunburst',
       serviceTier: 'default',
       request: { prompt: 'A diagram', size: '1536x1024', quality: 'high' },
-      usage: { inputTokens: 11, outputTokens: 7 },
+      usage: {
+        provider: 'openai',
+        model: 'gpt-image-2.6-sunburst',
+        inputTokens: 11,
+        outputTokens: 7,
+      },
       toolCalls: [],
       status: 'completed',
       startedAt: '2026-10-12T00:00:02Z',

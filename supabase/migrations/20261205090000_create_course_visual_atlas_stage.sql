@@ -1,3 +1,6 @@
+set lock_timeout = '1s';
+set statement_timeout = '5s';
+
 create table public.workflow_course_visual_atlases (
   run_id uuid not null references public.workflow_runs(id) on delete cascade,
   batch_id text not null,
@@ -32,3 +35,6 @@ when (
   and new.status is distinct from old.status
 )
 execute function public.reclaim_course_visual_atlases_on_terminal_run();
+
+reset lock_timeout;
+reset statement_timeout;

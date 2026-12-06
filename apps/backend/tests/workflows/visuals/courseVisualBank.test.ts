@@ -115,6 +115,47 @@ test('plans and looks up the lessons from the module-linked photography course',
   ).toEqual([...lessonIds, 'flat-lesson']);
 });
 
+test('a lesson losing its source image gets a new bank identity', () => {
+  const project = {
+    incarnationId: 'incarnation',
+    revision: 1,
+    snapshot: { id: 'course', version: '1' },
+  };
+  const lesson = { id: 'lesson', kind: 'lesson', title: 'Photography' };
+  const inputFor = (imageRefs: unknown[]) =>
+    projectVisualBankInput(
+      {
+        ...project,
+        snapshot: { ...project.snapshot, learningPlan: { sections: [{ ...lesson, imageRefs }] } },
+      },
+      'user'
+    );
+  const withImage = inputFor([{ assetId: 'source-image' }]);
+  const withoutImage = inputFor([]);
+  expect(withImage.lessons[0]?.hasSourceImage).toBe(true);
+  expect(withoutImage.lessons[0]?.hasSourceImage).toBe(false);
+  expect(withoutImage.planRevision).not.toBe(withImage.planRevision);
+});
+
+test('finds an English legacy fallback inside narration without matching substrings', () => {
+  const entry: BankEntry = {
+    ...generated,
+    briefId: 'legacy',
+    lessonId: '0',
+    route: 'simple_diagram',
+    status: 'dropped',
+    subjectEn: 'Binary search',
+    targetLanguage: 'English',
+  };
+  expect(bankPassageDecision([entry], ['Try BINARY SEARCH, then compare.'])).toMatchObject({
+    briefId: 'legacy',
+    medium: 'simple_diagram',
+  });
+  expect(
+    bankPassageDecision([entry], ['Compare nonbinary searches with linear scans.'])
+  ).toBeUndefined();
+});
+
 test.each([
   ['failed', 'image-disabled'],
   ['cancelled', 'image-disabled'],
@@ -405,11 +446,15 @@ test.each([
 });
 
 function fixture() {
+  const afterEffect = vi.fn<(key: string) => void>();
   const effects = new Map<string, unknown>();
   const staged = new Map<string, { bytes: Uint8Array; receipt: unknown }>();
   const providerEffect: WorkflowProviderEffectExecutor = {
     async run({ key, operation, outputSchema }) {
-      if (!effects.has(key)) effects.set(key, await operation());
+      if (!effects.has(key)) {
+        effects.set(key, outputSchema.parse(await operation()));
+        afterEffect(key);
+      }
       return outputSchema.parse(effects.get(key));
     },
   };
@@ -472,8 +517,18 @@ function fixture() {
     signal,
   };
   const plan = async () => steps.plan.run({ ...context, input });
-  return { context, plan, services, staged, steps };
+  return { afterEffect, context, plan, services, staged, steps };
 }
+
+test.each([
+  'subjectEn',
+  'promptEn',
+] as const)('rejects a generated planner brief with blank %s', async field => {
+  const { plan, services } = fixture();
+  services.plan.mockResolvedValue({ briefs: [{ ...generated, lessonId: '0', [field]: ' \t' }] });
+  await expect(plan()).rejects.toMatchObject({ failure: { code: 'course_visual_planner_failed' } });
+  expect(services.generateAtlas).not.toHaveBeenCalled();
+});
 
 test.each([
   16, 17,
@@ -628,6 +683,31 @@ test('retries a rolled-back atlas write with the original OpenAI response', asyn
   expect(services.generateAtlas).toHaveBeenCalledOnce();
 });
 
+test('recovers the paid atlas after interruption between metering and staging', async () => {
+  const { afterEffect, context, plan, services, staged, steps } = fixture();
+  const planned = await plan();
+  const {
+    target,
+    batches: [batch],
+  } = await steps.pack.run({
+    ...context,
+    input: { ...planned, entries: planned.entries.slice(0, 1) },
+  });
+  if (!batch) throw new Error('Expected an atlas batch');
+  afterEffect.mockImplementation(key => {
+    if (key.startsWith('atlas-metering:')) throw new Error('Worker interrupted after metering');
+  });
+  const batchInput = { target, batch };
+  await expect(steps.atlas.run({ ...context, input: batchInput })).rejects.toMatchObject({
+    failure: { code: 'course_visual_atlas_failed' },
+  });
+  expect(staged.size).toBe(0);
+  const resumed = await steps.atlas.run({ ...context, input: batchInput, attemptNumber: 2 });
+  expect(resumed.entries[0]).toMatchObject({ status: 'ready' });
+  expect(services.generateAtlas).toHaveBeenCalledOnce();
+  expect(services.stageAtlas.mock.calls[0]?.[0].bytes).toEqual(bytes);
+});
+
 test('a later attempt never dispatches an atlas again when the provider outcome is uncertain', async () => {
   const { context, plan, services, steps } = fixture();
   const planned = await plan();
@@ -728,7 +808,10 @@ test.each([
   expect(services.review).not.toHaveBeenCalled();
 });
 
-test('keeps Commons and schematic anatomy briefs out of the atlas when Commons fails', async () => {
+test.each([
+  'it',
+  'simple',
+])('keeps Commons and schematic anatomy briefs out of the atlas when Commons fails for %s', async targetWiki => {
   const { context, plan, services, steps } = fixture();
   services.resolveCommons.mockRejectedValueOnce(new Error('Wikimedia unavailable'));
   services.plan.mockResolvedValueOnce({
@@ -743,7 +826,7 @@ test('keeps Commons and schematic anatomy briefs out of the atlas when Commons f
         fallbackRoute: 'simple_diagram',
         commonsQuery: {
           subjectTarget: 'Riflesso di prensione palmare',
-          targetWiki: 'it',
+          targetWiki,
           query: 'infant palmar grasp reflex',
         },
       },
@@ -758,7 +841,11 @@ test('keeps Commons and schematic anatomy briefs out of the atlas when Commons f
   });
   const planned = await plan();
   const packed = await steps.pack.run({ ...context, input: planned });
-  expect(services.resolveCommons).toHaveBeenCalledOnce();
+  expect(services.resolveCommons).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      brief: expect.objectContaining({ commonsQuery: expect.objectContaining({ targetWiki }) }),
+    })
+  );
   expect(planned.entries.filter(entry => entry.lessonId === '2')).toMatchObject([
     {
       route: 'commons',

@@ -44,6 +44,7 @@ import {
   decodeStudioDraft,
   segmentStudioPhrases,
 } from '../../../src/services/lessonScenes/lessonStudioSelection.js';
+import { studioOperandSyntax } from '../../../src/services/lessonScenes/studioOperandGrounding.js';
 import { CodexAppServerError } from '../../../src/services/providers/codexAppServer.js';
 import { resolveLessonVisualModelConfig } from '../../../src/services/visuals/lessonVisualModelConfig.js';
 import type { LessonPlaybackServices } from '../../../src/workflows/playback/lessonPlaybackWorkflow.js';
@@ -198,12 +199,13 @@ const compositeWhiteboard = () => ({
   },
 });
 
-test('keeps a compact structured whiteboard for the hybrid engine', async () => {
+test('uses the compact diagram route directly for a simple diagram', async () => {
   vi.stubEnv('LESSON_STUDIOS_ENABLED', 'diagram');
-  generateStructuredOutputMock
-    .mockResolvedValueOnce({ studio: 'none', imageFit: false })
-    .mockResolvedValueOnce(compactWhiteboard())
-    .mockResolvedValueOnce({ supported: true });
+  generateStructuredOutputMock.mockImplementation(async ({ output }) => {
+    if (output.name === 'lesson_specialist_claim') return { studio: 'graph' };
+    if (output.name === 'lesson_whiteboard_extraction') return compactWhiteboard();
+    return { supported: true };
+  });
   await expect(
     generateLessonScene({
       ...whiteboardInput,
@@ -213,6 +215,10 @@ test('keeps a compact structured whiteboard for the hybrid engine', async () => 
     kind: 'scene',
     scene: { geometryStudio: { id: 'diagram', spec: { kind: 'whiteboard' } } },
   });
+  expect(whiteboardRoles()).toEqual([
+    'lesson_whiteboard_extraction',
+    'lesson_whiteboard_source_review',
+  ]);
 });
 
 test('routes a geometric drawing through the catalog in the hybrid engine', async () => {
@@ -2562,6 +2568,73 @@ test.each([
   );
 });
 
+test.each([
+  { clause: 'Search for three', grounded: true },
+  { clause: 'Search for three or seven', grounded: false },
+  { clause: 'Search for three million', grounded: false },
+  { clause: 'Do not search for three', grounded: false },
+])('grounds the cited English binary-search target in "$clause"', ({ clause, grounded }) => {
+  const narration = `Apply binary search on [1, 3, 7]. ${clause} in the list.`;
+  const syntax = studioOperandSyntax('English');
+  const draft = {
+    type: 'algorithm',
+    studio: 'array-algorithm',
+    spec: { algorithm: 'binary-search', input: [1, 3, 7], target: 3, callouts: [] },
+    operandSources: [
+      { field: 'spec.input', quote: '[1, 3, 7]' },
+      { field: 'spec.algorithm', quote: 'binary search' },
+      { field: 'spec.target', quote: clause.match(/search for three/iu)?.[0] },
+    ],
+  };
+  const phrases = segmentStudioPhrases(narration, 'English');
+  const scene = decodeStudioDraft(draft, narration, phrases);
+  if (!scene) throw new Error('Expected a binary-search draft');
+  expect(checkStudioOperands(scene, draft, phrases, narration, true, syntax).rejectedField).toBe(
+    grounded ? undefined : 'spec.target'
+  );
+});
+
+test('rejects an illustrative binary search when the English passage states a target', () => {
+  const narration = 'Apply binary search on a sorted list. Search for three in the list.';
+  const phrases = segmentStudioPhrases(narration, 'English');
+  const scene = decodeStudioDraft(
+    {
+      type: 'algorithm',
+      studio: 'array-algorithm',
+      spec: {
+        algorithm: 'binary-search',
+        input: [1, 3, 7],
+        target: 3,
+        callouts: [{ at: 1, event: 'found' }],
+      },
+    },
+    narration,
+    phrases
+  );
+  if (!scene) throw new Error('Expected a binary-search example');
+  const draft = {
+    type: 'algorithm',
+    studio: 'array-algorithm',
+    inputMode: 'example',
+    spec: { algorithm: 'binary-search' },
+    operandSources: [{ field: 'spec.algorithm', quote: 'binary search' }],
+  };
+  const syntax = studioOperandSyntax('English');
+  expect(
+    checkStudioOperands(
+      scene,
+      draft,
+      phrases,
+      'Apply binary search on a sorted list.',
+      true,
+      syntax
+    ).rejectedField
+  ).toBeUndefined();
+  expect(checkStudioOperands(scene, draft, phrases, narration, true, syntax).rejectedField).toBe(
+    'spec.input'
+  );
+});
+
 test('bounds authored concepts titles and labels after recovery is exhausted', async () => {
   const phrase = 'caratterizzazione sperimentale '.repeat(11).trim();
   const narration = `${phrase}. ${phrase}.`;
@@ -4026,6 +4099,13 @@ test('a completed preview reaches vision even when another preview uses the rema
 test.each([
   {
     studioLanguage: 'English',
+    wiki: 'simple',
+    narration: 'Parallel lines converge at a vanishing point.',
+    title: 'Vanishing point',
+    alt: 'Lines converging toward the center',
+  },
+  {
+    studioLanguage: 'English',
     wiki: 'en',
     narration: 'Parallel lines converge at a vanishing point.',
     title: 'Vanishing point',
@@ -4045,7 +4125,7 @@ test.each([
     title: 'Punto di fuga',
     alt: 'Linee che convergono verso il centro',
   },
-])('stages an annotated Commons image for $studioLanguage narration', async ({
+])('stages an annotated Commons image for $studioLanguage narration using the $wiki edition', async ({
   studioLanguage,
   wiki,
   narration,

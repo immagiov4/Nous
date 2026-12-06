@@ -111,6 +111,8 @@ export class PostgresProjectAssetStore implements ProjectAssetReader, ProjectAss
     return mapRef(row);
   }
 
+  // Lesson workflows call this through ProjectAssetWriter.
+  // fallow-ignore-next-line unused-class-member
   async recoverStaged(input: RecoverStagedProjectAssetInput) {
     const rows = await this.sql<ProjectAssetRow[]>`
       select *

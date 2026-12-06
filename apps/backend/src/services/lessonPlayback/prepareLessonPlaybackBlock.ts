@@ -255,6 +255,7 @@ const generateNarratedScene = async (
   const allowedSceneTypes = compatibleSceneTypes(input);
   const supportsTextOnly = input.supportsTextOnlyVisuals !== false;
   const sourceFormulas = getPlaybackFormulaSources(block, input.lesson.sources);
+  const simpleFallback = input.bankFallbackForPassage?.(block.speech) === 'simple_diagram';
   const authoredFormulaFallback = !supportsTextOnly && sourceFormulas.length > 0;
   let allowTextFallback = supportsTextOnly || authoredFormulaFallback;
   const textFallback = supportsTextOnly ? { textOnly: true as const } : {};
@@ -274,8 +275,8 @@ const generateNarratedScene = async (
       useClosedLoopSelection: input.useClosedLoopSelection,
       stackStageLimit: input.stackStageLimit,
       requireWhiteboardValue: input.requireWhiteboardValue,
-      simpleDiagramsOnly: input.simpleDiagramsOnly,
-      skipCommons: input.bankFallbackForPassage?.(input.block.speech) === 'simple_diagram',
+      simpleDiagramsOnly: input.simpleDiagramsOnly || simpleFallback,
+      skipCommons: simpleFallback,
       config: resolveLessonVisualModelConfig(config),
       ...(config.liveModelTargets || config.modelProfile ? { models: config } : {}),
       lessonMarkdown,
@@ -333,7 +334,9 @@ const prepareScene = async (
   onValidatedScene?: (scene: LessonScene) => void
 ): Promise<{ scene?: LessonScene; textOnly?: true; bankUnavailable?: true }> => {
   const { block } = input;
-  const bankScene = await input.resolveBankScene?.(block.speech);
+  const bankScene = input.bankFallbackForPassage?.(block.speech)
+    ? undefined
+    : await input.resolveBankScene?.(block.speech);
   if (bankScene) return { scene: bankScene };
   const withBankUnavailable = <T extends { scene?: LessonScene; textOnly?: true }>(result: T) =>
     input.isBankUnavailable?.() ? { ...result, bankUnavailable: true as const } : result;
@@ -567,17 +570,21 @@ const prepareSectionVisual = async (
 ): Promise<{ scene?: LessonScene; bankUnavailable?: true }> => {
   if (section.items) return generateSectionScene(input, section);
   const speech = input.block.speech.slice(section.range.start, section.range.end);
-  const scene = await input.resolveBankScene?.(speech);
+  const fallback = input.bankFallbackForPassage?.(speech);
+  const scene = fallback ? undefined : await input.resolveBankScene?.(speech);
   if (scene) return { scene };
   const withBankUnavailable = (result: { scene?: LessonScene }) =>
     input.isBankUnavailable?.() ? { ...result, bankUnavailable: true as const } : result;
   if (keepsTextOnly(input, speech, section.range)) return withBankUnavailable({});
-  return withBankUnavailable(await generateSectionScene(input, section));
+  return withBankUnavailable(
+    await generateSectionScene(input, section, fallback === 'simple_diagram')
+  );
 };
 
 const generateSectionScene = async (
   input: PrepareLessonPlaybackBlockInput,
-  section: PlaybackVisualSection
+  section: PlaybackVisualSection,
+  simpleFallback = false
 ): Promise<{ scene?: LessonScene }> => {
   const { speech, listType, types, listRule } = sectionSceneRequest(input, section);
   let feedback = listRule;
@@ -599,8 +606,8 @@ const generateSectionScene = async (
       useClosedLoopSelection: input.useClosedLoopSelection,
       stackStageLimit: input.stackStageLimit,
       requireWhiteboardValue: input.requireWhiteboardValue,
-      simpleDiagramsOnly: input.simpleDiagramsOnly,
-      skipCommons: input.bankFallbackForPassage?.(speech) === 'simple_diagram',
+      simpleDiagramsOnly: input.simpleDiagramsOnly || simpleFallback,
+      skipCommons: simpleFallback,
       lessonMarkdown: speech,
       narration: speech,
       ...playbackStudioContext(input, speech),

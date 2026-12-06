@@ -17,6 +17,8 @@ import {
 import type { BankEntry } from '../visuals/courseVisualBank/contracts.js';
 import type { PlaybackPreparationPhase } from './lessonPlaybackWorkflow.js';
 
+const sourceImageSignature = createHash('sha256').update('source-image').digest('hex');
+
 export function bankImageAnnotationEnabled(
   allowedStudios: readonly GeometryStudioId[] | undefined
 ) {
@@ -46,7 +48,7 @@ export async function readPlaybackBankState(options: {
   const decisions = entries.length
     ? playbackBankDecisions(resolvePlaybackNarration(block), sources, entries)
     : [];
-  const evaluatedBankSignature =
+  const bankSignature =
     bankAssetIds.length || decisions.length
       ? createHash('sha256')
           .update(
@@ -54,12 +56,12 @@ export async function readPlaybackBankState(options: {
           )
           .digest('hex')
       : undefined;
+  const evaluatedBankSignature = sourceImage && inspectBank ? sourceImageSignature : bankSignature;
   const previousSignature = block.prepared?.evaluatedBankSignature;
   const refreshFallback = decisions.some(({ range, medium }) => {
     const matchesRange = (saved: typeof range) =>
       saved.start === range.start && saved.end === range.end;
-    if (block.prepared?.textOnlyRanges?.some(matchesRange)) return false;
-    if (medium === 'none') return true;
+    if (medium === 'none') return !block.prepared?.textOnlyRanges?.some(matchesRange);
     const sections = block.prepared?.sections;
     const savedScene = sections?.length
       ? sections.find(section => matchesRange(section.range))?.scene

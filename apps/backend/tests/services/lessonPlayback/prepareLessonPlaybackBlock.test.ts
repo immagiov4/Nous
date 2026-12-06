@@ -10,7 +10,7 @@ import {
   type LessonScene,
   STATIC_LESSON_SCENE_TYPES,
 } from '@shared/playback/lessonScene';
-import { playbackMode } from '@shared/playback/lessonSceneAnimation';
+import { playbackMode, studioCueOffset } from '@shared/playback/lessonSceneAnimation';
 import type { ProjectLessonVisual } from '@shared/project/projectAsset';
 import { collectProjectAssetReferences } from '@shared/project/projectBackupAssets';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -131,13 +131,13 @@ test('omits a voluntary-grasp beat assigned to the reflex phrase', async () => {
       title: 'Riflesso palmare',
       alt: 'Due esempi di prensione',
       beats: [
-        { at: 'b1', anchorQuote: 'riflesso palmare', label: 'Riflesso palmare', region },
         {
-          at: 'b2',
+          at: 'b1',
           anchorQuote: 'chiudersi',
-          label: 'Presa volontaria',
+          label: 'Chiudersi',
           region: { ...region, x: 0.55 },
         },
+        { at: 'b1', anchorQuote: 'riflesso palmare', label: 'Riflesso palmare', region },
       ],
     },
   });
@@ -161,6 +161,85 @@ test('omits a voluntary-grasp beat assigned to the reflex phrase', async () => {
     studioCues: [{ anchor: 'riflesso palmare' }],
     geometryStudio: { spec: { beats: [{ label: 'Riflesso palmare' }] } },
   });
+});
+
+test.each([
+  {
+    narration: 'This valve controls the pressure. The valve now opens for the flow.',
+    at: 'b2',
+    anchor: 'valve',
+  },
+  {
+    narration:
+      'Count aloud one and two and three and four and five and six and seven. Now pick the highest number.',
+    at: 'b1',
+    anchor: 'seven',
+  },
+])('anchors the highlight in the numbered English phrase ($anchor)', async ({
+  narration,
+  at,
+  anchor,
+}) => {
+  structured.mockResolvedValueOnce({
+    chosen: 1,
+    annotation: {
+      subjectFit: 'main-subject',
+      title: 'The valve',
+      alt: 'A valve opens',
+      beats: [
+        {
+          at,
+          anchorQuote: anchor,
+          label: anchor,
+          region: { x: 0.1, y: 0.2, w: 0.35, h: 0.4 },
+        },
+      ],
+    },
+  });
+  const result = await annotateCourseBankPanel({
+    approved: {
+      asset: { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 12, mediaType: 'image/png' },
+      width: 640,
+      height: 480,
+      provenance: { kind: 'generated', provider: 'openai', model: 'sunburst' },
+    },
+    raster: { bytes: new Uint8Array([0]), mediaType: 'image/png' },
+    narration,
+    language: 'en',
+    target: 'Valve',
+    decisionId: 'repeated-valve',
+    model: { model: 'luna', provider: 'openrouter', reasoningEffort: 'low' },
+    signal: input().signal,
+    supportsStaticImageAnnotations: false,
+  });
+  const cue = result.scene?.studioCues[0];
+  expect(cue).toBeDefined();
+  if (!cue) throw new Error('Expected the valve highlight');
+  expect(studioCueOffset(narration, cue)).toBe(narration.lastIndexOf(anchor));
+  expect(result.scene?.geometryStudio.spec.beats).toEqual([
+    expect.objectContaining({ at, label: anchor }),
+  ]);
+});
+
+test.each([
+  'none',
+  'simple_diagram',
+] as const)('honors a passage fallback to %s before asking the bank for a panel', async medium => {
+  const request = input();
+  const resolveBankScene = vi.fn(async () => scene);
+  const result = await prepareLessonPlaybackVisuals(
+    { ...request, bankFallbackForPassage: () => medium, resolveBankScene },
+    true
+  );
+  expect(resolveBankScene).not.toHaveBeenCalled();
+  if (medium === 'none') {
+    expect(result?.scene).toBeUndefined();
+    expect(result?.textOnlyRanges).toEqual([{ start: 0, end: request.block.speech.length }]);
+    expect(sceneGeneration).not.toHaveBeenCalled();
+  } else {
+    expect(result?.scene).toEqual(scene);
+    expect(sceneGeneration).toHaveBeenCalled();
+  }
 });
 
 test('prepares an approved self-evident panel as a static playback scene', async () => {
@@ -273,14 +352,14 @@ test.each([
     },
   });
   expect(sceneGeneration).not.toHaveBeenCalled();
-  expect(
+  const exportedAssets = (generatedVisuals: ProjectLessonVisual[]) =>
     collectProjectAssetReferences({
       learningPlan: {
         sections: [
           {
             kind: 'lesson',
             id: 'lesson',
-            generatedVisuals: [raster],
+            generatedVisuals,
             playback: {
               version: 1,
               lessonKey: 'a'.repeat(64),
@@ -289,8 +368,9 @@ test.each([
           },
         ],
       },
-    })
-  ).toEqual([asset]);
+    });
+  expect(exportedAssets([])).toEqual([asset]);
+  expect(exportedAssets([raster])).toEqual([asset]);
 });
 
 test('rebuilding playback retains text after a Luna rejection', async () => {

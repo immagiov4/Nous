@@ -11,6 +11,7 @@ import {
 import {
   type AiProvider,
   type GlobalModelConfig,
+  getResolvedGlobalModelConfig,
   getResolvedModelConfigForUser,
   type ModelProfileAssignment,
   type ModelProviderOverrides,
@@ -208,7 +209,7 @@ const skippedResult = (project: SavedProjectMeta): CourseCoverRegenerationResult
 });
 
 const regenerateProjectCover = (
-  config: GlobalModelConfig,
+  models: { config: GlobalModelConfig; imageTarget: ReturnType<typeof resolveImageModelConfig> },
   project: SavedProjectMeta,
   store: ProjectStore,
   userId: string
@@ -216,9 +217,9 @@ const regenerateProjectCover = (
   scheduleCourseCoverOperation(userId, async () => {
     try {
       if (!Number.isInteger(project.revision)) return skippedResult(project);
-      const visualDirection = await planCourseCoverVisualDirection(config, project);
+      const visualDirection = await planCourseCoverVisualDirection(models.config, project);
       const image = await imageClient.generateImage({
-        ...resolveImageModelConfig(config),
+        ...models.imageTarget,
         prompt: buildCourseCoverPrompt(project.title, visualDirection),
       });
       const cover = buildCoverFile(project.id, image);
@@ -293,6 +294,13 @@ const runCourseCoverRegenerationJob = async (
       getResolvedModelConfigForUser(assignment),
       store.listProjects(userId),
     ]);
+    const assignedImage = resolveImageModelConfig(config);
+    // Cover jobs snapshot the legacy target when direct OpenAI requires workflow metering.
+    const imageTarget =
+      assignedImage.provider === 'openai'
+        ? resolveImageModelConfig(await getResolvedGlobalModelConfig())
+        : assignedImage;
+    const models = { config, imageTarget };
     job.resultSlots = Array.from({ length: projects.length });
     job.summary.total = projects.length;
     job.summary.pending = projects.length;
@@ -300,7 +308,7 @@ const runCourseCoverRegenerationJob = async (
 
     await Promise.all(
       projects.map(async (project, index) => {
-        const result = await regenerateProjectCover(config, project, store, userId);
+        const result = await regenerateProjectCover(models, project, store, userId);
         recordJobResult(job, index, result);
       })
     );

@@ -15,7 +15,11 @@ import type { BankContext, CourseVisualBankServices } from './services.js';
 export const COURSE_VISUAL_BANK_WORKFLOW_ID = 'course-visual-bank';
 export const DEFAULT_ATLAS_IMAGE_MODEL = 'gpt-image-2.6-sunburst';
 
-export function createCourseVisualBankSteps(localized = true, recoverable = true) {
+export function createCourseVisualBankSteps(
+  localized = true,
+  recoverable = true,
+  allowSimpleEdition = recoverable
+) {
   const {
     PlanSchema,
     PackedSchema,
@@ -36,7 +40,8 @@ export function createCourseVisualBankSteps(localized = true, recoverable = true
     externalEffect: 'provider-with-postprocessing',
     run: (context: BankContext<RecoverableBankInput>) =>
       planBank(context, {
-        planner: plannerCheckpointSchema(localized),
+        planner: plannerCheckpointSchema(localized, allowSimpleEdition),
+        allowSimpleEdition,
         commons: PlanSchema.shape.entries.element,
       }),
     ...(recoverable && {
@@ -119,9 +124,14 @@ export function createCourseVisualBankSteps(localized = true, recoverable = true
 export function createCourseVisualBankWorkflow(
   executionDefaults: BankConfig,
   localized = true,
-  recoverable = localized
+  recoverable = localized,
+  allowSimpleEdition = recoverable
 ) {
-  const { plan, pack, atlas, commit } = createCourseVisualBankSteps(localized, recoverable);
+  const { plan, pack, atlas, commit } = createCourseVisualBankSteps(
+    localized,
+    recoverable,
+    allowSimpleEdition
+  );
   const { PackedSchema, BatchInputSchema, CommitInputSchema, CourseVisualBankSchema } =
     courseVisualBankSchemas(localized);
   const batches = fanOut({
@@ -150,10 +160,11 @@ export function createCourseVisualBankWorkflow(
       ),
     }),
   });
-  const previousCompatibilityId = localized ? 'course-visual-bank-v2' : 'course-visual-bank-v1';
+  const originalCompatibilityId = localized ? 'course-visual-bank-v2' : 'course-visual-bank-v1';
+  const previousCompatibilityId = recoverable ? 'course-visual-bank-v3' : originalCompatibilityId;
   return workflow({
     id: COURSE_VISUAL_BANK_WORKFLOW_ID,
-    compatibilityId: recoverable ? 'course-visual-bank-v3' : previousCompatibilityId,
+    compatibilityId: allowSimpleEdition ? 'course-visual-bank-v4' : previousCompatibilityId,
     inputSchema: recoverable ? RecoverableBankInputSchema : BankInputSchema,
     outputSchema: CourseVisualBankSchema,
     configSchema: BankConfigSchema,

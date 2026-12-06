@@ -5,6 +5,7 @@ import {
   type BankEntry,
   type BankInput,
   hasRecoverableImageFallback,
+  NewPlannerOutputSchema,
   type PendingAtlasBrief,
   PlannerOutputSchema,
   type PlanSchema,
@@ -50,6 +51,7 @@ export async function planBank(
   context: BankContext<RecoverableBankInput>,
   schemas: {
     planner: z.ZodType<z.infer<typeof PlannerOutputSchema>>;
+    allowSimpleEdition: boolean;
     commons: typeof PlanSchema.shape.entries.element;
   }
 ): Promise<z.infer<typeof PlanSchema>> {
@@ -70,10 +72,17 @@ export async function planBank(
     key: 'plan',
     operation: async () => {
       try {
-        return schemas.planner.parse(
+        return NewPlannerOutputSchema.parse(
           lessons.length === 0
             ? { briefs: [] }
-            : await services.plan({ ...target, lessons }, signal, config.textProvider)
+            : schemas.planner.parse(
+                await services.plan(
+                  { ...target, lessons },
+                  signal,
+                  config.textProvider,
+                  schemas.allowSimpleEdition
+                )
+              )
         );
       } catch (error) {
         return retryBankFailure(error, signal, 'course_visual_planner_failed');

@@ -73,7 +73,7 @@ export class PostgresAccountStore implements AccountStore {
       where run.user_id = ${userId}
       group by usage.provider, usage.model, usage.input_tokens, usage.output_tokens,
         usage.cache_read_tokens, usage.cache_write_tokens, (usage.provider_cost is null),
-        (usage.estimated_cost_usd is null)
+        (usage.provider_cost is null and usage.estimated_cost_usd is null)
       order by usage.provider, usage.model, min(usage.created_at)
     `;
   }

@@ -170,7 +170,7 @@ export function bankPassageDecision(
     identities.some(
       name =>
         name === entry.subjectEn.trim() ||
-        (entry.subjectTarget && containsPassageSubject(name, entry.subjectTarget))
+        containsPassageSubject(name, entry.subjectTarget ?? entry.subjectEn)
     )
   );
   // A terminal decision requires an unambiguous brief for this passage.

@@ -19,7 +19,7 @@ export {
 
 export { ProjectAssetRefSchema };
 
-const PlaybackRangeSchema = z.object({
+export const PlaybackRangeSchema = z.object({
   start: z.number().int().nonnegative(),
   end: z.number().int().nonnegative(),
 });

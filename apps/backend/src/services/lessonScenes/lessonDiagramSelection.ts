@@ -850,6 +850,7 @@ export async function selectLessonDiagram(input: DiagramRequest) {
     narration: normalizeSource(input.narration),
     target: input.target,
   };
+  if (input.simpleDiagramsOnly) return extractLessonDiagram(input, facts, false);
   const rootedPathCandidate = hasSymbolicRootedPath(facts.section);
   const claimed = await requestOutput(
     input,

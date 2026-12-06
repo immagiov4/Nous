@@ -1,6 +1,7 @@
 import type { LessonWorkflowResult } from '@shared/lesson/lessonWorkflowContract';
 import { describe, expect, test } from 'vitest';
 
+import { readCompletedResult } from '../../../src/workflows/lesson/lessonGenerationStageServices.js';
 import {
   LessonAidsStateSchema,
   LessonContextStateSchema,
@@ -20,7 +21,28 @@ import {
 import {
   LessonPdfImageMetadataSchema,
   LessonQuizSchema,
+  ProjectLessonVisualSchema,
 } from '../../../src/workflows/lesson/lessonGenerationWorkflowSchemas.js';
+
+test.each([
+  { range: { start: 5, end: 29 } },
+  {
+    sourceRange: {
+      start: { sourceBlockIndex: 0, offset: 5 },
+      end: { sourceBlockIndex: 1, offset: 2 },
+    },
+  },
+])('retains the saved playback passage %j', passage => {
+  const playbackPassage = { key: 'a'.repeat(64), ...passage };
+  const visual = {
+    createdAt: '2026-12-05T00:00:00.000Z',
+    id: 'visual-1',
+    render: { kind: 'mermaid' as const, code: 'graph TD; A --> B' },
+    slotId: 'slot-1',
+    playbackPassage,
+  };
+  expect(ProjectLessonVisualSchema.parse(visual)).toEqual(visual);
+});
 
 const request = {
   forceRegenerate: true,
@@ -240,21 +262,30 @@ describe('lesson generation workflow contract', () => {
         credit: 'AI illustration',
       },
     };
-    const completed = {
+    const section = {
+      id: request.sectionId,
+      content: result.content,
+      contentBlocks: [
+        { type: 'markdown', markdown: result.content },
+        { type: 'generated-visual', slotId: 'diagram', visualId: 'panel' },
+      ],
+      generatedVisuals: [
+        { id: 'panel', slotId: 'diagram', createdAt: '2026-01-01T00:00:00.000Z', render },
+      ],
+    };
+    const completed = readCompletedResult(
+      { id: request.projectId, version: '1', learningPlan: { sections: [section] } },
+      request.sectionId,
+      7
+    );
+    expect(LessonGenerationPreparationOutcomeSchema.parse(completed)).toMatchObject({
       kind: 'already-completed',
       result: {
-        ...result,
-        generatedVisuals: [
-          {
-            id: 'panel',
-            slotId: 'diagram',
-            createdAt: result.generatedVisuals[0]?.createdAt ?? '2026-01-01T00:00:00.000Z',
-            render,
-          },
-        ],
+        contentBlocks: section.contentBlocks,
+        generatedVisuals: [{ id: 'panel', render }],
+        projectRevision: 7,
       },
-    };
-    expect(LessonGenerationPreparationOutcomeSchema.parse(completed)).toEqual(completed);
+    });
   });
 
   test('compacts generation-only context before persisting the reviewed checkpoint', () => {

@@ -27,6 +27,7 @@ const unavailableAtlas = z.object({ unavailable: z.enum(['image-disabled', 'imag
 const atlasEffectSchema = z.union([AtlasReceiptSchema, unavailableAtlas]);
 const atlasDispatchSchema = z.union([z.object({ dispatchId: z.uuid() }), unavailableAtlas]);
 const atlasRejectionSchema = z.object({ status: z.int() });
+const atlasMeteringSchema = AtlasReceiptSchema.extend({ imageBase64: z.base64().optional() });
 
 type BatchContext = BankContext<z.infer<typeof BatchInputSchema>>;
 
@@ -99,9 +100,46 @@ async function obtainAtlas(context: BatchContext) {
           },
         });
         if ('unavailable' in dispatch) return dispatch;
-        if (dispatch.dispatchId === dispatchId) break;
-        const receipt = await services.readAtlasReceipt(scope);
-        if (receipt !== undefined) return AtlasReceiptSchema.parse(receipt);
+        const metered = await providerEffect
+          .run({
+            key: `atlas-metering:${dispatch.dispatchId}`,
+            outputSchema: atlasMeteringSchema,
+            operation: async () => {
+              if (dispatch.dispatchId !== dispatchId) throw new AtlasDispatchUncertainError();
+              signal.throwIfAborted();
+              calledProvider = true;
+              const image = await generateAtlasForDispatch(context, providerEffect, dispatchId);
+              if (image.meteredUsage?.providerCost !== undefined)
+                costProvenance = 'provider-reported';
+              else if (image.meteredUsage?.costSource === 'estimated') costProvenance = 'estimated';
+              const bytes = Buffer.from(image.bytes);
+              const { width, height } = await loadImage(bytes);
+              // Keep the response recoverable with its usage until the atlas step finishes.
+              return {
+                assetRef: JSON.stringify([scope.runId, scope.batchId]),
+                sha256: atlasHash(bytes),
+                mediaType: image.mediaType,
+                width,
+                height,
+                imageBase64: bytes.toString('base64'),
+              };
+            },
+          })
+          .catch(error => {
+            if (error instanceof AtlasDispatchUncertainError) return undefined;
+            throw error;
+          });
+        if (metered?.imageBase64) {
+          const { imageBase64, ...receipt } = metered;
+          signal.throwIfAborted();
+          const bytes = Buffer.from(imageBase64, 'base64');
+          return executeWorkflowCheckpointWithRetry(
+            () => services.stageAtlas({ ...scope, bytes, receipt }),
+            signal
+          );
+        }
+        const staged = await services.readAtlasReceipt(scope);
+        if (staged !== undefined) return AtlasReceiptSchema.parse(staged);
         await providerEffect.run({
           key: `atlas-rejection:${dispatch.dispatchId}`,
           outputSchema: atlasRejectionSchema,
@@ -112,32 +150,6 @@ async function obtainAtlas(context: BatchContext) {
         // A persisted rejection lets retries compete for the same successor reservation.
         dispatchKey = `dispatch-atlas:${dispatch.dispatchId}`;
       }
-      let bytes: Uint8Array | undefined;
-      // Commit the receipt and its metering together before the staged bytes can be reused.
-      const generatedReceipt = await providerEffect.run({
-        key: `atlas-metering:${dispatchId}`,
-        outputSchema: AtlasReceiptSchema,
-        operation: async () => {
-          signal.throwIfAborted();
-          calledProvider = true;
-          const image = await generateAtlasForDispatch(context, providerEffect, dispatchId);
-          if (image.meteredUsage?.providerCost !== undefined) costProvenance = 'provider-reported';
-          else if (image.meteredUsage?.costSource === 'estimated') costProvenance = 'estimated';
-          bytes = image.bytes;
-          const { width, height } = await loadImage(Buffer.from(bytes));
-          return {
-            assetRef: JSON.stringify([scope.runId, scope.batchId]),
-            sha256: atlasHash(bytes),
-            mediaType: image.mediaType,
-            width,
-            height,
-          };
-        },
-      });
-      if (!bytes) throw new AtlasDispatchUncertainError();
-      signal.throwIfAborted();
-      const stagedAtlas = { ...scope, bytes, receipt: generatedReceipt };
-      return executeWorkflowCheckpointWithRetry(() => services.stageAtlas(stagedAtlas), signal);
     },
   });
   if ('unavailable' in receipt) {

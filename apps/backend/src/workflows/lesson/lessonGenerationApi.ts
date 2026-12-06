@@ -118,6 +118,7 @@ const rejectUnavailableRuntime = (): Promise<never> =>
   Promise.reject(new WorkflowRuntimeUnavailableError());
 
 export const unavailableLessonGenerationApi: LessonGenerationApi = {
+  openLesson: rejectUnavailableRuntime,
   get: rejectUnavailableRuntime,
   getByRequestKey: rejectUnavailableRuntime,
   start: rejectUnavailableRuntime,
@@ -320,9 +321,9 @@ export const createLessonGenerationApi = (
         workflowId: LESSON_VISUAL_RETRY_WORKFLOW_ID,
       });
       if (!previous) break;
-      if (previous.status !== 'failed' || !previous.error || previous.error.kind === 'permanent') {
+      if (previous.error?.kind === 'permanent') return;
+      if (previous.status !== 'expired' && (previous.status !== 'failed' || !previous.error))
         return;
-      }
       requestKey = JSON.stringify([...identity, previous.id]);
     }
     await starter.start({

@@ -20,6 +20,7 @@ import {
   getGlobalModelConfig,
   getResolvedGlobalModelConfig,
   getResolvedModelConfigForUser,
+  resolveImageModelConfig,
 } from '../../config/modelConfig.js';
 import type { ProjectAssetObjectStorage } from '../../projects/assets/projectAsset.js';
 import {
@@ -205,7 +206,7 @@ const DEFAULT_WORKFLOW_POLL_INTERVAL_MS = 1_000;
 // Safety fuse, not a product target. Tune from real interview traces.
 const COURSE_INTERVIEW_MAX_ITERATIONS = 12;
 // Increment whenever a current registered contract changes; freeze its manifest in tests.
-export const WORKFLOW_SET_VERSION = 38;
+export const WORKFLOW_SET_VERSION = 39;
 
 const createPublishedEventProjectors = (
   overrides?: ReadonlyMap<string, WorkflowPublishedEventProjector>
@@ -293,6 +294,12 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     timeoutMs: VISUAL_WORKFLOW_TIMEOUT_MS,
     visual,
   };
+  // Frozen definitions can only parse the flat image providers that they shipped with.
+  const legacyVisual =
+    visual.image.provider === 'openai'
+      ? { ...visual, image: resolveImageModelConfig({ ...models, modelProfile: undefined }) }
+      : visual;
+  const legacyVisualExecutionDefaults = { ...visualExecutionDefaults, visual: legacyVisual };
   const historicalModels = createPreOpenAiRemovalModelConfig(models);
   const historicalModelConfigSchema = WorkflowExecutionDefaultsSchema.extend({
     models: PreOpenAiRemovalGlobalModelConfigSchema,
@@ -307,7 +314,7 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     maxAttempts: GENERATION_WORKFLOW_MAX_ATTEMPTS,
     models: historicalModels,
     timeoutMs: GENERATION_WORKFLOW_TIMEOUT_MS,
-    visual,
+    visual: legacyVisual,
   };
   // Each catalog is rebuilt with both current and frozen provider contracts.
   const playbackExecutionDefaults = {
@@ -338,6 +345,7 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     timeoutMs: GENERATION_WORKFLOW_TIMEOUT_MS,
     visual,
   };
+  const legacyLessonExecutionDefaults = { ...lessonExecutionDefaults, visual: legacyVisual };
   const frozenBankSceneSchema = FrozenNonemptyAnnotationLessonSceneSchema;
   const defaultBankSceneFallback = schemasMatch(sceneSchema, LessonSceneSchema)
     ? []
@@ -371,19 +379,21 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       stackStageLimit,
       requireWhiteboardValue
     );
+    const legacy = visualSchema === LessonVisualModelConfigSchema;
+    const visualDefaults = legacy ? legacyVisualExecutionDefaults : visualExecutionDefaults;
     return {
       artifact: createArtifactDraftWorkflow(
-        visualExecutionDefaults,
+        visualDefaults,
         contract,
         ProfiledArtifactDraftWorkflowConfigSchema.extend({ visual: visualSchema })
       ),
       retry: createLessonVisualWorkflows(
-        visualExecutionDefaults,
+        visualDefaults,
         ProfiledLessonVisualWorkflowConfigSchema.extend({ visual: visualSchema }),
         contract
       ).retry,
       lesson: createLessonGenerationWorkflow(
-        lessonExecutionDefaults,
+        legacy ? legacyLessonExecutionDefaults : lessonExecutionDefaults,
         ProfiledLessonGenerationWorkflowConfigSchema.extend({ visual: visualSchema }),
         createSceneLessonGenerationDurableSchemaSet(contract)
       ),
@@ -422,14 +432,21 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   const [profiledScenes, ...frozenProfiledScenes] = stackSceneSchemas.map(schema =>
     createStackSceneWorkflows(schema, true, DirectImageLessonVisualModelConfigSchema)
   );
-  const createHybridScenes = (schema: typeof LessonSceneSchema, persistTextFirst = false) => {
+  const createHybridScenes = (
+    schema: typeof LessonSceneSchema,
+    {
+      persistTextFirst = false,
+      preservePlaybackPassage = false,
+      protectTextFallbackUndo = false,
+    } = {}
+  ) => {
     const contract = createSceneLessonVisualContractSchemas(
       schema,
       true,
       true,
       STACK_SCENE_MAX_STAGES_V29,
       false,
-      true
+      { useVisualBank: true, preservePlaybackPassage }
     );
     return {
       lesson: {
@@ -449,17 +466,29 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
           ProfiledLessonVisualWorkflowConfigSchema.extend({
             visual: DirectImageLessonVisualModelConfigSchema,
           }),
-          contract
+          contract,
+          false,
+          protectTextFallbackUndo
         ).retry,
-        compatibilityId: 'retry-lesson-visual-v4',
+        compatibilityId: protectTextFallbackUndo
+          ? 'retry-lesson-visual-v5'
+          : 'retry-lesson-visual-v4',
       },
     };
   };
-  const hybridScenes = createHybridScenes(sceneSchema, true);
+  const currentHybridOptions = {
+    persistTextFirst: true,
+    preservePlaybackPassage: true,
+    protectTextFallbackUndo: true,
+  };
+  const hybridScenes = createHybridScenes(sceneSchema, currentHybridOptions);
+  const v38HybridScenes = createHybridScenes(LessonSceneSchema, { persistTextFirst: true });
   const defaultHybridSceneFallbacks = defaultBankSceneFallback.map(schema =>
-    createHybridScenes(schema, true)
+    createHybridScenes(schema, currentHybridOptions)
   );
-  const previousHybridScenes = createHybridScenes(frozenBankSceneSchema, true);
+  const previousHybridScenes = createHybridScenes(frozenBankSceneSchema, {
+    persistTextFirst: true,
+  });
   const frozenHybridScenes = createHybridScenes(frozenBankSceneSchema);
   const previousWhiteboardProfiles = stackSceneSchemas.map(schema =>
     createStackSceneWorkflows(schema, true)
@@ -475,10 +504,10 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   ) => {
     const contract = createSceneLessonVisualContractSchemas(schema, true, useClosedLoopSelection);
     return {
-      artifact: createArtifactDraftWorkflow(visualExecutionDefaults, contract),
-      retry: createLessonVisualWorkflows(visualExecutionDefaults, undefined, contract).retry,
+      artifact: createArtifactDraftWorkflow(legacyVisualExecutionDefaults, contract),
+      retry: createLessonVisualWorkflows(legacyVisualExecutionDefaults, undefined, contract).retry,
       lesson: createLessonGenerationWorkflow(
-        lessonExecutionDefaults,
+        legacyLessonExecutionDefaults,
         undefined,
         createSceneLessonGenerationDurableSchemaSet(contract)
       ),
@@ -509,21 +538,24 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   const [currentScenes, ...historicalScenes] = preStudioSceneSchemas.map(schema => {
     const contract = createSceneLessonVisualContractSchemas(schema);
     return {
-      artifact: createArtifactDraftWorkflow(visualExecutionDefaults, contract),
-      previousArtifact: createPreviousArtifactDraftWorkflow(visualExecutionDefaults, contract),
-      retry: createLessonVisualWorkflows(visualExecutionDefaults, undefined, contract).retry,
+      artifact: createArtifactDraftWorkflow(legacyVisualExecutionDefaults, contract),
+      previousArtifact: createPreviousArtifactDraftWorkflow(
+        legacyVisualExecutionDefaults,
+        contract
+      ),
+      retry: createLessonVisualWorkflows(legacyVisualExecutionDefaults, undefined, contract).retry,
       lesson: createLessonGenerationWorkflow(
-        lessonExecutionDefaults,
+        legacyLessonExecutionDefaults,
         undefined,
         createSceneLessonGenerationDurableSchemaSet(contract, false)
       ),
       diagnosticLesson: createLessonGenerationWorkflow(
-        lessonExecutionDefaults,
+        legacyLessonExecutionDefaults,
         undefined,
         createSceneLessonGenerationDurableSchemaSet(contract)
       ),
       previousDiagnosticLesson: createLessonGenerationWorkflow(
-        lessonExecutionDefaults,
+        legacyLessonExecutionDefaults,
         undefined,
         createSceneLessonGenerationDurableSchemaSet(contract, true, false)
       ),
@@ -584,12 +616,12 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     const contract = createSceneLessonVisualContractSchemas(schema);
     return {
       artifact: createPreviousArtifactDraftWorkflow(
-        visualExecutionDefaults,
+        legacyVisualExecutionDefaults,
         contract,
         historicalVisualConfigSchema
       ),
       retry: createLessonVisualWorkflows(
-        visualExecutionDefaults,
+        legacyVisualExecutionDefaults,
         historicalVisualConfigSchema,
         contract
       ).retry,
@@ -602,12 +634,12 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   });
   // Definitions deployed before lesson scenes keep the legacy visual contract.
   const preSceneRetryWorkflow = createLessonVisualWorkflows(
-    visualExecutionDefaults,
+    legacyVisualExecutionDefaults,
     historicalVisualConfigSchema,
     LegacyLessonVisualContractSchemas
   ).retry;
   const preSceneArtifactDraftWorkflow = createPreviousArtifactDraftWorkflow(
-    visualExecutionDefaults,
+    legacyVisualExecutionDefaults,
     LegacyLessonVisualContractSchemas,
     historicalVisualConfigSchema
   );
@@ -767,6 +799,7 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     current: hybridScenes.retry,
     previous: [
       ...defaultHybridSceneFallbacks.map(definition => definition.retry),
+      v38HybridScenes.retry,
       previousHybridScenes.retry,
       ...frozenProfiledScenes.map(definition => definition.retry),
       profiledScenes.retry,
@@ -849,6 +882,7 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     current: hybridScenes.lesson,
     previous: [
       ...defaultHybridSceneFallbacks.map(definition => definition.lesson),
+      v38HybridScenes.lesson,
       previousHybridScenes.lesson,
       frozenHybridScenes.lesson,
       ...frozenProfiledScenes.map(definition => definition.lesson),
@@ -928,7 +962,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
     wordEnds = false,
     useVisualBank = false,
     bankSignature = false,
-    persistBankPanels = false
+    persistBankPanels = false,
+    trackUnavailableBankEvaluation = false
   ) =>
     createLessonPlaybackWorkflow(
       playbackExecutionDefaults,
@@ -953,7 +988,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       requireWhiteboardValue,
       audioFirst,
       useVisualBank,
-      persistBankPanels
+      persistBankPanels,
+      trackUnavailableBankEvaluation
     );
   const createStackPlayback = (schema: typeof LessonSceneSchema) => ({
     ...createTextOnlyPlayback(schema, true, true, true, true, STACK_SCENE_MAX_STAGES_V29),
@@ -978,7 +1014,8 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   const createBankPlayback = (
     schema: typeof LessonSceneSchema,
     bankSignature = false,
-    persistBankPanels = false
+    persistBankPanels = false,
+    trackUnavailableBankEvaluation = false
   ) =>
     createTextOnlyPlayback(
       schema,
@@ -992,12 +1029,14 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
       true,
       true,
       bankSignature,
-      persistBankPanels
+      persistBankPanels,
+      trackUnavailableBankEvaluation
     );
   registry.register({
-    current: createBankPlayback(sceneSchema, true, true),
+    current: createBankPlayback(sceneSchema, true, true, true),
     previous: [
-      ...defaultBankSceneFallback.map(schema => createBankPlayback(schema, true, true)),
+      ...defaultBankSceneFallback.map(schema => createBankPlayback(schema, true, true, true)),
+      createBankPlayback(LessonSceneSchema, true, true),
       createBankPlayback(frozenBankSceneSchema, true, true),
       createBankPlayback(frozenBankSceneSchema, true),
       createBankPlayback(frozenBankSceneSchema),
@@ -1056,6 +1095,7 @@ export const createProductionRegistry = (sceneSchema = LessonSceneSchema): Workf
   registry.register({
     current: createCourseVisualBankWorkflow(bankConfig),
     previous: [
+      createCourseVisualBankWorkflow(bankConfig, true, true, false),
       createCourseVisualBankWorkflow(bankConfig, true, false),
       createCourseVisualBankWorkflow(bankConfig, false),
     ],

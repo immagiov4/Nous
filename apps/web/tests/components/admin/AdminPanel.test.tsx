@@ -199,6 +199,36 @@ describe('AdminPanel', () => {
     }
   });
 
+  test('keeps a saved OpenAI image target editable when the catalog has no OpenAI models', async () => {
+    const user = userEvent.setup();
+    const catalog = await getAdminModelProfileCatalog();
+    vi.mocked(getAdminModelProfileCatalog).mockResolvedValue({ ...catalog, openaiImage: [] });
+    vi.mocked(getAdminModelProfiles).mockResolvedValue({
+      ...namedProfiles,
+      profiles: [
+        {
+          ...namedProfiles.profiles[0],
+          image: { provider: 'openai', model: 'gpt-image-2.6-flare' },
+        },
+        namedProfiles.profiles[1],
+      ],
+    });
+    render(<AdminPanel />);
+    await openConfiguration(user);
+    await user.click(screen.getByRole('tab', { name: 'Playback & Media' }));
+    const provider = screen.getByLabelText('Provider Immagini');
+    const model = screen.getByLabelText('Modello Immagini');
+    expect(provider).toHaveValue('openai');
+    expect(model).toHaveValue('gpt-image-2.6-flare');
+    await user.selectOptions(provider, 'openrouter');
+    await user.selectOptions(model, 'google/model-image');
+    await waitFor(() =>
+      expect(saveAdminModelProfiles).toHaveBeenCalledWith(
+        expect.objectContaining({ profiles: expect.arrayContaining([namedProfiles.profiles[0]]) })
+      )
+    );
+  });
+
   test('changes review reasoning and Fast independently of the draft', async () => {
     const user = userEvent.setup();
     render(<AdminPanel />);

@@ -259,6 +259,7 @@ async function prepareVisualOnly(
   request: Parameters<typeof prepareLessonPlaybackVisuals>[0],
   options: {
     preserveSourceImage: boolean;
+    replacesBankWithSource: boolean;
     preserveSavedAudio: boolean;
     bankAssetIds: string[];
     evaluatedBankSignature?: string;
@@ -299,7 +300,10 @@ async function prepareVisualOnly(
   ];
   return {
     target,
-    ...((request.bankFallbackForPassage || bankPanelAssetIds.length) && {
+    ...(options.bankEvaluation?.unavailable && { bankEvaluationUnavailable: true as const }),
+    ...((options.replacesBankWithSource ||
+      request.bankFallbackForPassage ||
+      bankPanelAssetIds.length) && {
       replaceBankVisual: true as const,
     }),
     ...(bankPanelAssetIds.length ? { bankPanelAssetIds } : {}),
@@ -491,6 +495,7 @@ export const createProductionLessonPlaybackServices = (
       return diagnostics.run('playback-visuals', () =>
         prepareVisualOnly(input, preparationInput, {
           preserveSourceImage: sourceImage && useVisualBank,
+          replacesBankWithSource: sourceImage && useVisualBank && refreshBankVisual,
           preserveSavedAudio: phase === 'visual',
           bankAssetIds,
           evaluatedBankSignature,

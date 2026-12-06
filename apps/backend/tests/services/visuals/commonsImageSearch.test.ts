@@ -36,6 +36,23 @@ const file = (name: string, metadata: Record<string, string> = {}, url = thumbna
 });
 
 describe('Commons image retrieval', () => {
+  test('keeps Commons keyword results when the requested Wikipedia edition is unavailable', async () => {
+    const fetch = vi.fn(async (url: URL) => {
+      if (url.hostname === 'zz.wikipedia.org') return new Response(null, { status: 404 });
+      if (url.searchParams.has('gsrsearch'))
+        return Response.json({ query: { pages: [file('Fallback.jpg')] } });
+      return Response.json({ query: {} });
+    });
+
+    const found = await createCommonsImageSearch({ ...options, fetch }).search({
+      ...query,
+      targetWiki: 'zz',
+    });
+
+    expect(found.map(candidate => candidate.file)).toEqual(['File:Fallback.jpg']);
+    expect(fetch.mock.calls.map(([url]) => url.hostname)).toContain('en.wikipedia.org');
+  });
+
   test('prefetch and selection share requests and preserve rights and thumbnail geometry', async () => {
     const fetch = vi.fn(async (url: URL, init: RequestInit) => {
       expect(init.redirect).toBe('error');

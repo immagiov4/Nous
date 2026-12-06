@@ -7,7 +7,7 @@ import {
 } from '@shared/account/modelProfiles';
 import { isRecord } from '../../utils/validation.js';
 import { ttsClient } from '../speech/ttsClient.js';
-import { imageClient } from '../visuals/imageClient.js';
+import { imageClient, openAIImageAvailability } from '../visuals/imageClient.js';
 import {
   CODEX_IMAGE_TURN_SETTINGS,
   getManagedCodexAccountClient,
@@ -69,7 +69,8 @@ export const loadModelProfileCatalog = async (): Promise<ModelProfileCatalog> =>
 };
 
 type Catalog = Awaited<ReturnType<typeof loadModelProfileCatalog>>;
-const openAIImageCatalog = () => OPENAI_IMAGE_MODELS.map(id => ({ id }));
+const openAIImageCatalog = () =>
+  openAIImageAvailability() === 'enabled' ? OPENAI_IMAGE_MODELS.map(id => ({ id })) : [];
 
 const matchesImageCapability = (target: ModelProfile['image'], catalog: Catalog): boolean => {
   switch (target.provider) {
@@ -139,8 +140,17 @@ export const validateNewModelTargets = async (current: ModelProfiles, next: Mode
       .map(({ target }) => target)
   );
   const changedImage = next.profiles
-    .map(profile => profile.image)
-    .filter(image => !previous.some(profile => unchanged(profile.image, image)));
+    .filter(profile => {
+      const { id, image, name } = profile;
+      const isNewProfile = !previous.some(candidate => candidate.id === id);
+      return !previous.some(candidate => {
+        if (image.provider !== 'openai' || candidate.id === id)
+          return unchanged(candidate.image, image);
+        // The name-only form inherits a saved profile verbatim before model editing is available.
+        return isNewProfile && unchanged({ ...candidate, id, name }, profile);
+      });
+    })
+    .map(profile => profile.image);
   const changedEmbedding = next.profiles
     .map(profile => profile.embedding.model)
     .filter(model => !previous.some(profile => profile.embedding.model === model));

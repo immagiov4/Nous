@@ -15,7 +15,7 @@ import {
   toGeneratedImageDataUrl,
 } from '../../../services/visuals/imageClient.js';
 import { ATLAS_SIZE } from './atlas.js';
-import { LunaVerdictSchema, PlannerResponseSchema } from './contracts.js';
+import { LunaVerdictSchema, plannerResponseSchema } from './contracts.js';
 import { type CourseVisualBankServices, lunaVisualModel } from './services.js';
 
 const PLANNER_SYSTEM = [
@@ -112,10 +112,13 @@ const resolveCommons: CourseVisualBankServices['resolveCommons'] = async ({
 };
 
 export const courseVisualBankProviders = {
-  plan: (input, signal, provider) =>
+  plan: (input, signal, provider, allowSimpleEdition) =>
     generateStructuredOutput<unknown>({
       model: lunaVisualModel(provider),
-      output: { name: 'course_visual_briefs', schema: z.toJSONSchema(PlannerResponseSchema) },
+      output: {
+        name: 'course_visual_briefs',
+        schema: z.toJSONSchema(plannerResponseSchema(allowSimpleEdition)),
+      },
       prompt: JSON.stringify({ targetLanguage: input.targetLanguage, lessons: input.lessons }),
       system: PLANNER_SYSTEM,
       signal,

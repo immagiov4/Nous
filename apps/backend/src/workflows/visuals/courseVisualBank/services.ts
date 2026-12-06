@@ -61,7 +61,8 @@ export interface CourseVisualBankServices {
   plan(
     input: BankInput,
     signal: AbortSignal,
-    provider: BankConfig['textProvider']
+    provider: BankConfig['textProvider'],
+    allowSimpleEdition: boolean
   ): Promise<unknown>;
   imageAvailability(): 'enabled' | 'disabled' | 'missing-key';
   generateAtlas(input: {

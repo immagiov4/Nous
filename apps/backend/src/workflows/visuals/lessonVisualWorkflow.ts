@@ -72,7 +72,8 @@ type DurableProjectVisual = z.infer<typeof ProjectVisualSchema>;
 
 export const createLessonVisualWorkflowSchemas = (
   visualContract: LessonVisualContractSchemas,
-  preserveArtifactRequest = false
+  preserveArtifactRequest = false,
+  protectTextFallbackUndo = false
 ) => {
   const LessonVisualWorkflowInputSchema = z.object({
     contextFingerprint: z.string().length(64),
@@ -86,6 +87,9 @@ export const createLessonVisualWorkflowSchemas = (
           hasSourceImage: z.boolean().optional(),
           retrySlotIndex: z.number().int().nonnegative().optional(),
         }
+      : {}),
+    ...(protectTextFallbackUndo
+      ? { retryLayoutFingerprint: z.string().length(64).optional() }
       : {}),
     ...(preserveArtifactRequest ? { requestText: z.string().optional() } : {}),
     plan: visualContract.LessonVisualRetryPlanSchema,
@@ -120,6 +124,7 @@ export const createLessonVisualWorkflowSchemas = (
     visual: z.null(),
     textFallback: z.object({
       slotIndex: z.number().int().nonnegative(),
+      ...(protectTextFallbackUndo ? { layoutFingerprint: z.string().length(64).optional() } : {}),
       createdAt: z.string().min(1),
     }),
   });
@@ -147,7 +152,7 @@ const {
   LessonVisualRetryWorkflowResultSchema,
   LessonVisualWorkflowInputSchema,
   LessonVisualWorkflowResultSchema,
-} = createLessonVisualWorkflowSchemas(CurrentLessonVisualContractSchemas);
+} = createLessonVisualWorkflowSchemas(CurrentLessonVisualContractSchemas, false, true);
 export { LessonVisualWorkflowInputSchema };
 
 const LessonVisualWorkflowConfigSchema = WorkflowExecutionDefaultsSchema.extend({
@@ -427,16 +432,25 @@ export const createLessonVisualWorkflows = <
   executionDefaults: Config,
   configSchema: z.ZodType<Config> = LessonVisualWorkflowConfigSchema as z.ZodType<Config>,
   visualContract: LessonVisualContractSchemas = CurrentLessonVisualContractSchemas,
-  preserveArtifactRequest = false
+  preserveArtifactRequest = false,
+  protectTextFallbackUndo = false
 ) => {
   const {
     LessonVisualRetryWorkflowResultSchema,
     LessonVisualWorkflowInputSchema,
     LessonVisualWorkflowResultSchema,
-  } = createLessonVisualWorkflowSchemas(visualContract, preserveArtifactRequest);
+  } = createLessonVisualWorkflowSchemas(
+    visualContract,
+    preserveArtifactRequest,
+    protectTextFallbackUndo
+  );
   const { ArtifactReviewDecisionSchema, ArtifactReviewStateSchema, EmbeddedImageInputSchema } =
     createArtifactWorkflowSchemas(LessonVisualWorkflowInputSchema);
   const supportsScenes = visualContract.supportsScenes;
+  const panelAlignmentSchema = z.object({
+    aligned: z.boolean(),
+    render: visualContract.ProjectVisualSchema.optional(),
+  });
 
   const readHybridVisual = async (
     context: StepExecutionContext<LessonVisualWorkflowInput, Config, Services>
@@ -464,6 +478,7 @@ export const createLessonVisualWorkflows = <
             ].join('\n'),
             provider: config.visual.artifact.provider,
             signal,
+            supportsStaticImageAnnotations: visualContract.supportsStaticImageAnnotations,
           });
           if ('unavailable' in alignment) {
             throw retryOperational({
@@ -471,19 +486,27 @@ export const createLessonVisualWorkflows = <
               message: 'The course illustration could not be checked.',
             });
           }
-          return { aligned: alignment.aligned };
+          if (!alignment.aligned || !alignment.scene || !visualContract.supportsImageAnnotate)
+            return { aligned: alignment.aligned };
+          return {
+            aligned: true,
+            render: visualContract.ProjectVisualSchema.parse({
+              kind: 'scene',
+              scene: alignment.scene,
+            }),
+          };
         };
         const alignment = context.providerEffect
           ? await context.providerEffect.run({
               key: `panel-alignment:${entry.briefId}:${entry.approved.asset.id}:${entry.approved.asset.hash}`,
-              outputSchema: z.object({ aligned: z.boolean() }),
+              outputSchema: panelAlignmentSchema,
               operation: annotate,
             })
           : await annotate();
         if (alignment.aligned) {
           return {
             kind: 'panel' as const,
-            render: {
+            render: alignment.render ?? {
               kind: 'image' as const,
               asset: entry.approved.asset,
               provenance: entry.approved.provenance,
@@ -538,7 +561,13 @@ export const createLessonVisualWorkflows = <
         userId: input.userId,
       },
       visual: null,
-      textFallback: { slotIndex: input.retrySlotIndex, createdAt: services.now() },
+      textFallback: {
+        slotIndex: input.retrySlotIndex,
+        ...(typeof input.retryLayoutFingerprint === 'string' && {
+          layoutFingerprint: input.retryLayoutFingerprint,
+        }),
+        createdAt: services.now(),
+      },
     };
   };
 

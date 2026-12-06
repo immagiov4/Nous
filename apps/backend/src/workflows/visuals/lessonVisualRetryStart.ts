@@ -10,7 +10,10 @@ import { startWorkflowRun } from '../runtime/workflowStart.js';
 import type { WorkflowRegistry } from '../shared/definition.js';
 import type { ProfiledLiveModels } from '../shared/profiledWorkflowModels.js';
 import type { WorkflowRun } from '../shared/types.js';
-import { buildLessonVisualContextFingerprint } from './lessonVisualContext.js';
+import {
+  buildLessonVisualContextFingerprint,
+  buildLessonVisualLayoutFingerprint,
+} from './lessonVisualContext.js';
 import {
   LESSON_VISUAL_RETRY_WORKFLOW_ID,
   type LessonVisualWorkflowInput,
@@ -101,6 +104,9 @@ const buildWorkflowInput = (snapshot: ProjectSnapshot, input: LessonVisualRetryS
       sectionTitle: section.title,
     }),
     lessonMarkdown: section.content,
+    retryLayoutFingerprint: buildLessonVisualLayoutFingerprint(
+      section.contentBlocks.filter(block => block !== retryBlocks[0])
+    ),
     retrySlotIndex: section.contentBlocks.indexOf(retryBlocks[0]),
     hasSourceImage: Array.isArray(section.imageRefs) && section.imageRefs.length > 0,
     studioLanguage: readProjectLanguage(snapshot),
@@ -168,6 +174,7 @@ export const createLessonVisualRetryStarter = (
       ...(input.modelProfileId === undefined ? {} : { modelProfileId: input.modelProfileId }),
     });
     const {
+      retryLayoutFingerprint: _layout,
       retrySlotIndex: _index,
       hasSourceImage: _source,
       studioLanguage: _language,

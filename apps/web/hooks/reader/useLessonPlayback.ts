@@ -78,7 +78,11 @@ function trimReadyForSeek(
 }
 
 type PreparationRun = { runId: string; ownership: 'created' | 'joined' };
-type PreparationRuns = { active?: PreparationRun; lastWaited?: PreparationRun };
+type PreparationRuns = {
+  active?: PreparationRun;
+  lastWaited?: PreparationRun;
+  usingSavedAudioBeforeVisuals?: boolean;
+};
 type PreparationProgress = {
   stage: 'queue' | 'server' | 'download-decode' | 'visual-queue' | 'visuals';
   runs?: PreparationRuns;
@@ -247,13 +251,16 @@ async function observePreparation({
   signal: AbortSignal;
   repeatedRun: boolean;
 }) {
-  if (response.visualOnly && response.recorded) return response.recorded;
   const run: PreparationRun = {
     runId: response.runId,
     ownership: response.created ? 'created' : 'joined',
   };
-  runs.active = run;
   runs.lastWaited = run;
+  if (response.visualOnly && response.recorded) {
+    runs.usingSavedAudioBeforeVisuals = true;
+    return response.recorded;
+  }
+  runs.active = run;
   const attachedAt = performance.now();
   try {
     await waitForLessonPlayback(response.runId, target.projectId, signal, {
@@ -386,43 +393,6 @@ export function useLessonPlayback({
     blockIndex: number;
     progress: ReturnType<typeof preparationDetail>;
   } | null>(null);
-  useEffect(() => {
-    let controller: AbortController | undefined;
-    const refresh = () => {
-      if (!playbackRef.current) return;
-      controller?.abort();
-      const request = new AbortController();
-      controller = request;
-      void getLessonPlayback({ projectId, sectionId }, request.signal)
-        .then(incoming => {
-          if (request.signal.aborted || incoming.lessonKey !== playbackRef.current?.lessonKey)
-            return;
-          latestRecordingTimings.current = incoming;
-          const position = getAudio().activePosition;
-          const activeBlockId = position
-            ? playbackRef.current.blocks[position.index]?.id
-            : undefined;
-          const update = recordingTimingUpdate(incoming, activeBlockId);
-          for (const [key, prepared] of ready.current) {
-            const block = update.merge(prepared.block);
-            if (block !== prepared.block) ready.current.set(key, { ...prepared, block });
-          }
-          playbackRef.current = {
-            ...playbackRef.current,
-            blocks: update.blocks(playbackRef.current.blocks),
-          };
-          setBlocks(update.blocks);
-        })
-        .catch(error => {
-          if (!request.signal.aborted) console.warn('Could not refresh recording timing.', error);
-        });
-    };
-    const stop = subscribeToPlaybackChanges(projectId, refresh);
-    return () => {
-      stop();
-      controller?.abort();
-    };
-  }, [getAudio, projectId, sectionId]);
   const isCurrentAttempt = useCallback(
     (epoch: number, signal: AbortSignal) => epoch === intent.current.epoch && !signal.aborted,
     []
@@ -436,6 +406,73 @@ export function useLessonPlayback({
   const previousVoice = useRef(voice);
   const loadedVoice = useRef<string | null>(null);
   const targetPosition = useRef({ offset: 0, relative: false });
+  const playbackRefresh = useRef<Partial<Record<'revision' | 'identity', AbortController>>>({});
+  const resetForLesson = useCallback(
+    (playback: Playback) => {
+      ready.current.clear();
+      intent.current.epoch++;
+      preparationController.current?.abort(new PlaybackPreparationAbort('lesson-changed'));
+      intent.current.index = 0;
+      targetPosition.current = { offset: 0, relative: false };
+      intent.current.playing = false;
+      loadedVoice.current = null;
+      playbackRef.current = playback;
+      getAudio().pause();
+      setLessonKey(playback.lessonKey);
+      setBlocks(playback.blocks);
+      setIndex(0);
+      setTime(0);
+      setDuration(0);
+      setPlaying(false);
+      setLoading(false);
+      setFailed(false);
+    },
+    [getAudio]
+  );
+  const refreshPlayback = useCallback(
+    (identityOnly = false) => {
+      const lessonKey = playbackRef.current?.lessonKey;
+      if (!lessonKey) return;
+      const reason = identityOnly ? 'identity' : 'revision';
+      playbackRefresh.current[reason]?.abort();
+      const request = new AbortController();
+      playbackRefresh.current[reason] = request;
+      void getLessonPlayback({ projectId, sectionId }, request.signal)
+        .then(incoming => {
+          const playback = playbackRef.current;
+          if (request.signal.aborted || playback?.lessonKey !== lessonKey) return;
+          if (incoming.lessonKey !== lessonKey) {
+            if (!loadedVoice.current && intent.current.index === 0 && intent.current.playing) {
+              ready.current.clear();
+              playbackRef.current = incoming;
+            } else resetForLesson(incoming);
+            return;
+          }
+          if (identityOnly) return;
+          latestRecordingTimings.current = incoming;
+          const position = getAudio().activePosition;
+          const activeBlockId = position ? playback.blocks[position.index]?.id : undefined;
+          const update = recordingTimingUpdate(incoming, activeBlockId);
+          for (const [key, prepared] of ready.current) {
+            const block = update.merge(prepared.block);
+            if (block !== prepared.block) ready.current.set(key, { ...prepared, block });
+          }
+          playbackRef.current = { ...playback, blocks: update.blocks(playback.blocks) };
+          setBlocks(update.blocks);
+        })
+        .catch(error => {
+          if (!request.signal.aborted) console.warn('Could not refresh recording timing.', error);
+        });
+    },
+    [getAudio, projectId, resetForLesson, sectionId]
+  );
+  useEffect(() => {
+    const stop = subscribeToPlaybackChanges(projectId, refreshPlayback);
+    return () => {
+      stop();
+      for (const request of Object.values(playbackRefresh.current)) request.abort();
+    };
+  }, [projectId, refreshPlayback]);
   const latest = useRef({ voice, speed });
   useLayoutEffect(() => {
     latest.current = { voice, speed };
@@ -695,26 +732,13 @@ export function useLessonPlayback({
               return blockIndex === 0 ? request() : null;
             }
             // A regenerated lesson cannot share the old recording's captions or note anchors.
-            intent.current.epoch++;
-            preparationController.current?.abort(new PlaybackPreparationAbort('lesson-changed'));
-            intent.current.index = 0;
-            targetPosition.current = { offset: 0, relative: false };
-            intent.current.playing = false;
-            loadedVoice.current = null;
-            playbackRef.current = playback;
-            setLessonKey(playback.lessonKey);
-            const audio = getAudio();
-            audio.pause();
-            setBlocks(playback.blocks);
-            setIndex(0);
-            setTime(0);
-            setDuration(0);
-            setPlaying(false);
-            setLoading(false);
+            resetForLesson(playback);
             return null;
           }
         };
         const result = await requestCurrent();
+        if (result && progress.runs?.usingSavedAudioBeforeVisuals && isCurrentLesson(playback))
+          refreshPlayback(true);
         signal.throwIfAborted();
         if (!result || !isCurrentLesson(playback)) return null;
         const deliveredAt = performance.now();
@@ -812,7 +836,7 @@ export function useLessonPlayback({
       );
       return task;
     },
-    [getAudio, loadPlayback, prepareVisuals, projectId, sectionId]
+    [getAudio, loadPlayback, prepareVisuals, projectId, refreshPlayback, resetForLesson, sectionId]
   );
 
   useEffect(() => {
@@ -1078,7 +1102,7 @@ export function useLessonPlayback({
   }, [blocks, resolvedVoices, voice]);
   const readTime = useCallback(() => {
     // Child layout effects read the clock before the parent mounts its audio session.
-    const position = audioRef.current?.position;
+    const position = loadedVoice.current ? audioRef.current?.position : undefined;
     if (!position) return 0;
     return position.index === index ? position.time : duration;
   }, [index, duration]);

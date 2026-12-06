@@ -1,9 +1,12 @@
+import request from 'supertest';
 import { describe, expect, test, vi } from 'vitest';
 
+import { createApp } from '../../../src/index.js';
 import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
 import {
   createLessonGenerationApi,
   LessonGenerationTargetNotFoundError,
+  unavailableLessonGenerationApi,
 } from '../../../src/workflows/lesson/lessonGenerationApi.js';
 import type { WorkflowRun } from '../../../src/workflows/shared/types.js';
 import type { LessonVisualRetryStarter } from '../../../src/workflows/visuals/lessonVisualRetryStart.js';
@@ -121,6 +124,15 @@ const dependencies = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('lesson generation workflow API', () => {
+  test('returns service unavailable when opening a lesson without the workflow runtime', async () => {
+    const response = await request(
+      createApp({ lessonGenerationApi: unavailableLessonGenerationApi })
+    )
+      .post('/api/lesson-workflows/lessons/open')
+      .send({ projectId: project.id, sectionId: 'lesson-1' });
+    expect(response.status).toBe(503);
+  });
+
   test('starts the bank for a valid lesson without waiting for it', async () => {
     const startCourseVisualBank = vi.fn(() => new Promise<never>(() => {}));
     const api = createLessonGenerationApi({ ...dependencies(), startCourseVisualBank });
@@ -245,10 +257,11 @@ describe('lesson generation workflow API', () => {
     await api.openLesson?.(target);
     expect(retries.size).toBe(1);
 
-    for (const [retryId, failure, expectedCount] of [
-      ['retry-1', { kind: 'operational' }, 2],
-      ['retry-2', { kind: 'corrective', feedback: 'Revise.' }, 3],
-      ['retry-3', { kind: 'permanent' }, 3],
+    for (const [retryId, status, failure, expectedCount] of [
+      ['retry-1', 'failed', { kind: 'operational' }, 2],
+      ['retry-2', 'failed', { kind: 'corrective', feedback: 'Revise.' }, 3],
+      ['retry-3', 'expired', undefined, 4],
+      ['retry-4', 'failed', { kind: 'permanent' }, 4],
     ] as const) {
       const previous = [...retries.values()].find(retry => retry.id === retryId);
       if (!previous) throw new Error(`Expected ${retryId}.`);
@@ -256,8 +269,8 @@ describe('lesson generation workflow API', () => {
         previous.requestKey,
         run({
           ...previous,
-          status: 'failed',
-          error: { code: 'VISUAL_FAILURE', message: 'Visual failed.', ...failure },
+          status,
+          error: failure && { code: 'VISUAL_FAILURE', message: 'Visual failed.', ...failure },
         })
       );
       await Promise.all([api.openLesson?.(target), api.openLesson?.(target)]);

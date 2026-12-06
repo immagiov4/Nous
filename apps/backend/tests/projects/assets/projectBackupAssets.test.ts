@@ -147,6 +147,7 @@ describe('project backup asset references', () => {
             ...gold,
             image: {
               kind: 'generated',
+              credit: 'AI illustration',
               provider: 'openrouter',
               model: 'example/image-model',
               width: gold.image.width,

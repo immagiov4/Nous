@@ -53,7 +53,7 @@ Sources: [apps/backend/src/projects/library/libraryExport.ts](https://github.com
 
 An export run progresses through specific phases to ensure all projects are successfully archived before creating the master library manifest.
 
-Course archives and the course archives inside library backups retain saved lesson rasters and image annotation specs with their attribution. Restore remaps asset IDs into the destination course. A Commons credit retains its work and license links, and generated provenance retains its provider, model and any atlas and panel identifiers. The reader can display the restored images and credits before any playback preparation runs.
+Course archives and library backups retain saved lesson images and their annotations and credits. Restore remaps asset IDs into the destination course. Commons credits keep their work and license links. Generated images keep their provider, model, and any atlas and panel identifiers. The reader displays the restored images and credits.
 
 1.  **Preparation**: The system reads the user's library snapshot, identifying all projects, folders, and placements.
 2.  **Project Archiving**: For each project, the system generates a backup archive containing project JSON and assets. It saves a checkpoint after each successful project write.
@@ -144,4 +144,4 @@ Interview startup traces identify preserved drafts and safe failure metadata; ab
 
 After a failed single-course archive import, the [import controller](../../../apps/web/hooks/workspace/controller/projectImport.ts) logs whether rollback could not confirm deletion or confirmed deletion and then failed to reload the library. Each browser console event includes the generated course ID and bounded diagnostics for the import and secondary failure. An incomplete-removal error keeps both original exceptions in its internal cause. The [library hook regressions](../../../apps/web/tests/hooks/library/useProjectLibrary.dom.test.tsx) exercise both outcomes using synthetic repository failures.
 
-Inspect the course archive's `project.json` for image provenance and its attachment manifest for referenced asset IDs. The imported course snapshot exposes the replacement IDs alongside the credit data. Invalid provenance fails through the existing backup asset validation, whose user-facing error covers all invalid asset references. Use the shared image provenance schema to distinguish a credit field error from an attachment reference error.
+Restore rejects archives with invalid image provenance or broken asset references.

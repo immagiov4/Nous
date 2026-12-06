@@ -21,7 +21,8 @@ vi.mock('../../../src/services/providers/codexAppServer.js', () => ({
   listCodexModels: mocks.listCodexModels,
 }));
 
-vi.mock('../../../src/services/visuals/imageClient.js', () => ({
+vi.mock('../../../src/services/visuals/imageClient.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../src/services/visuals/imageClient.js')>()),
   imageClient: { listModels: mocks.imageListModels },
 }));
 
@@ -45,6 +46,8 @@ import {
 describe('modelProfileCatalog', () => {
   beforeEach(() => {
     vi.stubEnv('OPENROUTER_API_KEY', 'test-key');
+    vi.stubEnv('OPENAI_IMAGE_ENABLED', 'true');
+    vi.stubEnv('OPENAI_API_KEY', 'test-image-key');
   });
 
   afterEach(() => {
@@ -125,6 +128,42 @@ describe('modelProfileCatalog', () => {
     ).toBe(false);
     next.profiles[0].image.model = 'gpt-6';
     await expect(validateNewModelTargets(current, next)).rejects.toThrow();
+  });
+
+  test.each([
+    ['false', 'test-image-key'],
+    ['true', '   '],
+  ])('hides unavailable OpenAI models and rejects a new target (enabled=%s)', async (enabled, key) => {
+    vi.stubEnv('OPENAI_IMAGE_ENABLED', enabled);
+    vi.stubEnv('OPENAI_API_KEY', key);
+    mocks.isCodexAppServerEnabled.mockReturnValue(false);
+    mocks.imageListModels.mockResolvedValue([]);
+    mocks.ttsListModels.mockResolvedValue([]);
+    mocks.ttsGetVoiceProfiles.mockReturnValue([]);
+    const fetchCatalog = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ data: [] }));
+
+    expect((await loadModelProfileCatalog()).openaiImage).toEqual([]);
+    const current = migrateFlatModelConfig(getGlobalModelConfig());
+    const next = structuredClone(current);
+    next.profiles[0].image = { provider: 'openai', model: 'gpt-image-2.6-flare' };
+    fetchCatalog.mockClear();
+    await expect(validateNewModelTargets(current, next)).rejects.toThrow(/non è disponibile/);
+    await expect(validateNewModelTargets(next, next)).resolves.toBeUndefined();
+    const duplicated = {
+      ...next,
+      profiles: [...next.profiles, { ...next.profiles[0], id: 'new-profile', name: 'New profile' }],
+    };
+    await expect(validateNewModelTargets(next, duplicated)).resolves.toBeUndefined();
+    const reassigned = structuredClone(duplicated);
+    const otherProfile = { ...current.profiles[0], id: 'another-profile', name: 'Another profile' };
+    const currentWithOther = { ...next, profiles: [...next.profiles, otherProfile] };
+    reassigned.profiles[1] = { ...otherProfile, image: next.profiles[0].image };
+    await expect(validateNewModelTargets(currentWithOther, reassigned)).rejects.toThrow(
+      /non è disponibile/
+    );
+    expect(fetchCatalog).not.toHaveBeenCalled();
   });
 
   test('validates changed text, codex fast, and media targets while skipping unchanged profiles', async () => {

@@ -53,7 +53,11 @@ const HybridLessonPlaybackResultSchema = LessonPlaybackResultSchema.extend({
 const PortableBankPlaybackResultSchema = HybridLessonPlaybackResultSchema.extend({
   bankPanelAssetIds: z.array(z.string().length(64)).optional(),
 });
-export type LessonPlaybackResult = z.infer<typeof PortableBankPlaybackResultSchema>;
+const ResumableBankPlaybackResultSchema = PortableBankPlaybackResultSchema.extend({
+  // An absent signature alone cannot signal a retry after the result crosses JSON storage.
+  bankEvaluationUnavailable: z.literal(true).optional(),
+});
+export type LessonPlaybackResult = z.infer<typeof ResumableBankPlaybackResultSchema>;
 
 export const ProfiledLessonPlaybackConfigSchema = WorkflowExecutionDefaultsSchema.extend({
   liveModels: ProfiledLiveModelsSchema.optional(),
@@ -108,8 +112,10 @@ export interface LessonPlaybackServices {
 function playbackResultContract(
   prepareStudios: boolean,
   useVisualBank: boolean,
-  persistBankPanels: boolean
+  persistBankPanels: boolean,
+  trackUnavailableBankEvaluation: boolean
 ) {
+  if (trackUnavailableBankEvaluation) return ResumableBankPlaybackResultSchema;
   if (persistBankPanels) return PortableBankPlaybackResultSchema;
   if (useVisualBank) return HybridLessonPlaybackResultSchema;
   return prepareStudios ? LessonPlaybackResultSchema : LegacyLessonPlaybackResultSchema;
@@ -139,7 +145,8 @@ export const createLessonPlaybackWorkflow = (
   requireWhiteboardValue = false,
   audioFirst = false,
   useVisualBank = false,
-  persistBankPanels = false
+  persistBankPanels = false,
+  trackUnavailableBankEvaluation = false
 ) => {
   const inputSchema = (
     supportsVisualPreparation ? LessonPlaybackPreparationInputSchema : LessonPlaybackInputSchema
@@ -147,7 +154,8 @@ export const createLessonPlaybackWorkflow = (
   const resultSchema = playbackResultContract(
     prepareStudios,
     useVisualBank,
-    persistBankPanels
+    persistBankPanels,
+    trackUnavailableBankEvaluation
   ).extend({ block: blockSchema, target: inputSchema });
   const supportsFencedCode = 'fencedCode' in blockSchema.shape.prepared.unwrap().shape;
   const supportsSpokenMath = 'spokenMath' in blockSchema.shape.prepared.unwrap().shape;
@@ -287,11 +295,12 @@ export const createLessonPlaybackWorkflow = (
   const combinedNodes = queueAlignment
     ? ([prepare, persist, align] as const)
     : ([prepare, persist] as const);
+  const bankCompatibilityId = trackUnavailableBankEvaluation
+    ? 'prepare-lesson-playback-block-v11'
+    : playbackBankCompatibilityId(blockSchema, persistBankPanels);
   return workflow({
     id: LESSON_PLAYBACK_WORKFLOW_ID,
-    compatibilityId: useVisualBank
-      ? playbackBankCompatibilityId(blockSchema, persistBankPanels)
-      : recordedCompatibilityId,
+    compatibilityId: useVisualBank ? bankCompatibilityId : recordedCompatibilityId,
     configSchema,
     executionDefaults,
     inputSchema,

@@ -1,5 +1,9 @@
 import { createCanvas } from '@napi-rs/canvas';
-import { HistoricalLessonSceneSchemas, LessonSceneSchema } from '@shared/playback/lessonScene';
+import {
+  type GeometryLessonScene,
+  HistoricalLessonSceneSchemas,
+  LessonSceneSchema,
+} from '@shared/playback/lessonScene';
 import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
@@ -35,6 +39,7 @@ import {
   type LessonVisualWorkflowResult,
   type LessonVisualWorkflowServices,
 } from '../../../src/workflows/visuals/lessonVisualWorkflow.js';
+import { imageAnnotateGold } from '../../services/lessonScenes/imageAnnotateGold';
 import workflowSets from '../fixtures/productionWorkflowContracts.json';
 
 const FIRST_ASSET_ID = 'a'.repeat(64);
@@ -155,8 +160,18 @@ const rasterBytes = () => {
 };
 
 const legacySceneContract = createSceneLessonVisualContractSchemas(LessonSceneSchema, true, true);
-const getRenderRoute = (workflowConfig = config, contract = legacySceneContract) => {
-  const route = createLessonVisualWorkflows(workflowConfig, undefined, contract).render.root;
+const getRenderRoute = (
+  workflowConfig = config,
+  contract = legacySceneContract,
+  protectTextFallbackUndo = false
+) => {
+  const route = createLessonVisualWorkflows(
+    workflowConfig,
+    undefined,
+    contract,
+    false,
+    protectTextFallbackUndo
+  ).render.root;
   if (route.kind !== 'routeBy') throw new TypeError('Expected the visual format route.');
   return route;
 };
@@ -199,9 +214,9 @@ describe('lesson visual workflows', () => {
       true,
       undefined,
       false,
-      true
+      { useVisualBank: true }
     );
-    const route = getRenderRoute(config, contract);
+    const route = getRenderRoute(config, contract, true);
     const parsed = route.inputSchema.parse(request);
     const step = route.cases[route.select(parsed)];
     if (step.kind !== 'step') throw new TypeError('Expected a render step.');
@@ -216,6 +231,66 @@ describe('lesson visual workflows', () => {
       providerEffect: effect,
     });
   };
+
+  test('persists and replays the annotated course panel with its narration cues', async () => {
+    const spec = imageAnnotateGold[0];
+    const asset = { ...assetRef(SECOND_ASSET_ID), mediaType: 'image/png' as const };
+    const narration = 'Il viale prosegue. Le rette convergono. Le file si stringono.';
+    const scene = {
+      type: 'geometry',
+      title: spec.title,
+      body: '',
+      quote: '',
+      note: '',
+      items: [],
+      groups: [],
+      narration,
+      autoplay: true,
+      studioCues: [{ anchor: 'Il viale' }, { anchor: 'Le rette' }, { anchor: 'Le file' }],
+      geometryStudio: { id: 'image-annotate', asset, spec },
+    } satisfies GeometryLessonScene;
+    const annotateBankPanel = vi.fn<NonNullable<LessonVisualWorkflowServices['annotateBankPanel']>>(
+      async () => ({ aligned: true, scene: structuredClone(scene) })
+    );
+    const services = makeServices({
+      readReaderLessonBank: async () => ({
+        pending: false,
+        entries: [
+          {
+            ...bankEntry,
+            status: 'ready',
+            approved: {
+              asset,
+              width: spec.image.width,
+              height: spec.image.height,
+              provenance: { kind: 'generated', provider: 'openai', model: 'sunburst' },
+            },
+          },
+        ],
+      }),
+      annotateBankPanel,
+    });
+    const receipts = new Map<string, unknown>();
+    const effect: WorkflowProviderEffectExecutor = {
+      async run({ key, operation, outputSchema }) {
+        if (!receipts.has(key)) receipts.set(key, outputSchema.parse(await operation()));
+        return outputSchema.parse(receipts.get(key));
+      },
+    };
+    const request = {
+      ...input,
+      plan: { ...input.plan, visualType: 'illustrative_image' as const },
+      studioNarration: narration,
+    };
+    for (const _attempt of [1, 2]) {
+      await expect(runHybrid(services, request, effect)).resolves.toMatchObject({
+        assetOwners: [],
+        visual: { render: { kind: 'scene', scene } },
+      });
+    }
+    expect(annotateBankPanel).toHaveBeenCalledOnce();
+    expect(services.generateScene).not.toHaveBeenCalled();
+  });
 
   test.each([
     'none',
@@ -481,6 +556,7 @@ describe('lesson visual workflows', () => {
   });
 
   test('tries Commons or text on manual retry while the visual bank is pending', async () => {
+    const retryLayoutFingerprint = 'a'.repeat(64);
     const services = makeServices({
       readReaderLessonBank: async () => ({ pending: true, entries: [] }),
       generateScene: vi.fn(async () => ({ kind: 'text' }) as const),
@@ -488,10 +564,14 @@ describe('lesson visual workflows', () => {
     await expect(
       runHybrid(services, {
         ...input,
+        retryLayoutFingerprint,
         retrySlotIndex: 1,
         plan: { ...input.plan, visualType: 'illustrative_image', complexity: 'complex' },
       })
-    ).resolves.toMatchObject({ visual: null, textFallback: { slotIndex: 1 } });
+    ).resolves.toMatchObject({
+      visual: null,
+      textFallback: { slotIndex: 1, layoutFingerprint: retryLayoutFingerprint },
+    });
     expect(services.generateScene).toHaveBeenCalledWith(
       expect.objectContaining({ commonsOrTextOnly: true, skipDiagram: true })
     );

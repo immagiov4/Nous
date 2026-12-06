@@ -299,30 +299,38 @@ export function segmentStudioPhrases(narration: string, language?: string): stri
   return phrases;
 }
 
-function addressPhrases(narration: string, phrases: readonly string[]) {
+export function studioCueAtOffset(
+  narration: string,
+  anchor: string,
+  start: number
+): StudioNarrationCue {
+  let first = narration.indexOf(anchor);
+  if (first === start && !narration.includes(anchor, start + 1)) return { anchor };
+  let occurrence = 0;
+  while (first < start) {
+    first = narration.indexOf(anchor, first + 1);
+    occurrence++;
+  }
+  return { anchor, occurrence };
+}
+
+export function addressStudioPhrases(narration: string, phrases: readonly string[]) {
   let end = 0;
   return phrases.map((anchor): StudioNarrationCue | undefined => {
     const start = narration.indexOf(anchor, end);
     if (start < 0) return undefined;
     end = start + anchor.length;
-    let first = narration.indexOf(anchor);
-    if (first === start && !narration.includes(anchor, start + 1)) return { anchor };
-    let occurrence = 0;
-    while (first < start) {
-      first = narration.indexOf(anchor, first + 1);
-      occurrence++;
-    }
-    return { anchor, occurrence };
+    return studioCueAtOffset(narration, anchor, start);
   });
 }
 
-export function resolveStudioAnchors(
+function resolveStudioAnchors(
   ids: number[],
   narration: string,
   phrases: readonly string[],
   holds?: ReadonlyMap<number, string>
 ) {
-  const addresses = addressPhrases(narration, phrases);
+  const addresses = addressStudioPhrases(narration, phrases);
   let previous = 0;
   const cues: StudioNarrationCue[] = [];
   for (const id of ids) {
@@ -452,7 +460,7 @@ function matchesNarrationOperand(
       end: start + cue.anchor.length,
     });
   return check.target
-    ? matchesStatedStudioSearchTarget(check.values[0], cue.anchor)
+    ? matchesStatedStudioSearchTarget(check.values[0], cue.anchor, syntax)
     : matchesStatedStudioOperands(check.values, cue.anchor, check.initial, {
         text: narration,
         start,
@@ -468,7 +476,7 @@ function narrationOperandEvidence(
   if (
     'values' in check &&
     check.target &&
-    !matchesStatedStudioSearchTarget(check.values[0], narration)
+    !matchesStatedStudioSearchTarget(check.values[0], narration, syntax)
   )
     return undefined;
   for (const cue of cues) {
@@ -557,7 +565,7 @@ function matchesCitedOperand(
   }
   if (endpoint) return matchesStatedGraphEndpoint(source, span, endpoint.role, endpoint.label);
   return target
-    ? matchesSectionStudioSearchTarget(values[0], source, span)
+    ? matchesSectionStudioSearchTarget(values[0], source, span, syntax)
     : matchesSectionStudioOperands(values, source, quote, span, { ...check, syntax });
 }
 
@@ -989,7 +997,7 @@ function rejectedExampleField(
   if (example.type === 'algorithm') {
     if (
       hasStatedArrayInput(passage, syntax) ||
-      (example.spec.algorithm === 'binary-search' && hasStatedStudioSearchTarget(passage))
+      (example.spec.algorithm === 'binary-search' && hasStatedStudioSearchTarget(passage, syntax))
     )
       return 'spec.input';
     const field = 'spec.algorithm';

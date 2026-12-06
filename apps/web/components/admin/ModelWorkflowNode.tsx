@@ -296,7 +296,7 @@ export function MediaWorkflowNode({
         >
           <ProviderOptions
             allowCodex={Boolean(codexIds)}
-            allowOpenAI={Boolean(openaiIds?.length)}
+            allowOpenAI={target.provider === 'openai' || Boolean(openaiIds?.length)}
           />
         </select>
         <select

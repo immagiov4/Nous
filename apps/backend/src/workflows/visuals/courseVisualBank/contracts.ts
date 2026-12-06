@@ -1,7 +1,10 @@
 import { ImageProvenanceSchema } from '@shared/lesson/imageProvenance';
 import { ProjectAssetRefSchema } from '@shared/project/projectAssetRefSchema';
 import * as z from 'zod';
-import { WikipediaEditionSchema } from '../../../services/visuals/commonsImageSearch.js';
+import {
+  LegacyWikipediaEditionSchema,
+  WikipediaEditionSchema,
+} from '../../../services/visuals/commonsImageSearch.js';
 import { WorkflowExecutionDefaultsSchema } from '../../shared/config.js';
 
 const text = z.string().min(1).regex(/\S/u);
@@ -44,7 +47,7 @@ const LegacyPlannerOutputSchema = z.object({
       commonsQuery: z
         .object({
           subjectTarget: text,
-          targetWiki: WikipediaEditionSchema.nullable(),
+          targetWiki: LegacyWikipediaEditionSchema.nullable(),
           query: text,
         })
         .nullable(),
@@ -52,14 +55,35 @@ const LegacyPlannerOutputSchema = z.object({
   ),
 });
 const legacyBrief = LegacyPlannerOutputSchema.shape.briefs.element;
-export const PlannerOutputSchema = z.object({
+const currentBrief = legacyBrief.extend({
+  commonsQuery: legacyBrief.shape.commonsQuery
+    .unwrap()
+    .extend({ targetWiki: WikipediaEditionSchema.nullable() })
+    .nullable(),
+});
+const plannerText = { subjectEn: text, promptEn: text };
+const LocalizedPlannerOutputSchema = z.object({
   briefs: z.array(legacyBrief.extend({ subjectTarget: text.optional() })),
 });
-export const PlannerResponseSchema = z.object({
-  briefs: z.array(legacyBrief.extend({ subjectTarget: text })),
+export const PlannerOutputSchema = z.object({
+  briefs: z.array(currentBrief.extend({ subjectTarget: text.optional() })),
 });
-export const plannerCheckpointSchema = (localized: boolean) =>
-  localized ? PlannerOutputSchema : LegacyPlannerOutputSchema;
+export const NewPlannerOutputSchema = z.object({
+  briefs: z.array(PlannerOutputSchema.shape.briefs.element.extend(plannerText)),
+});
+export const plannerResponseSchema = (allowSimpleEdition: boolean) =>
+  z.object({
+    briefs: z.array(
+      (allowSimpleEdition ? currentBrief : legacyBrief).extend({
+        ...plannerText,
+        subjectTarget: text,
+      })
+    ),
+  });
+export const plannerCheckpointSchema = (localized: boolean, allowSimpleEdition: boolean) => {
+  if (allowSimpleEdition) return PlannerOutputSchema;
+  return localized ? LocalizedPlannerOutputSchema : LegacyPlannerOutputSchema;
+};
 export const LunaVerdictSchema = z.union([
   z.object({
     verdict: z.literal('keep'),
@@ -171,11 +195,8 @@ export function courseVisualBankSchemas(localized = true) {
   };
 }
 export const {
-  batch,
-  pendingEntry,
   BankEntrySchema,
   PlanSchema,
-  PackedSchema,
   BatchInputSchema,
   BatchResultSchema,
   CommitInputSchema,
@@ -195,8 +216,8 @@ export type BankStartInput = BankInput & { incarnationId: string };
 export type BankConfig = z.infer<typeof BankConfigSchema>;
 export type CourseVisualBank = z.infer<typeof CourseVisualBankSchema>;
 export type AtlasReceipt = z.infer<typeof AtlasReceiptSchema>;
-export type AtlasBatch = z.infer<typeof batch>;
-export type PendingAtlasBrief = z.infer<typeof pendingEntry>;
+export type AtlasBatch = z.infer<typeof BatchInputSchema>['batch'];
+export type PendingAtlasBrief = AtlasBatch['briefs'][number];
 export type LunaVerdict = z.infer<typeof LunaVerdictSchema>;
 export type PlannerBrief = z.infer<typeof PlannerOutputSchema>['briefs'][number];
 export type ApprovedVisual = z.infer<typeof approved>;

@@ -212,12 +212,21 @@ test.each([
     { loadProjectWithRevision: async () => null }
   );
   const { app, section, createRun, projectReader } = setup(true, 'local-user', bank.readLessonBank);
+  section.content =
+    'Prima frase.\n\n![An authored source image](https://example.invalid/source.png)\n\nSeconda frase.';
+  section.contentBlocks = [{ type: 'markdown', markdown: section.content }];
   const original = preparedPlayback(section);
   const [first, ...otherBlocks] = original.blocks;
   const textOnlyRanges = [{ start: 0, end: first.speech.length }];
   section.playback = {
     ...original,
-    blocks: [{ ...first, prepared: { motion: [], textOnlyRanges } }, ...otherBlocks],
+    blocks: [
+      {
+        ...first,
+        prepared: { motion: [], textOnlyRanges, evaluatedBankSignature: '9'.repeat(64) },
+      },
+      ...otherBlocks,
+    ],
   };
   const requestVisual = () =>
     request(app)
@@ -232,10 +241,11 @@ test.each([
     const result = await prepareBankVisual(services, createRun.mock.calls[call][0].input);
     const patch = buildLessonPlaybackCommitPatch(
       { snapshot: playbackProject(section), incarnationId: 'incarnation-1', revision: 1 },
-      result,
+      JSON.parse(JSON.stringify(result)),
       true
     );
     if (patch?.section?.playback) section.playback = patch.section.playback;
+    if (patch?.section?.generatedVisuals) section.generatedVisuals = patch.section.generatedVisuals;
     return result.block.prepared;
   };
   const provider = vi
@@ -272,16 +282,71 @@ test.each([
     }
     expect((await requestVisual()).status).toBe(202);
     expect(await save(0)).toMatchObject({ textOnlyRanges });
+    expect(section.playback?.blocks[0].prepared?.evaluatedBankSignature).toBeUndefined();
     expect((await requestVisual()).status).toBe(202);
     await save(1);
     const cached = await requestVisual();
     expect(cached.status).toBe(200);
     expect(cached.body.block.prepared.scene.geometryStudio.asset).toEqual(asset);
     expect(readActive).toHaveBeenCalledTimes(2);
+
+    section.imageRefs = [{ assetId: 'source-image', alt: 'An authored source image' }];
+    const sourceRefresh = await requestVisual();
+    expect(sourceRefresh.status).toBe(202);
+    expect(sourceRefresh.body.visualOnly).toBe(true);
+    expect((await save(2))?.scene).toBeUndefined();
+    expect(section.generatedVisuals).toEqual([]);
+    const afterSource = await request(app)
+      .post(`${url}/blocks/${first.id}/prepare`)
+      .send({ lessonKey: original.lessonKey, voice: 'Kore' });
+    expect(afterSource.status).toBe(200);
+    expect(first.visuals).not.toHaveLength(0);
+    expect(afterSource.body.block.visuals).toEqual(first.visuals);
+    expect(afterSource.body.block.prepared).not.toHaveProperty('scene');
+    expect(readActive).toHaveBeenCalledTimes(2);
   } finally {
     provider.mockRestore();
     vi.unstubAllEnvs();
   }
+});
+
+test('refreshes an older text-only block when the bank calls for a simple diagram', async () => {
+  const readLessonBank = vi.fn<ReadLessonBank>();
+  const { app, section, createRun } = setup(true, 'local-user', readLessonBank);
+  const original = preparedPlayback(section);
+  const [first, ...others] = original.blocks;
+  section.playback = {
+    ...original,
+    blocks: [
+      {
+        ...first,
+        prepared: {
+          motion: [],
+          textOnlyRanges: [{ start: 0, end: first.speech.length }],
+        },
+      },
+      ...others,
+    ],
+  };
+  readLessonBank.mockResolvedValue([
+    {
+      lessonId: 'section-1',
+      briefId: 'diagram',
+      targetLanguage: 'it',
+      route: 'simple_diagram',
+      fallbackRoute: 'none',
+      reason: 'One structured relation',
+      subjectEn: first.speech,
+      promptEn: '',
+      gridLayout: '4x4',
+      status: 'dropped',
+    },
+  ]);
+  const response = await request(app)
+    .post(`${url}/blocks/${first.id}/prepare`)
+    .send({ lessonKey: original.lessonKey, voice: 'Kore', visualOnly: true });
+  expect(response.status).toBe(202);
+  expect(createRun).toHaveBeenCalledOnce();
 });
 
 test.each([

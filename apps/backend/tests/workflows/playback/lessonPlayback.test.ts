@@ -15,7 +15,10 @@ import {
 import type { TransactionSql } from 'postgres';
 import { describe, expect, test, vi } from 'vitest';
 
-import { readLessonPlayback } from '../../../src/projects/lessons/lessonPlayback.js';
+import {
+  playbackPassageKey,
+  readLessonPlayback,
+} from '../../../src/projects/lessons/lessonPlayback.js';
 import { normalizeProjectSnapshot } from '../../../src/projects/persistence/projectMeta.js';
 import { applyProjectPatch } from '../../../src/projects/persistence/projectPatch.js';
 import {
@@ -92,6 +95,44 @@ test.each([
 });
 
 describe('playback block commit', () => {
+  test('removes a discarded bank panel from exports even without a new signature', () => {
+    const section = playbackSection();
+    const original = playbackResult(section);
+    const asset = { id: 'e'.repeat(64), hash: 'f'.repeat(64), byteSize: 8, mediaType: 'image/png' };
+    const panel = {
+      id: 'bank-panel',
+      slotId: 'bank-panel',
+      createdAt: '2026-10-10T00:00:00Z',
+      playbackPassage: { key: playbackPassageKey(original.block) },
+      render: { kind: 'image' as const, asset },
+    };
+    const otherPanel = {
+      ...panel,
+      id: 'another-passage',
+      playbackPassage: { key: 'a'.repeat(64) },
+    };
+    const snapshot = playbackProject({
+      ...section,
+      playback: preparedPlayback(section),
+      generatedVisuals: [panel, otherPanel],
+    });
+    const patch = buildLessonPlaybackCommitPatch(
+      { snapshot, incarnationId: 'incarnation-1', revision: 1 },
+      {
+        target: { ...original.target, visualOnly: true },
+        replaceBankVisual: true,
+        block: {
+          ...original.block,
+          prepared: {
+            motion: [],
+            textOnlyRanges: [{ start: 0, end: original.block.speech.length }],
+          },
+        },
+      }
+    );
+    expect(patch?.section?.generatedVisuals).toEqual([otherPanel]);
+  });
+
   test.each(['bank panel', 'Commons file'])('keeps a repeated %s off a later block', source => {
     const section = playbackSection();
     const playback = preparedPlayback(section);
