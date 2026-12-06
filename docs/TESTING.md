@@ -48,6 +48,16 @@ Changed-file checks run without the shared heavy-run lock. CI owns full quality,
 
 `bun run test:interview-recovery` checks source upload, rejected interview startup and retry from the library after a page reload. Set `NOUS_E2E_DATA` to an external evidence directory. The deterministic browser profile in `e2e/nous/stack.ts` owns startup, authentication and teardown. The full frontend uses real project routes with the existing in-memory store and deterministic workflow responses; external AI calls are intercepted. CI runs this Chromium proof and uploads its screenshots and result as the `interview-recovery` artifact.
 
+### Architecture regressions
+
+`bun run check:arch` runs the dependency checks used by `quality:ci`. It reuses each app's dependency graph to check runtime imports between sibling source directories. An import between nested files counts as an edge between the first two directories where their paths diverge. An edge is cyclic if it has a reverse path in the directory graph or the original import has a runtime return path through the app or a shared workspace package. Test files and imports that disappear during TypeScript compilation are outside the directory rule.
+
+Dependency-cruiser also blocks new runtime imports from web hooks into components and new imports from backend `auth` or `utils` into `workflows`. The accepted edges and layer violations are listed in `config/arch-baseline.json`. The directory baseline records directed pairs of folders. File-level cycles still appear as dependency-cruiser warnings.
+
+After removing debt, run `bun run refresh:arch:baseline` and include the smaller baseline with the fix. Refresh replaces the file only after the scan passes. `bun run save:arch:baseline` records all current findings and is intended for an approved change to the baseline. Both commands use one lease per worktree so concurrent saves and refreshes run in order.
+
+The directory rule measures new cyclic directory edges reaching CI. The layer rules measure new forbidden imports reaching CI for each named boundary. The trade-off for each rule is time in the static checks job. The command prints each app's module and dependency counts and reports the rule and paths for each blocking edge. A directory error also shows one source import that contributes to the edge.
+
 ### Heavy command leases
 
 `heavy-run` admits commands in FIFO order, with four slots by default and optional `--weight` and `HEAVY_RUN_SLOTS`. Every entry records its label, PID, command, queue time, command start and last activity. `bun scripts/automation/heavy-run.mjs status` lists held and waiting entries; `bun scripts/automation/heavy-run.mjs release <id>` cancels a waiting entry or stops a running command tree before freeing its slots. Pass credentials through the environment rather than command arguments.
