@@ -205,6 +205,34 @@ export const countVisibleWords = body =>
 
 const mandatoryTestGuidance = id =>
   `Use \`- ${id}: yes — <data used>\` or \`- ${id}: no — <reason> — exemption: <rules-file#anchor or owner approval URL>\`.`;
+const hasDescription = text => /[\p{L}\p{N}]/u.test(reportText(parseMarkdown(text)));
+
+const readMandatoryTestLines = (sectionBlocks, lines, issues) => {
+  const declarations = new Map();
+  for (const list of sectionBlocks) {
+    if (list.type !== 'list' || list.ordered) continue;
+    for (const item of list.children) {
+      const line = item.position.start.line;
+      const source = lines[line - 1].trimStart();
+      const colon = source.indexOf(':');
+      if (!source.startsWith('-') || colon < 0) continue;
+      const id = source.slice(1, colon).trim();
+      if (!Object.hasOwn(mandatoryTests, id)) continue;
+      if (declarations.has(id)) {
+        issues.push(
+          issue(
+            'duplicate-mandatory-test',
+            line,
+            `Declare ${id} once. ${mandatoryTestGuidance(id)}`
+          )
+        );
+        continue;
+      }
+      declarations.set(id, { declaration: source.slice(colon + 1).trim(), line });
+    }
+  }
+  return declarations;
+};
 
 const mandatoryTestDeclarations = (blocks, visible, issues) => {
   const sections = blocks.filter(
@@ -227,37 +255,31 @@ const mandatoryTestDeclarations = (blocks, visible, issues) => {
   const end = blocks.findIndex(
     (node, index) => index >= start && node.type === 'heading' && node.depth <= section.depth
   );
-  const lines = visible.split('\n');
-  const declarations = new Map();
-  for (const list of blocks.slice(start, end < 0 ? undefined : end)) {
-    if (list.type !== 'list' || list.ordered) continue;
-    for (const item of list.children) {
-      const line = item.position.start.line;
-      const match = /^\s*-\s+([\w-]+)\s*:\s*(.*)$/u.exec(lines[line - 1].trimEnd());
-      if (!match || !Object.hasOwn(mandatoryTests, match[1])) continue;
-      const [, id, declaration] = match;
-      if (declarations.has(id)) {
-        issues.push(
-          issue(
-            'duplicate-mandatory-test',
-            line,
-            `Declare ${id} once. ${mandatoryTestGuidance(id)}`
-          )
-        );
-        continue;
-      }
-      declarations.set(id, { declaration, line });
-    }
-  }
-
+  const declarations = readMandatoryTestLines(
+    blocks.slice(start, end < 0 ? undefined : end),
+    visible.split('\n'),
+    issues
+  );
   return testIds.flatMap(id => {
     const entry = declarations.get(id);
-    const yes = entry?.declaration.match(/^yes\s*[—–-]\s*(.+)$/iu);
-    if (yes && /[\p{L}\p{N}]/u.test(reportText(parseMarkdown(yes[1])))) return [];
-    const no = entry?.declaration.match(/^no\s*[—–-]\s*(.+?)\s*[—–-]\s*exemption\s*:\s*(\S.*)$/iu);
-    if (no && /[\p{L}\p{N}]/u.test(reportText(parseMarkdown(no[1])))) {
-      const reference = no[2].trim().replace(/^<([^<>]+)>$|^`([^`]+)`$/u, '$1$2');
-      return [{ id, line: entry.line, reference }];
+    const outcome = /^(yes|no)[ \t]*[—–-]/iu.exec(entry?.declaration ?? '');
+    if (outcome) {
+      const description = entry.declaration.slice(outcome[0].length).trim();
+      if (outcome[1].toLowerCase() === 'yes' && hasDescription(description)) return [];
+      if (outcome[1].toLowerCase() === 'no') {
+        const marker = /[—–-][ \t]*exemption[ \t]*:/iu.exec(description);
+        if (marker && hasDescription(description.slice(0, marker.index))) {
+          const reference = description.slice(marker.index + marker[0].length).trim();
+          if (reference)
+            return [
+              {
+                id,
+                line: entry.line,
+                reference: reference.replace(/^<([^<>]+)>$|^`([^`]+)`$/u, '$1$2'),
+              },
+            ];
+        }
+      }
     }
     issues.push(
       issue(
@@ -603,19 +625,24 @@ const assertTestExemptions = async (
       reads.set(endpoint, readGitHub({ endpoint, accept, ref, runGhCommand }));
     return reads.get(endpoint);
   };
-  const issues = [];
-  for (const { id, line, reference } of exemptions) {
-    let error;
-    try {
-      error = await checkExemption({ id, reference, repository, baseRef, number, read });
-    } catch (cause) {
-      error = `Could not verify the exemption through GitHub: ${cause.message}`;
-    }
-    if (error)
-      issues.push(
-        issue('mandatory-test-exemption', line, `${id}: ${error} ${mandatoryTestGuidance(id)}`)
-      );
-  }
+  const checks = await Promise.all(
+    exemptions.map(async ({ id, line, reference }) => {
+      try {
+        const error = await checkExemption({ id, reference, repository, baseRef, number, read });
+        return (
+          error &&
+          issue('mandatory-test-exemption', line, `${id}: ${error} ${mandatoryTestGuidance(id)}`)
+        );
+      } catch (cause) {
+        return issue(
+          'mandatory-test-exemption',
+          line,
+          `${id}: Could not verify the exemption through GitHub: ${cause.message} ${mandatoryTestGuidance(id)}`
+        );
+      }
+    })
+  );
+  const issues = checks.filter(Boolean);
   if (issues.length) throw new Error(formatValidationIssues(issues, bodyFile));
 };
 
@@ -848,26 +875,31 @@ const usage = `Usage:
   bun run github:body -- verify --kind <${GITHUB_BODY_KIND_USAGE}> --repo <owner/repository> --number <number> --body-file <path>
   bun run github:body -- update --kind <${GITHUB_BODY_KIND_USAGE}> --repo <owner/repository> --number <number> --body-file <path>`;
 
+const validateLocalBodyFile = async (bodyFile, flags, runGhCommand) => {
+  const kind = validateKind(requiredFlag(flags, '--kind'));
+  const body = await readFile(bodyFile, 'utf8');
+  if (kind === 'issue') {
+    assertValidMarkdownBody(body, bodyFile);
+    return;
+  }
+  const repository = flags.get('--repo');
+  const number = flags.has('--number') ? validateNumber(flags.get('--number')) : undefined;
+  await assertValidPrBody(body, bodyFile, {
+    baseBranch: flags.get('--base'),
+    repository,
+    resolvePullRequest: number
+      ? () => readPullRequestExemptionContext({ repository, number, runGhCommand })
+      : undefined,
+    runGhCommand,
+  });
+};
+
 export const runCli = async (args, dependencies = {}) => {
   const [command, ...flagArguments] = args;
   const flags = parseFlags(flagArguments);
   const bodyFile = requiredFlag(flags, '--body-file');
   if (command === 'validate') {
-    const kind = validateKind(requiredFlag(flags, '--kind'));
-    const body = await readFile(bodyFile, 'utf8');
-    if (kind === 'pr') {
-      const repository = flags.get('--repo');
-      const number = flags.has('--number') ? validateNumber(flags.get('--number')) : undefined;
-      const runGhCommand = dependencies.runGhCommand;
-      await assertValidPrBody(body, bodyFile, {
-        baseBranch: flags.get('--base'),
-        repository,
-        resolvePullRequest: number
-          ? () => readPullRequestExemptionContext({ repository, number, runGhCommand })
-          : undefined,
-        runGhCommand,
-      });
-    } else assertValidMarkdownBody(body, bodyFile);
+    await validateLocalBodyFile(bodyFile, flags, dependencies.runGhCommand);
     process.stdout.write(`Validated GitHub body: ${bodyFile}\n`);
     return;
   }

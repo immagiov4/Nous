@@ -84,11 +84,22 @@ const stripRoutingFlags = (args, index) => {
 };
 
 const configuredMergeBase = cwd => {
+  // Avoid resolving Git from the publication command's working directory or PATH.
+  const git =
+    process.platform === 'win32'
+      ? resolve(
+          process.env.ProgramW6432 ?? process.env.ProgramFiles ?? 'C:/Program Files',
+          'Git/cmd/git.exe'
+        )
+      : '/usr/bin/git';
   const options = { cwd, encoding: 'utf8', windowsHide: true };
-  const branch = spawnSync('git', ['branch', '--show-current'], options).stdout?.trim();
+  const currentBranch = spawnSync(git, ['branch', '--show-current'], options);
+  if (currentBranch.error)
+    throw new Error('Cannot read the configured PR base. Pass --base explicitly.');
+  const branch = currentBranch.stdout?.trim();
   if (!branch) return;
   return spawnSync(
-    'git',
+    git,
     ['config', '--get', `branch.${branch}.gh-merge-base`],
     options
   ).stdout?.trim();
@@ -98,6 +109,7 @@ const editSelector = args => {
   for (let index = 3; index < args.length; index += 1) {
     const token = args[index];
     if (!token.startsWith('-')) return token;
+    if (token === '--remove-milestone') continue;
     if (/^--[^=]+$|^-[^-]$/u.test(token)) index += 1;
   }
 };
@@ -157,6 +169,34 @@ const apiFieldValue = (args, field, cwd) => {
   const raw = flagValues(args, ['--raw-field', '-f']).includes(field);
   return value.startsWith('@') && !raw ? fileBody(value.slice(1), cwd) : value;
 };
+const readApiPublication = async (args, cwd, number) => {
+  const methods = flagValues(args, ['--method', '-X']);
+  const fields = flagValues(args, ['--field', '-F', '--raw-field', '-f']);
+  const inputs = flagValues(args, ['--input']);
+  const method = (
+    methods.at(-1) ?? (fields.length || inputs.length ? 'POST' : 'GET')
+  ).toUpperCase();
+  if (!['PATCH', 'POST'].includes(method)) return;
+  const bodyFields = fields.filter(field => field.startsWith('body='));
+  const creating = method === 'POST' && !number;
+  if (!bodyFields.length && !inputs.length) {
+    if (creating) unreadable();
+    return;
+  }
+  if (bodyFields.length + inputs.length !== 1) unreadable();
+  const baseField = fields.findLast(field => field.startsWith('base='));
+  const { body, base } = inputs.length
+    ? JSON.parse(await fileBody(inputs[0], cwd))
+    : {
+        body: await apiFieldValue(args, bodyFields[0], cwd),
+        base: baseField && (await apiFieldValue(args, baseField, cwd)),
+      };
+  if (body === undefined && !creating) return;
+  if (typeof body !== 'string' || (base !== undefined && (typeof base !== 'string' || !base)))
+    unreadable();
+  return { body, baseBranch: base };
+};
+
 const checkApiArguments = async (args, cwd, runGhCommand) => {
   if (
     args.some(arg =>
@@ -179,33 +219,11 @@ const checkApiArguments = async (args, cwd, runGhCommand) => {
       unreadable();
     return;
   }
-  const methods = flagValues(args, ['--method', '-X']);
-  const fields = flagValues(args, ['--field', '-F', '--raw-field', '-f']);
-  const inputs = flagValues(args, ['--input']);
-  const method = (
-    methods.at(-1) ?? (fields.length || inputs.length ? 'POST' : 'GET')
-  ).toUpperCase();
-  if (!['PATCH', 'POST'].includes(method)) return;
   const [, repository, number] = endpoint;
-  const bodyFields = fields.filter(field => field.startsWith('body='));
-  const creating = method === 'POST' && !number;
-  if (!bodyFields.length && !inputs.length) {
-    if (creating) unreadable();
-    return;
-  }
-  if (bodyFields.length + inputs.length !== 1) unreadable();
-  const baseField = fields.findLast(field => field.startsWith('base='));
-  const { body, base } = inputs.length
-    ? JSON.parse(await fileBody(inputs[0], cwd))
-    : {
-        body: await apiFieldValue(args, bodyFields[0], cwd),
-        base: baseField && (await apiFieldValue(args, baseField, cwd)),
-      };
-  if (body === undefined && !creating) return;
-  if (typeof body !== 'string' || (base !== undefined && (typeof base !== 'string' || !base)))
-    unreadable();
-  await assertValidPrBody(body, 'GitHub body', {
-    baseBranch: base,
+  const publication = await readApiPublication(args, cwd, number);
+  if (!publication) return;
+  await assertValidPrBody(publication.body, 'GitHub body', {
+    baseBranch: publication.baseBranch,
     repository,
     resolvePullRequest: number
       ? () => readPullRequestExemptionContext({ repository, number, runGhCommand })

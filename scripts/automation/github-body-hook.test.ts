@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
@@ -11,6 +11,39 @@ const good =
     .map(id => `- ${id}: yes — 1 example input`)
     .join('\n')}\n`;
 describe('publication guard', () => {
+  test('a value-less edit flag preserves current-branch PR selection with a body file', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'body-hook-milestone-'));
+    try {
+      const url = 'https://github.com/immagiov4/Nous/pull/42#issuecomment-25';
+      const body = good.replace(
+        '- real-data-e2e: yes — 1 example input',
+        `- real-data-e2e: no — Approved — exemption: ${url}`
+      );
+      await writeFile(join(directory, 'body.md'), body);
+      const runGhCommand = vi.fn(async (args: string[]) => {
+        if (args[0] === 'pr') {
+          expect(args).toEqual(['pr', 'view', '--json', 'number,baseRefOid']);
+          return JSON.stringify({ number: 42 });
+        }
+        expect(args[1]).toBe('repos/immagiov4/Nous/issues/comments/25');
+        return JSON.stringify({
+          html_url: url,
+          user: { login: 'immagiov4', type: 'User' },
+          body: 'Approved exemption: real-data-e2e for #42',
+        });
+      });
+      await expect(
+        checkPublication(
+          'gh pr edit --remove-milestone --body-file body.md',
+          directory,
+          runGhCommand
+        )
+      ).resolves.toBeUndefined();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   test('checks the edited PR number against the owner approval', async () => {
     const url = 'https://github.com/immagiov4/Nous/pull/42#issuecomment-25';
     const body = good.replace(
@@ -63,6 +96,38 @@ describe('publication guard', () => {
     await expect(
       checkPublication(`${command}${separator}'${body}'`, process.cwd(), runGhCommand)
     ).resolves.toBeUndefined();
+  });
+
+  test('uses the worktree Git configuration for the implicit base without consulting PATH', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'body-hook-git-'));
+    try {
+      await mkdir(join(directory, '.git', 'refs', 'heads'), { recursive: true });
+      await mkdir(join(directory, '.git', 'objects'), { recursive: true });
+      await writeFile(join(directory, '.git', 'HEAD'), 'ref: refs/heads/work\n');
+      await writeFile(
+        join(directory, '.git', 'config'),
+        '[branch "work"]\n\tgh-merge-base = release\n'
+      );
+      vi.stubEnv('PATH', directory);
+      const body = good.replace(
+        '- real-data-e2e: yes — 1 example input',
+        '- real-data-e2e: no — Release documentation — exemption: PROJECT_RULES.md#release-rule'
+      );
+      const sha = 'e'.repeat(40);
+      const runGhCommand = vi.fn(async (args: string[]) => {
+        if (args[1] === 'repos/immagiov4/Nous/branches/release')
+          return JSON.stringify({ commit: { sha } });
+        expect(args[1]).toBe('repos/immagiov4/Nous/contents/PROJECT_RULES.md');
+        expect(args).toContain(`ref=${sha}`);
+        return '<h2>Release rule</h2><a id="user-content-release-rule" class="anchor"></a>';
+      });
+      await expect(
+        checkPublication(`gh pr create --body '${body}'`, directory, runGhCommand)
+      ).resolves.toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   test('blocks publication when a mandatory test line is missing', async () => {
