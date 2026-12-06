@@ -623,9 +623,10 @@ function PlaybackPassage({
         active?.setAttribute('aria-current', 'true');
         previousActive = active;
       }
-      // Place new or backward seeks immediately; animate subsequent playback updates.
+      // Silence clears the spoken marker while the viewport follows the last reached word.
+      const reachedWord = timing.reachedWord();
       current.viewport.follow(
-        active,
+        reachedWord === undefined ? undefined : current.runs[reachedWord]?.span,
         motion && previousBodyTime !== undefined && bodyTime > previousBodyTime
       );
       previousBodyTime = bodyTime;

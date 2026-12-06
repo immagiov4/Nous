@@ -3981,6 +3981,77 @@ test.each([
   }
 });
 
+test('keeps transcript scrolling forward through silence between recorded words', () => {
+  vi.mocked(useShouldAnimate).mockReturnValue(false);
+  const frames = new Map<number, FrameRequestCallback>();
+  let frameId = 0;
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
+    frames.set(++frameId, callback);
+    return frameId;
+  });
+  vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(id => frames.delete(id));
+  const words = ['First', 'second', 'third', 'fourth', 'fifth', 'sixth'];
+  const sources = [{ type: 'markdown' as const, markdown: words.join(' ') }];
+  const [block] = segmentLessonPlayback(sources);
+  const lineHeight = 40;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    const caption = this.closest<HTMLElement>('.caption-page');
+    const word = this.closest('.caption-word');
+    if (!caption || !word) return new DOMRect(0, 0, 400, 100);
+    const row = words.indexOf(word.textContent?.trim() ?? '');
+    return new DOMRect(0, row * lineHeight - caption.scrollTop, 60, lineHeight);
+  });
+  let heard = 0.1;
+  const view = (seekRevision = 0) => (
+    <LessonPlaybackStage
+      block={block}
+      content={{ sectionContentBlocks: sources } as WorkspaceReaderContentModel}
+      duration={6}
+      time={0}
+      readTime={() => heard}
+      seekRevision={seekRevision}
+      alignment={{
+        status: 'aligned',
+        onsets: [0, 1, 2, 3, 4, 5],
+        ends: [0.4, 1.4, 2.4, 3.4, 4.4, 5.4],
+      }}
+    />
+  );
+  const { rerender } = render(view());
+  const caption = screen.getByRole('region', { name: /Sottotitoli|Captions/u });
+  caption.style.width = '400px';
+  caption.scrollTo = (options?: ScrollToOptions | number) => {
+    if (typeof options === 'object') caption.scrollTop = options.top ?? 0;
+  };
+  act(() => window.dispatchEvent(new Event('resize')));
+  const readAt = (time: number) => {
+    heard = time;
+    act(() => {
+      const callbacks = [...frames.values()];
+      frames.clear();
+      callbacks.forEach(callback => {
+        callback(0);
+      });
+    });
+    return {
+      offset: caption.scrollTop,
+      word: caption.querySelector('[aria-current="true"]')?.textContent?.trim(),
+    };
+  };
+
+  expect([1.2, 1.6, 2.2, 2.6, 3.2].map(readAt)).toEqual([
+    { offset: 40, word: 'second' },
+    { offset: 40, word: undefined },
+    { offset: 80, word: 'third' },
+    { offset: 80, word: undefined },
+    { offset: 120, word: 'fourth' },
+  ]);
+  rerender(view(1));
+  expect(readAt(1.6)).toEqual({ offset: 40, word: undefined });
+});
+
 test.each([
   'code',
   'scene',

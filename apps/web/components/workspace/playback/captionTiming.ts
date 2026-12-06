@@ -83,6 +83,7 @@ export function createCaptionTiming(speech: string, request: TimingRequest) {
   // Presentation can complete before an acoustic boundary is eligible for retention.
   const completedWords = new Set<number>();
   let acousticOnsets: ReturnType<typeof indexAcousticOnsets> = [];
+  let reachedWord: number | undefined;
   let spokenWord: number | undefined;
   let previous: CaptionTimingClock | undefined;
   let result: {
@@ -221,10 +222,11 @@ export function createCaptionTiming(speech: string, request: TimingRequest) {
         if (acousticOnsets[middle].startMs <= heardMs) low = middle + 1;
         else high = middle;
       }
-      const active = acousticOnsets[low - 1];
+      const lastOnset = acousticOnsets[low - 1];
+      reachedWord = lastOnset?.wordIndex;
       spokenWord =
-        active && (!current.aligned?.[0]?.hasExplicitEnd || heardMs < active.endMs)
-          ? active.wordIndex
+        lastOnset && (!current.aligned?.[0]?.hasExplicitEnd || heardMs < lastOnset.endMs)
+          ? reachedWord
           : undefined;
       if (time < 0) return spans.map(() => 0);
       const lead = Math.min(CAPTION_FILL_LEAD_SECONDS * rate, Math.max(0, time - fillBoundary));
@@ -240,6 +242,7 @@ export function createCaptionTiming(speech: string, request: TimingRequest) {
         return Math.max(0, Math.min(1, (presentedMs - span.startMs) / (span.endMs - span.startMs)));
       });
     },
+    reachedWord: () => reachedWord,
     spokenWord: () => spokenWord,
     /** Latest refresh only; no narration, word data, DOM references or accumulated history. */
     snapshot: () => transition,
