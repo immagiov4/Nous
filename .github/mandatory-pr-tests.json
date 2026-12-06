@@ -1,0 +1,7 @@
+{
+  "real-data-e2e": "Playwright with the maintainer's exported courses through NOUS_E2E_PRIVATE_FIXTURES",
+  "user-flow-e2e": "Human-like Playwright verification of the affected user-visible flow",
+  "regression-scenarios": "Targeted tests and shared scenarios for affected features and regressions",
+  "real-ai-e2e": "Real-AI end-to-end runs for nondeterministic stress or long sessions",
+  "provider-output-integration": "Integration and rendering checks across supported providers for format-sensitive output"
+}

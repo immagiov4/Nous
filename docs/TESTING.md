@@ -86,6 +86,8 @@ Wait for all applicable CI checks and review before merging. Fix or explicitly r
 
 Pull requests also run the Supabase contract and remote body verification. The critical PostgreSQL contract is selected by the changed paths; the complete PostgreSQL and managed-staging contracts run on pushes to `main`.
 
+The [Pull request body workflow](../.github/workflows/pull-request-body.yml) runs only on `pull_request_target`. GitHub loads the workflow from the default branch and the job checks out the PR's base commit to run the validator. Repository Actions event policy `25017` allows this event for this workflow. Keep the policy active while the workflow uses this event or GitHub's default block for public repositories will prevent the check from starting.
+
 <details><summary>Details</summary>
 
 Coverage uses the Node major pinned in `.node-version` and the ordered Vitest projects in `apps/web/vitest.config.ts`. Each test runner checks Node, removes stale LCOV and installs Chromium. The complete Vitest inventory supplies both the test result and the combined report. Before including a new source language in Sonar analysis, verify that CI produces and imports coverage for it. Python coverage requires its own reports.

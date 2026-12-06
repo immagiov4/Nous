@@ -1,7 +1,8 @@
+import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { assertValidMarkdownBody } from './github-body.mjs';
+import { assertValidPrBody, readPullRequestExemptionContext, runGh } from './github-body.mjs';
 
 const guidance =
   'Read .agents/skills/writing-for-humans/SKILL.md and .agents/skills/writing-for-humans/references/change-reports.md. Use a single gh command with a literal --body-file path (gh api: --field body=@path).';
@@ -82,7 +83,38 @@ const stripRoutingFlags = (args, index) => {
   }
 };
 
-const checkPrArguments = async (args, cwd) => {
+const configuredMergeBase = cwd => {
+  // Avoid resolving Git from the publication command's working directory or PATH.
+  const git =
+    process.platform === 'win32'
+      ? resolve(
+          process.env.ProgramW6432 ?? process.env.ProgramFiles ?? 'C:/Program Files',
+          'Git/cmd/git.exe'
+        )
+      : '/usr/bin/git';
+  const options = { cwd, encoding: 'utf8', windowsHide: true };
+  const currentBranch = spawnSync(git, ['branch', '--show-current'], options);
+  if (currentBranch.error)
+    throw new Error('Cannot read the configured PR base. Pass --base explicitly.');
+  const branch = currentBranch.stdout?.trim();
+  if (!branch) return;
+  return spawnSync(
+    git,
+    ['config', '--get', `branch.${branch}.gh-merge-base`],
+    options
+  ).stdout?.trim();
+};
+
+const editSelector = args => {
+  for (let index = 3; index < args.length; index += 1) {
+    const token = args[index];
+    if (!token.startsWith('-')) return token;
+    if (token === '--remove-milestone') continue;
+    if (/^--[^=]+$|^-[^-]$/u.test(token)) index += 1;
+  }
+};
+
+const checkPrArguments = async (args, cwd, repository, runGhCommand) => {
   stripRoutingFlags(args, 2);
   const action = args[2];
   if (!['create', 'edit'].includes(action)) return;
@@ -100,47 +132,44 @@ const checkPrArguments = async (args, cwd) => {
   )
     unreadable();
   const body = files.length ? await fileBody(files[0], cwd) : bodies[0];
-  assertValidMarkdownBody(body, 'GitHub body', 'pr');
-};
-const readApiBody = async (args, inputFile, bodyField, cwd) => {
-  if (inputFile) {
-    const payload = JSON.parse(await fileBody(inputFile, cwd));
-    if (!Object.hasOwn(payload, 'body')) return;
-    return payload.body;
-  }
-  {
-    const field = bodyField.slice('body='.length);
-    // --raw-field never expands @file; require --field for files.
-    const raw = flagValues(args, ['--raw-field', '-f']).includes(bodyField);
-    return field.startsWith('@') && !raw ? await fileBody(field.slice(1), cwd) : field;
-  }
-};
-const checkApiBody = (body, creating) => {
-  if (body === undefined) {
-    if (creating) unreadable();
+  const baseBranch = flagValues(args, ['--base', '-B']).at(-1);
+  if (action === 'create') {
+    await assertValidPrBody(body, 'GitHub body', {
+      baseBranch: baseBranch ?? (() => configuredMergeBase(cwd)),
+      repository,
+      runGhCommand,
+    });
     return;
   }
-  if (typeof body !== 'string') unreadable();
-  assertValidMarkdownBody(body, 'GitHub body', 'pr');
+  const selector = editSelector(args);
+  const urlRepository = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d+/u.exec(
+    selector
+  )?.[1];
+  await assertValidPrBody(body, 'GitHub body', {
+    baseBranch,
+    repository: urlRepository ?? repository,
+    resolvePullRequest: async () => {
+      const request = [
+        'pr',
+        'view',
+        ...(selector ? [selector] : []),
+        '--json',
+        'number,baseRefOid',
+      ];
+      if (repository) request.push('--repo', repository);
+      const pr = JSON.parse(await runGhCommand(request));
+      return { number: pr.number, baseRef: pr.baseRefOid };
+    },
+    runGhCommand,
+  });
 };
-const checkApiArguments = async (args, cwd) => {
-  if (
-    args.some(arg =>
-      /^(?:https:\/\/api\.github\.com\/)?\/?repos\/[^/]+\/[^/]+\/issues(?:\/|$)/u.test(arg)
-    )
-  )
-    return;
-  const endpoint = args.find(arg =>
-    /(?:^|\/)repos\/[^/]+\/[^/]+\/pulls(?:\/\d+)?(?:\?.*)?$/u.test(arg)
-  );
-  if (!endpoint) {
-    if (
-      args.some(arg => /pulls|pullRequest|graphql/u.test(arg)) &&
-      args.some(arg => /body|--input/u.test(arg))
-    )
-      unreadable();
-    return;
-  }
+const apiFieldValue = (args, field, cwd) => {
+  const value = field.slice(field.indexOf('=') + 1);
+  // --raw-field never expands @file; require --field for files.
+  const raw = flagValues(args, ['--raw-field', '-f']).includes(field);
+  return value.startsWith('@') && !raw ? fileBody(value.slice(1), cwd) : value;
+};
+const readApiPublication = async (args, cwd, number) => {
   const methods = flagValues(args, ['--method', '-X']);
   const fields = flagValues(args, ['--field', '-F', '--raw-field', '-f']);
   const inputs = flagValues(args, ['--input']);
@@ -149,18 +178,66 @@ const checkApiArguments = async (args, cwd) => {
   ).toUpperCase();
   if (!['PATCH', 'POST'].includes(method)) return;
   const bodyFields = fields.filter(field => field.startsWith('body='));
-  const creating = method === 'POST' && /\/pulls(?:\?|$)/u.test(endpoint);
+  const creating = method === 'POST' && !number;
   if (!bodyFields.length && !inputs.length) {
     if (creating) unreadable();
     return;
   }
   if (bodyFields.length + inputs.length !== 1) unreadable();
-  const body = await readApiBody(args, inputs[0], bodyFields[0], cwd);
-  checkApiBody(body, creating);
+  const baseField = fields.findLast(field => field.startsWith('base='));
+  const { body, base } = inputs.length
+    ? JSON.parse(await fileBody(inputs[0], cwd))
+    : {
+        body: await apiFieldValue(args, bodyFields[0], cwd),
+        base: baseField && (await apiFieldValue(args, baseField, cwd)),
+      };
+  if (body === undefined && !creating) return;
+  if (typeof body !== 'string' || (base !== undefined && (typeof base !== 'string' || !base)))
+    unreadable();
+  return { body, baseBranch: base };
 };
 
-/** Validate publication without running the command or contacting GitHub. */
-export const checkPublication = async (command, cwd = process.cwd()) => {
+const checkApiArguments = async (args, cwd, runGhCommand) => {
+  if (
+    args.some(arg =>
+      /^(?:https:\/\/api\.github\.com\/)?\/?repos\/[^/]+\/[^/]+\/issues(?:\/|$)/u.test(arg)
+    )
+  )
+    return;
+  const endpoint = args
+    .map(arg =>
+      /^(?:https:\/\/api\.github\.com\/)?\/?repos\/([\w.-]+\/[\w.-]+)\/pulls(?:\/(\d+))?(?:\?.*)?$/u.exec(
+        arg
+      )
+    )
+    .find(Boolean);
+  if (!endpoint) {
+    if (
+      args.some(arg => /pulls|pullRequest|graphql/u.test(arg)) &&
+      args.some(arg => /body|--input/u.test(arg))
+    )
+      unreadable();
+    return;
+  }
+  const [, repository, number] = endpoint;
+  const publication = await readApiPublication(args, cwd, number);
+  if (!publication) return;
+  await assertValidPrBody(publication.body, 'GitHub body', {
+    baseBranch: publication.baseBranch,
+    repository,
+    resolvePullRequest: number
+      ? () => readPullRequestExemptionContext({ repository, number, runGhCommand })
+      : undefined,
+    runGhCommand,
+  });
+};
+
+/** Validate publication without running the command. Exemption checks only read GitHub. */
+export const checkPublication = async (
+  command,
+  cwd = process.cwd(),
+  runGhCommand = args => runGh(args, cwd)
+) => {
   const candidate = command.replace(/["']/gu, '');
   if (
     !/\bgh(?:\.exe)?["']?\s+[\s\S]*?\b(?:pr\b[\s\S]*?\b(?:create|edit)\b|api\b)/iu.test(candidate)
@@ -169,10 +246,13 @@ export const checkPublication = async (command, cwd = process.cwd()) => {
   const prCommand = /\bpr\b[\s\S]*?\b(?:create|edit)\b/iu.test(candidate);
   if (!prCommand && !/pulls|pullRequest|graphql|\$|`/u.test(command)) return;
   const args = literalArguments(command);
+  const repository = flagValues(args, ['--repo', '-R'])
+    .at(-1)
+    ?.replace(/^github\.com\//u, '');
   stripRoutingFlags(args, 1);
   if (!/^(?:.*[/\\])?gh(?:\.exe)?$/iu.test(args[0] ?? '')) unreadable();
-  if (args[1] === 'pr') await checkPrArguments(args, cwd);
-  else if (args[1] === 'api') await checkApiArguments(args, cwd);
+  if (args[1] === 'pr') await checkPrArguments(args, cwd, repository, runGhCommand);
+  else if (args[1] === 'api') await checkApiArguments(args, cwd, runGhCommand);
   else if (args[1] !== 'issue') unreadable();
 };
 

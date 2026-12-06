@@ -2,10 +2,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import geppettoConfig from '../../.geppetto/config.json';
+import mandatoryPrTests from '../../.github/mandatory-pr-tests.json';
 import { validateChangeReport } from './github-body.mjs';
 
 const pr =
-  '**Problem:** Readers wait.\n\n**Approach:** Remove duplicate work.\n\n**Result:** Not measured.\n\n## Testing\n\nFocused checks passed.\n';
+  '**Problem:** Readers wait.\n\n**Approach:** Remove duplicate work.\n\n**Result:** Not measured.\n\n## Testing\n\nFocused checks passed.\n\n' +
+  `## 🧪 Mandatory tests\n\n${Object.keys(mandatoryPrTests)
+    .map(id => `- ${id}: yes — 1 example input`)
+    .join('\n')}\n`;
 const codes = (body: string) => validateChangeReport(body).map(entry => entry.code);
 
 describe('change report shape', () => {
@@ -19,7 +23,7 @@ describe('change report shape', () => {
       token.slice(1, -1)
     );
 
-    expect(headings).toEqual(['## 👁️ Inspectability', '## 🧪 Testing']);
+    expect(headings).toEqual(['## 👁️ Inspectability', '## 🧪 Testing', '## 🧪 Mandatory tests']);
     expect(new Set(documentedHeadings)).toEqual(
       new Set([...headings, '## Merge impact', '## ⚠️ Merge impact'])
     );
@@ -97,5 +101,10 @@ describe('change report shape', () => {
     );
     expect(codes(`<details>\n\n${pr}\n</details>`)).toContain('opening');
     expect(codes(`${pr}\n<!-- ${'word '.repeat(500)} -->`)).toEqual([]);
+  });
+  test('counts visible mandatory test data toward the existing word limit', () => {
+    expect(codes(pr.replace('1 example input', 'word '.repeat(200)))).toContain(
+      'visible-word-limit'
+    );
   });
 });
