@@ -6,6 +6,30 @@ vi.mock('../../../src/services/providers/structuredGeneration.js', () => ({
   generateStructuredOutput: vi.fn(),
 }));
 
+test('routes close-up anatomy to Commons or a schematic in the planner request', async () => {
+  vi.mocked(generateStructuredOutput).mockResolvedValueOnce({ briefs: [] });
+  await courseVisualBankProviders.plan(
+    {
+      courseId: 'course',
+      planRevision: 1,
+      projectId: 'project',
+      targetLanguage: 'it',
+      userId: 'user',
+      lessons: [],
+    },
+    new AbortController().signal,
+    'openrouter'
+  );
+  const request = vi.mocked(generateStructuredOutput).mock.lastCall?.[0];
+  expect(request?.system).toContain(
+    'choose commons for documented photographs or anatomical diagrams'
+  );
+  expect(request?.system).toContain('Choose simple_diagram when a schematic can teach the point');
+  expect(request?.system).toMatch(
+    /Keep close-ups where accurate anatomy is essential[^.]+out of the generated route/u
+  );
+});
+
 test.each([
   'it',
   'Italiano',
@@ -66,4 +90,12 @@ test('requires the visual anatomy observation alongside Luna’s verdict', async
     decision,
   });
   await expect(review()).resolves.toEqual(decision);
+  const request = vi.mocked(generateStructuredOutput).mock.lastCall?.[0];
+  expect(request?.system).toContain('four fingers and one thumb');
+  expect(request?.system).toMatch(
+    /extra, missing, fused, or deformed digit[^.]+requires verdict drop/u
+  );
+  expect(request?.system).toContain(
+    'Drop photorealistic close-ups that rely on the exact form or position of fingers, hands, or other anatomy'
+  );
 });

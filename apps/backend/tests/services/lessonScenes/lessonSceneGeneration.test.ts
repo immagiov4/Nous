@@ -4156,6 +4156,11 @@ test('a chosen Commons thumbnail is read once and staged with actual raster dime
   const [request] = generateStructuredOutputMock.mock.calls[1];
   expect(request.images).toEqual([expect.stringMatching(/^data:image\/png;base64,/u)]);
   expect(request.prompt).toContain(JSON.stringify(['File:Test.jpg']));
+  expect(request.system).toMatch(/complex multi-part diagrams.*must include beats/u);
+  expect(request.system).toMatch(/printed labels.*different language.*label.*lesson language/u);
+  expect(request.system).toContain('beats: [] only for simple, self-evident single-subject');
+  expect(request.system).toMatch(/exact and unique quotation within its numbered phrase/u);
+  expect(request.system).toContain('actual number of the phrase containing anchorQuote');
 });
 
 test.each([

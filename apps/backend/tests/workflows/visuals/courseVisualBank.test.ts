@@ -526,6 +526,9 @@ test('sends one addressed illustration brief per occupied atlas cell in crop ord
 
   const request = services.generateAtlas.mock.lastCall?.[0];
   if (!request) throw new Error('Expected an atlas request');
+  expect(request.prompt).toContain('Avoid photorealistic close-ups of hands or fingers');
+  expect(request.prompt).toContain('four fingers and one thumb per hand');
+  expect(request.prompt).toContain('Avoid extra, missing, fused, or deformed body parts');
   expect(JSON.parse(request.prompt.split('\n').at(-1) ?? '')).toEqual([
     { row: 1, column: 1, subjectEn: 'Example', promptEn: prompts[0] },
     { row: 1, column: 2, subjectEn: 'Example', promptEn: prompts[1] },
