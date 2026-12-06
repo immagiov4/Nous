@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { getGlobalModelConfig } from '../../../src/config/modelConfig.js';
-import { reviewLessonContentDraftStrict } from '../../../src/services/lesson-generation/lessonGenerationModel.js';
+import {
+  generateLessonContent,
+  reviewLessonContentDraftStrict,
+} from '../../../src/services/lesson-generation/lessonGenerationModel.js';
 import type {
   LessonContentDraft,
   LessonGenerationInput,
@@ -121,6 +124,42 @@ beforeEach(() => {
       return classification;
     })
   );
+});
+
+test('requires standalone Reader prose even when the lesson description requests an unavailable illustration', async () => {
+  const input = {
+    ...generationInput,
+    sectionTitle: 'Lo sviluppo della prensione',
+    description: 'Tavola per il solo paragrafo sulla presa volontaria.',
+  };
+  const prose = 'La prensione volontaria è un’azione diretta verso un oggetto.';
+  const correction: LessonContentDraft = {
+    ...original,
+    contentBlocks: [{ type: 'markdown', markdown: prose }],
+  };
+  const draft: LessonContentDraft = {
+    ...correction,
+    contentBlocks: [
+      {
+        type: 'markdown',
+        markdown: `${prose} La tavola mostra la presa conclusa; da sola non mostra la decisione o il movimento che l’hanno preceduta.`,
+      },
+    ],
+  };
+
+  generateStructuredOutput.mockResolvedValueOnce(draft);
+  await generateLessonContent(input);
+  mockReview(correction, preserved);
+  const result = await reviewLessonContentDraftStrict({ draft, generationInput: input });
+
+  const [writer, reviewer] = generateStructuredOutput.mock.calls;
+  expect(writer[0].prompt).toContain(input.description);
+  expect(writer[0].prompt).not.toContain('ORIGINAL IMAGES SELECTABLE BY ASSET ID');
+  expect(reviewer[0].prompt).toContain('La tavola mostra la presa conclusa');
+  for (const [request] of [writer, reviewer]) {
+    expect(request.prompt).toMatch(/\b(?:prose|text)\b[^\n]+"the figure shows"[^\n]+\bReader\b/);
+  }
+  expect(result).toEqual(correction);
 });
 
 test.each([
