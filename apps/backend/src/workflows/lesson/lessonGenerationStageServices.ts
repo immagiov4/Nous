@@ -88,6 +88,7 @@ import {
   LessonVisualPlanningDecisionSchema,
   normalizeStoredLessonDocumentAssets,
   ProjectLessonVisualSchema,
+  projectLessonResultImages,
 } from './lessonGenerationWorkflowSchemas.js';
 import { readLessonReviewRetry, serializeLessonReviewRetry } from './lessonReviewCheckpoint.js';
 
@@ -258,7 +259,13 @@ export const readCompletedResult = (
   );
   const documentAssets = LessonDocumentAssetsSchema.safeParse(
     normalizeStoredLessonDocumentAssets(project.documentAssets)
-  );
+  ).data;
+  const imageRefs = Array.isArray(section.imageRefs)
+    ? section.imageRefs.flatMap(reference => {
+        const parsed = LessonPdfImageReferenceSchema.safeParse(reference);
+        return parsed.success ? [parsed.data] : [];
+      })
+    : [];
   const researchDossier = LessonResearchDossierSchema.safeParse(
     project.researchDossiersBySectionId?.[sectionId]
   );
@@ -266,16 +273,13 @@ export const readCompletedResult = (
     kind: 'already-completed',
     result: {
       alreadyCompleted: true,
-      content: section.content,
-      contentBlocks,
-      ...(documentAssets.success ? { documentAssets: documentAssets.data } : {}),
+      ...projectLessonResultImages(
+        { content: section.content, contentBlocks, imageRefs },
+        documentAssets,
+        typeof section.title === 'string' && section.title.trim() ? section.title : sectionId
+      ),
+      ...(documentAssets ? { documentAssets } : {}),
       generatedVisuals,
-      imageRefs: Array.isArray(section.imageRefs)
-        ? section.imageRefs.flatMap(reference => {
-            const parsed = LessonPdfImageReferenceSchema.safeParse(reference);
-            return parsed.success ? [parsed.data] : [];
-          })
-        : [],
       learningAids,
       projectId: project.id,
       projectRevision,

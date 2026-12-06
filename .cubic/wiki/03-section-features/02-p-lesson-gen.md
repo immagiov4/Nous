@@ -205,7 +205,7 @@ Approved Commons images and generated crops are project assets with their source
 
 [Workflow state](../../../apps/backend/src/routes/workflow/workflows.ts) exposes the lesson run's node statuses and failures. [Attempt logs](../../../apps/backend/src/workflows/diagnostics/workflowObservability.ts) distinguish retries, checkpoint replay and completion by run and node. The [persistence tests](../../../apps/backend/tests/workflows/lesson/lessonGenerationPersistence.test.ts) cover atomic adoption, replacement of learner state and compensation. A completed run proves that content was committed, while the explanation's factual and teaching quality still requires the [testing and quality guidance](../09-section-tools/02-p-testing-quality.md).
 
-When a project still has embedded document images, the reviewed-text save stores the previous assets in the same transaction as the new lesson. The rollback service can locate those assets by run and node and restore embedded images even when no lesson refers to them. The current reviewed-text step keeps the saved revision if optional visuals are interrupted. Lesson results include the images backed by project asset references, and other lessons can still use embedded images from the project snapshot.
+Lessons can be regenerated in courses with older embedded document images. Other saved lessons retain their images.
 
 If a step's output passes schema validation but fails JSON serialization, the attempt records `workflow_step_output_invalid` with `details.reason: output_serialization_failed`. A schema rejection reports its sanitized validation issue. Neither diagnostic includes values from the output.
 

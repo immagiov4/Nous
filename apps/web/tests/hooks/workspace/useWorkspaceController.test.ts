@@ -7403,6 +7403,30 @@ test('openSection delegates production lesson work to the durable backend job', 
     projectLibrary: { currentProjectId: 'project-1' },
     openRouter: { generateDurableLesson },
   });
+  projectLibrary.adapter.applyPersistedProjectRevision = async request => {
+    projectLibrary.appliedProjectRevisions.push(request);
+    const saved = await generateDurableLesson.mock.results[0]?.value;
+    if (!saved) throw new Error('Expected the backend to save the generated lesson.');
+    domain.hydrateSnapshot(
+      createProjectSnapshot({
+        activeSectionId: saved.sectionId,
+        id: saved.projectId,
+        learningPlan: buildPlan({
+          sections: [
+            {
+              ...getLessons(plan)[0],
+              content: saved.content,
+              contentBlocks: saved.contentBlocks,
+              generationWarnings: saved.warnings,
+            },
+          ],
+        }),
+        researchDossiersBySectionId: { [saved.sectionId]: saved.researchDossier },
+        state: AppState.READING,
+      })
+    );
+    return true;
+  };
 
   const outcome = await controller.openSection(getLessons(plan)[0]);
 
@@ -7775,6 +7799,70 @@ test('openSection marks a missing durable source for reattachment', async () => 
     state.internalState.workflowState.loadSection.error,
     t(LESSON_SOURCE_UNAVAILABLE_MESSAGE)
   );
+});
+
+test('openSection keeps embedded images from the persisted lesson revision', async () => {
+  const lesson = buildTestLesson({ id: 'lesson-1' });
+  const plan = buildPlan({ sections: [lesson] });
+  const image = {
+    dataUrl: 'data:image/png;base64,cHJldmlvdXM=',
+    id: 'pdf-legacy',
+    mimeType: 'image/png',
+    sourceOrder: 1,
+    textAfter: '',
+    textBefore: '',
+  };
+  const savedContent = '# Lezione esistente\n\n{{PDF_IMAGE:pdf-legacy}}';
+  const snapshot = createProjectSnapshot({
+    id: 'project-1',
+    activeSectionId: lesson.id,
+    documentAssets: {
+      imageCount: 1,
+      kind: 'pdf',
+      parsedAt: '2026-07-29T20:00:00.000Z',
+      usedImages: [image],
+    },
+    learningPlan: buildPlan({
+      sections: [
+        {
+          ...lesson,
+          content: savedContent,
+          imageRefs: [{ assetId: image.id, alt: 'Figura' }],
+        },
+      ],
+    }),
+    state: AppState.READING,
+  });
+  const harness = createControllerHarness({
+    domain: { learningPlan: plan },
+    projectLibrary: { currentProjectId: snapshot.id },
+    openRouter: {
+      generateDurableLesson: vi.fn(async () => ({
+        content: '# Lezione esistente',
+        contentBlocks: [{ markdown: '# Lezione esistente', type: 'markdown' as const }],
+        documentAssets: null,
+        generatedVisuals: [],
+        imageRefs: [],
+        learningAids: [],
+        projectId: snapshot.id,
+        projectRevision: 5,
+        quiz: [],
+        sectionId: lesson.id,
+        warnings: [],
+      })),
+    },
+  });
+  harness.projectLibrary.adapter.applyPersistedProjectRevision = async () => {
+    harness.domain.hydrateSnapshot(snapshot);
+    return true;
+  };
+
+  await expect(harness.controller.openSection(lesson)).resolves.toBe('loaded');
+  expect(getLessons(harness.domain.learningPlan)[0]).toMatchObject({
+    content: savedContent,
+    imageRefs: [{ assetId: image.id }],
+  });
+  expect(harness.domain.documentAssets?.usedImages).toEqual([image]);
 });
 
 test('openSection ignores a durable result older than the known project revision', async () => {

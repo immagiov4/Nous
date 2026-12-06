@@ -56,6 +56,7 @@ import {
   LessonDocumentAssetsSchema,
   LessonResearchDossierSchema,
   normalizeStoredLessonDocumentAssets,
+  projectLessonResultImages,
 } from './lessonGenerationWorkflowSchemas.js';
 
 type TransactionProjectPatch = Omit<ProjectPatch, 'updatedAt'>;
@@ -303,6 +304,13 @@ export const createLessonResultFinalizer =
         : LessonDocumentAssetsSchema.parse(normalizeStoredLessonDocumentAssets(storedAssets));
     return {
       ...state.result,
+      ...projectLessonResultImages(
+        state.result,
+        documentAssets,
+        typeof section.title === 'string' && section.title.trim()
+          ? section.title
+          : state.result.sectionId
+      ),
       documentAssets,
       projectRevision: record.revision,
     };
@@ -676,6 +684,7 @@ export class PostgresLessonGenerationPersistence {
       userId: input.request.userId,
     });
     if (externalRollback) {
+      // The rollback row and the project revision must commit with the same workflow checkpoint.
       await transaction`
         insert into public.lesson_document_asset_rollbacks
           (run_id, node_instance_id, document_assets_json)

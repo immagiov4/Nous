@@ -1,5 +1,5 @@
-set lock_timeout = '1s';
-set statement_timeout = '5s';
+set local lock_timeout = '1s';
+set local statement_timeout = '5s';
 
 create table public.lesson_document_asset_rollbacks (
   run_id uuid not null,
