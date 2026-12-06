@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { assertValidPrBody, runGh } from './github-body.mjs';
+import { assertValidPrBody, readPullRequestExemptionContext, runGh } from './github-body.mjs';
 
 const guidance =
   'Read .agents/skills/writing-for-humans/SKILL.md and .agents/skills/writing-for-humans/references/change-reports.md. Use a single gh command with a literal --body-file path (gh api: --field body=@path).';
@@ -136,10 +136,17 @@ const checkPrArguments = async (args, cwd, repository, runGhCommand) => {
   await assertValidPrBody(body, 'GitHub body', {
     baseBranch,
     repository: urlRepository ?? repository,
-    resolveBaseRef: async () => {
-      const request = ['pr', 'view', ...(selector ? [selector] : []), '--json', 'baseRefOid'];
+    resolvePullRequest: async () => {
+      const request = [
+        'pr',
+        'view',
+        ...(selector ? [selector] : []),
+        '--json',
+        'number,baseRefOid',
+      ];
       if (repository) request.push('--repo', repository);
-      return JSON.parse(await runGhCommand(request)).baseRefOid;
+      const pr = JSON.parse(await runGhCommand(request));
+      return { number: pr.number, baseRef: pr.baseRefOid };
     },
     runGhCommand,
   });
@@ -200,13 +207,8 @@ const checkApiArguments = async (args, cwd, runGhCommand) => {
   await assertValidPrBody(body, 'GitHub body', {
     baseBranch: base,
     repository,
-    resolveBaseRef: number
-      ? async () => {
-          const pr = JSON.parse(
-            await runGhCommand(['api', `repos/${repository}/pulls/${number}`, '--method', 'GET'])
-          );
-          return pr.base?.sha;
-        }
+    resolvePullRequest: number
+      ? () => readPullRequestExemptionContext({ repository, number, runGhCommand })
       : undefined,
     runGhCommand,
   });

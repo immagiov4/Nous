@@ -11,6 +11,32 @@ const good =
     .map(id => `- ${id}: yes — 1 example input`)
     .join('\n')}\n`;
 describe('publication guard', () => {
+  test('checks the edited PR number against the owner approval', async () => {
+    const url = 'https://github.com/immagiov4/Nous/pull/42#issuecomment-25';
+    const body = good.replace(
+      '- real-data-e2e: yes — 1 example input',
+      `- real-data-e2e: no — Approved — exemption: ${url}`
+    );
+    const runGhCommand = vi.fn(async (args: string[]) => {
+      if (args[0] === 'pr') return JSON.stringify({ number: Number(args[2]) });
+      expect(args[1]).toBe('repos/immagiov4/Nous/issues/comments/25');
+      return JSON.stringify({
+        html_url: url,
+        user: { login: 'immagiov4', type: 'User' },
+        body: 'Approved exemption: real-data-e2e for #42',
+      });
+    });
+    await expect(
+      checkPublication(`gh pr edit 42 --body '${body}'`, process.cwd(), runGhCommand)
+    ).resolves.toBeUndefined();
+    await expect(
+      checkPublication(`gh pr edit 43 --body '${body}'`, process.cwd(), runGhCommand)
+    ).rejects.toThrow('Approved exemption: real-data-e2e for #43');
+    await expect(
+      checkPublication(`gh pr create --body '${body}'`, process.cwd(), runGhCommand)
+    ).rejects.toThrow('existing PR number');
+  });
+
   test.each([
     ['gh pr create --base release --body', true],
     ['gh pr edit -Brelease 42 --body', true],

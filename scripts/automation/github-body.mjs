@@ -542,7 +542,7 @@ const ownerApprovalEndpoint = (reference, repository) => {
   return `${path}/pulls/${number}/reviews/${id}`;
 };
 
-const checkExemption = async ({ reference, repository, baseRef, read }) => {
+const checkExemption = async ({ id, reference, repository, baseRef, number, read }) => {
   const rule = RULE_REFERENCE_PATTERN.exec(reference);
   if (rule) {
     if (baseRef === null) return 'GitHub did not provide the pull request base revision.';
@@ -562,6 +562,8 @@ const checkExemption = async ({ reference, repository, baseRef, read }) => {
   const endpoint = ownerApprovalEndpoint(reference, repository);
   if (!endpoint)
     return 'Cite a PROJECT_RULES.md or AGENTS.md heading, or link to a GitHub comment or review in this repository.';
+  if (!number)
+    return 'Owner approval requires an existing PR number. Pass --number to validate a numbered PR.';
   const approval = JSON.parse(await read(endpoint));
   const owner = repository.split('/')[0].toLowerCase();
   if (approval?.user?.type !== 'User' || approval.user.login?.toLowerCase() !== owner) {
@@ -571,17 +573,27 @@ const checkExemption = async ({ reference, repository, baseRef, read }) => {
   const [address, fragment] = reference.toLowerCase().split('#');
   if (
     publishedUrl !== `${address.split('?')[0]}#${fragment}` ||
-    !approval.body?.trim() ||
     ['PENDING', 'DISMISSED'].includes(approval.state)
   ) {
     return 'Link directly to a published comment or review containing the owner’s approval.';
   }
+  const approvalLine = `Approved exemption: ${id} for #${validateNumber(number)}`;
+  const visibleApproval = expandedReport(normalizeLineEndings(approval.body ?? ''));
+  const explicitlyApproved = parseMarkdown(visibleApproval).children.some(
+    node =>
+      node.type === 'paragraph' &&
+      node.children.length === 1 &&
+      node.children[0].type === 'text' &&
+      node.children[0].value.trim() === approvalLine
+  );
+  if (!explicitlyApproved)
+    return `The linked approval must contain the plain-text paragraph “${approvalLine}”.`;
 };
 
 const assertTestExemptions = async (
   exemptions,
   bodyFile,
-  { repository = DEFAULT_REPOSITORY, baseRef, runGhCommand = runGh } = {}
+  { repository = DEFAULT_REPOSITORY, baseRef, number, runGhCommand = runGh } = {}
 ) => {
   if (!exemptions.length) return;
   validateRepository(repository);
@@ -595,7 +607,7 @@ const assertTestExemptions = async (
   for (const { id, line, reference } of exemptions) {
     let error;
     try {
-      error = await checkExemption({ reference, repository, baseRef, read });
+      error = await checkExemption({ id, reference, repository, baseRef, number, read });
     } catch (cause) {
       error = `Could not verify the exemption through GitHub: ${cause.message}`;
     }
@@ -616,20 +628,38 @@ const readBaseBranchSha = async (repository, branch, runGhCommand) => {
   return validBaseSha(result.commit?.sha);
 };
 
-/** Use the selected base revision for rule exemptions, defaulting to the repository's default branch. */
+export const readPullRequestExemptionContext = async ({
+  repository = DEFAULT_REPOSITORY,
+  number,
+  runGhCommand = runGh,
+}) => {
+  const endpoint = endpointFor({ kind: 'pr', number, repository });
+  const pr = JSON.parse(await readGitHub({ endpoint, runGhCommand }));
+  return { number: pr.number, baseRef: remoteBaseRef(pr) };
+};
+
+/** Use the selected base revision and bind owner approvals to the PR being validated. */
 export const assertValidPrBody = async (
   body,
   bodyFile,
-  { repository = DEFAULT_REPOSITORY, baseBranch, resolveBaseRef, runGhCommand = runGh } = {}
+  { repository = DEFAULT_REPOSITORY, baseBranch, resolvePullRequest, runGhCommand = runGh } = {}
 ) => {
   const exemptions = assertValidMarkdownBody(body, bodyFile, 'pr');
-  let baseRef;
-  if (exemptions.some(({ reference }) => RULE_REFERENCE_PATTERN.test(reference))) {
-    const branch = typeof baseBranch === 'function' ? baseBranch() : baseBranch;
-    if (branch) baseRef = await readBaseBranchSha(repository, branch, runGhCommand);
-    else if (resolveBaseRef) baseRef = validBaseSha(await resolveBaseRef());
-  }
-  await assertTestExemptions(exemptions, bodyFile, { repository, baseRef, runGhCommand });
+  const citesRule = exemptions.some(({ reference }) => RULE_REFERENCE_PATTERN.test(reference));
+  const citesApproval = exemptions.some(({ reference }) =>
+    ownerApprovalEndpoint(reference, repository)
+  );
+  const branch = citesRule && (typeof baseBranch === 'function' ? baseBranch() : baseBranch);
+  const pr = citesApproval || (citesRule && !branch) ? await resolvePullRequest?.() : undefined;
+  const baseRef = branch
+    ? await readBaseBranchSha(repository, branch, runGhCommand)
+    : pr && validBaseSha(pr.baseRef);
+  await assertTestExemptions(exemptions, bodyFile, {
+    repository,
+    baseRef,
+    number: pr?.number,
+    runGhCommand,
+  });
 };
 
 const verifyRemoteSnapshot = async ({
@@ -657,6 +687,7 @@ const verifyRemoteSnapshot = async ({
   await assertTestExemptions(exemptions, label, {
     repository,
     baseRef: remoteBaseRef(remote),
+    number,
     runGhCommand,
   });
   assertGitHubRendering(remote.body, remote.body_html);
@@ -748,6 +779,7 @@ export const updateGitHubBody = async ({
   await assertTestExemptions(exemptions, label, {
     repository,
     baseRef: remoteBaseRef(remoteBefore),
+    number,
     runGhCommand,
   });
 
@@ -811,7 +843,7 @@ const requiredFlag = (flags, name) => {
 };
 
 const usage = `Usage:
-  bun run github:body -- validate --kind <${GITHUB_BODY_KIND_USAGE}> --body-file <path> [--repo <owner/repository>] [--base <branch>]
+  bun run github:body -- validate --kind <${GITHUB_BODY_KIND_USAGE}> --body-file <path> [--repo <owner/repository>] [--base <branch>] [--number <PR number>]
   bun run github:body -- preview --repo <owner/repository> --body-file <path>
   bun run github:body -- verify --kind <${GITHUB_BODY_KIND_USAGE}> --repo <owner/repository> --number <number> --body-file <path>
   bun run github:body -- update --kind <${GITHUB_BODY_KIND_USAGE}> --repo <owner/repository> --number <number> --body-file <path>`;
@@ -824,10 +856,16 @@ export const runCli = async (args, dependencies = {}) => {
     const kind = validateKind(requiredFlag(flags, '--kind'));
     const body = await readFile(bodyFile, 'utf8');
     if (kind === 'pr') {
+      const repository = flags.get('--repo');
+      const number = flags.has('--number') ? validateNumber(flags.get('--number')) : undefined;
+      const runGhCommand = dependencies.runGhCommand;
       await assertValidPrBody(body, bodyFile, {
         baseBranch: flags.get('--base'),
-        repository: flags.get('--repo'),
-        runGhCommand: dependencies.runGhCommand,
+        repository,
+        resolvePullRequest: number
+          ? () => readPullRequestExemptionContext({ repository, number, runGhCommand })
+          : undefined,
+        runGhCommand,
       });
     } else assertValidMarkdownBody(body, bodyFile);
     process.stdout.write(`Validated GitHub body: ${bodyFile}\n`);

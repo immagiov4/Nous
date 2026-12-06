@@ -245,12 +245,52 @@ describe('GitHub body remote lifecycle', () => {
       return JSON.stringify({
         html_url: url,
         user: { login, type: 'User' },
-        body: 'Approved skipping the real library on this change.',
+        body: 'Approved exemption: real-data-e2e for #42',
       });
     });
     if (valid)
       await expect(result).resolves.toMatchObject({ endpoint: 'repos/immagiov4/Nous/pulls/42' });
     else await expect(result).rejects.toThrow(/real-data-e2e.*repository owner/u);
+  });
+
+  test.each([
+    'Thanks for the update.',
+    'Approved exemption: user-flow-e2e for #42',
+    'Approved exemption: real-data-e2e for #43',
+    '> Approved exemption: real-data-e2e for #42',
+    '```text\nApproved exemption: real-data-e2e for #42\n```',
+  ])('rejects owner text without the explicit approval for this test and PR: %s', async body => {
+    const url = 'https://github.com/immagiov4/Nous/issues/17#issuecomment-25';
+    await expect(
+      verifyExemption(url, async () =>
+        JSON.stringify({
+          html_url: url,
+          user: { login: 'immagiov4', type: 'User' },
+          body,
+        })
+      )
+    ).rejects.toThrow('Approved exemption: real-data-e2e for #42');
+  });
+
+  test('local validation binds an owner approval to a numbered PR', async () => {
+    const url = 'https://github.com/immagiov4/Nous/issues/17#issuecomment-25';
+    const bodyFile = await createBodyFile(
+      validBody.replace(realDataYes, `- real-data-e2e: no — Approved — exemption: ${url}`)
+    );
+    const runGhCommand = vi.fn<RunGhCommand>(async args => {
+      if (args[1] === 'repos/immagiov4/Nous/pulls/42') return JSON.stringify({ number: 42 });
+      expect(args[1]).toBe('repos/immagiov4/Nous/issues/comments/25');
+      return JSON.stringify({
+        html_url: url,
+        user: { login: 'immagiov4', type: 'User' },
+        body: 'Approved exemption: real-data-e2e for #42',
+      });
+    });
+    const flags = ['validate', '--kind', 'pr', '--body-file', bodyFile];
+    await expect(runCli(flags, { runGhCommand })).rejects.toThrow('existing PR number');
+    expect(runGhCommand).not.toHaveBeenCalled();
+    await expect(runCli([...flags, '--number', '42'], { runGhCommand })).resolves.toBeUndefined();
+    expect(runGhCommand).toHaveBeenCalledTimes(2);
   });
 
   test('a fresh verification rejects an approval deleted since the previous check', async () => {
@@ -260,7 +300,7 @@ describe('GitHub body remote lifecycle', () => {
         JSON.stringify({
           html_url: url,
           user: { login: 'immagiov4', type: 'User' },
-          body: 'Approved skipping real-data-e2e.',
+          body: 'Approved exemption: real-data-e2e for #42',
         })
       )
     ).resolves.toMatchObject({ endpoint: 'repos/immagiov4/Nous/pulls/42' });
@@ -279,7 +319,7 @@ describe('GitHub body remote lifecycle', () => {
     const response = {
       html_url: url,
       user: { login: 'immagiov4', type: 'User' },
-      body: 'Approved skipping real-data-e2e.',
+      body: 'Approved exemption: real-data-e2e for #42',
     };
     await expect(
       verifyExemption(url, async args => {
