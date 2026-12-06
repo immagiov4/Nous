@@ -32,7 +32,7 @@ import {
 } from '../../types.ts';
 import type { SidebarGroup } from '../../utils/reader/workspaceReader.ts';
 import { NewHomeView } from '../newHome/NewHomeView.tsx';
-import LoadingScreen from '../shared/LoadingScreen.tsx';
+import GenerationProgress from '../shared/GenerationProgress.tsx';
 import type { ContextAnswerState, WorkspaceReaderShellProps } from '../workspace/shell/types.ts';
 import WorkspaceReaderShell from '../workspace/WorkspaceReaderShell.tsx';
 import LandingDemoCursor from './LandingDemoCursor.tsx';
@@ -1852,13 +1852,13 @@ export const LandingProductVideoFrame = ({
             stage={stage}
           />
         ) : stage === 'generation' ? (
-          <LoadingScreen
-            displayMode="embedded"
-            elapsedSecondsOverride={Math.floor(frame / DEMO_FPS)}
-            isDarkMode={false}
-            message={t('Generazione della lezione')}
-            progress={generationProgress}
-          />
+          <div className="relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto overscroll-contain bg-paper-light p-5 text-center sm:p-6">
+            <GenerationProgress
+              displayMode="embedded"
+              elapsedSecondsOverride={Math.floor(frame / DEMO_FPS)}
+              progress={generationProgress}
+            />
+          </div>
         ) : (
           <div style={{ width: '100%', height: '100%' }}>
             <WorkspaceReaderShell {...shellProps} />

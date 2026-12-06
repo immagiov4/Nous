@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import AppContent from '../../app/AppContent.tsx';
 import type { useReaderShellProps } from '../../app/useReaderShellProps.ts';
 import { getFeedbackDiagnosticsSnapshot } from '../../services/feedback/browserDiagnostics.ts';
@@ -12,6 +12,7 @@ import {
 import { AppState } from '../../types.ts';
 
 const {
+  beforeOpenProject,
   closeAnswer,
   loadContext,
   loadPicker,
@@ -21,6 +22,7 @@ const {
   mountTts,
   stopAudio,
 } = vi.hoisted(() => ({
+  beforeOpenProject: vi.fn<() => Promise<void> | undefined>(),
   closeAnswer: vi.fn(),
   loadContext: vi.fn(),
   loadPicker: vi.fn(),
@@ -118,13 +120,14 @@ vi.mock('../../components/workspace/WorkspaceReaderShell.tsx', () => ({
 }));
 vi.mock('../../components/library/LibraryScreenContainer.tsx', () => ({
   LibraryScreenContainer: ({
+    controller,
     navigation,
     theme,
   }: Pick<
     import('react').ComponentProps<
       typeof import('../../components/library/LibraryScreenContainer.tsx').LibraryScreenContainer
     >,
-    'navigation' | 'theme'
+    'controller' | 'navigation' | 'theme'
   >) => (
     <>
       <button
@@ -135,6 +138,9 @@ vi.mock('../../components/library/LibraryScreenContainer.tsx', () => ({
       </button>
       <button type="button" onClick={() => theme.setIsDarkMode(!theme.isDarkMode)}>
         Toggle theme
+      </button>
+      <button type="button" onClick={() => void controller.confirmPlanGeneration()}>
+        Confirm course plan
       </button>
     </>
   ),
@@ -158,6 +164,8 @@ vi.mock('../../hooks/workspace/useWorkspaceController.ts', () => ({
       activeSection: null,
       activeSectionId: null,
       assessmentMessages: [],
+      blockingMessage: screenState === AppState.PLANNING ? 'Creazione Piano Studi...' : null,
+      confirmPlanGeneration: async () => setScreenState(AppState.PLANNING),
       currentProjectId,
       learningPlan: null,
       quiz: [],
@@ -172,6 +180,8 @@ vi.mock('../../hooks/workspace/useWorkspaceController.ts', () => ({
         syllabus: { status: 'idle' },
       },
       openProject: async () => {
+        const opening = beforeOpenProject();
+        if (opening) await opening;
         setCurrentProjectId('course');
         setScreenState(AppState.READING);
         return { outcome: 'opened' };
@@ -210,8 +220,12 @@ vi.mock('../../services/workspace/workflow.ts', () => ({
   selectBlockingReasoning: () => undefined,
 }));
 
-test('preserves preferences and activates Reader hooks only while a course is open', async () => {
+beforeEach(() => {
   vi.stubGlobal('matchMedia', () => new EventTarget());
+  globalThis.history.replaceState({}, '', '/');
+});
+
+test('preloads the Reader during course open and activates hooks only in the Reader', async () => {
   document.documentElement.classList.remove('dark');
   localStorage.setItem(
     UI_PREFERENCES_KEY,
@@ -239,8 +253,17 @@ test('preserves preferences and activates Reader hooks only while a course is op
     settingsPanelExpandedSections: [],
   });
 
+  let finishOpening = () => {};
+  const opening = new Promise<void>(resolve => {
+    finishOpening = resolve;
+  });
+  beforeOpenProject.mockReturnValueOnce(opening);
   fireEvent.click(openCourse);
   await act(async () => vi.dynamicImportSettled());
+  expect(openCourse).toBeVisible();
+  for (const load of readerModules) expect(load).toHaveBeenCalledTimes(1);
+  for (const mount of readerHooks) expect(mount).not.toHaveBeenCalled();
+  await act(async () => finishOpening());
   expect(await screen.findByText('Puck at 1.25')).toBeVisible();
   for (const load of readerModules) expect(load).toHaveBeenCalledTimes(1);
   for (const mount of readerHooks) expect(mount).toHaveBeenCalled();
@@ -279,4 +302,33 @@ test('preserves preferences and activates Reader hooks only while a course is op
   expect(readUiPreferences(localStorage)?.preferredTtsVoice).toBe('Puck');
   globalThis.history.replaceState({}, '', '/');
   document.documentElement.classList.remove('dark');
+});
+
+test.each([false, true])('shows planning progress with dark mode %s', isDarkMode => {
+  localStorage.setItem(UI_PREFERENCES_KEY, JSON.stringify({ isDarkMode }));
+  render(<AppContent />);
+
+  expect(document.documentElement.classList.contains('dark')).toBe(isDarkMode);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm course plan' }));
+  const planning = screen.getByRole('main');
+  expect(planning).toContainElement(screen.getByRole('heading', { name: /Corso in preparazione/ }));
+  expect(screen.getByRole('status')).toHaveTextContent('Creazione Piano Studi...');
+  expect(screen.queryByText(/^Caricamento\.\.\.$/)).not.toBeInTheDocument();
+});
+
+test.each([false, true])('shows the cold Reader shell with dark mode %s', async isDarkMode => {
+  vi.resetModules();
+  const { default: CourseApp } = await import('../../app/AppContent.tsx');
+  localStorage.setItem(UI_PREFERENCES_KEY, JSON.stringify({ isDarkMode }));
+  render(<CourseApp />);
+
+  expect(document.documentElement.classList.contains('dark')).toBe(isDarkMode);
+  fireEvent.click(screen.getByRole('button', { name: 'Open course' }));
+  expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true');
+  const openingStatus = screen.getByRole('status');
+  expect(openingStatus).toHaveTextContent('Apertura progetto...');
+  expect(screen.queryByText(/^Caricamento\.\.\.$/)).not.toBeInTheDocument();
+  await act(async () => vi.dynamicImportSettled());
+  expect(await screen.findByRole('button', { name: 'Back to Home' })).toBeVisible();
+  expect(openingStatus).not.toBeInTheDocument();
 });
