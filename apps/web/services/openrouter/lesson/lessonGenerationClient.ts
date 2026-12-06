@@ -51,6 +51,7 @@ const LessonOpenRunStateSchema = z.object({
     run: z.object({
       id: z.string(),
       projectId: z.string(),
+      workflowId: z.string().optional(),
       status: z.enum([
         'queued',
         'running',
@@ -67,6 +68,7 @@ const LessonOpenRunStateSchema = z.object({
 async function waitForLessonOpenRun(projectId: string, runId: string): Promise<boolean> {
   const state = await pollWorkflow<{
     status: z.infer<typeof LessonOpenRunStateSchema>['state']['run']['status'];
+    workflowId?: string;
   }>({
     initialState: { status: 'queued' },
     isTerminal: ({ status }) => status !== 'queued' && status !== 'running' && status !== 'waiting',
@@ -84,7 +86,7 @@ async function waitForLessonOpenRun(projectId: string, runId: string): Promise<b
       return run;
     },
   });
-  return state.status === 'completed';
+  return state.status === 'completed' || state.workflowId === 'lesson-generation';
 }
 
 export async function notifyCachedLessonOpened(
@@ -446,7 +448,7 @@ function readSavedLessonResult(
       result.warnings.some(
         warning => warning?.code === 'lesson_visual_generation_incomplete' && warning.sourceId
       );
-    if (job.status === 'running' || waitsForVisualBank) {
+    if (job.status === 'running' || job.status === 'failed' || waitsForVisualBank) {
       notifyVisualBankOfCachedLesson(projectId, sectionId);
     }
     return result;

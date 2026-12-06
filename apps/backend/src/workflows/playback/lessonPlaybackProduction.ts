@@ -259,7 +259,7 @@ async function prepareVisualOnly(
   request: Parameters<typeof prepareLessonPlaybackVisuals>[0],
   options: {
     preserveSourceImage: boolean;
-    replacesBankWithSource: boolean;
+    replacesBankVisual: boolean;
     preserveSavedAudio: boolean;
     bankAssetIds: string[];
     evaluatedBankSignature?: string;
@@ -301,7 +301,7 @@ async function prepareVisualOnly(
   return {
     target,
     ...(options.bankEvaluation?.unavailable && { bankEvaluationUnavailable: true as const }),
-    ...((options.replacesBankWithSource ||
+    ...(((options.replacesBankVisual && !options.bankEvaluation?.unavailable) ||
       request.bankFallbackForPassage ||
       bankPanelAssetIds.length) && {
       replaceBankVisual: true as const,
@@ -380,6 +380,7 @@ export const createProductionLessonPlaybackServices = (
       bankAssetIds,
       refreshBankVisual,
       evaluatedBankSignature,
+      replacesBankVisual,
     } = await readPlaybackBankState({
       readLessonBank: useVisualBank ? bank?.readLessonBank : undefined,
       phase,
@@ -387,6 +388,7 @@ export const createProductionLessonPlaybackServices = (
       input,
       project,
       sources: visualSources,
+      generatedVisuals: section.generatedVisuals,
       sourceImage,
       useBankPanels: bankImageAnnotationEnabled(allowedGeometryStudios),
     });
@@ -495,7 +497,7 @@ export const createProductionLessonPlaybackServices = (
       return diagnostics.run('playback-visuals', () =>
         prepareVisualOnly(input, preparationInput, {
           preserveSourceImage: sourceImage && useVisualBank,
-          replacesBankWithSource: sourceImage && useVisualBank && refreshBankVisual,
+          replacesBankVisual: useVisualBank && replacesBankVisual,
           preserveSavedAudio: phase === 'visual',
           bankAssetIds,
           evaluatedBankSignature,

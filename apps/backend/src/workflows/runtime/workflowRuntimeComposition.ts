@@ -1324,6 +1324,8 @@ export const createWorkflowRuntimeComposition = (
       (productionStore
         ? createLessonGenerationApi({
             createSectionId: () => randomUUID(),
+            recoverInterruptedVisuals:
+              productionStore.lessonGenerationPersistence.recoverInterruptedVisuals,
             startCourseVisualBank: async (project, userId, profileId) => {
               const input = projectVisualBankInput(project, userId);
               if (!input.lessons.length) return;

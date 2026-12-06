@@ -179,16 +179,13 @@ test.each([
     project: { snapshot, incarnationId: context.input.incarnationId, revision: 1 },
     input: context.input,
     sources: [],
+    generatedVisuals: undefined,
     sourceImage: false,
     phase: 'visual',
-    readLessonBank: async () => [
-      {
-        ...plannedBankEntry,
-        subjectEn: speech,
-        route,
-        status: 'dropped',
-      },
-    ],
+    readLessonBank: async () => ({
+      completed: true,
+      entries: [{ ...plannedBankEntry, subjectEn: speech, route, status: 'dropped' }],
+    }),
   });
   expect(state.bankFallbackForPassage?.(speech)).toBe(route);
   expect(state.refreshBankVisual).toBe(true);
@@ -221,7 +218,7 @@ test.each([
           revision: 1,
         }),
       },
-      { readLessonBank: async () => [entry], annotateBankPanel }
+      { readLessonBank: async () => ({ completed: true, entries: [entry] }), annotateBankPanel }
     );
     prepareVisuals.mockImplementationOnce(async input => {
       await input.resolveBankScene?.(input.block.speech);

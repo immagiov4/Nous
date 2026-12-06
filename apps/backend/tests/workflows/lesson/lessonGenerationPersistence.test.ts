@@ -653,6 +653,114 @@ describe('durable lesson generation persistence', () => {
     expect(appendRevision.mock.calls).toHaveLength(2);
   });
 
+  test('restores a retryable visual at its reviewed position and preserves newer lesson text', async () => {
+    const snapshot = project();
+    const planned = visualsState(snapshot);
+    const [markdown] = planned.draft.contentBlocks;
+    const slot = { type: 'generated-visual' as const, slotId: 'visual-1' };
+    const plan = {
+      ...slot,
+      altText: 'Schema',
+      anchorHeading: 'Lezione',
+      complexity: 'simple',
+      concept: 'Meccanismo',
+      coverage: 'single_complex',
+      coverageRationale: 'Mostra il meccanismo.',
+      factualRequirements: ['Vincolo'],
+      interactionLevel: 'none',
+      pedagogicalGoal: 'Chiarire il meccanismo.',
+      reason: 'Serve una struttura.',
+      requiresDepiction: false,
+      title: 'Schema',
+      visualDirection: 'Diagramma semplice.',
+      visualType: 'structural_svg',
+    };
+    const reviewed = {
+      ...planned,
+      contentBlocks: [markdown],
+      content: markdown.type === 'markdown' ? markdown.markdown : '',
+      imageRefs: [],
+      generatedVisuals: [],
+      visualAssetOwners: [],
+    };
+    const { execution } = context(reviewed);
+    const output = await createLessonPersistenceStage({
+      loadProject: async () => snapshot,
+      now: () => NOW,
+    })(context(reviewed), true);
+    const checkpoint = {
+      lesson: {
+        ...reviewed,
+        draft: { ...reviewed.draft, contentBlocks: [markdown, slot], generatedVisuals: [plan] },
+        sourceFingerprint: output.committedSourceFingerprint,
+        stage: 'aids',
+      },
+      nodeInstanceId: 'root/persist-reviewed-lesson',
+      originalVisualPlanningDecision: reviewed.visualPlanningDecision,
+    };
+    const transaction = vi.fn(async () => [checkpoint]) as unknown as TransactionSql;
+    const store = new InMemoryProjectStore();
+    store.seedProject('user-1', snapshot);
+    const appendRevision = vi.fn(async () => {});
+    const persistence = new PostgresLessonGenerationPersistence({
+      assets: { adoptNodeAssets: vi.fn(async () => []) },
+      appendRevision,
+      patchProject: store.patchProjectInTransaction,
+      sql: { begin: vi.fn(async operation => operation(transaction)) } as never,
+    });
+    await persistence.persistLesson({ execution, input: reviewed, output, transaction });
+    const target = { ...reviewed.request, runId: execution.runId };
+    const read = async () => {
+      const current = await store.loadProjectWithRevision(target.userId, target.projectId);
+      if (!current) throw new Error('Expected the saved project.');
+      return findProjectLessonSection(current.snapshot, target.sectionId);
+    };
+    expect((await read())?.contentBlocks).toEqual([markdown]);
+    const edit = async (block: typeof markdown) =>
+      store.patchProjectInTransaction(transaction, {
+        userId: target.userId,
+        projectId: target.projectId,
+        updatedAt: NOW,
+        buildPatch: () => ({ section: { sectionId: target.sectionId, contentBlocks: [block] } }),
+      });
+    const edited = { type: 'markdown' as const, markdown: 'Testo modificato.' };
+    await edit(edited);
+    await persistence.recoverInterruptedVisuals(target);
+    expect((await read())?.contentBlocks).toEqual([edited]);
+    expect(appendRevision).not.toHaveBeenCalled();
+
+    await edit(markdown);
+    await persistence.recoverInterruptedVisuals(target);
+    expect(await read()).toMatchObject({
+      content: reviewed.content,
+      contentBlocks: [markdown, { ...slot, retryPlan: { slotId: slot.slotId } }],
+      generatedVisuals: [],
+      generationWarnings: [
+        {
+          code: 'lesson_visual_generation_incomplete',
+          stage: 'visuals',
+          sourceId: 'course-visual-bank',
+          subjectId: slot.slotId,
+        },
+      ],
+    });
+    await persistence.recoverInterruptedVisuals(target);
+    expect(appendRevision).toHaveBeenCalledOnce();
+
+    // An editorial text outcome removes the slot and its warning.
+    await store.patchProjectInTransaction(transaction, {
+      userId: target.userId,
+      projectId: target.projectId,
+      updatedAt: NOW,
+      buildPatch: () => ({
+        section: { sectionId: target.sectionId, contentBlocks: [markdown], generationWarnings: [] },
+      }),
+    });
+    await persistence.recoverInterruptedVisuals(target);
+    expect((await read())?.contentBlocks).toEqual([markdown]);
+    expect(appendRevision).toHaveBeenCalledOnce();
+  });
+
   test('finalizes the public result from the committed global project state and revision', async () => {
     const snapshot = project();
     const input = visualsState(snapshot);

@@ -20,7 +20,7 @@ interface LessonTarget {
 export type ReadLessonBank = (
   target: LessonTarget,
   project: ProjectSnapshotWithRevision
-) => Promise<BankEntry[]>;
+) => Promise<{ entries: BankEntry[]; completed: boolean } | undefined>;
 export type AnnotateBankPanel = (input: {
   target: LessonTarget;
   entry: Extract<BankEntry, { status: 'ready' }>;
@@ -68,7 +68,7 @@ export function createCourseBankConsumers(
   const readLessonBank: ReadLessonBank = async (target, project) => {
     try {
       const result = await lookupLesson(target, project);
-      if (!result) return [];
+      if (!result) return undefined;
       const { bank, entries, planRevision } = result;
       console.info('[course-visual-bank] Consumer lookup', {
         projectId: target.projectId,
@@ -82,14 +82,14 @@ export function createCourseBankConsumers(
         ),
         lunaDrop: entries.some(entry => entry.luna?.verdict === 'drop'),
       });
-      return entries;
+      return { entries, completed: bank.status === 'completed' };
     } catch (error) {
       console.warn('[course-visual-bank] Consumer lookup failed', {
         projectId: target.projectId,
         sectionId: target.sectionId,
         cause: toWorkflowErrorDiagnostic(error, { includeContent: false }),
       });
-      return [];
+      return undefined;
     }
   };
 

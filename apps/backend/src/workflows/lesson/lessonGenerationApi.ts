@@ -82,6 +82,12 @@ interface LessonGenerationApiDependencies {
     modelProfileId?: string
   ) => Promise<Pick<WorkflowRun, 'id' | 'status'> | undefined>;
   readonly createSectionId: () => string;
+  readonly recoverInterruptedVisuals?: (input: {
+    projectId: string;
+    runId: string;
+    sectionId: string;
+    userId: string;
+  }) => Promise<void>;
   readonly projectReader: Pick<ProjectStore, 'loadProjectWithRevision'>;
   readonly runReader: LessonGenerationRunReader;
   readonly starter: LessonGenerationStarter;
@@ -236,7 +242,7 @@ export const createLessonGenerationApi = (
   const snapshotFor = async (run: WorkflowRun, state: WorkflowRunState) => {
     const job = createSnapshot(run, state);
     if (
-      job.status !== 'running' ||
+      (job.status !== 'running' && job.status !== 'failed') ||
       !state.nodes.some(
         node => node.definitionId === 'persist-reviewed-lesson' && node.status === 'completed'
       )
@@ -354,6 +360,23 @@ export const createLessonGenerationApi = (
       });
       const status = run && mapRunStatus(run.status);
       if (status === 'queued' || status === 'running') return { waitForRunId: generationRunId };
+      if (status === 'failed' && run?.workflowId === LESSON_GENERATION_WORKFLOW_ID) {
+        await dependencies
+          .recoverInterruptedVisuals?.({
+            projectId: input.projectId,
+            runId: generationRunId,
+            sectionId: input.sectionId,
+            userId: input.userId,
+          })
+          .catch(error => {
+            console.warn('[course-visual-bank] Interrupted lesson visual recovery failed', {
+              projectId: input.projectId,
+              sectionId: input.sectionId,
+              runId: generationRunId,
+              cause: toWorkflowErrorDiagnostic(error, { includeContent: false }),
+            });
+          });
+      }
       if (status) {
         ({ section } = await loadLesson(input));
         slotIds = pendingReaderBankSlots(section.generationWarnings);

@@ -279,7 +279,47 @@ describe('lesson generation workflow API', () => {
     }
   });
 
-  test('returns committed reviewed text while the optional renderer is still running', async () => {
+  test.each([
+    'failed',
+    'expired',
+    'cancelled',
+  ])('recovers planned slots when the text-first run is %s before attaching visuals', async status => {
+    const { saved, lesson } = savedReaderLesson();
+    const deps = dependencies();
+    deps.projectReader.loadProjectWithRevision.mockResolvedValue({
+      ...revisionedProject,
+      snapshot: saved,
+    });
+    deps.runReader.getRun.mockResolvedValue(run({ id: 'lesson-run', status }));
+    deps.runReader.getRunByRequestKey.mockResolvedValue(null);
+    const start = vi.fn<LessonVisualRetryStarter['start']>().mockResolvedValue({
+      created: true,
+      run: run(),
+    });
+    const recoverInterruptedVisuals = vi.fn(async () => {
+      lesson.generationWarnings = [deferredReaderWarning];
+    });
+    const recovery = { recoverInterruptedVisuals };
+    const api = createLessonGenerationApi({
+      ...deps,
+      ...recovery,
+      startCourseVisualBank: async () => ({ id: 'bank-run', status: 'completed' }),
+      visualRetryStarter: { start },
+    });
+
+    await api.openLesson?.({ projectId: project.id, sectionId: 'lesson-1', userId: 'user-1' });
+
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ slotId: 'pending-slot' })
+    );
+  });
+
+  test.each([
+    ['running', 'running'],
+    ['failed', 'failed'],
+    ['expired', 'failed'],
+    ['cancelled', 'failed'],
+  ] as const)('returns committed reviewed text when the optional renderer is %s', async (status, expectedStatus) => {
     const saved = structuredClone(project);
     const lesson = saved.learningPlan?.modules?.[0]?.children?.[0];
     if (!lesson) throw new Error('Expected the lesson fixture.');
@@ -298,16 +338,24 @@ describe('lesson generation workflow API', () => {
         }),
       },
     });
+    deps.runReader.getRun.mockResolvedValue(run({ status }));
     deps.runReader.getRunState.mockResolvedValue(
-      state([
-        { definitionId: 'persist-reviewed-lesson' },
-        { definitionId: 'render-visuals', status: 'running' },
-      ])
+      state(
+        [
+          { definitionId: 'persist-reviewed-lesson' },
+          { definitionId: 'render-visuals', status: status === 'expired' ? 'cancelled' : status },
+        ],
+        status
+      )
     );
-    await expect(api.get({ runId: 'run-1', userId: 'user-1' })).resolves.toMatchObject({
-      status: 'running',
+    const load = () => api.get({ runId: 'run-1', userId: 'user-1' });
+    await expect(load()).resolves.toMatchObject({
+      status: expectedStatus,
       result: { content: lesson.content, projectRevision: 5 },
     });
+
+    lesson.lastGenerationRunId = 'different-run';
+    expect((await load())?.result).toBeUndefined();
   });
 
   test('loads a workflow by its original request key', async () => {

@@ -161,10 +161,16 @@ test.each([
   { studios: 'images', visualOnly: true, queuesRefresh: true },
   { studios: 'graph', visualOnly: true, queuesRefresh: false },
   { studios: '', visualOnly: false, queuesRefresh: false },
+  { studios: 'images', visualOnly: true, queuesRefresh: true, completion: 'empty' },
+  { studios: 'images', visualOnly: true, queuesRefresh: true, completion: 'unmatched' },
+  { studios: 'images', visualOnly: true, queuesRefresh: true, completion: 'other-panel' },
+  { studios: 'images', visualOnly: true, queuesRefresh: true, completion: 'unsigned-panel' },
+  { studios: 'images', visualOnly: true, queuesRefresh: true, completion: 'saved-diagram' },
 ])('refreshes for ready bank panels only when image annotation is available (%j)', async ({
   studios,
   visualOnly,
   queuesRefresh,
+  completion,
 }) => {
   const asset = { id: 'c'.repeat(64), hash: 'd'.repeat(64), byteSize: 1, mediaType: 'image/png' };
   const output: CourseVisualBank = {
@@ -202,9 +208,12 @@ test.each([
     .fn<Parameters<typeof createCourseBankConsumers>[1]['readActive']>()
     .mockRejectedValueOnce(new Error('Asset store unavailable'))
     .mockResolvedValue({ bytes: new Uint8Array([0]), mediaType: 'image/png' });
+  const lookup = vi
+    .fn<Parameters<typeof createCourseBankConsumers>[0]['lookup']>()
+    .mockResolvedValue({ status: 'completed', runId: 'bank', output });
   const bank = createCourseBankConsumers(
     {
-      lookup: async () => ({ status: 'completed', runId: 'bank', output }),
+      lookup,
       start: vi.fn(),
       read: vi.fn(),
     },
@@ -290,6 +299,108 @@ test.each([
     expect(cached.body.block.prepared.scene.geometryStudio.asset).toEqual(asset);
     expect(readActive).toHaveBeenCalledTimes(2);
 
+    if (completion) {
+      const diagram: LessonScene = {
+        type: 'checklist',
+        title: 'Steps',
+        body: '',
+        quote: '',
+        note: '',
+        groups: [],
+        items: [
+          { label: 'First', detail: '', icon: '' },
+          { label: 'Second', detail: '', icon: '' },
+        ],
+      };
+      if (completion === 'saved-diagram' || completion === 'unsigned-panel') {
+        const playback = section.playback;
+        if (!playback) throw new Error('Expected the saved playback.');
+        const [saved, ...others] = playback.blocks;
+        const prepared =
+          completion === 'saved-diagram'
+            ? { ...saved.prepared, scene: diagram, motion: [] }
+            : undefined;
+        section.playback = { ...playback, blocks: [{ ...saved, prepared }, ...others] };
+        if (completion === 'saved-diagram') section.generatedVisuals = [];
+      }
+      lookup.mockResolvedValue({ status: 'running', runId: 'new-bank', output: null });
+      const whilePending = await requestVisual();
+      if (completion === 'saved-diagram')
+        expect(whilePending.body.block.prepared.scene).toEqual(diagram);
+      else expect(whilePending.body.block.prepared.scene.geometryStudio.asset).toEqual(asset);
+
+      const [oldEntry] = output.entries;
+      if (oldEntry.status !== 'ready') throw new Error('Expected the saved panel.');
+      const unrelated = {
+        ...oldEntry,
+        subjectEn: 'Unrelated subject',
+        subjectTarget: 'Argomento diverso',
+      };
+      const entries: CourseVisualBank['entries'] = [];
+      if (completion === 'unmatched') entries.push({ ...unrelated, status: 'dropped' });
+      if (completion === 'other-panel') {
+        entries.push({
+          ...unrelated,
+          approved: { ...oldEntry.approved, asset: { ...asset, id: 'a'.repeat(64) } },
+        });
+        vi.spyOn(bank, 'annotateBankPanel').mockResolvedValueOnce({ aligned: false });
+        lookup.mockResolvedValue({
+          status: 'running',
+          runId: 'new-bank',
+          output: { ...output, entries },
+        });
+        const recovering = await requestVisual();
+        expect(recovering.status).toBe(200);
+        expect(recovering.body.block.prepared.scene.geometryStudio.asset).toEqual(asset);
+      }
+      lookup.mockResolvedValue({
+        status: 'completed',
+        runId: 'new-bank',
+        output: { ...output, planRevision: 2, entries },
+      });
+      const afterCompletion = await requestVisual();
+      provider.mockResolvedValue({
+        type: 'text',
+        intent: 'Keep this narrated passage as text.',
+        evidence: first.speech,
+        criteria: [],
+        relation: null,
+        diagram: null,
+        title: '',
+        body: '',
+        quote: '',
+        note: '',
+        groups: [],
+        items: [],
+      });
+      if (completion === 'saved-diagram') {
+        expect(afterCompletion.status).toBe(200);
+        expect(afterCompletion.body.block.prepared.scene).toEqual(diagram);
+        expect(afterCompletion.body.block.audio).toEqual(first.audio);
+        expect(createRun).toHaveBeenCalledTimes(2);
+
+        const playback = section.playback;
+        if (!playback) throw new Error('Expected the saved playback.');
+        const [saved, ...others] = playback.blocks;
+        section.playback = { ...playback, blocks: [{ ...saved, prepared: undefined }, ...others] };
+        expect((await requestVisual()).status).toBe(202);
+        await save(2);
+        section.imageRefs = [{ assetId: 'source-image', alt: 'An authored source image' }];
+        expect((await requestVisual()).status).toBe(200);
+        expect(createRun).toHaveBeenCalledTimes(3);
+        return;
+      }
+      expect(afterCompletion.status).toBe(202);
+      await save(2);
+      expect(section.generatedVisuals).toEqual([]);
+      const refreshed = await requestVisual();
+      expect(refreshed.status).toBe(200);
+      expect(refreshed.body.block.prepared).not.toHaveProperty('scene');
+      expect(refreshed.body.block.audio).toEqual(first.audio);
+      expect(createRun).toHaveBeenCalledTimes(3);
+      return;
+    }
+
     section.imageRefs = [{ assetId: 'source-image', alt: 'An authored source image' }];
     const sourceRefresh = await requestVisual();
     expect(sourceRefresh.status).toBe(202);
@@ -328,20 +439,23 @@ test('refreshes an older text-only block when the bank calls for a simple diagra
       ...others,
     ],
   };
-  readLessonBank.mockResolvedValue([
-    {
-      lessonId: 'section-1',
-      briefId: 'diagram',
-      targetLanguage: 'it',
-      route: 'simple_diagram',
-      fallbackRoute: 'none',
-      reason: 'One structured relation',
-      subjectEn: first.speech,
-      promptEn: '',
-      gridLayout: '4x4',
-      status: 'dropped',
-    },
-  ]);
+  readLessonBank.mockResolvedValue({
+    completed: true,
+    entries: [
+      {
+        lessonId: 'section-1',
+        briefId: 'diagram',
+        targetLanguage: 'it',
+        route: 'simple_diagram',
+        fallbackRoute: 'none',
+        reason: 'One structured relation',
+        subjectEn: first.speech,
+        promptEn: '',
+        gridLayout: '4x4',
+        status: 'dropped',
+      },
+    ],
+  });
   const response = await request(app)
     .post(`${url}/blocks/${first.id}/prepare`)
     .send({ lessonKey: original.lessonKey, voice: 'Kore', visualOnly: true });
@@ -358,7 +472,9 @@ test.each([
   localized,
   unrelatedPanel,
 }) => {
-  const readLessonBank = vi.fn<ReadLessonBank>().mockResolvedValue([]);
+  const readLessonBank = vi
+    .fn<ReadLessonBank>()
+    .mockResolvedValue({ entries: [], completed: false });
   const { app, section, createRun, projectReader } = setup(true, 'local-user', readLessonBank);
   section.content = "La condensazione dell'acqua.\n\nL'evaporazione del mare.";
   section.contentBlocks = [{ type: 'markdown', markdown: section.content }];
@@ -390,60 +506,63 @@ test.each([
 
   expect((await requestVisual(first.id)).status).toBe(200);
   expect(createRun).not.toHaveBeenCalled();
-  readLessonBank.mockResolvedValue([
-    {
-      lessonId: 'section-1',
-      briefId: '["section-1",0]',
-      targetLanguage: 'it',
-      route: 'generated',
-      fallbackRoute: 'none',
-      reason: 'One passage',
-      subjectEn: localized ? 'Water condensation' : first.speech,
-      ...(localized && { subjectTarget: "condensazione dell'acqua" }),
-      promptEn: 'Illustrate it',
-      gridLayout: '4x4',
-      status: 'dropped',
-      luna: {
-        verdict: 'drop',
-        reason: 'Incorrect',
-        reasonCode: 'accuracy',
-        suggestedMedium: 'none',
-        bleedDetected: false,
+  readLessonBank.mockResolvedValue({
+    completed: true,
+    entries: [
+      {
+        lessonId: 'section-1',
+        briefId: '["section-1",0]',
+        targetLanguage: 'it',
+        route: 'generated',
+        fallbackRoute: 'none',
+        reason: 'One passage',
+        subjectEn: localized ? 'Water condensation' : first.speech,
+        ...(localized && { subjectTarget: "condensazione dell'acqua" }),
+        promptEn: 'Illustrate it',
+        gridLayout: '4x4',
+        status: 'dropped',
+        luna: {
+          verdict: 'drop',
+          reason: 'Incorrect',
+          reasonCode: 'accuracy',
+          suggestedMedium: 'none',
+          bleedDetected: false,
+        },
       },
-    },
-    ...(unrelatedPanel
-      ? [
-          {
-            lessonId: 'section-1',
-            briefId: '["section-1",1]',
-            targetLanguage: 'it',
-            route: 'generated',
-            fallbackRoute: 'none',
-            reason: 'Separate passage',
-            subjectEn: second.speech,
-            promptEn: 'Illustrate evaporation',
-            gridLayout: '4x4',
-            status: 'ready',
-            approved: {
-              asset: {
-                id: 'c'.repeat(64),
-                hash: 'd'.repeat(64),
-                byteSize: 10,
-                mediaType: 'image/webp',
+      ...(unrelatedPanel
+        ? [
+            {
+              lessonId: 'section-1',
+              briefId: '["section-1",1]',
+              targetLanguage: 'it',
+              route: 'generated',
+              fallbackRoute: 'none',
+              reason: 'Separate passage',
+              subjectEn: second.speech,
+              promptEn: 'Illustrate evaporation',
+              gridLayout: '4x4',
+              status: 'ready',
+              approved: {
+                asset: {
+                  id: 'c'.repeat(64),
+                  hash: 'd'.repeat(64),
+                  byteSize: 10,
+                  mediaType: 'image/webp',
+                },
+                width: 40,
+                height: 40,
+                provenance: {
+                  kind: 'generated',
+                  provider: 'openai',
+                  model: 'sunburst',
+                  credit: 'AI illustration',
+                },
               },
-              width: 40,
-              height: 40,
-              provenance: {
-                kind: 'generated',
-                provider: 'openai',
-                model: 'sunburst',
-                credit: 'AI illustration',
-              },
-            },
-          } as const,
-        ]
-      : []),
-  ]);
+            } as const,
+          ]
+        : []),
+    ],
+  });
   const pending = await requestVisual(first.id);
   expect(pending.status).toBe(202);
   expect(pending.body.visualOnly).toBe(true);
