@@ -86,6 +86,7 @@ import {
   LessonResearchDossierSchema,
   LessonResultBlockSchema,
   LessonVisualPlanningDecisionSchema,
+  normalizeStoredLessonDocumentAssets,
   ProjectLessonVisualSchema,
 } from './lessonGenerationWorkflowSchemas.js';
 import { readLessonReviewRetry, serializeLessonReviewRetry } from './lessonReviewCheckpoint.js';
@@ -255,7 +256,9 @@ export const readCompletedResult = (
   const visualPlanning = LessonVisualPlanningDecisionSchema.safeParse(
     section.visualPlanningDecision
   );
-  const documentAssets = LessonDocumentAssetsSchema.safeParse(project.documentAssets);
+  const documentAssets = LessonDocumentAssetsSchema.safeParse(
+    normalizeStoredLessonDocumentAssets(project.documentAssets)
+  );
   const researchDossier = LessonResearchDossierSchema.safeParse(
     project.researchDossiersBySectionId?.[sectionId]
   );

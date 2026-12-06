@@ -55,11 +55,14 @@ import {
 import {
   LessonDocumentAssetsSchema,
   LessonResearchDossierSchema,
-  Sha256HexSchema,
+  normalizeStoredLessonDocumentAssets,
 } from './lessonGenerationWorkflowSchemas.js';
 
 type TransactionProjectPatch = Omit<ProjectPatch, 'updatedAt'>;
 type LockedProject = { revision: number; snapshot: ProjectSnapshot };
+
+// This marker cannot occur in a historical checkpoint because those values are JSON or null.
+const EXTERNAL_DOCUMENT_ASSETS = 'lesson-document-assets-by-step';
 
 export class ProjectLessonGenerationTargetError extends Error {
   constructor() {
@@ -79,6 +82,22 @@ const parseOptionalJson = (value: string | null): unknown =>
 
 const serializeOwnProperty = (record: object, key: PropertyKey): string | null =>
   Object.hasOwn(record, key) ? canonicalJson((record as Record<PropertyKey, unknown>)[key]) : null;
+
+const previousDocumentAssetsCheckpoint = (
+  project: ProjectSnapshot,
+  externalizeEmbeddedImages: boolean
+): string | null => {
+  const assets = project.documentAssets;
+  if (
+    externalizeEmbeddedImages &&
+    isRecord(assets) &&
+    Array.isArray(assets.usedImages) &&
+    assets.usedImages.some(image => isRecord(image) && typeof image.dataUrl === 'string')
+  ) {
+    return EXTERNAL_DOCUMENT_ASSETS;
+  }
+  return serializeOwnProperty(project, 'documentAssets');
+};
 
 const assertStateTarget = (project: ProjectSnapshot, input: LessonVisualsState): void => {
   const { projectId, sectionId } = input.request;
@@ -150,7 +169,8 @@ const matchesCommittedLesson = (
 const buildPersistenceState = (
   project: ProjectSnapshot,
   context: LessonGenerationStageContext<LessonVisualsState>,
-  persistedAt: string
+  persistedAt: string,
+  externalizeEmbeddedImages: boolean
 ): LessonPersistenceState => {
   assertStateTarget(project, context.input);
   const { input } = context;
@@ -179,7 +199,7 @@ const buildPersistenceState = (
     ),
     persistedAt,
     previous: {
-      documentAssetsJson: serializeOwnProperty(project, 'documentAssets'),
+      documentAssetsJson: previousDocumentAssetsCheckpoint(project, externalizeEmbeddedImages),
       researchDossierJson: serializeOwnProperty(dossierBySection, sectionId),
       sectionJson: canonicalJson(snapshotLessonGenerationTarget(project, sectionId)),
     },
@@ -220,7 +240,13 @@ export const createLessonPersistenceStage =
       });
     }
     try {
-      const state = buildPersistenceState(project, context, now());
+      // Older workers can still compensate historical saves using their inline JSON contract.
+      const state = buildPersistenceState(
+        project,
+        context,
+        now(),
+        captureCommittedAuthority === true
+      );
       if (!captureCommittedAuthority) return state;
       const committed = applyProjectPatch(
         project,
@@ -271,11 +297,10 @@ export const createLessonResultFinalizer =
     }
 
     const storedAssets = record.snapshot.documentAssets;
-    const normalizedAssets = isRecord(storedAssets)
-      ? { ...storedAssets, sourceHash: Sha256HexSchema.safeParse(storedAssets.sourceHash).data }
-      : storedAssets;
     const documentAssets =
-      storedAssets == null ? null : LessonDocumentAssetsSchema.parse(normalizedAssets);
+      storedAssets == null
+        ? null
+        : LessonDocumentAssetsSchema.parse(normalizeStoredLessonDocumentAssets(storedAssets));
     return {
       ...state.result,
       documentAssets,
@@ -321,7 +346,7 @@ export const buildLessonGenerationCommitPatch = (
     project.snapshot,
     input.request.sectionId,
     state.result.documentAssets,
-    state.result.imageRefs
+    { nextSectionImageRefs: state.result.imageRefs }
   );
   return {
     ...(documentAssets ? { documentAssets } : {}),
@@ -437,7 +462,7 @@ export const buildLessonGenerationUndoPatch = (
     project.snapshot,
     sectionId,
     previousDocumentAssets,
-    previousSection.imageRefs
+    { nextSectionImageRefs: previousSection.imageRefs, restoreEmbeddedImages: true }
   );
   const hadDocumentAssets = state.previous.documentAssetsJson !== null;
   return {
@@ -637,12 +662,26 @@ export class PostgresLessonGenerationPersistence {
         userId: input.request.userId,
       });
     }
+    const externalRollback = output.previous.documentAssetsJson === EXTERNAL_DOCUMENT_ASSETS;
+    let previousDocumentAssetsJson: string | null = null;
     const saved = await this.patchProject(transaction, {
-      buildPatch: project => buildLessonGenerationCommitPatch(project, input, output, execution),
+      buildPatch: project => {
+        if (externalRollback) {
+          previousDocumentAssetsJson = serializeOwnProperty(project.snapshot, 'documentAssets');
+        }
+        return buildLessonGenerationCommitPatch(project, input, output, execution);
+      },
       projectId: input.request.projectId,
       updatedAt: output.persistedAt,
       userId: input.request.userId,
     });
+    if (externalRollback) {
+      await transaction`
+        insert into public.lesson_document_asset_rollbacks
+          (run_id, node_instance_id, document_assets_json)
+        values (${execution.runId}, ${execution.nodeInstanceId}, ${previousDocumentAssetsJson})
+      `;
+    }
     if (publishRevision)
       await this.publishSavedRevision(transaction, saved, input, execution.runId);
   };
@@ -809,8 +848,21 @@ export class PostgresLessonGenerationPersistence {
     signal.throwIfAborted();
     await this.sql.begin(async transaction => {
       signal.throwIfAborted();
+      let state = output;
+      if (output.previous.documentAssetsJson === EXTERNAL_DOCUMENT_ASSETS) {
+        const [rollback] = await transaction<{ document_assets_json: string | null }[]>`
+          select document_assets_json
+          from public.lesson_document_asset_rollbacks
+          where run_id = ${execution.runId} and node_instance_id = ${execution.nodeInstanceId}
+        `;
+        if (!rollback) throw new Error('The previous lesson document assets are missing.');
+        state = {
+          ...output,
+          previous: { ...output.previous, documentAssetsJson: rollback.document_assets_json },
+        };
+      }
       const saved = await this.patchProject(transaction, {
-        buildPatch: project => buildLessonGenerationUndoPatch(project, input, output, execution),
+        buildPatch: project => buildLessonGenerationUndoPatch(project, input, state, execution),
         projectId: output.result.projectId,
         updatedAt: this.now(),
         userId: input.request.userId,

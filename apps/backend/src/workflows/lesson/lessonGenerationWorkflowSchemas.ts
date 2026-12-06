@@ -22,6 +22,7 @@ import {
   PreviousYouTubeCandidateDecisionSchema,
   YouTubeCandidateDecisionSchema,
 } from '../../services/lesson-generation/lessonResearchContract.js';
+import { isRecord } from '../../utils/validation.js';
 
 export { ProjectAssetRefSchema } from '@shared/playback/lessonPlaybackSchema';
 
@@ -522,6 +523,20 @@ export const LessonDocumentAssetsSchema = z.object({
   sourceHash: Sha256HexSchema.optional(),
   usedImages: z.array(LessonPdfImageMetadataSchema),
 });
+
+export const normalizeStoredLessonDocumentAssets = (assets: unknown): unknown => {
+  if (!isRecord(assets)) return assets;
+  const { usedImages } = assets;
+  return {
+    ...assets,
+    sourceHash: Sha256HexSchema.safeParse(assets.sourceHash).data,
+    usedImages: Array.isArray(usedImages)
+      ? usedImages.filter(
+          image => !(isRecord(image) && typeof image.dataUrl === 'string' && image.asset == null)
+        )
+      : usedImages,
+  };
+};
 
 export const LessonGenerationInputDataSchema = z.object({
   coverageGaps: z.array(z.string()).optional(),

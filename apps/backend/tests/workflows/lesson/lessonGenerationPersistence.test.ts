@@ -18,10 +18,12 @@ import {
   PostgresLessonGenerationPersistence,
   ProjectLessonGenerationTargetError,
 } from '../../../src/workflows/lesson/lessonGenerationPersistence.js';
+import { readCompletedResult } from '../../../src/workflows/lesson/lessonGenerationStageServices.js';
 import {
   LessonVisualsStateSchema,
   SublessonReadyStateSchema,
 } from '../../../src/workflows/lesson/lessonGenerationWorkflowContract.js';
+import { snapshotImmutableJson } from '../../../src/workflows/shared/jsonSnapshot.js';
 import { InMemoryProjectStore } from '../../helpers/inMemoryProjectStore.js';
 import { preparedPlayback } from '../../helpers/lessonPlayback.js';
 
@@ -214,6 +216,93 @@ const context = (input: ReturnType<typeof visualsState>) => ({
 });
 
 describe('durable lesson generation persistence', () => {
+  test('saves regenerated text through a durable checkpoint and restores a previous embedded image', async () => {
+    const dataUrl = 'data:image/png;base64,cHJldmlvdXM=';
+    const siblingDataUrl = 'data:image/png;base64,b3RoZXI=';
+    const unusedDataUrl = 'data:image/png;base64,dW51c2Vk';
+    const snapshot = project();
+    snapshot.documentAssets = {
+      kind: 'pdf',
+      imageCount: 3,
+      usedImages: [
+        { id: 'pdf-old', dataUrl },
+        { id: 'pdf-other', dataUrl: siblingDataUrl },
+        { id: 'pdf-unused', dataUrl: unusedDataUrl },
+      ],
+    };
+    const input = visualsState(snapshot);
+    const stage = {
+      ...context(input),
+      execution: { nodeInstanceId: 'root/persist-reviewed-lesson', runId: 'run-new' },
+    };
+    const store = new InMemoryProjectStore();
+    store.seedProject(input.request.userId, snapshot);
+    let rollbackJson: unknown;
+    const transaction = vi.fn(async (query: TemplateStringsArray, ...values: unknown[]) => {
+      if (query[0].includes('insert into public.lesson_document_asset_rollbacks')) {
+        rollbackJson = values[2];
+        return [];
+      }
+      if (query[0].includes('from public.lesson_document_asset_rollbacks')) {
+        return rollbackJson === undefined ? [] : [{ document_assets_json: rollbackJson }];
+      }
+      throw new Error('Unexpected SQL in lesson checkpoint test.');
+    }) as unknown as TransactionSql;
+    const persistence = new PostgresLessonGenerationPersistence({
+      appendRevision: vi.fn(async () => {}),
+      assets: { adoptNodeAssets: vi.fn(async () => []) },
+      patchProject: store.patchProjectInTransaction,
+      sql: { begin: vi.fn(async operation => operation(transaction)) } as never,
+    });
+    const build = createLessonPersistenceStage({
+      loadProject: store.loadProject.bind(store),
+      now: () => NOW,
+    });
+    const output = snapshotImmutableJson(await build(stage, true));
+
+    await persistence.persistLesson({
+      execution: stage.execution,
+      input,
+      output,
+      publishRevision: true,
+      transaction,
+    });
+    const read = () => store.loadProject(input.request.userId, input.request.projectId);
+    const committed = await store.loadProjectWithRevision(
+      input.request.userId,
+      input.request.projectId
+    );
+    if (!committed) throw new Error('Expected the saved project.');
+    expect(committed.snapshot.learningPlan?.modules?.[0]?.children?.[0]?.lastGenerationRunId).toBe(
+      stage.execution.runId
+    );
+    expect(committed.snapshot.documentAssets).toMatchObject({
+      usedImages: [
+        expect.objectContaining({ id: 'pdf-new' }),
+        { id: 'pdf-other', dataUrl: siblingDataUrl },
+      ],
+    });
+    const reviewedResult = readCompletedResult(
+      committed.snapshot,
+      input.request.sectionId,
+      committed.revision
+    );
+    const finalize = createLessonResultFinalizer({
+      loadProjectWithRevision: store.loadProjectWithRevision.bind(store),
+    });
+    const expectedAssets = { usedImages: [expect.objectContaining({ id: 'pdf-new' })] };
+    expect(snapshotImmutableJson(reviewedResult)?.result.documentAssets).toMatchObject(
+      expectedAssets
+    );
+    const historicalResult = await finalize({ ...stage, input: output });
+    expect(snapshotImmutableJson(historicalResult).documentAssets).toMatchObject(expectedAssets);
+
+    await persistence.undoLesson({ ...stage, output });
+    const restored = await read();
+    expect(restored?.learningPlan?.modules?.[0]?.children?.[0]?.content).toBe('Lezione precedente');
+    expect(restored?.documentAssets).toEqual(snapshot.documentAssets);
+  });
+
   test('preserves quiz explanation through normalization, workflow state and the saved project', async () => {
     const snapshot = project();
     const quiz = {
