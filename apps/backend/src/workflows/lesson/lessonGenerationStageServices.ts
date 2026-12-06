@@ -221,11 +221,11 @@ const readResearchKeyConcepts = (project: ProjectSnapshot, sectionId: string): s
     : [];
 };
 
-const readCompletedResult = (
+export const readCompletedResult = (
   project: ProjectSnapshot,
   sectionId: string,
   projectRevision: number
-): LessonGenerationPreparationOutcome | null => {
+): Extract<LessonGenerationPreparationOutcome, { kind: 'already-completed' }> | null => {
   const section = findProjectLessonSection(project, sectionId);
   if (!section || typeof section.content !== 'string' || !section.content.trim()) return null;
   const contentBlocks = Array.isArray(section.contentBlocks)

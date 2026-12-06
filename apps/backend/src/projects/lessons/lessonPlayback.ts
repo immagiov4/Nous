@@ -6,12 +6,21 @@ import {
   type LessonPlayback,
   type LessonPlaybackBlock,
   type PlaybackContentBlock,
+  type PlaybackRange,
+  type PlaybackTextSpan,
   playbackSpeechKey,
   projectLessonPlayback,
   resolvePlaybackNarration,
 } from '@shared/playback/lessonPlayback';
 import {
+  hasPreparedVisualSections,
+  playbackVisualSections,
+} from '@shared/playback/playbackVisualSections';
+import {
   buildProjectAssetPlaceholder,
+  isValidProjectLessonVisual,
+  lessonSceneImageAsset,
+  type PlaybackPanelSourceRange,
   type ProjectLessonVisual,
 } from '@shared/project/projectAsset';
 
@@ -92,6 +101,103 @@ const lessonPlaybackKey = (
 
 export const buildLessonPlaybackKey = (section: LearningPlanNodeSnapshot): string =>
   lessonPlaybackKey(section, projectLessonPlayback(lessonPlaybackContent(section)));
+
+// A portable panel belongs to this occurrence of the passage and its source narration.
+export const playbackPassageKey = ({ id, speech }: LessonPlaybackBlock): string =>
+  createHash('sha256')
+    .update(canonicalJson([id, speech]))
+    .digest('hex');
+
+type RangeEdge = keyof PlaybackRange;
+
+const isAtomicPlaybackSpan = (span: PlaybackTextSpan): boolean =>
+  Boolean(span.math || span.fencedCode || span.source.start === span.source.end);
+
+/** Keep portable section edges on authored text, including whole formulas and fenced spans. */
+export function anchorPlaybackPanelRange(
+  narration: LessonPlaybackBlock,
+  range: PlaybackRange
+): PlaybackPanelSourceRange | undefined {
+  const { spans } = narration;
+  const first = spans.find(
+    span => span.speech.start <= range.start && range.start < span.speech.end
+  );
+  const last = spans.find(span => span.speech.start < range.end && range.end <= span.speech.end);
+  if (!first || !last) return undefined;
+  const anchor = (span: PlaybackTextSpan, edge: RangeEdge) => ({
+    sourceBlockIndex: span.sourceBlockIndex,
+    offset: span.source[edge] + (isAtomicPlaybackSpan(span) ? 0 : range[edge] - span.speech[edge]),
+  });
+  return { start: anchor(first, 'start'), end: anchor(last, 'end') };
+}
+
+function projectPlaybackPanelRange(
+  narration: LessonPlaybackBlock,
+  sourceRange: PlaybackPanelSourceRange
+): PlaybackRange | undefined {
+  const { spans } = narration;
+  const project = (edge: RangeEdge) => {
+    const { sourceBlockIndex, offset } = sourceRange[edge];
+    const matches = ({ sourceBlockIndex: index, source }: PlaybackTextSpan) => {
+      if (index !== sourceBlockIndex) return false;
+      if (source.start === source.end) return offset === source.start;
+      return edge === 'start'
+        ? source.start <= offset && offset < source.end
+        : source.start < offset && offset <= source.end;
+    };
+    const span = spans.filter(matches).at(edge === 'start' ? 0 : -1);
+    if (span)
+      return span.speech[edge] + (isAtomicPlaybackSpan(span) ? 0 : offset - span.source[edge]);
+  };
+  const start = project('start');
+  const end = project('end');
+  if (start !== undefined && end !== undefined && start < end) return { start, end };
+}
+
+function savedBankPanelRange(
+  { range, sourceRange }: NonNullable<ProjectLessonVisual['playbackPassage']>,
+  narration: LessonPlaybackBlock,
+  sources: readonly PlaybackContentBlock[]
+): PlaybackRange | undefined {
+  if (sourceRange) return projectPlaybackPanelRange(narration, sourceRange);
+  if (!range || range.end > narration.speech.length) return undefined;
+  // Legacy offsets are reusable when they still agree with the current section boundaries.
+  const expected = playbackVisualSections(narration, sources);
+  if (
+    !expected.length ||
+    expected.some(section => section.range.start === range.start && section.range.end === range.end)
+  )
+    return range;
+}
+
+function restoreBankPanelPreparation(
+  block: LessonPlaybackBlock,
+  panels: readonly ProjectLessonVisual[],
+  sources: readonly PlaybackContentBlock[]
+): LessonPlaybackBlock {
+  if (!panels.length || block.prepared?.scene || block.prepared?.textOnlyRanges?.length)
+    return block;
+  const key = playbackPassageKey(block);
+  const passagePanels = panels.filter(panel => panel.playbackPassage?.key === key);
+  if (!passagePanels.length) return block;
+  const narration = resolvePlaybackNarration(block);
+  const sections = [];
+  for (const { playbackPassage, render } of passagePanels) {
+    if (!playbackPassage || render.kind !== 'scene') continue;
+    if (!playbackPassage.range && !playbackPassage.sourceRange)
+      return { ...block, prepared: { ...block.prepared, motion: [], scene: render.scene } };
+    const range = savedBankPanelRange(playbackPassage, narration, sources);
+    if (range) sections.push({ range, scene: render.scene });
+  }
+  if (!sections.length) return block;
+  sections.sort((a, b) => a.range.start - b.range.start);
+  const restored = {
+    ...block,
+    prepared: { ...block.prepared, motion: [], sections },
+  };
+  if (hasPreparedVisualSections(restored, sources)) restored.prepared.scene = sections[0].scene;
+  return restored;
+}
 
 /** Index passages before applying the recorded pronunciations and fence decisions. */
 function passageSourceKey(block: LessonPlaybackBlock) {
@@ -174,7 +280,8 @@ function reusePassageRecordings(
 }
 
 export const readLessonPlayback = (section: LearningPlanNodeSnapshot): LessonPlayback => {
-  const projection = projectLessonPlayback(lessonPlaybackContent(section));
+  const sources = lessonPlaybackContent(section);
+  const projection = projectLessonPlayback(sources);
   const visuals = lessonPlaybackVisuals(section, projection.referencedVisualIds);
   const byId = new Map(visuals.map(visual => [visual.id, visual]));
   const lessonKey = lessonPlaybackKey(section, projection, visuals);
@@ -184,15 +291,22 @@ export const readLessonPlayback = (section: LearningPlanNodeSnapshot): LessonPla
       return render?.kind === 'scene' ? render.scene : undefined;
     })
   );
+  const panels = (Array.isArray(section.generatedVisuals) ? section.generatedVisuals : []).filter(
+    (visual): visual is ProjectLessonVisual =>
+      Boolean(
+        visual?.playbackPassage &&
+          isValidProjectLessonVisual(visual) &&
+          visual.render.kind === 'scene' &&
+          lessonSceneImageAsset(visual.render.scene)
+      )
+  );
   const playback = section.playback;
-  if (!playback) return { version: 1, lessonKey, blocks };
-  if (playback.lessonKey !== lessonKey)
-    return { version: 1, lessonKey, blocks: reusePassageRecordings(blocks, playback, section.id) };
-  const saved = new Map(playback.blocks.map(block => [block.id, block]));
-  return {
-    version: 1,
-    lessonKey,
-    blocks: blocks.map(block => {
+  let restored = blocks;
+  if (playback && playback.lessonKey !== lessonKey) {
+    restored = reusePassageRecordings(blocks, playback, section.id);
+  } else if (playback) {
+    const saved = new Map(playback.blocks.map(block => [block.id, block]));
+    restored = blocks.map(block => {
       const prepared = saved.get(block.id);
       const needsFenceClassification =
         block.spans.some(span => span.fencedCode) && !prepared?.prepared?.fencedCode;
@@ -204,7 +318,12 @@ export const readLessonPlayback = (section: LearningPlanNodeSnapshot): LessonPla
             audio: prepared.audio,
           }
         : block;
-    }),
+    });
+  }
+  return {
+    version: 1,
+    lessonKey,
+    blocks: restored.map(block => restoreBankPanelPreparation(block, panels, sources)),
   };
 };
 

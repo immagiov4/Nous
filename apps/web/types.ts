@@ -3,6 +3,7 @@ import type { SourceOutlineNode } from '@shared/source/courseSourceText';
 export type { SourceOutlineNode } from '@shared/source/courseSourceText';
 
 import type { CoursePlanningPreferences } from '@shared/course/coursePlanningControls';
+import type { ImageProvenance } from '@shared/lesson/imageProvenance';
 import type { LearningArtifactKind } from '@shared/lesson/learningArtifact';
 import type { ActivePauseExerciseType } from '@shared/lesson/lessonGenerationPolicy';
 import type { LessonQuizState } from '@shared/lesson/lessonQuizState';
@@ -375,6 +376,7 @@ export interface LessonGeneratedVisual {
   diagramType?: 'erDiagram' | 'classDiagram';
   altText?: string;
   mediaType?: GeneratedRasterMediaType;
+  provenance?: ImageProvenance;
   loadingMessages?: string[];
   anchorHeading?: string;
   createdAt: string;

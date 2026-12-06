@@ -1,33 +1,45 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { playbackVisualSections } from '@shared/playback/playbackVisualSections';
 import {
   LIBRARY_ARCHIVE_FORMAT,
   LIBRARY_ARCHIVE_MANIFEST_PATH,
   LIBRARY_ARCHIVE_VERSION,
 } from '@shared/project/libraryExportContract';
 import {
+  createProjectBackupArchive,
   decodeProjectBackupArchive,
   PROJECT_BACKUP_MAX_ENTRIES,
   PROJECT_BACKUP_MAX_MANIFEST_BYTES,
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
 } from '@shared/project/projectBackupArchive';
+import { collectProjectAssetReferences } from '@shared/project/projectBackupAssets';
 import JSZip from 'jszip';
 import request from 'supertest';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createApp } from '../../../src/index.js';
+import {
+  lessonPlaybackContent,
+  readLessonPlayback,
+} from '../../../src/projects/lessons/lessonPlayback.js';
 import {
   createLibraryExportApi as createExportApi,
   type LibraryExportApi,
 } from '../../../src/projects/library/libraryExport.js';
 import { readLibraryExportConfig } from '../../../src/projects/library/libraryExportConfig.js';
 import { LibraryExportWorkspace } from '../../../src/projects/library/libraryExportWorkspace.js';
+import { applyProjectPatch } from '../../../src/projects/persistence/projectPatch.js';
 import type { ProjectSnapshot } from '../../../src/projects/persistence/types.js';
+import { isPlaybackVisualReady } from '../../../src/workflows/playback/lessonPlaybackApi.js';
+import { buildLessonPlaybackCommitPatch } from '../../../src/workflows/playback/lessonPlaybackPersistence.js';
 import { signSupabaseJwt } from '../../helpers/auth.js';
 import { InMemoryProjectStore } from '../../helpers/inMemoryProjectStore.js';
-import { playbackSection, preparedPlayback } from '../../helpers/lessonPlayback.js';
+import { playbackResult, playbackSection, preparedPlayback } from '../../helpers/lessonPlayback.js';
 
 import { MemoryLibraryExportRunStore } from '../../helpers/memoryLibraryExportRunStore.js';
+import { imageAnnotateGold } from '../../services/lessonScenes/imageAnnotateGold';
 
 const userId = 'local-user';
 const exportApis = new Set<LibraryExportApi>();
@@ -239,13 +251,175 @@ afterEach(async () => {
   await rm(temporaryRoot, { force: true, recursive: true });
 });
 
-test('creates an import-compatible library archive while only one project export is active', async () => {
+test.each([
+  'authored',
+  'bank-passage',
+  'bank-section',
+] as const)('round-trips an import-compatible library archive (%s)', async visualSource => {
+  const bankOnly = visualSource !== 'authored';
   const projectStore = new InMemoryProjectStore();
   const section = playbackSection();
+  if (visualSource === 'bank-section') {
+    section.content = '> Prima frase.\n>\n> - Primo punto.\n> - Secondo punto.\n>\n> Ultima frase.';
+    section.contentBlocks = [{ type: 'markdown', markdown: section.content }];
+  }
   section.playback = preparedPlayback(section);
+  const bytes = new Uint8Array([1, 2, 3]);
+  const imageAsset = {
+    byteSize: bytes.byteLength,
+    hash: createHash('sha256').update(bytes).digest('hex'),
+    id: 'c'.repeat(64),
+    mediaType: 'image/png',
+  };
+  const gold = imageAnnotateGold[0];
+  const provenances = [
+    { ...gold.image, kind: 'commons' },
+    { kind: 'generated', model: 'example/image-model', provider: 'openrouter' },
+  ];
+  section.generatedVisuals = provenances.flatMap(provenance => [
+    {
+      createdAt: '2026-09-04T00:00:00.000Z',
+      id: provenance.kind,
+      slotId: provenance.kind,
+      render: { kind: 'image', asset: imageAsset, provenance },
+    },
+    {
+      createdAt: '2026-09-04T00:00:00.000Z',
+      id: `annotation-${provenance.kind}`,
+      slotId: `annotation-${provenance.kind}`,
+      render: {
+        kind: 'scene',
+        scene: {
+          type: 'geometry',
+          title: gold.title,
+          body: '',
+          quote: '',
+          note: '',
+          items: [],
+          groups: [],
+          narration: 'Il viale prosegue. Le rette convergono. Le file si stringono.',
+          autoplay: true,
+          studioCues: [{ anchor: 'Il viale' }, { anchor: 'Le rette' }, { anchor: 'Le file' }],
+          geometryStudio: {
+            id: 'image-annotate',
+            asset: imageAsset,
+            spec: {
+              ...gold,
+              image: { ...provenance, width: gold.image.width, height: gold.image.height },
+            },
+          },
+        },
+      },
+    },
+  ]);
   const snapshot = createSnapshot('project-1');
   snapshot.learningPlan = { sections: [section] };
-  await projectStore.saveProject(userId, snapshot);
+  const bankProvenance = {
+    kind: 'generated' as const,
+    model: 'gpt-image-2.6-sunburst',
+    provider: 'openai',
+    atlasId: 'atlas-1',
+    panelIndex: 0,
+  };
+  let savedSnapshot = snapshot;
+  const bankOnlyExpectation = [
+    {
+      render: { kind: 'scene', scene: { geometryStudio: { spec: { image: bankProvenance } } } },
+    },
+  ];
+  if (bankOnly) {
+    const candidate = section.generatedVisuals?.[1];
+    if (
+      !candidate ||
+      candidate.render.kind !== 'scene' ||
+      candidate.render.scene.geometryStudio?.id !== 'image-annotate'
+    ) {
+      throw new Error('Expected the image-annotation fixture.');
+    }
+    const scene = candidate.render.scene;
+    const bankScene = {
+      ...scene,
+      geometryStudio: {
+        ...scene.geometryStudio,
+        id: 'image-annotate' as const,
+        asset: imageAsset,
+        spec: {
+          ...candidate.render.scene.geometryStudio.spec,
+          image: {
+            ...bankProvenance,
+            width: gold.image.width,
+            height: gold.image.height,
+          },
+        },
+      },
+    };
+    section.generatedVisuals = [];
+    const result = playbackResult(section);
+    const [intro, list, closing] = playbackVisualSections(
+      result.block,
+      lessonPlaybackContent(section)
+    );
+    const prepared =
+      visualSource === 'bank-section'
+        ? {
+            motion: [],
+            scene: bankScene,
+            sections: [
+              { ...intro, scene: bankScene },
+              {
+                ...list,
+                scene: {
+                  type: 'parts' as const,
+                  title: 'Elenco',
+                  quote: '',
+                  body: '',
+                  note: '',
+                  items: ['Primo punto', 'Secondo punto'].map(label => ({
+                    label,
+                    detail: '',
+                    icon: '',
+                  })),
+                  groups: [],
+                },
+              },
+            ],
+            textOnlyRanges: [closing.range],
+          }
+        : { motion: [], scene: bankScene };
+    const patch = buildLessonPlaybackCommitPatch(
+      { snapshot, incarnationId: 'incarnation-1', revision: 1 },
+      {
+        ...result,
+        target: { ...result.target, visualOnly: true },
+        block: { ...result.block, prepared },
+        replaceBankVisual: true,
+        bankPanelAssetIds: [imageAsset.id],
+      }
+    );
+    savedSnapshot = applyProjectPatch(snapshot, patch ?? {}, snapshot.updatedAt);
+    const courseArchive = await createProjectBackupArchive(
+      {
+        project: savedSnapshot,
+        assets: [{ ref: imageAsset, bytes }],
+      },
+      {
+        maxEntries: PROJECT_BACKUP_MAX_ENTRIES,
+        maxManifestBytes: PROJECT_BACKUP_MAX_MANIFEST_BYTES,
+        maxTotalAttachmentBytes: PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
+      }
+    );
+    expect((await JSZip.loadAsync(courseArchive)).file(/^assets\//u)).toHaveLength(1);
+    const { snapshot: imported } = await projectStore.importProjectArchive(
+      userId,
+      courseArchive,
+      'course-copy'
+    );
+    expect(imported.learningPlan?.sections?.[0]?.generatedVisuals).toMatchObject(
+      bankOnlyExpectation
+    );
+    await projectStore.deleteProject(userId, 'course-copy');
+  }
+  await projectStore.saveProject(userId, savedSnapshot);
   await projectStore.saveProject(userId, createSnapshot('project-2'));
   const originalExportProject = projectStore.exportProject.bind(projectStore);
   let activeExports = 0;
@@ -263,7 +437,12 @@ test('creates an import-compatible library archive while only one project export
   const workspace = new LibraryExportWorkspace(temporaryRoot);
   const api = createLibraryExportApi({
     archiveWorkspace: workspace,
-    assetReader: { readActive: () => Promise.reject(new Error('Unexpected asset read.')) },
+    assetReader: {
+      readActive: async ({ assetId, projectId }) => {
+        expect([projectId, assetId]).toEqual(['project-1', imageAsset.id]);
+        return { bytes, mediaType: imageAsset.mediaType };
+      },
+    },
     projectStore,
     runStore,
   });
@@ -299,13 +478,60 @@ test('creates an import-compatible library archive while only one project export
     if (!entry) throw new Error(`Project archive ${project.path} is missing.`);
     const bytes = await entry.async('uint8array');
     const projectArchive = await JSZip.loadAsync(bytes);
-    expect(projectArchive.file(/^assets\//u)).toHaveLength(0);
+    expect(projectArchive.file(/^assets\//u)).toHaveLength(project.id === 'project-1' ? 1 : 0);
     const projectManifestEntry = projectArchive.file('project.json');
     if (!projectManifestEntry) throw new Error('Project archive manifest is missing.');
     const projectManifest = JSON.parse(await projectManifestEntry.async('string'));
-    expect(projectManifest.attachments.assets).toEqual([]);
     if (project.id === 'project-1') {
       expect(projectManifest.project.learningPlan.sections[0]).not.toHaveProperty('playback');
+      const { snapshot: imported } = await projectStore.importProjectArchive(
+        userId,
+        bytes,
+        'restored-project'
+      );
+      const restored = imported.learningPlan?.sections?.[0];
+      expect(restored?.playback).toBeUndefined();
+      expect(restored?.generatedVisuals).toMatchObject(
+        bankOnly
+          ? bankOnlyExpectation
+          : provenances.flatMap(provenance => [
+              { render: { kind: 'image', provenance } },
+              {
+                render: {
+                  kind: 'scene',
+                  scene: { geometryStudio: { spec: { image: provenance } } },
+                },
+              },
+            ])
+      );
+      expect(collectProjectAssetReferences(imported)).toEqual([
+        { ...imageAsset, id: expect.not.stringMatching(imageAsset.id) },
+      ]);
+      if (bankOnly && restored) {
+        const [passage, nextPassage] = readLessonPlayback(restored).blocks;
+        const [importedAsset] = collectProjectAssetReferences(imported);
+        if (visualSource === 'bank-section') {
+          const sources = lessonPlaybackContent(restored);
+          expect(isPlaybackVisualReady(passage, sources)).toBe(false);
+          expect(passage.prepared?.scene).toBeUndefined();
+          expect(passage.prepared?.sections).toMatchObject([
+            {
+              range: { start: 0, end: 14 },
+              scene: { geometryStudio: { asset: importedAsset, spec: { image: bankProvenance } } },
+            },
+          ]);
+        } else {
+          expect(isPlaybackVisualReady(passage, lessonPlaybackContent(restored))).toBe(true);
+          expect(passage.prepared?.scene?.geometryStudio).toMatchObject({
+            id: 'image-annotate',
+            asset: importedAsset,
+            spec: { image: bankProvenance },
+          });
+          expect(nextPassage.prepared).toBeUndefined();
+        }
+      }
+    } else {
+      expect(projectManifest.attachments.assets).toEqual([]);
     }
     const decoded = await decodeProjectBackupArchive(bytes, {
       invalidArchiveMessage: 'Invalid project archive.',
@@ -318,7 +544,7 @@ test('creates an import-compatible library archive while only one project export
   expect(projectStore.exportProject).toHaveBeenCalledTimes(2);
   expect(
     (await projectStore.loadProject(userId, 'project-1'))?.learningPlan?.sections?.[0]?.playback
-  ).toEqual(section.playback);
+  ).toEqual(savedSnapshot.learningPlan?.sections?.[0]?.playback);
 });
 
 test.each([

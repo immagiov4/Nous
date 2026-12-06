@@ -1,5 +1,6 @@
 import { findProjectLessonSection } from '../../projects/lessons/projectLesson.js';
 import type { ProjectSnapshot } from '../../projects/persistence/types.js';
+import { readProjectLanguage } from '../../services/lesson-generation/lessonGenerationSources.js';
 import type { LessonVisualModelConfig } from '../../services/visuals/lessonVisualModelConfig.js';
 import { isRecord } from '../../utils/validation.js';
 import type { WorkflowTransientEventPublisher } from '../diagnostics/workflowObservability.js';
@@ -9,7 +10,10 @@ import { startWorkflowRun } from '../runtime/workflowStart.js';
 import type { WorkflowRegistry } from '../shared/definition.js';
 import type { ProfiledLiveModels } from '../shared/profiledWorkflowModels.js';
 import type { WorkflowRun } from '../shared/types.js';
-import { buildLessonVisualContextFingerprint } from './lessonVisualContext.js';
+import {
+  buildLessonVisualContextFingerprint,
+  buildLessonVisualLayoutFingerprint,
+} from './lessonVisualContext.js';
 import {
   LESSON_VISUAL_RETRY_WORKFLOW_ID,
   type LessonVisualWorkflowInput,
@@ -100,6 +104,12 @@ const buildWorkflowInput = (snapshot: ProjectSnapshot, input: LessonVisualRetryS
       sectionTitle: section.title,
     }),
     lessonMarkdown: section.content,
+    retryLayoutFingerprint: buildLessonVisualLayoutFingerprint(
+      section.contentBlocks.filter(block => block !== retryBlocks[0])
+    ),
+    retrySlotIndex: section.contentBlocks.indexOf(retryBlocks[0]),
+    hasSourceImage: Array.isArray(section.imageRefs) && section.imageRefs.length > 0,
+    studioLanguage: readProjectLanguage(snapshot),
     plan: retryBlocks[0]?.retryPlan,
     projectId: input.projectId,
     sectionDescription: section.description,
@@ -163,9 +173,17 @@ export const createLessonVisualRetryStarter = (
       aiProviderOverrides: input.aiProviderOverrides,
       ...(input.modelProfileId === undefined ? {} : { modelProfileId: input.modelProfileId }),
     });
+    const {
+      retryLayoutFingerprint: _layout,
+      retrySlotIndex: _index,
+      hasSourceImage: _source,
+      studioLanguage: _language,
+      ...identity
+    } = workflowInput;
     return startWorkflowRun({
       configOverride: { visual, ...(visual.liveModels ? { liveModels: visual.liveModels } : {}) },
       dedupeKey: retryDedupeKey(input),
+      idempotencyInput: identity,
       input: workflowInput,
       projectId: input.projectId,
       publishTransientEvent: dependencies.publishTransientEvent,

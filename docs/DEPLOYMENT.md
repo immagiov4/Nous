@@ -308,6 +308,10 @@ sh deploy/nous.sh codex-login
 
 Complete the displayed verification flow, then use the authenticated admin provider panel to verify account and model status. Recreating or redeploying the backend preserves the Codex-owned credentials in the named volume. Nous never reads or returns `auth.json`; disabling `CODEX_APP_SERVER_ENABLED` removes the volume mount and prevents the app-server process from starting.
 
+### Direct OpenAI image generation
+
+Set `OPENAI_IMAGE_ENABLED=true` and supply `OPENAI_API_KEY` in the backend deployment environment. Select OpenAI and its model in the image node of an admin model profile. Direct requests use the server key and require a metered workflow attempt. The standalone `/api/images/generate` endpoint returns HTTP 422 with `OPENAI_IMAGE_REQUIRES_WORKFLOW` for direct OpenAI. With the switch off or the key missing, the backend rejects the request before contacting OpenAI. Inspect the workflow failure diagnostics for `OPENAI_IMAGE_DISABLED` or `OPENAI_IMAGE_MISSING_KEY`.
+
 ## Canonical Auth/RLS contract
 
 Migrations in `supabase/migrations/` are the single schema path for both profiles. On a disposable self-hosted or staging environment with `SUPABASE_JWT_SECRET`, run:
@@ -517,7 +521,7 @@ The v18 workflow set ships array, heap, and geometry studios together and can re
 
 ### Lesson scene studios
 
-`LESSON_STUDIOS_ENABLED` is a comma-separated list of server-side studio names. It defaults to `images,graph,diagram`. Numbered studio selection requires Italian narration and a workflow catalog that supports the studio. The name `image-annotate` is also accepted. Other choices are `array-algorithm`, `heap`, `function-plot`, `plane`, `trajectories`, `space-3d`, `music`, and `graph-bank`. To enable music and image annotation, set `LESSON_STUDIOS_ENABLED=images,music`. An empty value selects the ordinary scene catalog for every lesson. Whitespace around entries is ignored. Names outside this list are ignored.
+`LESSON_STUDIOS_ENABLED` is a comma-separated list of server-side studio names. It defaults to `images,graph,diagram`. Numbered studio selection requires narration, a declared lesson language, and a workflow catalog that supports the studio. The name `image-annotate` is also accepted. Other choices are `array-algorithm`, `heap`, `function-plot`, `plane`, `trajectories`, `space-3d`, `music`, and `graph-bank`. To enable music and image annotation, set `LESSON_STUDIOS_ENABLED=images,music`. An empty value selects the ordinary scene catalog for every lesson. Whitespace around entries is ignored. Names outside this list are ignored.
 
 Workflow set v25 supports experimental Kruskal and topological sort traces. Add `graph-bank` alongside `graph` to try a trace before image annotation. The bank selects a trace only when it can validate the complete graph stated in the lesson. Otherwise the configured scene selection runs with its usual inputs.
 

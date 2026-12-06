@@ -71,6 +71,12 @@ export const reconcileProjectAssets = async (
       and project_id = ${input.projectId}
       and state = 'active'
       and id in ${transaction(removedAssetIds)}
+      and not exists (
+        select 1 from public.workflow_runs bank
+        where bank.id = project_assets.workflow_run_id
+          and bank.workflow_id = 'course-visual-bank'
+          and bank.status in ('running', 'completed')
+      )
     returning id
   `
   );

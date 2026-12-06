@@ -1,3 +1,4 @@
+import type { ImageProvenance } from '@shared/lesson/imageProvenance';
 import type {
   LessonPlaybackBlock,
   PlaybackMotionEvent,
@@ -9,9 +10,11 @@ import {
   type LessonScene,
   STATIC_LESSON_SCENE_TYPES,
 } from '@shared/playback/lessonScene';
-import { playbackMode } from '@shared/playback/lessonSceneAnimation';
+import { playbackMode, studioCueOffset } from '@shared/playback/lessonSceneAnimation';
 import type { ProjectLessonVisual } from '@shared/project/projectAsset';
+import { collectProjectAssetReferences } from '@shared/project/projectBackupAssets';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { fromJSONSchema } from 'zod';
 import { discreteMathCases } from '../../helpers/discreteMath';
 
 vi.mock('../../../src/services/speech/speechPreparationCache.js', () => ({
@@ -52,7 +55,9 @@ import { getGlobalModelConfig } from '../../../src/config/modelConfig.js';
 import {
   prepareLessonPlaybackBlock,
   prepareLessonPlaybackVisuals,
+  usesAttachedPlaybackVisual,
 } from '../../../src/services/lessonPlayback/prepareLessonPlaybackBlock.js';
+import { annotateCourseBankPanel } from '../../../src/services/lessonScenes/lessonImageAnnotation.js';
 import { MAX_TTS_TEXT_CHARS } from '../../../src/services/speech/ttsClient.js';
 import { createWorkflowSubstageDiagnostics } from '../../../src/workflows/diagnostics/workflowSubstageDiagnostics.js';
 import { toStepFailure } from '../../../src/workflows/runtime/retryPolicy.js';
@@ -112,6 +117,275 @@ beforeEach(() => {
   audio.mockResolvedValue(preparedAudio);
   sceneGeneration.mockResolvedValue({ kind: 'scene', scene });
   motion.mockResolvedValue(events);
+});
+
+test('omits a voluntary-grasp beat assigned to the reflex phrase', async () => {
+  const request = input();
+  const narration =
+    'Il riflesso palmare risponde al contatto con la mano. Le dita possono chiudersi quando qualcosa tocca il palmo.';
+  const region = { x: 0.1, y: 0.2, w: 0.35, h: 0.4 };
+  structured.mockResolvedValueOnce({
+    chosen: 1,
+    annotation: {
+      subjectFit: 'main-subject',
+      title: 'Riflesso palmare',
+      alt: 'Due esempi di prensione',
+      beats: [
+        {
+          at: 'b1',
+          anchorQuote: 'chiudersi',
+          label: 'Chiudersi',
+          region: { ...region, x: 0.55 },
+        },
+        { at: 'b1', anchorQuote: 'riflesso palmare', label: 'Riflesso palmare', region },
+      ],
+    },
+  });
+  const result = await annotateCourseBankPanel({
+    approved: {
+      asset: { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 12, mediaType: 'image/png' },
+      width: 640,
+      height: 480,
+      provenance: { kind: 'generated', provider: 'openai', model: 'sunburst' },
+    },
+    raster: { bytes: new Uint8Array([0]), mediaType: 'image/png' },
+    narration,
+    language: 'it',
+    target: 'Prensione',
+    decisionId: 'reflex-beat',
+    model: { model: 'luna', provider: 'openrouter', reasoningEffort: 'low' },
+    signal: request.signal,
+  });
+
+  expect(result.scene).toMatchObject({
+    studioCues: [{ anchor: 'riflesso palmare' }],
+    geometryStudio: { spec: { beats: [{ label: 'Riflesso palmare' }] } },
+  });
+});
+
+test.each([
+  {
+    narration: 'This valve controls the pressure. The valve now opens for the flow.',
+    at: 'b2',
+    anchor: 'valve',
+  },
+  {
+    narration:
+      'Count aloud one and two and three and four and five and six and seven. Now pick the highest number.',
+    at: 'b1',
+    anchor: 'seven',
+  },
+])('anchors the highlight in the numbered English phrase ($anchor)', async ({
+  narration,
+  at,
+  anchor,
+}) => {
+  structured.mockResolvedValueOnce({
+    chosen: 1,
+    annotation: {
+      subjectFit: 'main-subject',
+      title: 'The valve',
+      alt: 'A valve opens',
+      beats: [
+        {
+          at,
+          anchorQuote: anchor,
+          label: anchor,
+          region: { x: 0.1, y: 0.2, w: 0.35, h: 0.4 },
+        },
+      ],
+    },
+  });
+  const result = await annotateCourseBankPanel({
+    approved: {
+      asset: { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 12, mediaType: 'image/png' },
+      width: 640,
+      height: 480,
+      provenance: { kind: 'generated', provider: 'openai', model: 'sunburst' },
+    },
+    raster: { bytes: new Uint8Array([0]), mediaType: 'image/png' },
+    narration,
+    language: 'en',
+    target: 'Valve',
+    decisionId: 'repeated-valve',
+    model: { model: 'luna', provider: 'openrouter', reasoningEffort: 'low' },
+    signal: input().signal,
+    supportsStaticImageAnnotations: false,
+  });
+  const cue = result.scene?.studioCues[0];
+  expect(cue).toBeDefined();
+  if (!cue) throw new Error('Expected the valve highlight');
+  expect(studioCueOffset(narration, cue)).toBe(narration.lastIndexOf(anchor));
+  expect(result.scene?.geometryStudio.spec.beats).toEqual([
+    expect.objectContaining({ at, label: anchor }),
+  ]);
+});
+
+test.each([
+  'none',
+  'simple_diagram',
+] as const)('honors a passage fallback to %s before asking the bank for a panel', async medium => {
+  const request = input();
+  const resolveBankScene = vi.fn(async () => scene);
+  const result = await prepareLessonPlaybackVisuals(
+    { ...request, bankFallbackForPassage: () => medium, resolveBankScene },
+    true
+  );
+  expect(resolveBankScene).not.toHaveBeenCalled();
+  if (medium === 'none') {
+    expect(result?.scene).toBeUndefined();
+    expect(result?.textOnlyRanges).toEqual([{ start: 0, end: request.block.speech.length }]);
+    expect(sceneGeneration).not.toHaveBeenCalled();
+  } else {
+    expect(result?.scene).toEqual(scene);
+    expect(sceneGeneration).toHaveBeenCalled();
+  }
+});
+
+test('prepares an approved self-evident panel as a static playback scene', async () => {
+  const request = input();
+  const asset = { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 12, mediaType: 'image/png' };
+  structured.mockImplementationOnce(async ({ output }) =>
+    fromJSONSchema(output.schema).parse({
+      chosen: 1,
+      annotation: {
+        subjectFit: 'main-subject',
+        title: 'Sfera e ombra',
+        alt: 'Una sfera proietta un’ombra',
+        beats: [],
+      },
+    })
+  );
+  const prepared = await prepareLessonPlaybackVisuals(
+    {
+      ...request,
+      resolveBankScene: async narration =>
+        (
+          await annotateCourseBankPanel({
+            approved: {
+              asset,
+              width: 640,
+              height: 480,
+              provenance: { kind: 'generated', provider: 'openai', model: 'sunburst' },
+            },
+            raster: { bytes: new Uint8Array([0]), mediaType: 'image/png' },
+            narration,
+            language: 'it',
+            target: 'Sfera e ombra',
+            decisionId: 'approved-static',
+            model: { model: 'luna', provider: 'openrouter', reasoningEffort: 'low' },
+            signal: request.signal,
+          })
+        ).scene,
+    },
+    true
+  );
+  expect(prepared?.scene).toMatchObject({
+    type: 'geometry',
+    studioCues: [],
+    geometryStudio: { id: 'image-annotate', asset, spec: { beats: [] } },
+  });
+  expect(sceneGeneration).not.toHaveBeenCalled();
+});
+
+test.each([
+  { kind: 'generated', provider: 'openai', model: 'sunburst', credit: 'AI illustration' },
+  {
+    kind: 'commons',
+    title: 'Threads',
+    author: 'A. Artist',
+    license: 'CC BY 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+    source: 'https://commons.wikimedia.org/wiki/File:Threads.png',
+  },
+] satisfies ImageProvenance[])('highlights a ready $kind bank panel and exports the reader and Studio asset once', async provenance => {
+  const request = input();
+  const asset = { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 12, mediaType: 'image/png' };
+  const raster: ProjectLessonVisual = {
+    ...storedScene,
+    render: { kind: 'image', asset, provenance },
+  };
+  structured.mockResolvedValueOnce({
+    chosen: 1,
+    annotation: {
+      subjectFit: 'main-subject',
+      title: 'Confini',
+      alt: 'Confini e interazioni',
+      beats: [
+        {
+          at: 'b1',
+          anchorQuote: 'Confini e interazioni.',
+          region: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 },
+        },
+      ],
+    },
+  });
+  const result = await prepareLessonPlaybackVisuals(
+    {
+      ...request,
+      resolveBankScene: async narration =>
+        (
+          await annotateCourseBankPanel({
+            approved: { asset, width: 640, height: 480, provenance },
+            raster: { bytes: new Uint8Array([0]), mediaType: 'image/png' },
+            narration,
+            language: 'it',
+            target: 'Confini e interazioni',
+            decisionId: 'approved-1',
+            model: { model: 'luna', provider: 'openrouter', reasoningEffort: 'low' },
+            signal: request.signal,
+          })
+        ).scene,
+    },
+    true
+  );
+  expect(result?.scene).toMatchObject({
+    type: 'geometry',
+    studioCues: [{ anchor: 'Confini e interazioni.' }],
+    geometryStudio: {
+      id: 'image-annotate',
+      asset,
+      spec: {
+        image: provenance,
+        beats: [{ at: 'b1', region: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 } }],
+      },
+    },
+  });
+  expect(sceneGeneration).not.toHaveBeenCalled();
+  const exportedAssets = (generatedVisuals: ProjectLessonVisual[]) =>
+    collectProjectAssetReferences({
+      learningPlan: {
+        sections: [
+          {
+            kind: 'lesson',
+            id: 'lesson',
+            generatedVisuals,
+            playback: {
+              version: 1,
+              lessonKey: 'a'.repeat(64),
+              blocks: [{ ...request.block, prepared: result }],
+            },
+          },
+        ],
+      },
+    });
+  expect(exportedAssets([])).toEqual([asset]);
+  expect(exportedAssets([raster])).toEqual([asset]);
+});
+
+test('rebuilding playback retains text after a Luna rejection', async () => {
+  const request = input([{ kind: 'scene', scene }]);
+  const result = await prepareLessonPlaybackVisuals(
+    {
+      ...request,
+      block: { ...request.block, prepared: { scene, motion: events } },
+      bankFallbackForPassage: () => 'none',
+    },
+    true
+  );
+  expect(result?.scene).toBeUndefined();
+  expect(result?.textOnlyRanges).toEqual([{ start: 0, end: request.block.speech.length }]);
+  expect(sceneGeneration).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -695,6 +969,56 @@ test.each([
   expect(sceneGeneration).not.toHaveBeenCalled();
   expect(motion).toHaveBeenCalledTimes(1);
   expect(audio).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  { adjacent: [], name: 'on its own' },
+  { adjacent: [{ kind: 'scene', scene }], name: 'beside a second scene' },
+] satisfies {
+  adjacent: PlaybackVisual[];
+  name: string;
+}[])('plays a saved generated annotation $name', async ({ adjacent }) => {
+  const illustration: ProjectLessonVisual = {
+    ...storedScene,
+    render: {
+      kind: 'scene',
+      scene: {
+        ...scene,
+        type: 'geometry',
+        items: [],
+        autoplay: true,
+        narration: 'Confini e interazioni.',
+        studioCues: [{ anchor: 'Confini' }],
+        geometryStudio: {
+          id: 'image-annotate',
+          asset: { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 12, mediaType: 'image/png' },
+          spec: {
+            title: 'Confini',
+            alt: 'Illustrazione dei confini',
+            beats: [{ at: 'b1' }],
+            image: {
+              kind: 'generated',
+              provider: 'openrouter',
+              model: 'example/image-model',
+              width: 640,
+              height: 480,
+            },
+          },
+        },
+      },
+    },
+  };
+  const reference = { kind: 'generated-visual' as const, visualId: illustration.id };
+  const request = input([reference, ...adjacent], [illustration]);
+
+  expect(usesAttachedPlaybackVisual(request)).toBe(true);
+  expect(await prepareLessonPlaybackBlock(request)).toEqual({
+    prepared: { motion: [] },
+    audio: preparedAudio,
+  });
+  expect(request.block.visuals).toEqual([reference, ...adjacent]);
+  expect(sceneGeneration).not.toHaveBeenCalled();
+  expect(motion).not.toHaveBeenCalled();
 });
 
 test.each([
@@ -1412,4 +1736,53 @@ test.each([
   expect(playbackMode(prepared)).toBe('automatic');
   expect(structured).toHaveBeenCalledOnce();
   expect(audio).toHaveBeenCalledOnce();
+});
+
+test('replaying a checkpointed text-only scene preserves transient bank unavailability', async () => {
+  const recorded = new Map<string, string>();
+  const providerEffect: WorkflowProviderEffectExecutor = {
+    run: async ({ key, outputSchema, operation }) => {
+      const existing = recorded.get(key);
+      if (existing) return outputSchema.parse(JSON.parse(existing));
+      const result = outputSchema.parse(JSON.parse(JSON.stringify(await operation())));
+      recorded.set(key, JSON.stringify(result));
+      return result;
+    },
+  };
+  let bankUnavailable = false;
+  const resolveBankScene = vi.fn(async () => {
+    bankUnavailable = true;
+    return undefined;
+  });
+  sceneGeneration.mockResolvedValueOnce({ kind: 'text' });
+
+  const firstUnavailable = vi.fn();
+  await prepareLessonPlaybackVisuals(
+    {
+      ...input(),
+      providerEffect,
+      resolveBankScene,
+      isBankUnavailable: () => bankUnavailable,
+      onBankUnavailable: firstUnavailable,
+    },
+    true
+  );
+  expect(resolveBankScene).toHaveBeenCalledOnce();
+  expect(firstUnavailable).toHaveBeenCalledOnce();
+
+  // Simulate crash-resume: fresh attempt replays the checkpointed scene without re-calling resolveBankScene.
+  bankUnavailable = false;
+  const resumedUnavailable = vi.fn();
+  await prepareLessonPlaybackVisuals(
+    {
+      ...input(),
+      providerEffect,
+      resolveBankScene,
+      isBankUnavailable: () => bankUnavailable,
+      onBankUnavailable: resumedUnavailable,
+    },
+    true
+  );
+  expect(resolveBankScene).toHaveBeenCalledOnce();
+  expect(resumedUnavailable).toHaveBeenCalledOnce();
 });

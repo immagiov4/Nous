@@ -77,6 +77,77 @@ const lesson = LessonAidsStateSchema.parse({
 });
 
 describe('durable lesson normalization', () => {
+  test.each([
+    { code: 'lesson_visual_bank_pending', kind: 'permanent' },
+    { code: 'lesson_visual_bank_unavailable', kind: 'operational' },
+  ] as const)('keeps the bank slot available on reopen after $code', async ({ code, kind }) => {
+    const output = await createLessonNormalizationStage({ now: () => '2026-07-29T22:00:00.000Z' })({
+      attemptNumber: 1,
+      config,
+      execution: { nodeInstanceId: 'normalize', runId: 'run-1' },
+      idempotencyKey: 'normalize-pending-bank',
+      retryFeedback: '',
+      signal: new AbortController().signal,
+      input: {
+        lesson,
+        stage: 'visual-results',
+        visualResults: [
+          {
+            slotId: 'failed',
+            status: 'failed',
+            failure: {
+              kind,
+              code,
+              message: 'Bank will be retried',
+            },
+          },
+        ],
+      },
+    });
+    expect(output.content).toContain('Altra spiegazione.');
+    expect(output.contentBlocks).toContainEqual(
+      expect.objectContaining({
+        slotId: 'failed',
+        retryPlan: expect.objectContaining({ slotId: 'failed' }),
+      })
+    );
+    expect(output.warnings).toContainEqual({
+      code: 'lesson_visual_generation_incomplete',
+      sourceId: 'course-visual-bank',
+      stage: 'visuals',
+      subjectId: 'failed',
+    });
+  });
+
+  test.each([
+    'lesson_visual_bank_dropped',
+    'lesson_visual_bank_text_fallback',
+  ])('delivers the reviewed passage without a retry slot after %s', async code => {
+    const normalize = createLessonNormalizationStage({ now: () => '2026-07-29T22:00:00.000Z' });
+    const output = await normalize({
+      attemptNumber: 1,
+      config,
+      execution: { nodeInstanceId: 'normalize', runId: 'run-1' },
+      idempotencyKey: 'normalize-luna-dropped',
+      retryFeedback: '',
+      signal: new AbortController().signal,
+      input: {
+        lesson,
+        stage: 'visual-results',
+        visualResults: [
+          {
+            slotId: 'failed',
+            status: 'failed',
+            failure: { kind: 'permanent', code, message: 'Editorial decision' },
+          },
+        ],
+      },
+    });
+    expect(output.content).toContain('Altra spiegazione.');
+    expect(output.contentBlocks).not.toContainEqual(expect.objectContaining({ slotId: 'failed' }));
+    expect(output.warnings).not.toContainEqual(expect.objectContaining({ subjectId: 'failed' }));
+  });
+
   test('preserves the model placement of a selected durable PDF image', async () => {
     const pdfImageLesson = LessonAidsStateSchema.parse({
       ...lesson,

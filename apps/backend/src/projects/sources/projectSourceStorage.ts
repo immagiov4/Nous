@@ -42,13 +42,14 @@ export class ProjectSourceStorageError extends Error {
   }
 }
 
-const readStorageConflictStatus = (message: string | undefined): number | undefined => {
+const readStorageObjectStatus = (message: string | undefined): number | undefined => {
   if (!message) return undefined;
   try {
     const payload: unknown = JSON.parse(message);
-    return isRecord(payload) && (payload.statusCode === '409' || payload.statusCode === 409)
-      ? 409
-      : undefined;
+    if (!isRecord(payload)) return undefined;
+    if (payload.statusCode === '409' || payload.statusCode === 409) return 409;
+    if (payload.statusCode === '404' || payload.statusCode === 404) return 404;
+    return undefined;
   } catch {
     return undefined;
   }
@@ -302,9 +303,7 @@ export class SupabaseProjectSourceStorage {
       const message = await readDiagnosticResponseText(response);
       throw new ProjectSourceStorageError(errorCode, response.status, {
         ...(message ? { cause: new Error(message) } : {}),
-        ...(errorCode === 'upload-failed' && response.status === 400
-          ? { storageStatus: readStorageConflictStatus(message) }
-          : {}),
+        ...(response.status === 400 ? { storageStatus: readStorageObjectStatus(message) } : {}),
       });
     }
     return response;

@@ -224,7 +224,7 @@ function AnimatedSceneContent({
   imageLayoutFallback,
   projectId,
   scene: sourceScene,
-  readFrame,
+  readFrame: sourceFrame,
   createStudio,
 }: AnimatedSceneProps & {
   readonly createStudio?: typeof algorithmRenderer;
@@ -244,6 +244,8 @@ function AnimatedSceneContent({
   const standalonePlayback = useRef({ scene, imageUrl, elapsedMs: 0 });
   const [catalogFallback, setCatalogFallback] = useState<AnimatedLessonScene | null>(null);
   const annotationPending = Boolean(annotation && !imageUrl);
+  const staticAnnotation = annotation?.spec.beats.length === 0;
+  const readFrame = staticAnnotation ? undefined : sourceFrame;
   const [completedPath, setCompletedPath] = useState<GuidedPathLessonScene | null>(null);
   const staticPath =
     scene.type === 'guided-path' &&
@@ -309,7 +311,13 @@ function AnimatedSceneContent({
     }
     const updatePlayback = () => {
       pause();
-      if (intersecting && scene.autoplay && !document.hidden && elapsedMs < durationMs) {
+      if (
+        !staticAnnotation &&
+        intersecting &&
+        scene.autoplay &&
+        !document.hidden &&
+        elapsedMs < durationMs
+      ) {
         if (!shouldAnimate) return;
         frameId = requestAnimationFrame(tick);
       }
@@ -337,6 +345,7 @@ function AnimatedSceneContent({
     imageUrl,
     annotationPending,
     annotationUnavailable,
+    staticAnnotation,
   ]);
 
   if (annotationUnavailable) return <UnavailableAnnotation />;

@@ -196,10 +196,14 @@ const stepClaimEligibility = (
   and run.status in ('queued', 'running')
   and not run.cancellation_requested
   and not (
-    ${skipVisuals} and run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID} and (
-      node.node_definition_id = 'prepare-visuals'
-      or (node.node_definition_id = 'prepare-synchronized-block'
-        and node.input->>'visualOnly' is not distinct from 'true')
+    ${skipVisuals} and (
+      (run.workflow_id = ${LESSON_PLAYBACK_WORKFLOW_ID} and (
+        node.node_definition_id = 'prepare-visuals'
+        or (node.node_definition_id = 'prepare-synchronized-block'
+          and node.input->>'visualOnly' is not distinct from 'true')
+      ))
+      or (run.workflow_id = 'course-visual-bank'
+        and node.node_definition_id = 'render-and-review-atlas')
     )
   )
   and ${matchesWorkflowDefinition(sql, definitions)}

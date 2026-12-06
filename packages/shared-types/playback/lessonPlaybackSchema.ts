@@ -19,7 +19,7 @@ export {
 
 export { ProjectAssetRefSchema };
 
-const PlaybackRangeSchema = z.object({
+export const PlaybackRangeSchema = z.object({
   start: z.number().int().nonnegative(),
   end: z.number().int().nonnegative(),
 });
@@ -123,6 +123,11 @@ const PlaybackAudioSchema = PlaybackAudioOnsetsSchema.extend({
   wordAlignment: PlaybackWordAlignmentSchema.optional(),
 });
 
+const evaluatedBankSignature = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/u)
+  .optional();
+
 export const createLessonPlaybackBlockSchema = (
   sceneSchema = LessonSceneSchema,
   spokenMath = false,
@@ -130,7 +135,8 @@ export const createLessonPlaybackBlockSchema = (
   legacyVisuals = false,
   wordAlignment: boolean | 'word-ends' = false,
   visualSections = false,
-  textOnlyVisuals = false
+  textOnlyVisuals = false,
+  bankSignature = false
 ) => {
   const spanSchema = z.object({
     fencedCode: z
@@ -151,6 +157,14 @@ export const createLessonPlaybackBlockSchema = (
       }) as typeof spanSchema);
   const legacyAudioSchema = wordAlignment ? PlaybackAudioOnsetsSchema : LegacyPlaybackAudioSchema;
   const audioSchema = wordAlignment === 'word-ends' ? PlaybackAudioSchema : legacyAudioSchema;
+  const prepared = createPlaybackPreparedSchema(
+    sceneSchema,
+    spokenMath,
+    fencedCode,
+    visualSections,
+    textOnlyVisuals
+  );
+  const bankPrepared = prepared.extend({ evaluatedBankSignature });
   return z.object({
     id: z.string().min(1),
     heading: z.string(),
@@ -172,13 +186,7 @@ export const createLessonPlaybackBlockSchema = (
         ...(legacyVisuals ? [z.object({ kind: z.literal('mermaid'), code: z.string() })] : []),
       ])
     ),
-    prepared: createPlaybackPreparedSchema(
-      sceneSchema,
-      spokenMath,
-      fencedCode,
-      visualSections,
-      textOnlyVisuals
-    ).optional(),
+    prepared: (bankSignature ? bankPrepared : (prepared as typeof bankPrepared)).optional(),
     audio: z.array(audioSchema),
   });
 };
@@ -189,6 +197,7 @@ export const LessonPlaybackBlockSchema = createLessonPlaybackBlockSchema(
   true,
   true,
   'word-ends',
+  true,
   true,
   true
 );

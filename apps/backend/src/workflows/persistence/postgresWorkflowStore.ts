@@ -3,6 +3,7 @@ import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { PostgresProjectAssetStore } from '../../projects/assets/postgresProjectAssetStore.js';
 import type { ProjectAssetObjectStorage } from '../../projects/assets/projectAsset.js';
 import { PostgresProjectAssetDeletionQueue } from '../../projects/assets/projectAssetDeletionQueue.js';
+import { ProjectNotFoundError } from '../../projects/persistence/projectRevision.js';
 import { PostgresProjectSourceDeletionQueue } from '../../projects/sources/projectSourceDeletionQueue.js';
 import { buildSha256HexDigest } from '../../utils/hash.js';
 import { createCorrelationId } from '../../utils/requestObservability.js';
@@ -24,6 +25,7 @@ import type { WorkflowRuntimeStore } from '../runtime/workflowRuntimeWorker.js';
 import { canonicalJson } from '../shared/schemaFingerprint.js';
 import type { JsonValue, WorkflowRun, WorkflowStepPolicies } from '../shared/types.js';
 import { PostgresWorkflowDefinitionReconciliationStore } from '../shared/workflowDefinitionReconciler.js';
+import { createCourseVisualBankPersistence } from '../visuals/courseVisualBank/persistence.js';
 import { PostgresLessonVisualPersistence } from '../visuals/lessonVisualPersistence.js';
 import type { WorkflowStartMaterialization } from './materialization.js';
 import { PostgresDiagnosticSnapshotStore } from './postgresDiagnosticSnapshotStore.js';
@@ -390,6 +392,7 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
   private workerQueryCount = 0;
   readonly cancellation: PostgresWorkflowCancellationStore;
   readonly courseGenerationPersistence: PostgresCourseGenerationPersistence;
+  readonly courseVisualBankPersistence: ReturnType<typeof createCourseVisualBankPersistence>;
   readonly definitionReconciliation: PostgresWorkflowDefinitionReconciliationStore;
   readonly lessonGenerationPersistence: PostgresLessonGenerationPersistence;
   readonly lessonVisualPersistence: PostgresLessonVisualPersistence;
@@ -446,6 +449,10 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
     this.projectAssetDeletions = new PostgresProjectAssetDeletionQueue(this.sql);
     this.projectSourceDeletions = new PostgresProjectSourceDeletionQueue(this.sql);
     this.projectAssets = new PostgresProjectAssetStore(this.sql, projectAssetStorage);
+    this.courseVisualBankPersistence = createCourseVisualBankPersistence(
+      this.sql,
+      this.projectAssets
+    );
     this.providerEffects = createPostgresWorkflowProviderEffectStore(this.sql);
     this.lessonGenerationPersistence = new PostgresLessonGenerationPersistence({
       assets: this.projectAssets,
@@ -494,9 +501,21 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
     if (this.ownsConnection) await this.sql.end();
   }
 
-  async createRun(input: CreateWorkflowRunInput): Promise<{ created: boolean; run: WorkflowRun }> {
+  async createRun(
+    input: CreateWorkflowRunInput,
+    expectedProjectIncarnation?: string
+  ): Promise<{ created: boolean; run: WorkflowRun }> {
     const requestFingerprint = workflowRequestFingerprint(input);
     const result = await this.sql.begin(async sql => {
+      if (expectedProjectIncarnation !== undefined) {
+        const [project] = await sql`
+          select 1 from public.projects
+          where user_id = ${input.userId} and id = ${input.projectId ?? null}
+            and incarnation_id = ${expectedProjectIncarnation}
+          for share
+        `;
+        if (!project) throw new ProjectNotFoundError();
+      }
       await lockRunIdentity(sql, input);
 
       const requestRun = await findRunByRequestKey(sql, input);
@@ -615,7 +634,9 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
     requestKey: string;
     userId: string;
     workflowId: string;
+    project?: { projectId: string; incarnationId: string };
   }): Promise<WorkflowRun | null> {
+    const { project } = input;
     const rows = await this.sql<WorkflowRunRow[]>`
       select run.*
       from public.workflow_run_requests request
@@ -624,6 +645,18 @@ export class PostgresWorkflowStore implements WorkflowRuntimeStore {
       where request.user_id = ${input.userId}
         and request.workflow_id = ${input.workflowId}
         and request.request_key = ${input.requestKey}
+        ${
+          project
+            ? this.sql`
+          and run.project_id = ${project.projectId}
+          and exists (
+            select 1 from public.projects
+            where id = run.project_id and user_id = run.user_id
+              and incarnation_id = ${project.incarnationId}
+          )
+        `
+            : this.sql``
+        }
       limit 1
     `;
     return rows[0] ? mapRun(rows[0]) : null;

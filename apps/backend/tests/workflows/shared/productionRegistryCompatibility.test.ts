@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
+import { getGlobalModelConfig, migrateFlatModelConfig } from '../../../src/config/modelConfig.js';
 import { createProductionRegistry } from '../../../src/workflows/runtime/workflowRuntimeComposition.js';
 import { classifyWorkflowDefinitionDeployment } from '../../../src/workflows/shared/workflowDefinitionReconciler.js';
 import { playbackResult } from '../../helpers/lessonPlayback.js';
@@ -23,7 +24,7 @@ import fixture from './productionRegistryCompatibility.fixture.json';
 // Keep model settings explicit so local environment overrides do not change the comparison.
 vi.mock('../../../src/config/modelConfig.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../src/config/modelConfig.js')>()),
-  getGlobalModelConfig: () => fixture.modelConfig,
+  getGlobalModelConfig: vi.fn(() => fixture.modelConfig),
 }));
 
 // The fixture identifies the revision defining these current and historical registry outputs.
@@ -31,6 +32,29 @@ const registry = createProductionRegistry();
 const previousProduction = loadPreviousProductionBaseline();
 const candidateDeployments = registry.listDefinitionDeployments();
 const sha256 = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+test('registers current and historical workflows with a direct OpenAI image profile', async () => {
+  const models = getGlobalModelConfig();
+  const actual = await vi.importActual<typeof import('../../../src/config/modelConfig.js')>(
+    '../../../src/config/modelConfig.js'
+  );
+  const profiles = migrateFlatModelConfig({ ...actual.getGlobalModelConfig(), ...models });
+  const profile = profiles.profiles.find(({ id }) => id === profiles.defaultProfileId);
+  if (!profile) throw new Error('Missing default model profile');
+  const image = { provider: 'openai', model: 'gpt-image-2.6-sunburst' } as const;
+  vi.mocked(getGlobalModelConfig).mockReturnValueOnce({
+    ...models,
+    modelProfile: { ...profile, image },
+  });
+
+  const directRegistry = createProductionRegistry();
+  expect(directRegistry.listDefinitionDeployments()).toEqual(candidateDeployments);
+  for (const workflowId of ['lesson-artifact-draft', 'lesson-generation', 'retry-lesson-visual']) {
+    expect(directRegistry.current(workflowId)?.executionDefaults).toMatchObject({
+      visual: { image },
+    });
+  }
+});
 
 test('preserves the exact current and historical registry from ed0512d', () => {
   const preceding = workflowSets.find(({ version }) => version === 26);
@@ -54,14 +78,18 @@ test('preserves the exact current and historical registry from ed0512d', () => {
       if (!definition) throw new Error(`Unresolvable definition: ${boundary.workflowId}`);
       return definition;
     });
-  const precedingDeployments = candidateDeployments.map(deployment => ({
-    current: preceding.current.find(
-      boundary => boundary.workflowId === deployment.current.workflowId
-    ),
-    supportedDefinitions: deployment.supportedDefinitions.filter(
-      boundary => !promotions.has(boundary.definitionHash)
-    ),
-  }));
+  const precedingDeployments = candidateDeployments
+    .filter(({ current }) =>
+      preceding.current.some(boundary => boundary.workflowId === current.workflowId)
+    )
+    .map(deployment => ({
+      current: preceding.current.find(
+        boundary => boundary.workflowId === deployment.current.workflowId
+      ),
+      supportedDefinitions: deployment.supportedDefinitions.filter(
+        boundary => !promotions.has(boundary.definitionHash)
+      ),
+    }));
   expect(sha256(precedingDeployments)).toBe(
     '23001a7ed7b95eaea987bdea233f9a2c4b83da6a95f8f5253cf12f57c24bbb5c'
   );

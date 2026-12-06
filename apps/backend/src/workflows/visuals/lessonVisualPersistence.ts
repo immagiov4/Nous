@@ -18,7 +18,10 @@ import {
   LESSON_PROJECT_REVISION_EVENT,
 } from '../runtime/projectRevisionNotifications.js';
 import { failPermanently } from '../runtime/retryPolicy.js';
-import { buildLessonVisualContextFingerprint } from './lessonVisualContext.js';
+import {
+  buildLessonVisualContextFingerprint,
+  buildLessonVisualLayoutFingerprint,
+} from './lessonVisualContext.js';
 import type {
   LessonVisualRetryWorkflowResult,
   LessonVisualWorkflowResult,
@@ -61,15 +64,26 @@ const createVisualGenerationWarning = (subjectId: string) => ({
   subjectId,
 });
 
-const findSingleSlotIndex = (contentBlocks: unknown[], slotId: string): number => {
+const findSlotIndex = (contentBlocks: unknown[], slotId: string): number | undefined => {
   const indexes = contentBlocks.flatMap((block, index) =>
     isRecord(block) && block.type === 'generated-visual' && block.slotId === slotId ? [index] : []
   );
-  if (indexes.length !== 1 || indexes[0] === undefined) {
-    throw new ProjectLessonVisualTargetError();
-  }
+  if (indexes.length > 1) throw new ProjectLessonVisualTargetError();
   return indexes[0];
 };
+
+const matchesRetryContext = (
+  section: Record<string, unknown>,
+  result: LessonVisualWorkflowResult
+) =>
+  typeof section.content === 'string' &&
+  typeof section.description === 'string' &&
+  typeof section.title === 'string' &&
+  buildLessonVisualContextFingerprint({
+    lessonMarkdown: section.content,
+    sectionDescription: section.description,
+    sectionTitle: section.title,
+  }) === result.target.contextFingerprint;
 
 const assertProjectTarget = (project: LockedProject, result: LessonVisualWorkflowResult): void => {
   if (project.snapshot.id !== result.target.projectId) {
@@ -83,50 +97,36 @@ export const buildLessonVisualRetryCommitPatch = (
 ): TransactionProjectPatch => {
   assertProjectTarget(project, result);
   const section = findProjectLessonSection(project.snapshot, result.target.sectionId);
-  if (!section) throw new ProjectLessonVisualTargetError();
-  if (
-    typeof section.content !== 'string' ||
-    typeof section.description !== 'string' ||
-    typeof section.title !== 'string' ||
-    buildLessonVisualContextFingerprint({
-      lessonMarkdown: section.content,
-      sectionDescription: section.description,
-      sectionTitle: section.title,
-    }) !== result.target.contextFingerprint
-  ) {
-    throw new ProjectLessonVisualTargetError();
-  }
+  if (!section || !matchesRetryContext(section, result)) throw new ProjectLessonVisualTargetError();
   const { contentBlocks, generatedVisuals } = readLessonArrays(section);
-  const slotIndex = findSingleSlotIndex(contentBlocks, result.visual.slotId);
+  const slotId = result.target.plan.slotId;
+  const slotIndex = findSlotIndex(contentBlocks, slotId);
+  if (slotIndex === undefined) throw new ProjectLessonVisualTargetError();
   const currentBlock = contentBlocks[slotIndex];
   if (!isRecord(currentBlock)) throw new ProjectLessonVisualTargetError();
-  const alreadyCommitted = currentBlock.visualId === result.visual.id;
+  const visual = result.visual;
+  const alreadyCommitted = Boolean(visual && currentBlock.visualId === visual.id);
   if (
     (!alreadyCommitted && !isDeepStrictEqual(currentBlock.retryPlan, result.target.plan)) ||
     (typeof currentBlock.visualId === 'string' && !alreadyCommitted)
   ) {
     throw new ProjectLessonVisualTargetError();
   }
-
   const nextBlocks = [...contentBlocks];
-  nextBlocks[slotIndex] = {
-    slotId: result.visual.slotId,
-    type: 'generated-visual',
-    visualId: result.visual.id,
-  };
+  if (visual) nextBlocks[slotIndex] = { slotId, type: 'generated-visual', visualId: visual.id };
+  else nextBlocks.splice(slotIndex, 1);
   const otherVisuals = generatedVisuals.filter(
     candidate =>
-      !isRecord(candidate) ||
-      (candidate.id !== result.visual.id && candidate.slotId !== result.visual.slotId)
+      !isRecord(candidate) || (candidate.id !== visual?.id && candidate.slotId !== slotId)
   );
   const generationWarnings = readGenerationWarnings(section).filter(
-    warning => !isVisualGenerationWarningForSlot(warning, result.visual.slotId)
+    warning => !isVisualGenerationWarningForSlot(warning, slotId)
   );
   return {
     section: {
       contentBlocks: nextBlocks,
       generationWarnings,
-      generatedVisuals: [...otherVisuals, result.visual],
+      generatedVisuals: visual ? [...otherVisuals, visual] : otherVisuals,
       sectionId: result.target.sectionId,
     },
   };
@@ -140,33 +140,44 @@ export const buildLessonVisualRetryUndoPatch = (
   const section = findProjectLessonSection(project.snapshot, result.target.sectionId);
   if (!section) throw new ProjectLessonVisualTargetError();
   const { contentBlocks, generatedVisuals } = readLessonArrays(section);
-  const slotIndex = findSingleSlotIndex(contentBlocks, result.visual.slotId);
-  const currentBlock = contentBlocks[slotIndex];
-  if (!isRecord(currentBlock)) throw new ProjectLessonVisualTargetError();
-  const alreadyUndone = isDeepStrictEqual(currentBlock.retryPlan, result.target.plan);
-  if (alreadyUndone) return null;
-  if (!alreadyUndone && currentBlock.visualId !== result.visual.id) {
-    throw new ProjectLessonVisualTargetError();
-  }
+  const slotId = result.target.plan.slotId;
+  const slotIndex = findSlotIndex(contentBlocks, slotId);
+  const currentBlock = slotIndex === undefined ? undefined : contentBlocks[slotIndex];
+  if (isRecord(currentBlock) && isDeepStrictEqual(currentBlock.retryPlan, result.target.plan))
+    return null;
 
+  const restored = { retryPlan: result.target.plan, slotId, type: 'generated-visual' };
   const nextBlocks = [...contentBlocks];
-  nextBlocks[slotIndex] = {
-    retryPlan: result.target.plan,
-    slotId: result.visual.slotId,
-    type: 'generated-visual',
-  };
+  if (result.visual) {
+    if (
+      slotIndex === undefined ||
+      !isRecord(currentBlock) ||
+      currentBlock.visualId !== result.visual.id
+    )
+      throw new ProjectLessonVisualTargetError();
+    nextBlocks[slotIndex] = restored;
+  } else {
+    if (
+      slotIndex !== undefined ||
+      !matchesRetryContext(section, result) ||
+      result.textFallback.slotIndex > contentBlocks.length ||
+      result.textFallback.layoutFingerprint !== buildLessonVisualLayoutFingerprint(contentBlocks)
+    )
+      throw new ProjectLessonVisualTargetError();
+    nextBlocks.splice(result.textFallback.slotIndex, 0, restored);
+  }
   const generationWarnings = readGenerationWarnings(section);
   const restoredWarnings = generationWarnings.some(warning =>
-    isVisualGenerationWarningForSlot(warning, result.visual.slotId)
+    isVisualGenerationWarningForSlot(warning, slotId)
   )
     ? generationWarnings
-    : [...generationWarnings, createVisualGenerationWarning(result.visual.slotId)];
+    : [...generationWarnings, createVisualGenerationWarning(slotId)];
   return {
     section: {
       contentBlocks: nextBlocks,
       generationWarnings: restoredWarnings,
       generatedVisuals: generatedVisuals.filter(
-        candidate => !isRecord(candidate) || candidate.id !== result.visual.id
+        candidate => !isRecord(candidate) || candidate.id !== result.visual?.id
       ),
       sectionId: result.target.sectionId,
     },
@@ -190,33 +201,27 @@ const isCommittedRetryResult = (
   const section = findProjectLessonSection(project, result.target.sectionId);
   if (
     !section ||
-    typeof section.content !== 'string' ||
-    typeof section.description !== 'string' ||
-    typeof section.title !== 'string' ||
-    buildLessonVisualContextFingerprint({
-      lessonMarkdown: section.content,
-      sectionDescription: section.description,
-      sectionTitle: section.title,
-    }) !== result.target.contextFingerprint ||
+    !matchesRetryContext(section, result) ||
     !Array.isArray(section.contentBlocks) ||
     !Array.isArray(section.generatedVisuals)
-  ) {
+  )
     return false;
-  }
+  const visual = result.visual;
+  if (!visual) return findSlotIndex(section.contentBlocks, result.target.plan.slotId) === undefined;
   const targetBlocks = section.contentBlocks.filter(
     block =>
       isRecord(block) &&
       block.type === 'generated-visual' &&
-      block.slotId === result.visual.slotId &&
-      block.visualId === result.visual.id
+      block.slotId === visual.slotId &&
+      block.visualId === visual.id
   );
   const targetVisuals = section.generatedVisuals.filter(
-    visual => isRecord(visual) && visual.id === result.visual.id
+    candidate => isRecord(candidate) && candidate.id === visual.id
   );
   return (
     targetBlocks.length === 1 &&
     targetVisuals.length === 1 &&
-    isDeepStrictEqual(targetVisuals[0], result.visual)
+    isDeepStrictEqual(targetVisuals[0], visual)
   );
 };
 
@@ -279,7 +284,7 @@ export class PostgresLessonVisualPersistence {
     await this.patchProject(transaction, {
       buildPatch: project => buildLessonVisualRetryCommitPatch(project, input),
       projectId: input.target.projectId,
-      updatedAt: input.visual.createdAt,
+      updatedAt: input.visual ? input.visual.createdAt : input.textFallback.createdAt,
       userId: input.target.userId,
     });
   };

@@ -10,7 +10,45 @@ import {
   matchesStatedStudioSearchTarget,
   planeLayerOperands,
   sectionOperandSpan,
+  studioOperandSyntax,
 } from '../../../src/services/lessonScenes/studioOperandGrounding.js';
+
+test.each([
+  {
+    section: 'List the inputs three, one, and two.',
+    quote: 'three, one, and two',
+    input: [3, 1, 2],
+  },
+  {
+    section: 'List the inputs three, one, and two.',
+    quote: 'three, one',
+    input: [3, 1],
+    rejected: true,
+  },
+  {
+    section: 'The calculation uses the following row.\n| 1.250 | 2.5 |',
+    quote: '| 1.250 | 2.5 |',
+    input: [1.25, 2.5],
+  },
+  { section: 'The formula is y=1.250x+2.5.', quote: 'y=1.250x+2.5', input: [1.25, 2.5] },
+  {
+    section: 'The formula is y=1.250x+2.5.',
+    quote: 'y=1.250x+2.5',
+    input: [1250, 2.5],
+    rejected: true,
+  },
+])('grounds the full English quotation $quote as $input', ({ section, quote, input, rejected }) => {
+  const syntax = studioOperandSyntax('English');
+  const span = sectionOperandSpan(section, quote, syntax);
+  const grounded =
+    !!span &&
+    matchesSectionStudioOperands(input, section, quote, span, {
+      initial: true,
+      formula: quote.startsWith('y=') ? 'coefficients' : undefined,
+      syntax,
+    });
+  expect(grounded).toBe(!rejected);
+});
 
 test('a graph citation must state the directed link in the extracted order', () => {
   const edge = { from: 'A', to: 'B', directed: true };

@@ -300,7 +300,10 @@ export const createArtifactDraftWorkflow = (
     id: 'return-rendered-artifact-draft',
     inputSchema: LessonVisualWorkflowResultSchema,
     outputSchema: ArtifactDraftRenderStateSchema,
-    run: async ({ input }) => input,
+    run: async ({ input }) => {
+      if (!input.visual) throw new TypeError('An artifact render must contain a visual.');
+      return { ...input, visual: input.visual };
+    },
   });
 
   const renderArtifactDraft = sequence({

@@ -71,6 +71,36 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 describe('X-ray recorded run review', () => {
+  it('passes metadata-only direct OpenAI image exchanges to the reviewer', async () => {
+    const imageExchange = {
+      provider: 'openai',
+      model: 'gpt-image-2.6-sunburst',
+      serviceTier: 'default',
+      request: { prompt: 'A diagram', size: '1536x1024', quality: 'high' },
+      usage: {
+        provider: 'openai',
+        model: 'gpt-image-2.6-sunburst',
+        inputTokens: 11,
+        outputTokens: 7,
+      },
+      toolCalls: [],
+      status: 'completed',
+      startedAt: '2026-10-12T00:00:02Z',
+    };
+    await writeFile(join(directory, 'model-exchanges.jsonl'), JSON.stringify(imageExchange));
+    vi.mocked(reviewRecordedTrace).mockResolvedValueOnce({
+      response: JSON.stringify({ findings: [], evidenceLimits: ['Image content is absent.'] }),
+      reviewer: { model: 'configured-model', reasoningEffort: 'medium' },
+    });
+
+    await expect(runXray(directory)).resolves.toMatchObject({
+      status: 'reviewed',
+      exchangeCount: 1,
+    });
+    const input = JSON.parse(vi.mocked(reviewRecordedTrace).mock.calls[0][0]);
+    expect(input.chronologicalExchanges).toEqual([{ exchangeIndex: 0, exchange: imageExchange }]);
+  });
+
   it('loads context and reviews every exchange chronologically with stable original references', async () => {
     const report = await runXray(directory);
     const input = JSON.parse(vi.mocked(reviewRecordedTrace).mock.calls[0][0]);

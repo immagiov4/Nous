@@ -7,14 +7,17 @@ import {
   findAlgorithmProblems,
 } from '../lessonStudios/algorithm';
 import {
+  CommonsGeometryStudioSchema,
   findGeometryProblems,
   GeometryDataSchema,
   ImageAnnotationGeometryStudioSchema,
   InitialGeometryStudioSchema,
+  NonemptyAnnotationGeometryStudioSchema,
   PreBankGeometryStudioSchema,
   PreDiagramGeometryStudioSchema,
   PrePrimGeometryStudioSchema,
   Space3dGeometryStudioSchema,
+  supportsStaticImageAnnotations,
 } from '../lessonStudios/geometry';
 import { GraphSpecSchema } from '../lessonStudios/graphSpec';
 import { FormulaSpotlightDataSchema, findFormulaSpotlightProblems } from '../text/formulaSpotlight';
@@ -1497,6 +1500,14 @@ export const createLessonSceneSchema = <Forms extends SceneSchemas>(forms: Forms
 };
 
 export const LessonSceneSchema = createLessonSceneSchema(LESSON_SCENE_REGISTRY);
+export const FrozenNonemptyAnnotationLessonSceneSchema = LessonSceneSchema.extend({
+  geometryStudio: NonemptyAnnotationGeometryStudioSchema.optional(),
+}) as unknown as typeof LessonSceneSchema;
+
+/** The current production workflows were registered with Commons-only annotations. */
+export const FrozenCommonsLessonSceneSchema = LessonSceneSchema.extend({
+  geometryStudio: CommonsGeometryStudioSchema.optional(),
+}) as unknown as typeof LessonSceneSchema;
 
 const preHoldCues = z.array(FrozenStudioNarrationCueSchema).optional();
 const preTargetCues = z.array(FrozenPreTargetsStudioNarrationCueSchema).optional();
@@ -1528,6 +1539,10 @@ const Space3dLessonSceneSchema = FrozenPreHoldStudioSceneSchema.extend({
 
 export function sceneGeometryStudioIds(schema: typeof LessonSceneSchema) {
   return schema.shape.geometryStudio?.unwrap().options.map(studio => studio.shape.id.value) ?? [];
+}
+
+export function sceneSupportsStaticImageAnnotations(schema: typeof LessonSceneSchema) {
+  return supportsStaticImageAnnotations(schema.shape.geometryStudio?.unwrap());
 }
 
 export function sceneSupportsBankGraphForms(schema: typeof LessonSceneSchema) {

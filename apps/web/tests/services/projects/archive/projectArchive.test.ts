@@ -9,7 +9,10 @@ import {
   PROJECT_BACKUP_MAX_TOTAL_ATTACHMENT_BYTES,
   PROJECT_COVER_MAX_BYTES,
 } from '@shared/project/projectBackupArchive';
-import { collectProjectAssetReferences } from '@shared/project/projectBackupAssets';
+import {
+  collectProjectAssetReferences,
+  remapProjectAssetReferences,
+} from '@shared/project/projectBackupAssets';
 import JSZip from 'jszip';
 import { expect, test, vi } from 'vitest';
 import {
@@ -173,6 +176,95 @@ const buildPreparedPlayback = (assets: readonly ProjectAssetRef[]): LessonPlayba
       })),
     })
   ),
+});
+
+test('restores raster and annotated credits from a course archive after asset remapping', async () => {
+  const { assets, snapshot } = await buildAssetSnapshot();
+  const lesson = flattenLessons(snapshot.learningPlan?.modules)[0];
+  const raster = lesson?.generatedVisuals?.[0];
+  assert.ok(lesson && raster && 'render' in raster && raster.render.kind === 'image');
+  const asset = { ...raster.render.asset, mediaType: 'image/png' as const };
+  const visualIdentity = { createdAt: snapshot.createdAt, slotId: 'image-slot' };
+  const commons = {
+    kind: 'commons' as const,
+    title: 'Image.png',
+    author: 'Creator',
+    source: 'https://commons.wikimedia.org/wiki/File:Image.png',
+    license: 'Public domain',
+    licenseUrl: '',
+  };
+  const generated = {
+    kind: 'generated' as const,
+    provider: 'openrouter',
+    model: 'example/image-model',
+    atlasId: 'atlas-1',
+    panelIndex: 0,
+    credit: 'AI illustration' as const,
+  };
+  const visuals = [commons, generated].flatMap<ProjectLessonVisual>(provenance => [
+    { ...visualIdentity, id: provenance.kind, render: { kind: 'image', asset, provenance } },
+    {
+      ...visualIdentity,
+      id: `annotation-${provenance.kind}`,
+      render: {
+        kind: 'scene',
+        scene: {
+          type: 'geometry',
+          title: 'The center',
+          body: '',
+          quote: '',
+          note: '',
+          items: [],
+          groups: [],
+          autoplay: true,
+          narration: 'Find the center.',
+          studioCues: [{ anchor: 'Find the center.' }],
+          geometryStudio: {
+            id: 'image-annotate',
+            asset,
+            spec: {
+              title: 'The center',
+              alt: 'A diagram with a marked center',
+              beats: [{ at: 'b1' }],
+              image: { ...provenance, width: 640, height: 480 },
+            },
+          },
+        },
+      },
+    },
+  ]);
+  lesson.generatedVisuals = visuals;
+  const archive = await createProjectArchiveBlob(snapshot, {
+    loadAsset: async ref => {
+      const bytes = assets.get(ref.id);
+      assert.ok(bytes);
+      return bytes;
+    },
+  });
+  const decoded = await decodeArchive(archive);
+  expect(decoded.assets.map(entry => entry.ref)).toEqual([asset]);
+  const targetId = 'c'.repeat(64);
+  const restored = normalizeImportedProject(
+    remapProjectAssetReferences(decoded.project, new Map([[asset.id, targetId]]))
+  );
+  const restoredLesson = flattenLessons(restored.learningPlan?.modules)[0];
+  expect(restoredLesson?.playback).toBeUndefined();
+  expect(restoredLesson?.generatedVisuals).toEqual(
+    visuals.map(visual => {
+      const { render } = visual;
+      const remapped = { ...asset, id: targetId };
+      if (render.kind === 'image') return { ...visual, render: { ...render, asset: remapped } };
+      assert.ok(render.kind === 'scene' && render.scene.geometryStudio?.id === 'image-annotate');
+      const scene = render.scene;
+      return {
+        ...visual,
+        render: {
+          ...render,
+          scene: { ...scene, geometryStudio: { ...scene.geometryStudio, asset: remapped } },
+        },
+      };
+    })
+  );
 });
 
 test.each([

@@ -13,12 +13,13 @@ const sourceRef = {
   id: 'a'.repeat(64),
   mediaType: 'image/png',
 };
+const provenance = { kind: 'generated', model: 'example/image-model', provider: 'openrouter' };
 const snapshot: ProjectSnapshot = {
   createdAt: '2026-07-29T20:00:00.000Z',
   id: 'source-project',
   lastOpenedAt: '2026-07-29T20:00:00.000Z',
   learningPlan: {
-    sections: [{ generatedVisuals: [{ render: { asset: sourceRef, kind: 'image' } }] }],
+    sections: [{ generatedVisuals: [{ render: { asset: sourceRef, kind: 'image', provenance } }] }],
   },
   updatedAt: '2026-07-29T20:00:00.000Z',
   version: '4.1',
@@ -74,6 +75,12 @@ describe('archive project asset preparation', () => {
       idempotencyKey: `archive:${sourceRef.id}`,
     });
     expect(prepared.assets[0]).not.toHaveProperty('workflowRunId');
+    expect(prepared.assets[0]?.id).not.toBe(sourceRef.id);
+    expect(prepared.snapshot.learningPlan?.sections?.[0]?.generatedVisuals).toEqual([
+      {
+        render: { asset: { ...sourceRef, id: prepared.assets[0]?.id }, kind: 'image', provenance },
+      },
+    ]);
     await prepared.release();
     expect(reserved.release).toHaveBeenCalledOnce();
   });

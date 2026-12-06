@@ -1,3 +1,4 @@
+import { ImageProvenanceSchema } from '@shared/lesson/imageProvenance';
 import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useResolvedProjectVisual } from '../../hooks/useResolvedProjectVisual.ts';
 import { translateUiMessage as t } from '../../i18n/uiMessages.ts';
@@ -18,6 +19,7 @@ import {
   renderMermaidDiagram,
 } from '../../utils/visuals/mermaidRenderer.ts';
 import { LessonSceneVisual } from './lessonScene/LessonSceneVisual.tsx';
+import { ImageAnnotationCredit } from './lessonScene/studios/ImageAnnotationCredit.tsx';
 
 interface GeneratedVisualFrameProps {
   readonly className?: string;
@@ -673,9 +675,13 @@ const ResolvedGeneratedVisualFrame = ({
     if (unsafeImage && onUnavailable) return null;
     const imageAltText =
       visual.altText?.trim() || visual.title.replaceAll(/[_-]+/g, ' ').trim() || title;
+    const provenance =
+      unsafeImage || isThumbnail
+        ? undefined
+        : ImageProvenanceSchema.safeParse(visual.provenance).data;
 
     return (
-      <figure className={`${className} overflow-hidden bg-transparent`} data-nous-speech="ignore">
+      <figure className={`${className} bg-transparent`} data-nous-speech="ignore">
         {trustedImageUrl || isSafeGeneratedImageSource(visual.code) ? (
           <img
             src={visual.code}
@@ -690,6 +696,11 @@ const ResolvedGeneratedVisualFrame = ({
             {t('Immagine non disponibile')}
           </output>
         )}
+        {provenance ? (
+          <figcaption>
+            <ImageAnnotationCredit image={provenance} annotated={false} />
+          </figcaption>
+        ) : null}
       </figure>
     );
   }

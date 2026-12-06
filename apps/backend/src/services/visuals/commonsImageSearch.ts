@@ -131,7 +131,13 @@ function candidate(value: unknown, lane: Lane) {
 }
 
 export type CommonsImageCandidate = NonNullable<ReturnType<typeof candidate>>;
-type CommonsConcept = { concept: { it: string; en: string }; queries?: readonly string[] };
+export const LegacyWikipediaEditionSchema = z.string().regex(/^[a-z]{2,3}(?:-[a-z0-9]+)*$/u);
+export const WikipediaEditionSchema = z.string().regex(/^(?:simple|[a-z]{2,3}(?:-[a-z0-9]+)*)$/u);
+type CommonsConcept = {
+  concept: { target: string; en: string };
+  targetWiki: z.infer<typeof WikipediaEditionSchema> | null;
+  queries?: readonly string[];
+};
 
 const titled = z.object({ title: z.string() });
 const page = z.object({
@@ -230,7 +236,7 @@ export function createCommonsImageSearch(options: {
     return rows(pages, lane);
   }
 
-  async function article(lang: 'it' | 'en', term: string) {
+  async function article(lang: string, term: string) {
     const host = `${lang}.wikipedia.org`;
     const result = await query(host, {
       list: 'search',
@@ -369,28 +375,45 @@ export function createCommonsImageSearch(options: {
     return found;
   }
 
-  async function linkedCandidates(concept: CommonsConcept['concept']) {
-    const [italian, english] = await Promise.all([
-      article('it', concept.it),
+  async function linkedCandidates({ concept, targetWiki }: CommonsConcept) {
+    const articles = await Promise.all([
+      ...(targetWiki && (targetWiki !== 'en' || concept.target !== concept.en)
+        ? [
+            article(targetWiki, concept.target).catch(() => {
+              options.signal?.throwIfAborted();
+              return null;
+            }),
+          ]
+        : []),
       article('en', concept.en),
     ]);
-    const wikidata = await entities([...italian.qids, ...english.qids], concept.en);
+    const available = articles.filter(result => result !== null);
+    const wikidata = await entities(
+      available.flatMap(result => result.qids),
+      concept.en
+    );
     const categories = await categoryFiles(
-      [...italian.categories, ...english.categories, ...wikidata.categories].filter(
+      [...available.flatMap(result => result.categories), ...wikidata.categories].filter(
         (title): title is string => Boolean(title)
       )
     );
-    return [interleave([italian.files, english.files]), wikidata.files, categories];
+    return [interleave(available.map(result => result.files)), wikidata.files, categories];
   }
 
-  async function collect({ concept, queries = [concept.it, concept.en] }: CommonsConcept) {
+  async function collect(input: CommonsConcept) {
+    const { concept, queries = [concept.target, concept.en] } = input;
     // Independent searches share the retrieval deadline; merge in source order after they settle.
-    const [linked, words] = await Promise.all([linkedCandidates(concept), keywords(queries)]);
+    const [linked, words] = await Promise.all([linkedCandidates(input), keywords(queries)]);
     return mergeCandidates(interleave([...linked, words]));
   }
 
   function search(input: CommonsConcept) {
-    const key = JSON.stringify([input.concept.it, input.concept.en, input.queries]);
+    const key = JSON.stringify([
+      input.targetWiki,
+      input.concept.target,
+      input.concept.en,
+      input.queries,
+    ]);
     const existing = cached.get(key);
     if (existing) return existing;
     const pending = collect(input).catch(error => {

@@ -1,13 +1,19 @@
+import { ImageProvenanceSchema } from '@shared/lesson/imageProvenance';
 import {
   LEGACY_LESSON_VISUAL_TYPES,
   LESSON_VISUAL_TYPES,
 } from '@shared/lesson/lessonGenerationPolicy';
 import { LESSON_INSTRUCTION_PACK_IDS } from '@shared/lesson/lessonInstructionPacks';
 import { GraphSpecSchema, PreBankGraphSpecSchema } from '@shared/lessonStudios/graphSpec';
-import { LessonSceneSchema, ProjectAssetRefSchema } from '@shared/playback/lessonPlaybackSchema';
+import {
+  LessonSceneSchema,
+  PlaybackRangeSchema,
+  ProjectAssetRefSchema,
+} from '@shared/playback/lessonPlaybackSchema';
 import {
   sceneGeometryStudioIds,
   sceneSupportsBankGraphForms,
+  sceneSupportsStaticImageAnnotations,
 } from '@shared/playback/lessonSceneRegistry';
 import type { ProjectLessonVisual } from '@shared/project/projectAsset';
 import * as z from 'zod';
@@ -28,6 +34,17 @@ const SHA256_HEX_LENGTH = 64;
 export const Sha256HexSchema = z.string().length(SHA256_HEX_LENGTH);
 export const LessonIdentifierSchema = z.string().min(1);
 const TimestampSchema = z.string().min(1);
+const PlaybackSourcePositionSchema = z.object({
+  sourceBlockIndex: z.number().int().nonnegative(),
+  offset: z.number().int().nonnegative(),
+});
+const PlaybackPassageSchema = z.object({
+  key: Sha256HexSchema,
+  range: PlaybackRangeSchema.optional(),
+  sourceRange: z
+    .object({ start: PlaybackSourcePositionSchema, end: PlaybackSourcePositionSchema })
+    .optional(),
+});
 
 const TranscriptRangeSchema = z.object({
   endSeconds: z.number().nonnegative(),
@@ -236,6 +253,8 @@ const createLessonVisualContractSchemas = ({
   useClosedLoopSelection = false,
   stackStageLimit,
   requireWhiteboardValue = false,
+  useVisualBank = false,
+  preservePlaybackPassage = false,
 }: {
   includeScene: boolean;
   visualTypes: readonly [string, ...string[]];
@@ -244,6 +263,8 @@ const createLessonVisualContractSchemas = ({
   useClosedLoopSelection?: boolean;
   stackStageLimit?: number;
   requireWhiteboardValue?: boolean;
+  useVisualBank?: boolean;
+  preservePlaybackPassage?: boolean;
 }) => {
   const LessonVisualPlanSchema = z.object({
     altText: z.string(),
@@ -287,8 +308,11 @@ const createLessonVisualContractSchemas = ({
     ),
   });
 
+  const RasterVisualSchema = z.object({ asset: ProjectAssetRefSchema, kind: z.literal('image') });
   const legacyProjectVisualMembers = [
-    z.object({ asset: ProjectAssetRefSchema, kind: z.literal('image') }),
+    useVisualBank
+      ? RasterVisualSchema.extend({ provenance: ImageProvenanceSchema.optional() })
+      : RasterVisualSchema,
     z.object({
       code: LessonIdentifierSchema,
       embeddedAssets: z.array(ProjectAssetRefSchema),
@@ -304,7 +328,7 @@ const createLessonVisualContractSchemas = ({
         [...typeof legacyProjectVisualMembers, typeof sceneProjectVisualMember]
       >);
 
-  const ProjectLessonVisualSchema: z.ZodType<ProjectLessonVisual> = z.object({
+  const baseProjectLessonVisualSchema = z.object({
     altText: LessonIdentifierSchema.optional(),
     anchorHeading: LessonIdentifierSchema.optional(),
     createdAt: TimestampSchema,
@@ -313,6 +337,10 @@ const createLessonVisualContractSchemas = ({
     slotId: LessonIdentifierSchema,
     title: LessonIdentifierSchema.optional(),
   });
+
+  const ProjectLessonVisualSchema: z.ZodType<ProjectLessonVisual> = preservePlaybackPassage
+    ? baseProjectLessonVisualSchema.extend({ playbackPassage: PlaybackPassageSchema.optional() })
+    : baseProjectLessonVisualSchema;
 
   const GeneratedVisualRetryBlockSchema = z.object({
     retryPlan: LessonVisualRetryPlanSchema,
@@ -382,11 +410,14 @@ const createLessonVisualContractSchemas = ({
     supportsBankGraphForms: sceneSupportsBankGraphForms(sceneSchema),
     allowedGeometryStudios,
     supportsImageAnnotate: allowedGeometryStudios.includes('image-annotate'),
+    supportsStaticImageAnnotations:
+      includeScene && sceneSupportsStaticImageAnnotations(sceneSchema),
     supportsConceptLayout: 'conceptLayout' in sceneSchema.shape,
     useOrderedSceneSelection,
     useClosedLoopSelection,
     stackStageLimit,
     requireWhiteboardValue,
+    useVisualBank,
     supportsScenes: includeScene,
   };
 };
@@ -452,7 +483,8 @@ export const createSceneLessonVisualContractSchemas = (
   useOrderedSceneSelection = false,
   useClosedLoopSelection = false,
   stackStageLimit?: number,
-  requireWhiteboardValue = false
+  requireWhiteboardValue = false,
+  { useVisualBank = false, preservePlaybackPassage = false } = {}
 ) =>
   createLessonVisualContractSchemas({
     includeScene: true,
@@ -462,12 +494,17 @@ export const createSceneLessonVisualContractSchemas = (
     useClosedLoopSelection,
     stackStageLimit,
     requireWhiteboardValue,
+    useVisualBank,
+    preservePlaybackPassage,
   });
 
 export const CurrentLessonVisualContractSchemas = createSceneLessonVisualContractSchemas(
   LessonSceneSchema,
   true,
-  true
+  true,
+  undefined,
+  false,
+  { useVisualBank: true, preservePlaybackPassage: true }
 );
 
 export const {

@@ -72,6 +72,7 @@ import {
   musicOperandChecks,
   planeLayerOperands,
   polynomialCoefficients,
+  type StudioOperandSyntax,
   sectionOperandSpan,
   statedKruskalEdgeOrder,
   statedMarketCoefficients,
@@ -79,6 +80,7 @@ import {
   statedScaleValues,
   statedSecantSteps,
   statedStudioOperandLists,
+  studioOperandSyntax,
   undirectedQualification,
 } from './studioOperandGrounding.js';
 import type { PlaneMechanism } from './studioPlaneBeatPlan.js';
@@ -149,7 +151,7 @@ export const studioFallback = (id: string | undefined) =>
 export const STUDIO_SOURCE_RULE =
   'For evidence from LESSON TEXT, add operandSources entries {field,quote} using one unique verbatim span per field.';
 
-export const STUDIO_OPERAND_RULE = `Require the complete operand list in spec order, in digits or exact Italian number words. Cite the initial list with operandsAt (a numbered phrase ID), or use an existing beat citation. Cite each change at its own beat. ${STUDIO_SOURCE_RULE} Use the complete field path, e.g. spec.input, geometryStudio.spec.edges.weight, geometryStudio.spec.keyframes.0.params, geometryStudio.spec.parameters, geometryStudio.spec.layers.0, or geometryStudio.spec.beats.0.set. Cite whole lists, rows or equations. Missing, inferred, or reordered values require the catalog.`;
+export const STUDIO_OPERAND_RULE = `Require the complete operand list in spec order, in digits using the lesson language's separators or exact English or Italian number words in lessons in those languages. Cite the initial list with operandsAt (a numbered phrase ID), or use an existing beat citation. Cite each change at its own beat. ${STUDIO_SOURCE_RULE} Use the complete field path, e.g. spec.input, geometryStudio.spec.edges.weight, geometryStudio.spec.keyframes.0.params, geometryStudio.spec.parameters, geometryStudio.spec.layers.0, or geometryStudio.spec.beats.0.set. Cite whole lists, rows or equations. Missing, inferred, or reordered values require the catalog.`;
 
 export const TRACE_SELECTION_RULE =
   'Prefer a trace studio when the numbered passage explains a mechanism that benefits from visible changes. Definitions use the catalog. Use the whole passage only if the studio can explain it.';
@@ -273,10 +275,10 @@ function preferredPhraseCut(
 }
 
 /** Segment the authored narration for phrase IDs without cutting through operand lists. */
-export function segmentStudioPhrases(narration: string): string[] {
+export function segmentStudioPhrases(narration: string, language?: string): string[] {
   const words = [...narration.matchAll(/\S+/gu)];
   if (words.length < MIN_PHRASE_WORDS) return [];
-  const lists = statedStudioOperandLists(narration);
+  const lists = statedStudioOperandLists(narration, studioOperandSyntax(language));
   const canCutAt = (cut: number) => {
     const word = words[cut - 1];
     const offset = word.index + word[0].length;
@@ -297,30 +299,38 @@ export function segmentStudioPhrases(narration: string): string[] {
   return phrases;
 }
 
-function addressPhrases(narration: string, phrases: readonly string[]) {
+export function studioCueAtOffset(
+  narration: string,
+  anchor: string,
+  start: number
+): StudioNarrationCue {
+  let first = narration.indexOf(anchor);
+  if (first === start && !narration.includes(anchor, start + 1)) return { anchor };
+  let occurrence = 0;
+  while (first < start) {
+    first = narration.indexOf(anchor, first + 1);
+    occurrence++;
+  }
+  return { anchor, occurrence };
+}
+
+export function addressStudioPhrases(narration: string, phrases: readonly string[]) {
   let end = 0;
   return phrases.map((anchor): StudioNarrationCue | undefined => {
     const start = narration.indexOf(anchor, end);
     if (start < 0) return undefined;
     end = start + anchor.length;
-    let first = narration.indexOf(anchor);
-    if (first === start && !narration.includes(anchor, start + 1)) return { anchor };
-    let occurrence = 0;
-    while (first < start) {
-      first = narration.indexOf(anchor, first + 1);
-      occurrence++;
-    }
-    return { anchor, occurrence };
+    return studioCueAtOffset(narration, anchor, start);
   });
 }
 
-export function resolveStudioAnchors(
+function resolveStudioAnchors(
   ids: number[],
   narration: string,
   phrases: readonly string[],
   holds?: ReadonlyMap<number, string>
 ) {
-  const addresses = addressPhrases(narration, phrases);
+  const addresses = addressStudioPhrases(narration, phrases);
   let previous = 0;
   const cues: StudioNarrationCue[] = [];
   for (const id of ids) {
@@ -441,7 +451,8 @@ function matchesNarrationOperand(
   check: OperandCheck,
   narration: string,
   cue: StudioNarrationCue,
-  start: number
+  start: number,
+  syntax: StudioOperandSyntax
 ) {
   if ('matchesText' in check)
     return matchesCitedStudioText(check.matchesText, narration, {
@@ -449,30 +460,31 @@ function matchesNarrationOperand(
       end: start + cue.anchor.length,
     });
   return check.target
-    ? matchesStatedStudioSearchTarget(check.values[0], cue.anchor)
+    ? matchesStatedStudioSearchTarget(check.values[0], cue.anchor, syntax)
     : matchesStatedStudioOperands(check.values, cue.anchor, check.initial, {
         text: narration,
         start,
+        syntax,
       });
 }
 
 function narrationOperandEvidence(
   check: OperandCheck,
-  narration: string
+  { narration, syntax }: OperandSource
 ): OperandEvidence | undefined {
   const { field, cues } = check;
   if (
     'values' in check &&
     check.target &&
-    !matchesStatedStudioSearchTarget(check.values[0], narration)
+    !matchesStatedStudioSearchTarget(check.values[0], narration, syntax)
   )
     return undefined;
   for (const cue of cues) {
     const start = studioCueOffset(narration, cue);
     if (start < 0) continue;
-    if (!matchesNarrationOperand(check, narration, cue, start)) continue;
+    if (!matchesNarrationOperand(check, narration, cue, start, syntax)) continue;
     const end = start + cue.anchor.length;
-    if (isCompleteOperandSpan(narration, start, end))
+    if (isCompleteOperandSpan(narration, start, end, syntax))
       return { field, source: 'narration', start, end };
   }
   return undefined;
@@ -481,6 +493,7 @@ function narrationOperandEvidence(
 type OperandSource = {
   narration: string;
   section: string;
+  syntax: StudioOperandSyntax;
   quotes: readonly { field: string; quote: string }[];
   requireCitations: boolean;
 };
@@ -492,13 +505,13 @@ function findOperandEvidence(
   const { field } = check;
   const quotes = source.quotes.filter(citation => citation.field === field);
   if (!quotes.length)
-    return source.requireCitations ? undefined : narrationOperandEvidence(check, source.narration);
+    return source.requireCitations ? undefined : narrationOperandEvidence(check, source);
   if (quotes.length !== 1) return undefined;
   const { quote } = quotes[0];
   if ('matchesText' in check) return textOperandEvidence(check, source, quote);
-  const span = sectionOperandSpan(source.section, quote);
+  const span = sectionOperandSpan(source.section, quote, source.syntax);
   if (!span) return undefined;
-  const grounded = matchesCitedOperand(check, source.section, quote, span);
+  const grounded = matchesCitedOperand(check, source, quote, span);
   return grounded ? { field, source: 'section', ...span } : undefined;
 }
 
@@ -508,7 +521,7 @@ function textOperandEvidence(
   quote: string
 ): OperandEvidence | undefined {
   const { field } = check;
-  const lessonSpan = sectionOperandSpan(source.section, quote);
+  const lessonSpan = sectionOperandSpan(source.section, quote, source.syntax);
   if (check.sectionOnly) {
     return lessonSpan &&
       isAffirmativeStudioCitation(source.section, lessonSpan) &&
@@ -518,7 +531,7 @@ function textOperandEvidence(
   }
   const provenance = lessonSpan ? 'section' : 'narration';
   const text = source[provenance];
-  const span = lessonSpan ?? sectionOperandSpan(text, quote);
+  const span = lessonSpan ?? sectionOperandSpan(text, quote, source.syntax);
   return span && matchesCitedStudioText(check.matchesText, text, span)
     ? { field, source: provenance, ...span }
     : undefined;
@@ -526,7 +539,7 @@ function textOperandEvidence(
 
 function matchesCitedOperand(
   check: Extract<OperandCheck, { readonly values: readonly number[] }>,
-  source: string,
+  { section: source, syntax }: OperandSource,
   quote: string,
   span: { start: number; end: number }
 ) {
@@ -552,8 +565,8 @@ function matchesCitedOperand(
   }
   if (endpoint) return matchesStatedGraphEndpoint(source, span, endpoint.role, endpoint.label);
   return target
-    ? matchesSectionStudioSearchTarget(values[0], source, span)
-    : matchesSectionStudioOperands(values, source, quote, span, check);
+    ? matchesSectionStudioSearchTarget(values[0], source, span, syntax)
+    : matchesSectionStudioOperands(values, source, quote, span, { ...check, syntax });
 }
 
 const arrayAlgorithmAliases = {
@@ -785,7 +798,8 @@ export function checkStudioOperands(
   draft: unknown,
   phrases: readonly string[],
   section: string,
-  requireCitations = false
+  requireCitations = false,
+  syntax = studioOperandSyntax()
 ): { rejectedField?: string; operandEvidence: OperandEvidence[] } {
   const citation = operandCitation.safeParse(draft).data;
   const firstPhrase = citation?.operandsAt;
@@ -803,6 +817,7 @@ export function checkStudioOperands(
     const evidence = findOperandEvidence(check, {
       narration: scene.narration,
       section,
+      syntax,
       quotes: citation?.operandSources ?? [],
       requireCitations,
     });
@@ -812,7 +827,7 @@ export function checkStudioOperands(
   };
   const example = requireCitations ? StudioExampleSchema.safeParse(draft).data : undefined;
   if (example) {
-    const rejectedField = rejectedExampleField(example, section, matches);
+    const rejectedField = rejectedExampleField(example, section, matches, syntax);
     if (!rejectedField)
       operandEvidence.push({
         field: 'example.input',
@@ -976,12 +991,13 @@ function rejectedExampleFormula(
 function rejectedExampleField(
   example: z.infer<typeof StudioExampleSchema>,
   passage: string,
-  matches: CheckOperands
+  matches: CheckOperands,
+  syntax: StudioOperandSyntax
 ) {
   if (example.type === 'algorithm') {
     if (
-      hasStatedArrayInput(passage) ||
-      (example.spec.algorithm === 'binary-search' && hasStatedStudioSearchTarget(passage))
+      hasStatedArrayInput(passage, syntax) ||
+      (example.spec.algorithm === 'binary-search' && hasStatedStudioSearchTarget(passage, syntax))
     )
       return 'spec.input';
     const field = 'spec.algorithm';
@@ -1053,14 +1069,22 @@ export async function checkStudioCandidate(
   {
     section,
     decisionId,
+    language,
     requireCitations = false,
-  }: { section: string; decisionId: string; requireCitations?: boolean }
+  }: { section: string; decisionId: string; language?: string; requireCitations?: boolean }
 ): Promise<{
   failedChecks: StudioCheck[];
   rejectedField?: string;
   operandEvidence: OperandEvidence[];
 }> {
-  const grounding = checkStudioOperands(scene, draft, phrases, section, requireCitations);
+  const grounding = checkStudioOperands(
+    scene,
+    draft,
+    phrases,
+    section,
+    requireCitations,
+    studioOperandSyntax(language)
+  );
   const failedChecks: StudioCheck[] = grounding.rejectedField
     ? ['operand-grounding']
     : await checkStudioLayout(scene, decisionId);

@@ -10,6 +10,8 @@ export interface AccountUsageGroup {
   cacheWriteTokens: number | null;
   reportedCostUsd: number | null;
   totalReportedCostUsd?: number | null;
+  estimatedCostUsd?: number | null;
+  totalEstimatedCostUsd?: number | null;
   calls: number;
 }
 
@@ -93,6 +95,7 @@ export const hasCostEstimateCandidates = (groups: readonly AccountUsageGroup[]):
     group =>
       group.provider === 'openrouter' &&
       group.reportedCostUsd === null &&
+      group.estimatedCostUsd == null &&
       group.inputTokens !== null &&
       group.outputTokens !== null
   );
@@ -113,6 +116,7 @@ export const summarizeAccountUsage = (
     hasCostEstimateCandidates: hasCostEstimateCandidates(groups),
     ratesCheckedAt,
   };
+  let currentEstimateUsd: number | null = null;
   for (const group of groups) {
     result.recordedCalls += group.calls;
     if (group.inputTokens !== null || group.outputTokens !== null) {
@@ -121,14 +125,19 @@ export const summarizeAccountUsage = (
     }
     if (group.inputTokens === null || group.outputTokens === null)
       result.missingTokenCalls += group.calls;
-    if (group.reportedCostUsd !== null)
+    if (group.reportedCostUsd !== null) {
       result.reportedCostUsd = (result.reportedCostUsd ?? 0) + group.reportedCostUsd;
-    else {
+    } else if (group.estimatedCostUsd != null) {
+      result.estimatedCostUsd = (result.estimatedCostUsd ?? 0) + group.estimatedCostUsd;
+    } else {
       const estimated = estimateRecordedTokenCost(group, modelPrices.get(group.model));
       if (estimated === null) result.missingCostCalls += group.calls;
-      else result.estimatedCostUsd = (result.estimatedCostUsd ?? 0) + estimated;
+      else currentEstimateUsd = (currentEstimateUsd ?? 0) + estimated;
     }
   }
   result.reportedCostUsd = groups[0]?.totalReportedCostUsd ?? result.reportedCostUsd;
+  result.estimatedCostUsd = groups[0]?.totalEstimatedCostUsd ?? result.estimatedCostUsd;
+  if (currentEstimateUsd !== null)
+    result.estimatedCostUsd = (result.estimatedCostUsd ?? 0) + currentEstimateUsd;
   return result;
 };

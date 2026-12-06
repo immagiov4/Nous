@@ -506,7 +506,7 @@ class WorkflowRuntimeWorker<Services> {
     supportedDefinitions: readonly WorkflowDefinitionBoundary[],
     runningStepCount: number
   ): Promise<WorkflowStepClaim | null> {
-    // Keep the last slot available for narration. A one-slot worker can draw when idle.
+    // Reserve the last slot for foreground work. A one-slot worker can draw when idle.
     const lastSlot = runningStepCount === this.input.stepConcurrency - 1;
     return this.input.store.steps.claimNext({
       leaseMs: DEFAULT_WORKFLOW_LEASE_MS,

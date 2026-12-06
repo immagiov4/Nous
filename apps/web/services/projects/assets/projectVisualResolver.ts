@@ -148,6 +148,6 @@ export const resolveProjectVisual = async ({
   return {
     release,
     trustedImageUrl: true,
-    visual: toLegacyVisual(visual, 'image', url),
+    visual: { ...toLegacyVisual(visual, 'image', url), provenance: visual.render.provenance },
   };
 };

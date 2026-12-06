@@ -83,6 +83,26 @@ export const createLessonWorkflowRouter = (api: LessonGenerationApi): Router => 
   );
 
   router.post(
+    '/lessons/open',
+    asyncRoute(async (request, response) => {
+      const body = startBodySchema
+        .pick({ projectId: true, sectionId: true })
+        .safeParse(request.body);
+      if (!body.success) return response.status(400).json(INVALID_REQUEST_RESPONSE);
+      const user = getCurrentUser(request);
+      const pending = await api.openLesson?.({
+        ...body.data,
+        aiProvider: user.aiProvider,
+        aiProviderOverrides: user.aiProviderOverrides,
+        userId: user.id,
+        ...(user.modelProfileId === undefined ? {} : { modelProfileId: user.modelProfileId }),
+      });
+      if (pending) return response.status(202).json(pending);
+      return response.sendStatus(204);
+    })
+  );
+
+  router.post(
     '/sublessons',
     asyncRoute(async (request, response) => {
       const body = startSublessonBodySchema.safeParse(request.body);

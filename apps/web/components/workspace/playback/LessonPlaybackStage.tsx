@@ -623,9 +623,10 @@ function PlaybackPassage({
         active?.setAttribute('aria-current', 'true');
         previousActive = active;
       }
-      // Place new or backward seeks immediately; animate subsequent playback updates.
+      // Silence clears the spoken marker while the viewport follows the last reached word.
+      const reachedWord = timing.reachedWord();
       current.viewport.follow(
-        active,
+        reachedWord === undefined ? undefined : current.runs[reachedWord]?.span,
         motion && previousBodyTime !== undefined && bodyTime > previousBodyTime
       );
       previousBodyTime = bodyTime;
@@ -747,11 +748,28 @@ function PlaybackPassage({
     visualBlock.prepared?.scene && !isRetiredLessonScene(visualBlock.prepared.scene)
       ? visualBlock.prepared.scene
       : undefined;
-  const visualTimeline = useMemo(
-    () =>
-      hasPreparedVisualSections(visualBlock, sources) ? preparedVisualTimeline(visualBlock) : null,
-    [visualBlock, sources]
-  );
+  const visualTimeline = useMemo(() => {
+    const prepared = preparedVisualTimeline(visualBlock);
+    if (hasPreparedVisualSections(visualBlock, sources)) return prepared;
+    if (!visualBlock.prepared?.sections?.length) return null;
+
+    // Source-anchored panels can cover part of a section when narration merges it with a list.
+    const available = prepared
+      .filter(({ range }) => range.end <= visualBlock.speech.length)
+      .sort((left, right) => left.range.start - right.range.start);
+    const missing = playbackVisualSections(visualBlock, sources).flatMap(({ range }) => {
+      let start = range.start;
+      const gaps: PlaybackRange[] = [];
+      for (const { range: covered } of available) {
+        if (covered.end <= start || covered.start >= range.end) continue;
+        if (covered.start > start) gaps.push({ start, end: covered.start });
+        start = covered.end;
+      }
+      if (start < range.end) gaps.push({ start, end: range.end });
+      return gaps.map(gap => ({ range: gap, items: undefined, scene: null }));
+    });
+    return [...available, ...missing].sort((left, right) => left.range.start - right.range.start);
+  }, [visualBlock, sources]);
   const formulaCard = useMemo(() => getPlaybackFormulaCard(block, sources), [block, sources]);
   const formulaFallback = useMemo(
     () => formulaCard && { kind: 'markdown' as const, markdown: formulaCard.markdown },
@@ -791,12 +809,25 @@ function PlaybackPassage({
     if (projected.length)
       return projected.map(visual => {
         if (!scene) return visual;
+        const stored =
+          visual.kind === 'generated-visual'
+            ? availableGeneratedVisuals[visual.visualId]
+            : undefined;
+        const annotated =
+          scene.type === 'geometry' && scene.geometryStudio?.id === 'image-annotate'
+            ? scene.geometryStudio.asset
+            : undefined;
+        const sharesImage =
+          stored &&
+          'render' in stored &&
+          stored.render.kind === 'image' &&
+          stored.render.asset.id === annotated?.id;
         const existingScene =
           visual.kind === 'scene' ||
           (visual.kind === 'generated-visual' &&
             availableGeneratedVisuals[visual.visualId] &&
             getStoredLessonVisualScene(availableGeneratedVisuals[visual.visualId]));
-        return existingScene ? { kind: 'scene' as const, scene } : visual;
+        return existingScene || sharesImage ? { kind: 'scene' as const, scene } : visual;
       });
     if (formulaFallback && !visualBlock.prepared?.scene) return [formulaFallback];
     if (scene) return [{ kind: 'scene' as const, scene }];
@@ -819,14 +850,23 @@ function PlaybackPassage({
     visualCandidates[0] === formulaFallback;
   const needsVisual =
     !visualTimeline?.length && (visualCandidates.length === 0 || hasOnlyFormulaFallback);
+  const checkVisual =
+    needsVisual ||
+    Boolean(
+      block.prepared?.scene ||
+        block.prepared?.sections?.length ||
+        block.prepared?.textOnlyRanges?.length
+    );
   const { projectId, activeSectionId: sectionId } = content;
   const { id: blockId, speech: narrationSpeech } = block;
   const deferVisual = useRef(deferNewVisual);
+  const savedVisual = useRef(block.prepared);
   useLayoutEffect(() => {
     deferVisual.current = deferNewVisual;
-  }, [deferNewVisual]);
+    savedVisual.current = block.prepared;
+  }, [deferNewVisual, block.prepared]);
   useEffect(() => {
-    if (!requestMissingVisual || !needsVisual || !projectId || !sectionId) return;
+    if (!requestMissingVisual || !checkVisual || !projectId || !sectionId) return;
     const controller = new AbortController();
     const { signal } = controller;
     void import('../../../services/openrouter/lesson/lessonPlaybackVisualClient.ts')
@@ -838,7 +878,12 @@ function PlaybackPassage({
       )
       .then(
         prepared => {
-          if (signal.aborted || !prepared) return;
+          if (
+            signal.aborted ||
+            !prepared ||
+            JSON.stringify(prepared) === JSON.stringify(savedVisual.current)
+          )
+            return;
           const current = clock.current;
           if (deferVisual.current && current) {
             lateVisualCursor.current = {
@@ -857,7 +902,7 @@ function PlaybackPassage({
     return () => controller.abort();
   }, [
     requestMissingVisual,
-    needsVisual,
+    checkVisual,
     projectId,
     sectionId,
     blockId,

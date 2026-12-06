@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { runWithWorkflowAttemptMetering } from '../../../src/workflows/diagnostics/workflowAiMetering.js';
+import { toWorkflowErrorDiagnostic } from '../../../src/workflows/diagnostics/workflowErrorDiagnostics.js';
+import {
+  type ModelExchange,
+  withModelExchanges,
+} from '../../../src/workflows/shared/modelExchanges.js';
 
 const modelConfigMocks = vi.hoisted(() => ({
   getResolvedGlobalModelConfig: vi.fn(),
@@ -146,6 +151,157 @@ describe('ImageClient', () => {
     ).resolves.toBeUndefined();
     await expect(imageClient.assertModelSupportsImage('google/text-only')).rejects.toThrow(
       'Il modello selezionato non supporta la generazione immagini.'
+    );
+  });
+
+  test.each([
+    ['false', 'test-openai-key', 'OPENAI_IMAGE_DISABLED'],
+    ['true', ' ', 'OPENAI_IMAGE_MISSING_KEY'],
+  ])('blocks direct OpenAI before dispatch (%s, %s)', async (enabled, key, code) => {
+    process.env.OPENAI_IMAGE_ENABLED = enabled;
+    process.env.OPENAI_API_KEY = key;
+    const fetchMock = vi.fn(async () => Response.json({}, { status: 500 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const exchanges: ModelExchange[] = [];
+    const diagnostic = await withModelExchanges(exchanges, () =>
+      imageClient.generateImage({
+        provider: 'openai',
+        model: 'gpt-image-2.6-flare',
+        prompt: 'A diagram',
+      })
+    ).then(
+      () => null,
+      (error: unknown) => toWorkflowErrorDiagnostic(error)
+    );
+    expect(diagnostic).toMatchObject({ code, type: 'OpenAIImageConfigurationError' });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(exchanges).toMatchObject([{ status: 'failed', error: 'OpenAIImageConfigurationError' }]);
+  });
+
+  test.each([
+    undefined,
+    0.02,
+  ])('meters a direct OpenAI response with reported cost %s', async cost => {
+    process.env.OPENAI_IMAGE_ENABLED = 'true';
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+    const fetchMock = vi.fn(async (_url: string, _options: RequestInit) =>
+      Response.json(
+        {
+          data: [{ b64_json: 'ZmFrZS1pbWFnZQ==' }],
+          usage: {
+            input_tokens: 11,
+            output_tokens: 7,
+            input_tokens_details: { text_tokens: 8, image_tokens: 3 },
+            cost,
+          },
+        },
+        { headers: { 'x-request-id': 'req_image' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const record = vi.fn(async (_usage: unknown) => undefined);
+    const caller = new AbortController();
+    const exchanges: ModelExchange[] = [];
+    const result = await runWithWorkflowAttemptMetering(
+      { attemptNumber: 1, nodeInstanceId: 'root/image', record, runId: 'run-image' },
+      () =>
+        withModelExchanges(exchanges, () =>
+          imageClient.generateImage({
+            provider: 'openai',
+            model: 'gpt-image-2.6-sunburst',
+            prompt: 'A diagram',
+            openAIOptions: { size: '1536x1024', quality: 'high' },
+            signal: caller.signal,
+          })
+        )
+    );
+    expect(result).toMatchObject({
+      bytes: new TextEncoder().encode('fake-image'),
+      mediaType: 'image/png',
+      generationId: 'req_image',
+    });
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.openai.com/v1/images/generations');
+    expect(new Headers(options.headers).get('authorization')).toBe('Bearer test-openai-key');
+    expect(JSON.parse(String(options.body))).toMatchObject({
+      model: 'gpt-image-2.6-sunburst',
+      prompt: 'A diagram',
+      output_format: 'png',
+    });
+    caller.abort();
+    expect(options.signal?.aborted).toBe(true);
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'openai',
+        model: 'gpt-image-2.6-sunburst',
+        inputTokens: 11,
+        outputTokens: 7,
+        inputTextTokens: 8,
+        inputImageTokens: 3,
+        outputImageTokens: 7,
+      })
+    );
+    if (cost === undefined)
+      expect(record.mock.calls[0][0]).toMatchObject({
+        estimatedCostUsd: 0.000274,
+        costSource: 'estimated',
+      });
+    else expect(record.mock.calls[0][0]).toHaveProperty('providerCost', cost);
+    expect(exchanges).toHaveLength(1);
+    expect(exchanges[0]).toMatchObject({
+      provider: 'openai',
+      model: 'gpt-image-2.6-sunburst',
+      request: { prompt: 'A diagram', size: '1536x1024', quality: 'high' },
+      workflow: { runId: 'run-image', nodeInstanceId: 'root/image', attemptNumber: 1 },
+      status: 'completed',
+      usage: {
+        inputTokens: 11,
+        outputTokens: 7,
+        ...(cost === undefined
+          ? { estimatedCostUsd: 0.000274, costSource: 'estimated' }
+          : { providerCost: cost }),
+      },
+    });
+    expect(JSON.stringify(exchanges)).not.toMatch(/b64_json|ZmFrZS1pbWFnZQ==|test-openai-key/);
+  });
+
+  test('does not send a direct OpenAI request without workflow metering', async () => {
+    process.env.OPENAI_IMAGE_ENABLED = 'true';
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+    const fetchMock = vi.fn(async () => Response.json({}, { status: 500 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      imageClient.generateImage({ provider: 'openai', model: 'gpt-image-2', prompt: 'A diagram' })
+    ).rejects.toMatchObject({ code: 'OPENAI_IMAGE_REQUIRES_WORKFLOW' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    'openai',
+    'openrouter',
+  ] as const)('records %s usage when a successful response contains an invalid raster', async provider => {
+    process.env.OPENAI_IMAGE_ENABLED = 'true';
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          data: [{ b64_json: '???', media_type: 'image/png' }],
+          usage: { cost: 0.02, input_tokens: 11, output_tokens: 7 },
+        })
+      )
+    );
+    const record = vi.fn(async () => undefined);
+
+    await expect(
+      runWithWorkflowAttemptMetering(
+        { attemptNumber: 1, nodeInstanceId: 'root/image', record, runId: 'run-image' },
+        () => imageClient.generateImage({ provider, model: 'gpt-image-2', prompt: 'A diagram' })
+      )
+    ).rejects.toThrow('Il servizio immagini non ha restituito un risultato valido.');
+    expect(record).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ provider, inputTokens: 11, outputTokens: 7, providerCost: 0.02 })
     );
   });
 

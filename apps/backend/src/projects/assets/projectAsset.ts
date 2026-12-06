@@ -44,6 +44,8 @@ export interface StageProjectAssetInput extends BuildProjectAssetDescriptorInput
   readonly signal: AbortSignal;
 }
 
+export type RecoverStagedProjectAssetInput = Omit<StageProjectAssetInput, 'bytes' | 'mediaType'>;
+
 export interface AdoptProjectNodeAssetsInput {
   readonly assetIds: readonly string[];
   readonly nodeInstanceId: string;
@@ -58,6 +60,10 @@ export interface ProjectAssetWriter {
     input: AdoptProjectNodeAssetsInput
   ): Promise<readonly ProjectAssetRef[]>;
   stage(input: StageProjectAssetInput): Promise<ProjectAssetRef>;
+  recoverStaged?(input: RecoverStagedProjectAssetInput): Promise<{
+    assetRef: ProjectAssetRef;
+    bytes: Uint8Array;
+  } | null>;
 }
 
 export class ProjectAssetStoreError extends Error {

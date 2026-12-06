@@ -1,12 +1,14 @@
 import * as z from 'zod';
 
 export const ModelProviderSchema = z.enum(['openrouter', 'codex']);
+export const ImageProviderSchema = z.enum([...ModelProviderSchema.options, 'openai']);
+export const OPENAI_IMAGE_MODELS = ['gpt-image-2.6-sunburst', 'gpt-image-2.6-flare'] as const;
 const ModelReasoningSchema = z.enum(['none', 'minimal', 'low', 'medium', 'high']);
 const openRouterModel = z
   .string()
   .trim()
   .regex(/^[\w.-]+\/[\w.:-]+$/);
-const codexModel = z
+const unqualifiedModel = z
   .string()
   .trim()
   .regex(/^[\w.-]+$/);
@@ -19,7 +21,7 @@ export const TextModelTargetSchema = z.discriminatedUnion('provider', [
   }),
   z.strictObject({
     provider: z.literal('codex'),
-    model: codexModel,
+    model: unqualifiedModel,
     reasoningEffort: z.enum(['low', 'medium', 'high']),
     serviceTier: z.literal('fast').optional(),
   }),
@@ -47,7 +49,8 @@ export const PROFILE_TEXT_SLOTS = [
 
 const ImageTargetSchema = z.discriminatedUnion('provider', [
   z.strictObject({ provider: z.literal('openrouter'), model: openRouterModel }),
-  z.strictObject({ provider: z.literal('codex'), model: codexModel }),
+  z.strictObject({ provider: z.literal('codex'), model: unqualifiedModel }),
+  z.strictObject({ provider: z.literal('openai'), model: unqualifiedModel }),
 ]);
 
 const OpenRouterMediaTargetSchema = z.strictObject({
@@ -112,6 +115,7 @@ export interface ModelProfileCatalog {
     supportsFast?: boolean;
   }[];
   image: { id: string }[];
+  openaiImage: { id: string }[];
   embedding: { id: string }[];
   tts: { id: string }[];
   voices: string[];

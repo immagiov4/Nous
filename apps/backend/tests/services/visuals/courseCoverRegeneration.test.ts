@@ -12,11 +12,13 @@ const {
   generateImageMock,
   generateStructuredOutputMock,
   getProjectStoreMock,
+  getResolvedGlobalModelConfigMock,
   getResolvedModelConfigMock,
 } = vi.hoisted(() => ({
   generateImageMock: vi.fn(),
   generateStructuredOutputMock: vi.fn(),
   getProjectStoreMock: vi.fn(),
+  getResolvedGlobalModelConfigMock: vi.fn(),
   getResolvedModelConfigMock: vi.fn(),
 }));
 
@@ -26,6 +28,7 @@ vi.mock('../../../src/projects/persistence/projectStore.js', () => ({
 
 vi.mock('../../../src/config/modelConfig.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../src/config/modelConfig.js')>()),
+  getResolvedGlobalModelConfig: getResolvedGlobalModelConfigMock,
   getResolvedModelConfigForUser: getResolvedModelConfigMock,
 }));
 
@@ -120,6 +123,7 @@ describe('course cover regeneration jobs', () => {
     generateImageMock.mockReset();
     generateStructuredOutputMock.mockReset();
     getProjectStoreMock.mockReset();
+    getResolvedGlobalModelConfigMock.mockReset();
     getResolvedModelConfigMock.mockReset();
     generateStructuredOutputMock.mockResolvedValue(direction);
     generateImageMock.mockResolvedValue(imageResult);
@@ -129,6 +133,35 @@ describe('course cover regeneration jobs', () => {
   test('status-only lookup does not start a job', () => {
     expect(getCourseCoverRegenerationStatus('status-only-user')).toBeNull();
     expect(getProjectStoreMock).not.toHaveBeenCalled();
+  });
+
+  test('regenerates covers through the configured legacy image provider for a direct OpenAI profile', async () => {
+    const store = buildStore([project('direct-openai-cover'), project('second-cover')]);
+    getProjectStoreMock.mockReturnValue(store);
+    const legacy = {
+      ...MODEL_CONFIG,
+      aiProviderOverrides: { image: 'codex' },
+    };
+    getResolvedGlobalModelConfigMock
+      .mockResolvedValueOnce(legacy)
+      .mockResolvedValue({ ...legacy, codexArtifactModel: 'codex/updated-image' });
+    getResolvedModelConfigMock.mockResolvedValue({
+      ...legacy,
+      codexArtifactModel: 'codex/artifact-text',
+      modelProfile: { image: { provider: 'openai', model: 'gpt-image-2.6-flare' } },
+    });
+    generateImageMock.mockImplementation(async ({ provider }) => {
+      if (provider === 'openai') throw new Error('Direct generation requires a workflow attempt.');
+      return imageResult;
+    });
+
+    startOrResumeCourseCoverRegeneration('direct-openai-cover-user');
+    expect((await waitForTerminalJob('direct-openai-cover-user')).summary.regenerated).toBe(2);
+    expect(generateImageMock.mock.calls.map(([request]) => request)).toEqual([
+      expect.objectContaining({ provider: 'codex', model: MODEL_CONFIG.codexArtifactModel }),
+      expect.objectContaining({ provider: 'codex', model: MODEL_CONFIG.codexArtifactModel }),
+    ]);
+    expect(store.saveProjectCover).toHaveBeenCalledTimes(2);
   });
 
   test('starts once, exposes progress, and reuses the completed job during cooldown', async () => {

@@ -45,7 +45,14 @@ export function drawImageAnnotation(
     },
     viewport
   );
-  const clipped = svg(surface, 'svg', { class: 'image-annotation-clip' });
+  const { width, height } = rectangle(layout.pictureStage);
+  // Keep the SVG coordinate system fixed while the image itself changes size and position.
+  const clipped = svg(surface, 'svg', {
+    class: 'image-annotation-clip',
+    width,
+    height,
+    style: `width:${width}px;height:${height}px;overflow:hidden`,
+  });
   const backdrop = svg(clipped, 'rect', { class: 'image-annotation-backdrop' });
   const image = svg(clipped, 'image', { preserveAspectRatio: 'none', href: imageUrl ?? '' });
   const shade = svg(clipped, 'path', { 'fill-rule': 'evenodd', class: 'image-annotation-shade' });
@@ -69,12 +76,7 @@ export function drawImageAnnotation(
       surface.data.imageCreditTop = String(
         (frame.label?.bounds.bottom ?? frame.clip.bottom) + MIN_TEXT_GAP_PX
       );
-      const clip = rectangle(frame.clip);
-      Object.assign(clipped.attrs, clip, {
-        viewBox: [clip.x, clip.y, clip.width, clip.height].join(' '),
-        style: `width:${clip.width}px;height:${clip.height}px;overflow:hidden`,
-      });
-      Object.assign(backdrop.attrs, clip);
+      Object.assign(backdrop.attrs, rectangle(frame.clip));
       Object.assign(image.attrs, rectangle(frame.image));
       shade.attrs.d = frame.focus ? outline(frame.clip) + outline(frame.focus) : '';
       shade.opacity = frame.shade;
