@@ -25,13 +25,15 @@ Follow the [issue and pull request language rule](../../../PROJECT_RULES.md#lang
 
 ## Validate and publish
 
-Run `bun run github:body -- validate --kind pr --body-file <path>` and `node <adopt>/scripts/gate-sections.mjs --pr <path>`, resolving `<adopt>` from the installed Geppetto geppetto-adopt skill. These enforce syntax, unconditional sections, nonempty Result and word count. Review whether `## 👁️ Inspectability` applies, what the evidence proves and whether links work.
+Run `bun run github:body -- validate --kind pr --body-file <path>` and `node <adopt>/scripts/gate-sections.mjs --pr <path>`, resolving `<adopt>` from the installed Geppetto geppetto-adopt skill. Pass `--base <branch>` to `validate` when the PR targets a different branch from the repository default. These checks enforce syntax, unconditional sections, nonempty Result and word count. Review whether `## 👁️ Inspectability` applies, what the evidence proves and whether links work.
 
-For PR-format migrations, validate the bootstrap body against the trusted base validator used by `pull_request_target` as well as the proposed validator; keep it base-compatible until that change lands.
+For PR-format migrations, validate the bootstrap body against the trusted base validator used by the PR body workflow as well as the proposed validator. Keep it base-compatible until the change lands.
 
 Verify the requested media-upload capability before promising attachments. If the maintainer explicitly prioritizes opening an authorized PR while its evidence host is unavailable, publish with the evidence gap stated, retain inspected local media and complete the authorized upload of public or synthetic media when available; keep merge readiness separate.
 
 Before authorized publication, run `bun run github:body -- preview --repo immagiov4/Nous --body-file <path>`. Publish with `--body-file`, verify the remote body through `github:body verify`, and use `github:body update` for later revisions. Complete when the body passes both validators and the rendered result supports its claims. A local draft can finish with publication pending.
+
+Before merging a PR that cites owner approval, rerun `github:body verify` and confirm that the linked comment or review still approves the skipped test. The PR body workflow revalidates approvals on PR events. Editing or deleting an approval source can leave the last check result stale.
 
 ## Attribution and portable owner
 

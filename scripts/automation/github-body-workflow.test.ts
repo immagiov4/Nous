@@ -23,7 +23,7 @@ type Workflow = {
     };
   };
   on: {
-    pull_request_target: {
+    pull_request: {
       types: string[];
     };
   };
@@ -35,9 +35,9 @@ const workflow = parse(
 ) as Workflow;
 
 describe('pull request body workflow security contract', () => {
-  test('runs only for remote pull request body lifecycle events with read-only permissions', () => {
+  test('runs on pull request edits and new commits with read-only permissions', () => {
     expect(workflow.on).toEqual({
-      pull_request_target: { types: ['opened', 'edited', 'reopened'] },
+      pull_request: { types: ['opened', 'edited', 'reopened', 'synchronize'] },
     });
     expect(workflow.permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
     expect(workflow.concurrency).toEqual({

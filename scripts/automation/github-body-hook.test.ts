@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import mandatoryPrTests from '../../.github/mandatory-pr-tests.json';
 import { checkPublication, runHook } from './github-body-hook.mjs';
 
@@ -11,6 +11,34 @@ const good =
     .map(id => `- ${id}: yes — 1 example input`)
     .join('\n')}\n`;
 describe('publication guard', () => {
+  test.each([
+    ['gh pr create --base release --body', true],
+    ['gh pr edit -Brelease 42 --body', true],
+    ['gh pr edit 42 --body', false],
+    ['gh api repos/immagiov4/Nous/pulls --field base=release --raw-field body=', true],
+  ])('reads the selected base revision for %s', async (command, explicitBase) => {
+    const body = good.replace(
+      '- real-data-e2e: yes — 1 example input',
+      '- real-data-e2e: no — Release documentation — exemption: PROJECT_RULES.md#release-rule'
+    );
+    const sha = 'd'.repeat(40);
+    const runGhCommand = vi.fn(async (args: string[]) => {
+      if (explicitBase && args[1] === 'repos/immagiov4/Nous/branches/release')
+        return JSON.stringify({ commit: { sha } });
+      if (!explicitBase && args[0] === 'pr') {
+        expect(args.slice(0, 3)).toEqual(['pr', 'view', '42']);
+        return JSON.stringify({ baseRefOid: sha });
+      }
+      expect(args[1]).toBe('repos/immagiov4/Nous/contents/PROJECT_RULES.md');
+      expect(args).toContain(`ref=${sha}`);
+      return '<h2>Release rule</h2><a id="user-content-release-rule" class="anchor"></a>';
+    });
+    const separator = command.endsWith('=') ? '' : ' ';
+    await expect(
+      checkPublication(`${command}${separator}'${body}'`, process.cwd(), runGhCommand)
+    ).resolves.toBeUndefined();
+  });
+
   test('blocks publication when a mandatory test line is missing', async () => {
     const body = good.replace('- real-data-e2e: yes — 1 example input\n', '');
     await expect(checkPublication(`gh pr create --body '${body}'`)).rejects.toThrow(

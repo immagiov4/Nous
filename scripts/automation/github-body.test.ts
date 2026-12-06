@@ -123,6 +123,36 @@ describe('GitHub body remote lifecycle', () => {
   const realDataYes = '- real-data-e2e: yes — 1 example input';
 
   test.each([
+    [[], 'Missing required argument: --kind'],
+    [['--kind', 'pull'], '--kind must be issue|pr'],
+  ])('rejects invalid validate kind flags %j', async (flags, message) => {
+    const bodyFile = await createBodyFile(validBody.replace(mandatoryTests, ''));
+    await expect(runCli(['validate', '--body-file', bodyFile, ...flags])).rejects.toThrow(message);
+  });
+
+  test('validates rule exemptions at the chosen base branch commit', async () => {
+    const bodyFile = await createBodyFile(
+      validBody.replace(
+        realDataYes,
+        '- real-data-e2e: no — Release documentation — exemption: PROJECT_RULES.md#release-rule'
+      )
+    );
+    const commit = 'd'.repeat(40);
+    const runGhCommand = vi.fn<RunGhCommand>(async args => {
+      if (args[1] === 'repos/immagiov4/Nous/branches/release')
+        return JSON.stringify({ commit: { sha: commit } });
+      expect(args[1]).toBe('repos/immagiov4/Nous/contents/PROJECT_RULES.md');
+      expect(args).toContain(`ref=${commit}`);
+      return '<h2>Release rule</h2><a id="user-content-release-rule" class="anchor"></a>';
+    });
+    await expect(
+      runCli(['validate', '--kind', 'pr', '--base', 'release', '--body-file', bodyFile], {
+        runGhCommand,
+      })
+    ).resolves.toBeUndefined();
+  });
+
+  test.each([
     ['missing section', validBody.replace(mandatoryTests, ''), 'Mandatory tests'],
     [
       'hidden section',
@@ -221,6 +251,24 @@ describe('GitHub body remote lifecycle', () => {
     if (valid)
       await expect(result).resolves.toMatchObject({ endpoint: 'repos/immagiov4/Nous/pulls/42' });
     else await expect(result).rejects.toThrow(/real-data-e2e.*repository owner/u);
+  });
+
+  test('a fresh verification rejects an approval deleted since the previous check', async () => {
+    const url = 'https://github.com/immagiov4/Nous/issues/17#issuecomment-25';
+    await expect(
+      verifyExemption(url, async () =>
+        JSON.stringify({
+          html_url: url,
+          user: { login: 'immagiov4', type: 'User' },
+          body: 'Approved skipping real-data-e2e.',
+        })
+      )
+    ).resolves.toMatchObject({ endpoint: 'repos/immagiov4/Nous/pulls/42' });
+    await expect(
+      verifyExemption(url, async () => {
+        throw new Error('HTTP 404');
+      })
+    ).rejects.toThrow(/real-data-e2e.*HTTP 404/u);
   });
 
   test.each([

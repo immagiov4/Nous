@@ -23,6 +23,7 @@ const PROTECTED_AST_TYPES = new Set('code definition image imageReference inline
 const MANAGED_PR_SUFFIX_START = '<!-- This is an auto-generated description by cubic. -->';
 const MANAGED_PR_SUFFIX_END = '<!-- End of auto-generated description by cubic. -->';
 const MANDATORY_TESTS_HEADING = '🧪 Mandatory tests';
+const RULE_REFERENCE_PATTERN = /^(PROJECT_RULES\.md|AGENTS\.md)#([\p{L}\p{M}\p{N}_-]+)$/u;
 const mandatoryTests = JSON.parse(
   readFileSync(new URL('../../.github/mandatory-pr-tests.json', import.meta.url), 'utf8')
 );
@@ -389,9 +390,9 @@ export const assertGitHubRendering = (body, renderedHtml) => {
     }
   }
 };
-const runProcess = (command, args) =>
+const runProcess = (command, args, cwd) =>
   new Promise((resolveProcess, rejectProcess) => {
-    const child = spawn(command, args, { shell: false, windowsHide: true });
+    const child = spawn(command, args, { cwd, shell: false, windowsHide: true });
     const stdout = [];
     const stderr = [];
     child.stdout.on('data', chunk => stdout.push(chunk));
@@ -408,7 +409,7 @@ const runProcess = (command, args) =>
     });
   });
 
-export const runGh = args => runProcess('gh', args);
+export const runGh = (args, cwd) => runProcess('gh', args, cwd);
 
 const validateRepository = repository => {
   if (!REPOSITORY_PATTERN.test(repository)) {
@@ -542,7 +543,7 @@ const ownerApprovalEndpoint = (reference, repository) => {
 };
 
 const checkExemption = async ({ reference, repository, baseRef, read }) => {
-  const rule = /^(PROJECT_RULES\.md|AGENTS\.md)#([\p{L}\p{M}\p{N}_-]+)$/u.exec(reference);
+  const rule = RULE_REFERENCE_PATTERN.exec(reference);
   if (rule) {
     if (baseRef === null) return 'GitHub did not provide the pull request base revision.';
     const [, file, anchor] = rule;
@@ -606,12 +607,29 @@ const assertTestExemptions = async (
   if (issues.length) throw new Error(formatValidationIssues(issues, bodyFile));
 };
 
-const remoteBaseRef = remote =>
-  /^[a-f0-9]{40}$/iu.test(remote.base?.sha) ? remote.base.sha : null;
+const validBaseSha = sha => (/^[a-f0-9]{40}$/iu.test(sha) ? sha : null);
+const remoteBaseRef = remote => validBaseSha(remote.base?.sha);
 
-/** Use the repository's default base for pre-publication validation. */
-export const assertValidPrBody = async (body, bodyFile, options) => {
-  await assertTestExemptions(assertValidMarkdownBody(body, bodyFile, 'pr'), bodyFile, options);
+const readBaseBranchSha = async (repository, branch, runGhCommand) => {
+  const endpoint = `repos/${validateRepository(repository)}/branches/${encodeURIComponent(branch)}`;
+  const result = JSON.parse(await readGitHub({ endpoint, runGhCommand }));
+  return validBaseSha(result.commit?.sha);
+};
+
+/** Use the selected base revision for rule exemptions, defaulting to the repository's default branch. */
+export const assertValidPrBody = async (
+  body,
+  bodyFile,
+  { repository = DEFAULT_REPOSITORY, baseBranch, resolveBaseRef, runGhCommand = runGh } = {}
+) => {
+  const exemptions = assertValidMarkdownBody(body, bodyFile, 'pr');
+  let baseRef;
+  if (exemptions.some(({ reference }) => RULE_REFERENCE_PATTERN.test(reference))) {
+    const branch = typeof baseBranch === 'function' ? baseBranch() : baseBranch;
+    if (branch) baseRef = await readBaseBranchSha(repository, branch, runGhCommand);
+    else if (resolveBaseRef) baseRef = validBaseSha(await resolveBaseRef());
+  }
+  await assertTestExemptions(exemptions, bodyFile, { repository, baseRef, runGhCommand });
 };
 
 const verifyRemoteSnapshot = async ({
@@ -793,7 +811,7 @@ const requiredFlag = (flags, name) => {
 };
 
 const usage = `Usage:
-  bun run github:body -- validate --kind <${GITHUB_BODY_KIND_USAGE}> --body-file <path>
+  bun run github:body -- validate --kind <${GITHUB_BODY_KIND_USAGE}> --body-file <path> [--repo <owner/repository>] [--base <branch>]
   bun run github:body -- preview --repo <owner/repository> --body-file <path>
   bun run github:body -- verify --kind <${GITHUB_BODY_KIND_USAGE}> --repo <owner/repository> --number <number> --body-file <path>
   bun run github:body -- update --kind <${GITHUB_BODY_KIND_USAGE}> --repo <owner/repository> --number <number> --body-file <path>`;
@@ -803,9 +821,11 @@ export const runCli = async (args, dependencies = {}) => {
   const flags = parseFlags(flagArguments);
   const bodyFile = requiredFlag(flags, '--body-file');
   if (command === 'validate') {
+    const kind = validateKind(requiredFlag(flags, '--kind'));
     const body = await readFile(bodyFile, 'utf8');
-    if (flags.get('--kind') === 'pr') {
+    if (kind === 'pr') {
       await assertValidPrBody(body, bodyFile, {
+        baseBranch: flags.get('--base'),
         repository: flags.get('--repo'),
         runGhCommand: dependencies.runGhCommand,
       });
