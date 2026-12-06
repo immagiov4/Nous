@@ -3,7 +3,12 @@ import { checkImageAnnotation } from '@shared/lessonStudios/imageAnnotateDraw';
 import type { ImageAnnotateSpec } from '@shared/lessonStudios/imageAnnotateSpec';
 import { ImageAnnotateSpecSchema } from '@shared/lessonStudios/imageAnnotateSpec';
 import { findLessonSceneProblems, type GeometryLessonScene } from '@shared/playback/lessonScene';
-import { studioReaderCues } from '@shared/playback/lessonSceneAnimation';
+import {
+  type StudioNarrationCue,
+  studioCueOffset,
+  studioCueStartsWord,
+  studioReaderCues,
+} from '@shared/playback/lessonSceneAnimation';
 import type { ProjectAssetRef } from '@shared/project/projectAsset';
 import * as z from 'zod';
 import { toWorkflowErrorDiagnostic } from '../../workflows/diagnostics/workflowErrorDiagnostics.js';
@@ -31,7 +36,7 @@ import {
   decodeCommonsChoice,
   decodeImageChoice,
 } from './commonsVisionSelection.js';
-import { resolveStudioAnchors, segmentStudioPhrases } from './lessonStudioSelection.js';
+import { segmentStudioPhrases } from './lessonStudioSelection.js';
 
 const ImageSubjectSchema = z.strictObject({
   type: z.literal('image-annotate'),
@@ -48,11 +53,11 @@ const IMAGE_SUBJECT_OUTPUT = {
   schema: z.toJSONSchema(ImageRouteSchema),
 };
 const IMAGE_SUBJECT_GUIDE = [
-  'First identify the concrete subject that a learner could inspect in a photo, drawing, or canonical diagram. Use only the numbered narration.',
-  'An organ, apparatus, place, artwork, physical action, or phenomenon with a familiar diagram is a candidate. A picture can show a named part or relationship without explaining the whole passage.',
+  'Read all the numbered narration to identify what this block chiefly explains. Search for a concrete subject a photo, drawing, or canonical diagram can show: the main subject itself or a part essential to the explanation.',
+  'An organ, apparatus, place, artwork, physical action, or phenomenon with a familiar diagram is a candidate when central to the block. When the block explains how a system causes an action, depict the cause or the causal relationship.',
   'Return image-annotate with the specific subject in the declared lesson language (concept.target) and in English (concept.en), and a direct Commons file search phrase in English. Set targetWiki to the Wikipedia edition subdomain for the declared lesson language, or null if that language has no known edition. Prefer subject names over abstract lesson themes. The next step checks what is actually visible.',
   'Examples: inner ear and sound transmission → cochlea; types of hand grasps → precision grip; central perspective of tiled floors → one-point perspective grid; rules for choosing a research method without a depictable example → catalog.',
-  'Return catalog only when there is no concrete visual subject in the passage. An incidental example unrelated to what the learner should see does not count.',
+  'Return catalog if only incidental examples or neighboring topics can be pictured.',
 ].join(' ');
 
 export async function selectImageSubject(input: {
@@ -211,6 +216,7 @@ async function stageImageAnnotation(input: {
   signal: AbortSignal;
   stage: StageStudioImage;
   onPhase: (phase: string) => void;
+  supportsStaticImageAnnotations?: boolean;
 }) {
   const { candidate, annotation } = input.choice;
   input.onPhase('commons-raster');
@@ -221,6 +227,7 @@ async function stageImageAnnotation(input: {
     narration: input.narration,
     phrases: input.phrases,
     decisionId: input.decisionId,
+    supportsStaticImageAnnotations: input.supportsStaticImageAnnotations,
   });
   if (!draft.scene) return draft;
   input.onPhase('commons-stage');
@@ -240,14 +247,43 @@ function imageAnnotationScene(input: {
   narration: string;
   phrases: readonly string[];
   decisionId: string;
+  supportsStaticImageAnnotations?: boolean;
 }) {
-  const studioCues = resolveStudioAnchors(
-    input.annotation.beats.map(beat => Number(beat.at.slice(1))),
-    input.narration,
-    input.phrases
-  );
-  if (!studioCues) return { reason: 'commons-invalid-cues' };
-  const spec = ImageAnnotateSpecSchema.safeParse({ ...input.annotation, image: input.image });
+  const studioCues: StudioNarrationCue[] = [];
+  let previousPhrase = 0;
+  const beats = input.annotation.beats.flatMap(({ anchorQuote, ...beat }) => {
+    const phraseId = Number(beat.at.slice(1));
+    const phrase = input.phrases[phraseId - 1];
+    const offset = studioCueOffset(input.narration, { anchor: anchorQuote });
+    const end = offset + anchorQuote.length;
+    const cutsWord =
+      /[\p{L}\p{M}\p{N}]$/u.test(anchorQuote) &&
+      /^[\p{L}\p{M}\p{N}]/u.test(input.narration.slice(end));
+    if (
+      phraseId <= previousPhrase ||
+      !phrase?.includes(anchorQuote) ||
+      !studioCueStartsWord(input.narration, offset) ||
+      cutsWord ||
+      (beat.label !== undefined && beat.label.toLowerCase() !== anchorQuote.toLowerCase())
+    ) {
+      console.info('[lesson-studio] Image annotation beat omitted', {
+        decisionId: input.decisionId,
+        at: beat.at,
+        reason: 'ungrounded-anchor',
+      });
+      return [];
+    }
+    previousPhrase = phraseId;
+    studioCues.push({ anchor: anchorQuote });
+    return [beat];
+  });
+  if (!beats.length && input.supportsStaticImageAnnotations === false)
+    return { reason: 'commons-invalid-cues' };
+  const spec = ImageAnnotateSpecSchema.safeParse({
+    ...input.annotation,
+    image: input.image,
+    beats,
+  });
   if (!spec.success) return { reason: 'commons-invalid-annotation' };
   const draft = {
     type: 'geometry' as const,
@@ -284,7 +320,7 @@ export async function annotateCourseBankPanel(input: {
   raster: { bytes: Uint8Array; mediaType: string };
   narration: string;
   language: string;
-  target: string;
+  target?: string;
   decisionId: string;
   model: ResolvedStructuredModel;
   signal: AbortSignal;
@@ -294,12 +330,19 @@ export async function annotateCourseBankPanel(input: {
   const segmented = segmentStudioPhrases(input.narration);
   const phrases = segmented.length ? segmented : [input.narration.trim()];
   const numbered = phrases.map((phrase, index) => `${index + 1}. ${phrase}`).join('\n');
+  // Playback has no authored visual plan. Identify its subject before showing the panel.
+  let target = input.target;
+  if (!target) {
+    const subject = await selectImageSubject({ ...input, numbered, propagateFailure: true });
+    if (subject?.type !== 'image-annotate') return { aligned: false };
+    target = subject.concept.target;
+  }
   const image = `data:${input.raster.mediaType};base64,${Buffer.from(input.raster.bytes).toString('base64')}`;
   const request = bankImageVisionRequest(
     numbered,
     input.language,
     image,
-    input.target,
+    target,
     input.supportsStaticImageAnnotations
   );
   const response = await runWithWorkflowAiCallAttribution(
@@ -316,6 +359,7 @@ export async function annotateCourseBankPanel(input: {
     narration: input.narration,
     phrases,
     decisionId: input.decisionId,
+    supportsStaticImageAnnotations: input.supportsStaticImageAnnotations,
   });
   if (!draft.scene) return { aligned: true };
   const mediaType = z.enum(['image/jpeg', 'image/png', 'image/webp']).safeParse(asset.mediaType);

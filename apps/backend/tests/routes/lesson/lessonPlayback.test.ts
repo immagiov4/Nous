@@ -238,14 +238,28 @@ test.each([
     if (patch?.section?.playback) section.playback = patch.section.playback;
     return result.block.prepared;
   };
-  const provider = vi.spyOn(structuredGeneration, 'generateStructuredOutput').mockResolvedValue({
-    chosen: 1,
-    annotation: {
-      title: 'Esempio',
-      alt: 'Un esempio',
-      beats: [{ at: 'b1', region: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 } }],
-    },
-  });
+  const provider = vi
+    .spyOn(structuredGeneration, 'generateStructuredOutput')
+    .mockImplementation(async ({ output }) =>
+      output.name === 'lesson_image_subject'
+        ? {
+            type: 'image-annotate',
+            concept: { target: 'Esempio', en: 'Example' },
+            targetWiki: 'it',
+            query: 'example',
+          }
+        : {
+            chosen: 1,
+            annotation: {
+              subjectFit: 'main-subject',
+              title: 'Esempio',
+              alt: 'Un esempio',
+              beats: [
+                { at: 'b1', anchorQuote: first.speech, region: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 } },
+              ],
+            },
+          }
+    );
   vi.stubEnv('LESSON_STUDIOS_ENABLED', studios);
   try {
     if (!queuesRefresh) {

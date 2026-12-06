@@ -3810,9 +3810,12 @@ test.each([
     .mockResolvedValueOnce({
       chosen: 1,
       annotation: {
+        subjectFit: 'main-subject',
         title: 'Punto di fuga',
         alt: 'Linee convergenti',
-        beats: [{ at: 'b1', region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
+        beats: [
+          { at: 'b1', anchorQuote: 'punto di fuga', region: { x: 0.25, y: 0, w: 0.5, h: 1 } },
+        ],
       },
     })
     .mockResolvedValue(sceneDraft(illustratorInput().lessonMarkdown));
@@ -3854,9 +3857,12 @@ test.each([
         return {
           chosen: 1,
           annotation: {
+            subjectFit: 'main-subject',
             title: 'Punto di fuga',
             alt: 'Linee convergenti',
-            beats: [{ at: 'b1', region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
+            beats: [
+              { at: 'b1', anchorQuote: 'punto di fuga', region: { x: 0.25, y: 0, w: 0.5, h: 1 } },
+            ],
           },
         };
       throw new Error(`Unexpected scene request: ${output.name}`);
@@ -4063,9 +4069,17 @@ test.each([
     .mockResolvedValueOnce({
       chosen: 1,
       annotation: {
+        subjectFit: 'main-subject',
         title,
         alt,
-        beats: [{ at: 'b1', label: title, region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
+        beats: [
+          {
+            at: 'b1',
+            anchorQuote: title.toLowerCase(),
+            label: title,
+            region: { x: 0.25, y: 0, w: 0.5, h: 1 },
+          },
+        ],
       },
     })
     .mockResolvedValue(sceneDraft(narration));
@@ -4108,9 +4122,10 @@ test('a chosen Commons thumbnail is read once and staged with actual raster dime
   generateStructuredOutputMock.mockResolvedValueOnce(commonsSceneProposal).mockResolvedValueOnce({
     chosen: 1,
     annotation: {
+      subjectFit: 'main-subject',
       title: 'Punto di fuga',
       alt: 'Linee convergenti',
-      beats: [{ at: 'b1', region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
+      beats: [{ at: 'b1', anchorQuote: 'punto di fuga', region: { x: 0.25, y: 0, w: 0.5, h: 1 } }],
     },
   });
   expect(await generateLessonScene(input)).toMatchObject({
@@ -4225,13 +4240,54 @@ test.each(
   ]);
 });
 
+test('does not stage a Commons image that shows only an example of nervous-system development', async () => {
+  const narration =
+    'Motor control changes as the nervous system develops. The cortex begins to take on functions handled by deeper structures. A newborn grasping a finger is one example.';
+  const input = {
+    ...illustratorInput(),
+    lessonMarkdown: narration,
+    studioNarration: narration,
+    studioLanguage: 'English',
+  };
+  const raster = createCanvas(7, 3).toBuffer('image/png');
+  mockIllustrationFetch(new Response(new Uint8Array(raster)));
+  generateStructuredOutputMock
+    .mockResolvedValueOnce({
+      type: 'image-annotate',
+      concept: { target: 'Grasp reflex', en: 'Grasp reflex' },
+      targetWiki: 'en',
+      query: 'newborn grasp reflex',
+    })
+    .mockResolvedValueOnce({
+      chosen: 1,
+      annotation: {
+        subjectFit: 'incidental',
+        title: 'Grasp reflex',
+        alt: 'A newborn wraps its fingers around an adult finger',
+        beats: [],
+      },
+    })
+    .mockResolvedValueOnce(sceneDraft(narration));
+
+  await expect(generateLessonScene(input)).resolves.toMatchObject({
+    kind: 'scene',
+    scene: { type: 'concepts' },
+  });
+  expect(input.stageStudioImage).not.toHaveBeenCalled();
+});
+
 test('a suitable Commons picture can play without annotation beats', async () => {
   const input = illustratorInput();
   const raster = createCanvas(7, 3).toBuffer('image/png');
   mockIllustrationFetch(new Response(new Uint8Array(raster)));
   generateStructuredOutputMock.mockResolvedValueOnce(commonsSceneProposal).mockResolvedValueOnce({
     chosen: 1,
-    annotation: { title: 'Punto di fuga', alt: 'Linee convergenti', beats: [] },
+    annotation: {
+      subjectFit: 'main-subject',
+      title: 'Punto di fuga',
+      alt: 'Linee convergenti',
+      beats: [],
+    },
   });
   expect(await generateLessonScene(input)).toMatchObject({
     kind: 'scene',
@@ -4254,9 +4310,10 @@ test('a nonempty annotation without visible marks uses the catalog', async () =>
     .mockResolvedValueOnce({
       chosen: 1,
       annotation: {
+        subjectFit: 'main-subject',
         title: 'Punto di fuga',
         alt: 'Linee convergenti',
-        beats: [{ at: 'b1' }],
+        beats: [{ at: 'b1', anchorQuote: 'punto di fuga' }],
       },
     })
     .mockResolvedValueOnce(sceneDraft(commonsNarration));
@@ -4268,7 +4325,8 @@ test('a nonempty annotation without visible marks uses the catalog', async () =>
 });
 
 test('a Commons label that cannot fit uses the catalog with the measured stage and decision ID', async () => {
-  const input = illustratorInput();
+  const narration = 'Le linee parallele convergono nello stesso punto di fuga.';
+  const input = { ...illustratorInput(), lessonMarkdown: narration, studioNarration: narration };
   const raster = createCanvas(7, 3).toBuffer('image/png');
   mockIllustrationFetch(new Response(new Uint8Array(raster)));
   generateStructuredOutputMock
@@ -4276,12 +4334,13 @@ test('a Commons label that cannot fit uses the catalog with the measured stage a
     .mockResolvedValueOnce({
       chosen: 1,
       annotation: {
+        subjectFit: 'main-subject',
         title: 'Punto di fuga',
         alt: 'Linee convergenti',
-        beats: [{ at: 'b1', label: 'Le linee parallele convergono nello stesso punto di fuga.' }],
+        beats: [{ at: 'b1', anchorQuote: narration, label: narration }],
       },
     })
-    .mockResolvedValueOnce(sceneDraft(commonsNarration));
+    .mockResolvedValueOnce(sceneDraft(narration));
   const log = vi.spyOn(console, 'info').mockImplementation(() => {});
   try {
     expect(await generateLessonScene(input)).toMatchObject({

@@ -119,13 +119,62 @@ beforeEach(() => {
   motion.mockResolvedValue(events);
 });
 
+test('omits a voluntary-grasp beat assigned to the reflex phrase', async () => {
+  const request = input();
+  const narration =
+    'Il riflesso palmare risponde al contatto con la mano. Le dita possono chiudersi quando qualcosa tocca il palmo.';
+  const region = { x: 0.1, y: 0.2, w: 0.35, h: 0.4 };
+  structured.mockResolvedValueOnce({
+    chosen: 1,
+    annotation: {
+      subjectFit: 'main-subject',
+      title: 'Riflesso palmare',
+      alt: 'Due esempi di prensione',
+      beats: [
+        { at: 'b1', anchorQuote: 'riflesso palmare', label: 'Riflesso palmare', region },
+        {
+          at: 'b2',
+          anchorQuote: 'chiudersi',
+          label: 'Presa volontaria',
+          region: { ...region, x: 0.55 },
+        },
+      ],
+    },
+  });
+  const result = await annotateCourseBankPanel({
+    approved: {
+      asset: { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 12, mediaType: 'image/png' },
+      width: 640,
+      height: 480,
+      provenance: { kind: 'generated', provider: 'openai', model: 'sunburst' },
+    },
+    raster: { bytes: new Uint8Array([0]), mediaType: 'image/png' },
+    narration,
+    language: 'it',
+    target: 'Prensione',
+    decisionId: 'reflex-beat',
+    model: { model: 'luna', provider: 'openrouter', reasoningEffort: 'low' },
+    signal: request.signal,
+  });
+
+  expect(result.scene).toMatchObject({
+    studioCues: [{ anchor: 'riflesso palmare' }],
+    geometryStudio: { spec: { beats: [{ label: 'Riflesso palmare' }] } },
+  });
+});
+
 test('prepares an approved self-evident panel as a static playback scene', async () => {
   const request = input();
   const asset = { id: 'a'.repeat(64), hash: 'b'.repeat(64), byteSize: 12, mediaType: 'image/png' };
   structured.mockImplementationOnce(async ({ output }) =>
     fromJSONSchema(output.schema).parse({
       chosen: 1,
-      annotation: { title: 'Sfera e ombra', alt: 'Una sfera proietta un’ombra', beats: [] },
+      annotation: {
+        subjectFit: 'main-subject',
+        title: 'Sfera e ombra',
+        alt: 'Una sfera proietta un’ombra',
+        beats: [],
+      },
     })
   );
   const prepared = await prepareLessonPlaybackVisuals(
@@ -180,9 +229,16 @@ test.each([
   structured.mockResolvedValueOnce({
     chosen: 1,
     annotation: {
+      subjectFit: 'main-subject',
       title: 'Confini',
       alt: 'Confini e interazioni',
-      beats: [{ at: 'b1', region: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 } }],
+      beats: [
+        {
+          at: 'b1',
+          anchorQuote: 'Confini e interazioni.',
+          region: { x: 0.2, y: 0.2, w: 0.4, h: 0.4 },
+        },
+      ],
     },
   });
   const result = await prepareLessonPlaybackVisuals(

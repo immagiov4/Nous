@@ -3,7 +3,7 @@ import {
   playbackSceneImageAssets,
   resolvePlaybackNarration,
 } from '@shared/playback/lessonPlayback';
-import { isRetiredLessonScene } from '@shared/playback/lessonScene';
+import { isRetiredLessonScene, type LessonScene } from '@shared/playback/lessonScene';
 import { hasPreparedVisualSections } from '@shared/playback/playbackVisualSections';
 import { lessonSceneImageAsset, type ProjectLessonVisual } from '@shared/project/projectAsset';
 import type { ProjectAssetWriter } from '../../projects/assets/projectAsset.js';
@@ -27,6 +27,65 @@ import {
 import { failPermanently } from '../runtime/retryPolicy.js';
 import { canonicalJson } from '../shared/schemaFingerprint.js';
 import type { LessonPlaybackResult, LessonPlaybackServices } from './lessonPlaybackWorkflow.js';
+
+function annotationIdentity(scene?: LessonScene) {
+  if (scene?.type !== 'geometry' || scene.geometryStudio?.id !== 'image-annotate') return [];
+  const { asset, spec } = scene.geometryStudio;
+  return [asset.id, asset.hash, ...(spec.image.kind === 'generated' ? [] : [spec.image.source])];
+}
+
+function suppressRepeatedAnnotations(
+  result: LessonPlaybackResult,
+  savedBlocks: readonly LessonPlaybackBlock[]
+): LessonPlaybackResult {
+  const { block, bankPanelAssetIds = [], imageAssetIds = [] } = result;
+  const { prepared } = block;
+  const automaticImages = new Set([...bankPanelAssetIds, ...imageAssetIds]);
+  if (!prepared || !automaticImages.size) return result;
+
+  // Use the locked snapshot so two block preparations cannot both claim the same image.
+  const shown = new Set(
+    savedBlocks
+      .filter(saved => saved.id !== block.id)
+      .flatMap(({ prepared }) => [
+        ...annotationIdentity(prepared?.scene),
+        ...(prepared?.sections ?? []).flatMap(({ scene }) => annotationIdentity(scene)),
+      ])
+  );
+  const repeats = (scene?: LessonScene) => {
+    const identity = annotationIdentity(scene);
+    return automaticImages.has(identity[0]) && identity.some(key => shown.has(key));
+  };
+  const removed =
+    prepared.sections?.filter(section => repeats(section.scene)).map(section => section.range) ??
+    [];
+  if (!prepared.sections?.length && repeats(prepared.scene))
+    removed.push({ start: 0, end: resolvePlaybackNarration(block).speech.length });
+  if (!removed.length) return result;
+
+  const sections = prepared.sections?.filter(section => !repeats(section.scene));
+  console.info('[lesson-playback] Repeated image suppressed', {
+    projectId: result.target.projectId,
+    sectionId: result.target.sectionId,
+    blockId: block.id,
+    ranges: removed,
+  });
+  return {
+    ...result,
+    block: {
+      ...block,
+      prepared: {
+        ...prepared,
+        scene: sections?.[0]?.scene,
+        sections,
+        motion: [],
+        textOnlyRanges: [...(prepared.textOnlyRanges ?? []), ...removed].sort(
+          (left, right) => left.start - right.start
+        ),
+      },
+    },
+  };
+}
 
 function portableBankPanelPatch(
   section: LearningPlanNodeSnapshot,
@@ -77,14 +136,14 @@ function portableBankPanelPatch(
 
 export const buildLessonPlaybackCommitPatch = (
   project: LockedProjectSnapshot,
-  result: LessonPlaybackResult,
+  incoming: LessonPlaybackResult,
   preserveCanonicalNarration = false
 ): Omit<ProjectPatch, 'updatedAt'> | null => {
-  const { target, block } = result;
+  const { target } = incoming;
   const section = findProjectLessonSection(project.snapshot, target.sectionId);
   const playback = section && readLessonPlayback(section);
   const savedBlock = playback?.blocks.find(
-    saved => saved.id === block.id && saved.speech === block.speech
+    saved => saved.id === incoming.block.id && saved.speech === incoming.block.speech
   );
   if (
     !section ||
@@ -98,6 +157,8 @@ export const buildLessonPlaybackCommitPatch = (
       message: 'The lesson changed during playback preparation.',
     });
   }
+  const result = suppressRepeatedAnnotations(incoming, playback.blocks);
+  const { block } = result;
   // Structural checkpoints encode a visual-only result with sections and no staged audio.
   const visualOnly = target.visualOnly || (!result.assetOwner && Boolean(block.prepared?.sections));
   if (!result.assetOwner && !visualOnly) return null;

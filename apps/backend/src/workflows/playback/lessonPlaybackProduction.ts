@@ -208,7 +208,6 @@ function resolvePlaybackBankPanel(
   target: {
     input: LessonPlaybackInput;
     blockId: string;
-    title: string;
     models: Awaited<ReturnType<typeof resolveLiveWorkflowModels>>;
     signal: AbortSignal;
     runId: string;
@@ -224,7 +223,6 @@ function resolvePlaybackBankPanel(
         consumerRunId: target.runId,
         narration,
         target: target.input,
-        visualTarget: target.title,
         provider: resolveLessonVisualModelConfig(target.models).artifact.provider,
         signal: target.signal,
         supportsStaticImageAnnotations: target.supportsStaticImageAnnotations,
@@ -426,7 +424,6 @@ export const createProductionLessonPlaybackServices = (
         ? resolvePlaybackBankPanel(bank, bankPanels, {
             input,
             blockId: block.id,
-            title: lesson.title,
             models,
             signal,
             runId: execution.runId,

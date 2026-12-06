@@ -25,7 +25,7 @@ export type AnnotateBankPanel = (input: {
   target: LessonTarget;
   entry: Extract<BankEntry, { status: 'ready' }>;
   narration: string;
-  visualTarget: string;
+  visualTarget?: string;
   provider: BankConfig['textProvider'];
   consumerRunId?: string;
   signal: AbortSignal;

@@ -92,6 +92,78 @@ test.each([
 });
 
 describe('playback block commit', () => {
+  test.each(['bank panel', 'Commons file'])('keeps a repeated %s off a later block', source => {
+    const section = playbackSection();
+    const playback = preparedPlayback(section);
+    const [first, later] = playback.blocks;
+    const spec = imageAnnotateGold[0];
+    const asset = { id: 'e'.repeat(64), hash: 'f'.repeat(64), byteSize: 8, mediaType: 'image/png' };
+    const scene: LessonScene = {
+      type: 'geometry',
+      title: spec.title,
+      body: '',
+      quote: '',
+      note: '',
+      items: [],
+      groups: [],
+      narration: first.speech,
+      autoplay: false,
+      studioCues: [],
+      geometryStudio: {
+        id: 'image-annotate',
+        asset,
+        spec: {
+          ...spec,
+          beats: [],
+          image:
+            source === 'bank panel'
+              ? {
+                  kind: 'generated',
+                  provider: 'openai',
+                  model: 'sunburst',
+                  width: spec.image.width,
+                  height: spec.image.height,
+                }
+              : spec.image,
+        },
+      },
+    };
+    const earlier = { ...first, prepared: { scene, motion: [] } };
+    const before = playbackProject({
+      ...section,
+      playback: { ...playback, blocks: [earlier, later] },
+    });
+    const result = playbackResult(section);
+    const laterScene = {
+      ...scene,
+      narration: later.speech,
+      ...(source === 'Commons file' && {
+        geometryStudio: {
+          ...scene.geometryStudio,
+          asset: { ...asset, id: '9'.repeat(64), hash: '8'.repeat(64) },
+        },
+      }),
+    };
+    const patch = buildLessonPlaybackCommitPatch(
+      { snapshot: before, incarnationId: 'incarnation-1', revision: 1 },
+      {
+        ...result,
+        ...(source === 'bank panel'
+          ? { bankPanelAssetIds: [asset.id], replaceBankVisual: true }
+          : { imageAssetIds: [laterScene.geometryStudio.asset.id] }),
+        target: { ...result.target, blockId: later.id, visualOnly: true },
+        block: { ...later, prepared: { scene: laterScene, motion: [] } },
+      },
+      true
+    );
+    const blocks = applyProjectPatch(before, patch ?? {}, before.updatedAt).learningPlan
+      ?.sections?.[0]?.playback?.blocks;
+    expect(blocks?.[0]).toEqual(earlier);
+    expect(blocks?.[1]?.prepared?.scene).toBeUndefined();
+    expect(blocks?.[1]?.prepared?.textOnlyRanges).toEqual([{ start: 0, end: later.speech.length }]);
+    expect(blocks?.[1]?.audio).toEqual(later.audio);
+  });
+
   test('restores a bank illustration at the current narration range after an archive round trip', async () => {
     const markdown =
       '> Consider $x^2$ in this illustration.\n>\n> - First decision.\n> - Second decision.';
