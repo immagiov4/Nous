@@ -10,12 +10,16 @@ import type {
   WorkflowRun,
 } from '../../../src/workflows/shared/types.js';
 import { createCourseVisualBankApi } from '../../../src/workflows/visuals/courseVisualBank/api.js';
-import { bankPassageDecision } from '../../../src/workflows/visuals/courseVisualBank/consumers.js';
+import {
+  bankPassageDecision,
+  createCourseBankConsumers,
+} from '../../../src/workflows/visuals/courseVisualBank/consumers.js';
 import {
   type BankEntry,
   CourseVisualBankSchema,
   RecoverableBankInputSchema,
 } from '../../../src/workflows/visuals/courseVisualBank/contracts.js';
+import { projectVisualBankInput } from '../../../src/workflows/visuals/courseVisualBank/projectPlan.js';
 import type { CourseVisualBankServices } from '../../../src/workflows/visuals/courseVisualBank/services.js';
 import {
   COURSE_VISUAL_BANK_WORKFLOW_ID,
@@ -62,6 +66,54 @@ ctx.fillRect(0, 0, 40, 40);
 ctx.fillStyle = '#0000ff';
 ctx.fillRect(40, 0, 40, 40);
 const bytes = canvas.toBuffer('image/png');
+
+test('plans and looks up the lessons from the module-linked photography course', async () => {
+  // The recovered playtest outline stored all eight lessons under module-1, with no flat aliases.
+  const lessonIds = Array.from({ length: 8 }, (_, index) => `module-1-lesson-${index + 1}`);
+  const module = {
+    id: 'module-1',
+    children: lessonIds.map(id => ({ id, kind: 'lesson', parentId: 'module-1' })),
+  };
+  const project = {
+    incarnationId: 'incarnation',
+    revision: 1,
+    snapshot: {
+      id: 'photography',
+      version: '1',
+      userProfile: { language: 'Italian' },
+      learningPlan: { modules: [module] },
+    },
+  };
+  const lookup = vi.fn().mockResolvedValue({ status: 'queued' });
+  const consumers = createCourseBankConsumers(
+    { lookup, start: vi.fn(), read: vi.fn() },
+    { readActive: vi.fn() },
+    { loadProjectWithRevision: async () => project }
+  );
+
+  const plan = projectVisualBankInput(project, 'user');
+  expect(plan.lessons.map(lesson => lesson.lessonId)).toEqual(lessonIds);
+  await expect(
+    consumers.readReaderLessonBank({
+      userId: 'user',
+      projectId: 'photography',
+      sectionId: 'module-1-lesson-1',
+    })
+  ).resolves.toEqual({ entries: [], pending: true });
+  expect(lookup).toHaveBeenCalledWith(plan);
+
+  const sections = [
+    { id: module.id, kind: 'module' },
+    { id: 'flat-lesson', title: 'Standalone lesson' },
+    { id: 'exercise', kind: 'exercise' },
+  ];
+  const mixed = { ...project.snapshot, learningPlan: { modules: [module], sections } };
+  expect(
+    projectVisualBankInput({ ...project, snapshot: mixed }, 'user').lessons.map(
+      lesson => lesson.lessonId
+    )
+  ).toEqual([...lessonIds, 'flat-lesson']);
+});
 
 test.each([
   ['failed', 'image-disabled'],

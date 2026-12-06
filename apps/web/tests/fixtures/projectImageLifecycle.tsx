@@ -1,8 +1,11 @@
+import { segmentLessonPlayback } from '@shared/playback/lessonPlayback';
 import type { GeometryLessonScene } from '@shared/playback/lessonScene';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import GeneratedVisualFrame from '../../components/shared/GeneratedVisualFrame';
 import ResolvedPdfImage from '../../components/shared/ResolvedPdfImage';
+import LessonPlaybackStage from '../../components/workspace/playback/LessonPlaybackStage';
+import type { WorkspaceReaderContentModel } from '../../components/workspace/shell/types';
 import { saveSupabaseSession } from '../../services/auth/supabaseAuth';
 import '../../styles/app.css';
 
@@ -46,9 +49,21 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
   const [readerRevision, setReaderRevision] = useState(0);
   const options = new URLSearchParams(location.search);
   const dark = options.has('dark');
+  const photography = options.get('photography');
+  const listening = photography === 'listening';
+  const title = listening
+    ? 'Sfera e ombra sul piano blu'
+    : photography === 'reader'
+      ? 'Raggi da una sorgente puntiforme'
+      : 'Reading a /25 network prefix';
+  const sunburst = {
+    kind: 'generated',
+    provider: 'openai',
+    model: 'gpt-image-2.6-sunburst',
+  } as const;
   const scene: GeometryLessonScene = {
     type: 'geometry',
-    title: 'Reading a /25 network prefix',
+    title,
     body: '',
     groups: [],
     items: [],
@@ -66,10 +81,10 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
       id: 'image-annotate',
       asset: { ...asset },
       spec: {
-        title: 'Network address ranges',
-        alt: 'Two network address ranges',
+        title: photography ? title : 'Network address ranges',
+        alt: photography ? title : 'Two network address ranges',
         image: {
-          ...commonsCredit,
+          ...(listening ? sunburst : commonsCredit),
           width: WIDTH,
           height: HEIGHT,
         },
@@ -81,7 +96,7 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
       },
     },
   };
-  const { title, ...sceneContent } = scene;
+  const { title: _title, ...sceneContent } = scene;
   const visual = {
     id: 'network-visual',
     slotId: 'network-visual',
@@ -90,6 +105,26 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
     render: { kind: 'scene' as const, scene: readerRevision ? { ...sceneContent, title } : scene },
   };
   const { id, ...visualContent } = visual;
+  if (listening) {
+    const sources = [{ type: 'markdown' as const, markdown: scene.narration }];
+    const [block] = segmentLessonPlayback(sources);
+    return (
+      <main style={{ height: '100dvh', display: 'flex' }}>
+        <LessonPlaybackStage
+          block={{ ...block, prepared: { scene, motion: [] } }}
+          content={
+            {
+              projectId,
+              sectionContentBlocks: sources,
+              isDarkMode: dark,
+            } as WorkspaceReaderContentModel
+          }
+          duration={8}
+          time={2}
+        />
+      </main>
+    );
+  }
   return (
     <main className="mx-auto max-w-[720px] space-y-4 p-4">
       <div className="flex flex-wrap gap-4">
@@ -103,6 +138,20 @@ function Lesson({ asset }: { asset: Awaited<ReturnType<typeof syntheticAsset>>['
       </div>
       {open ? (
         <>
+          {photography === 'reader' && (
+            <GeneratedVisualFrame
+              className=""
+              title="Sfera e ombra sul piano blu"
+              projectId={projectId}
+              visual={{
+                ...visual,
+                id: 'sunburst-crop',
+                slotId: 'sunburst-crop',
+                title: 'Sfera e ombra sul piano blu',
+                render: { kind: 'image', asset, provenance: sunburst },
+              }}
+            />
+          )}
           <GeneratedVisualFrame
             className=""
             title={scene.title}

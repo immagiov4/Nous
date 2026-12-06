@@ -1,4 +1,8 @@
-import fontUrl from '@shared/lessonStudios/InterVariable.woff2?url';
+import devFontUrl from '@shared/lessonStudios/InterVariable.woff2?inline';
+import builtFontUrl from '@shared/lessonStudios/InterVariable.woff2?url';
+
+// Vite's Windows /@fs/ asset server strips the drive letter from paths outside the app root.
+const fontUrl = import.meta.env.DEV ? devFontUrl : builtFontUrl;
 
 let bytes: Uint8Array<ArrayBuffer> | undefined;
 let loading: Promise<Uint8Array<ArrayBuffer>> | undefined;

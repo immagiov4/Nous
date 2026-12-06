@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { chromium, firefox, type Page } from 'playwright';
-import { expect, inject, test } from 'vitest';
+import { createServer, type ViteDevServer } from 'vite';
+import { afterAll, beforeAll, describe, expect, inject, test } from 'vitest';
 import { withMutedAudio } from '../../../../../scripts/development/browser-audio';
+import viteConfig from '../../../vite.config';
 
 const engine = process.env.NOUS_IMAGE_LIFECYCLE_BROWSER === 'firefox' ? firefox : chromium;
 const chart = '.image-annotation-chart';
@@ -33,9 +35,11 @@ async function openLesson(
   {
     storageUnavailable = () => false,
     query = '',
+    baseUrl = inject('browserFixtureUrl'),
   }: {
     storageUnavailable?: () => boolean;
     query?: string;
+    baseUrl?: string;
   } = {}
 ) {
   await page.route('**/api/projects/image-lifecycle/assets/*', async route => {
@@ -61,12 +65,69 @@ async function openLesson(
     });
   });
   await page.goto(
-    new URL(
-      `/tests/fixtures/projectImageLifecycle.html${query}`,
-      inject('browserFixtureUrl')
-    ).toString()
+    new URL(`/tests/fixtures/projectImageLifecycle.html${query}`, baseUrl).toString()
   );
 }
+
+describe('photography course annotations in the Vite development server', () => {
+  let server: ViteDevServer | undefined;
+  let devUrl: string;
+  beforeAll(async () => {
+    const config = viteConfig({ command: 'serve', mode: 'development' });
+    server = await createServer({
+      ...config,
+      configFile: false,
+      logLevel: 'error',
+      server: { host: '127.0.0.1', port: 0, watch: null, hmr: false },
+    });
+    await server.listen();
+    const url = server.resolvedUrls?.local[0];
+    if (!url) throw new Error('Expected the Vite development URL');
+    devUrl = url;
+  });
+  afterAll(() => server?.close());
+
+  test.each([
+    ['reader', 'Raggi da una sorgente puntiforme'],
+    ['listening', 'Sfera e ombra sul piano blu'],
+  ])(
+    'draws the %s annotation when a raw font request would return HTML',
+    async (surface, title) => {
+      const browser = await engine.launch(withMutedAudio({ headless: true }));
+      try {
+        const page = await browser.newPage({
+          locale: 'en-US',
+          viewport: { width: 1200, height: 900 },
+        });
+        // Reproduce the response from Vite's Windows cross-drive /@fs/ request on any host.
+        await page.route(
+          url =>
+            url.pathname.startsWith('/@fs/') &&
+            url.pathname.endsWith('/InterVariable.woff2') &&
+            !url.search,
+          route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html></html>' })
+        );
+        await openLesson(page, [], { query: `?photography=${surface}`, baseUrl: devUrl });
+        const annotation = page.locator(`${chart}[aria-label="${title}"]`);
+        const unavailable = page.getByText('This visual is unavailable.');
+        await annotation.or(unavailable).first().waitFor({ state: 'visible', timeout: 12_000 });
+        expect(await unavailable.count()).toBe(0);
+        await annotation.locator('image').waitFor({ state: 'visible', timeout: 5_000 });
+        if (surface === 'reader') {
+          const crop = page
+            .locator('figure')
+            .filter({ has: page.getByAltText('Sfera e ombra sul piano blu') });
+          await crop
+            .getByText('AI illustration', { exact: true })
+            .waitFor({ state: 'visible', timeout: 5_000 });
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000
+  );
+});
 
 async function waitForImages(page: Page) {
   await page.locator(raster).waitFor({ state: 'visible' });

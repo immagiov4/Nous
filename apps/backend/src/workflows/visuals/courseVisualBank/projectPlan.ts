@@ -17,7 +17,12 @@ export function projectVisualBankInput(
   ];
   const lessons = new Map<string, BankStartInput['lessons'][number]>();
   for (const section of sections) {
-    if (!section.id || section.kind === 'exercise' || section.parentId || lessons.has(section.id))
+    if (
+      !section.id ||
+      section.kind === 'exercise' ||
+      section.kind === 'module' ||
+      lessons.has(section.id)
+    )
       continue;
     const plan = findResearchLesson(project, section.id) ?? section;
     lessons.set(section.id, {
