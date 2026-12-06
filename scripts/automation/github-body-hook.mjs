@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { assertValidMarkdownBody } from './github-body.mjs';
+import { assertValidPrBody } from './github-body.mjs';
 
 const guidance =
   'Read .agents/skills/writing-for-humans/SKILL.md and .agents/skills/writing-for-humans/references/change-reports.md. Use a single gh command with a literal --body-file path (gh api: --field body=@path).';
@@ -100,7 +100,7 @@ const checkPrArguments = async (args, cwd) => {
   )
     unreadable();
   const body = files.length ? await fileBody(files[0], cwd) : bodies[0];
-  assertValidMarkdownBody(body, 'GitHub body', 'pr');
+  await assertValidPrBody(body, 'GitHub body');
 };
 const readApiBody = async (args, inputFile, bodyField, cwd) => {
   if (inputFile) {
@@ -115,13 +115,13 @@ const readApiBody = async (args, inputFile, bodyField, cwd) => {
     return field.startsWith('@') && !raw ? await fileBody(field.slice(1), cwd) : field;
   }
 };
-const checkApiBody = (body, creating) => {
+const checkApiBody = async (body, creating) => {
   if (body === undefined) {
     if (creating) unreadable();
     return;
   }
   if (typeof body !== 'string') unreadable();
-  assertValidMarkdownBody(body, 'GitHub body', 'pr');
+  await assertValidPrBody(body, 'GitHub body');
 };
 const checkApiArguments = async (args, cwd) => {
   if (
@@ -156,10 +156,10 @@ const checkApiArguments = async (args, cwd) => {
   }
   if (bodyFields.length + inputs.length !== 1) unreadable();
   const body = await readApiBody(args, inputs[0], bodyFields[0], cwd);
-  checkApiBody(body, creating);
+  await checkApiBody(body, creating);
 };
 
-/** Validate publication without running the command or contacting GitHub. */
+/** Validate publication without running the command. Exemption checks only read GitHub. */
 export const checkPublication = async (command, cwd = process.cwd()) => {
   const candidate = command.replace(/["']/gu, '');
   if (

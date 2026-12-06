@@ -2,11 +2,22 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import mandatoryPrTests from '../../.github/mandatory-pr-tests.json';
 import { checkPublication, runHook } from './github-body-hook.mjs';
 
 const good =
-  '**Problem:** Waiting.\n\n**Approach:** Simplify.\n\n**Result:** Not measured.\n\n## Testing\n\nChecks passed.\n';
+  '**Problem:** Waiting.\n\n**Approach:** Simplify.\n\n**Result:** Not measured.\n\n## Testing\n\nChecks passed.\n\n' +
+  `## 🧪 Mandatory tests\n\n${Object.keys(mandatoryPrTests)
+    .map(id => `- ${id}: yes — 1 example input`)
+    .join('\n')}\n`;
 describe('publication guard', () => {
+  test('blocks publication when a mandatory test line is missing', async () => {
+    const body = good.replace('- real-data-e2e: yes — 1 example input\n', '');
+    await expect(checkPublication(`gh pr create --body '${body}'`)).rejects.toThrow(
+      'real-data-e2e'
+    );
+  });
+
   test('blocks malformed inline bodies for both shell payloads', async () => {
     for (const input of [
       { command: 'gh pr create --body "Dense prose"' },

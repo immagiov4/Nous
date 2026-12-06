@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -21,6 +22,11 @@ const RENDERED_GITHUB_ALERT_PATTERN =
 const PROTECTED_AST_TYPES = new Set('code definition image imageReference inlineCode'.split(' '));
 const MANAGED_PR_SUFFIX_START = '<!-- This is an auto-generated description by cubic. -->';
 const MANAGED_PR_SUFFIX_END = '<!-- End of auto-generated description by cubic. -->';
+const MANDATORY_TESTS_HEADING = '🧪 Mandatory tests';
+const mandatoryTests = JSON.parse(
+  readFileSync(new URL('../../.github/mandatory-pr-tests.json', import.meta.url), 'utf8')
+);
+const DEFAULT_REPOSITORY = 'immagiov4/Nous';
 const markdownParser = unified().use(remarkParse).use(remarkGfm).freeze();
 
 const normalizeLineEndings = body => body.replace(/\r\n?/gu, '\n');
@@ -196,8 +202,74 @@ export const countVisibleWords = body =>
     /[\p{L}\p{N}]+(?:['’_-][\p{L}\p{N}]+)*/gu
   )?.length ?? 0;
 
-/** Validate the unconditional PR body format. Review determines whether 👁️ Inspectability applies. */
-export const validateChangeReport = body => {
+const mandatoryTestGuidance = id =>
+  `Use \`- ${id}: yes — <data used>\` or \`- ${id}: no — <reason> — exemption: <rules-file#anchor or owner approval URL>\`.`;
+
+const mandatoryTestDeclarations = (blocks, visible, issues) => {
+  const sections = blocks.filter(
+    node =>
+      node.type === 'heading' && node.depth === 2 && reportText(node) === MANDATORY_TESTS_HEADING
+  );
+  const testIds = Object.keys(mandatoryTests);
+  if (sections.length !== 1) {
+    issues.push(
+      issue(
+        'mandatory-tests',
+        1,
+        `Include one visible ## ${MANDATORY_TESTS_HEADING} section with ${testIds.join(', ')}. ${mandatoryTestGuidance(testIds[0])}`
+      )
+    );
+    return [];
+  }
+  const section = sections[0];
+  const start = blocks.indexOf(section) + 1;
+  const end = blocks.findIndex(
+    (node, index) => index >= start && node.type === 'heading' && node.depth <= section.depth
+  );
+  const lines = visible.split('\n');
+  const declarations = new Map();
+  for (const list of blocks.slice(start, end < 0 ? undefined : end)) {
+    if (list.type !== 'list' || list.ordered) continue;
+    for (const item of list.children) {
+      const line = item.position.start.line;
+      const match = /^\s*-\s+([\w-]+)\s*:\s*(.*)$/u.exec(lines[line - 1].trimEnd());
+      if (!match || !Object.hasOwn(mandatoryTests, match[1])) continue;
+      const [, id, declaration] = match;
+      if (declarations.has(id)) {
+        issues.push(
+          issue(
+            'duplicate-mandatory-test',
+            line,
+            `Declare ${id} once. ${mandatoryTestGuidance(id)}`
+          )
+        );
+        continue;
+      }
+      declarations.set(id, { declaration, line });
+    }
+  }
+
+  return testIds.flatMap(id => {
+    const entry = declarations.get(id);
+    const yes = entry?.declaration.match(/^yes\s*[—–-]\s*(.+)$/iu);
+    if (yes && /[\p{L}\p{N}]/u.test(reportText(parseMarkdown(yes[1])))) return [];
+    const no = entry?.declaration.match(/^no\s*[—–-]\s*(.+?)\s*[—–-]\s*exemption\s*:\s*(\S.*)$/iu);
+    if (no && /[\p{L}\p{N}]/u.test(reportText(parseMarkdown(no[1])))) {
+      const reference = no[2].trim().replace(/^<([^<>]+)>$|^`([^`]+)`$/u, '$1$2');
+      return [{ id, line: entry.line, reference }];
+    }
+    issues.push(
+      issue(
+        'mandatory-test-declaration',
+        entry?.line ?? section.position.start.line,
+        `${id} (${mandatoryTests[id]}) needs a valid declaration. ${mandatoryTestGuidance(id)}`
+      )
+    );
+    return [];
+  });
+};
+
+const inspectChangeReport = body => {
   const visible = expandedReport(normalizeLineEndings(body));
   const root = parseMarkdown(visible);
   const blocks = root.children.filter(node => node.type !== 'html' || node.value.trim());
@@ -258,17 +330,22 @@ export const validateChangeReport = body => {
         `${count} visible words; maximum ${REPORT_WORD_LIMIT}. Cut words, or move supporting evidence (not process notes) into <details>.`
       )
     );
-  return issues;
+  const authorBody = bodyWithoutManagedPrSuffix(body);
+  const authorBlocks = blocks.filter(node => nodeOffset(node, 'start') < authorBody.length);
+  const exemptions = mandatoryTestDeclarations(authorBlocks, visible, issues);
+  return { issues, exemptions };
 };
+
+/** Validate PR body structure before resolving any exemption against GitHub. */
+export const validateChangeReport = body => inspectChangeReport(body).issues;
 
 export const formatValidationIssues = (issues, bodyFile = 'body.md') =>
   issues.map(({ line, message }) => `${bodyFile}:${line}: ${message}`).join('\n');
-export const assertValidMarkdownBody = (body, bodyFile, kind) => {
-  const issues = [
-    ...validateMarkdownBody(body),
-    ...(kind === 'pr' ? validateChangeReport(body) : []),
-  ];
+const assertValidMarkdownBody = (body, bodyFile, kind) => {
+  const report = kind === 'pr' ? inspectChangeReport(body) : { issues: [], exemptions: [] };
+  const issues = [...validateMarkdownBody(body), ...report.issues];
   if (issues.length > 0) throw new Error(formatValidationIssues(issues, bodyFile));
+  return report.exemptions;
 };
 const expectedRenderedTags = body => {
   const root = parseMarkdown(body);
@@ -360,17 +437,21 @@ const endpointFor = ({ kind, number, repository }) => {
   return `repos/${validateRepository(repository)}/${GITHUB_BODY_RESOURCES[validKind]}/${validateNumber(number)}`;
 };
 
-const fetchRemoteBody = async ({ endpoint, runGhCommand }) => {
-  const response = await runGhCommand([
+const readGitHub = ({ endpoint, runGhCommand, accept = 'application/vnd.github+json', ref }) =>
+  runGhCommand([
     'api',
     endpoint,
     '--method',
     'GET',
     '--header',
-    `Accept: ${GITHUB_FULL_MEDIA_TYPE}`,
+    `Accept: ${accept}`,
     '--header',
     `X-GitHub-Api-Version: ${GITHUB_API_VERSION}`,
+    ...(ref ? ['--field', `ref=${ref}`] : []),
   ]);
+
+const fetchRemoteBody = async ({ endpoint, runGhCommand }) => {
+  const response = await readGitHub({ endpoint, runGhCommand, accept: GITHUB_FULL_MEDIA_TYPE });
   const remote = JSON.parse(response);
   if (
     !remote ||
@@ -446,7 +527,102 @@ const bodyWithPreservedManagedSuffix = ({ kind, localBody, remoteBody }) => {
 const comparableBody = (body, stripManagedSuffix) =>
   stripManagedSuffix ? bodyWithoutManagedPrSuffix(body).trimEnd() : normalizeLineEndings(body);
 
-const verifyRemoteSnapshot = ({ exactBodyMatch = false, kind, localBody, number, remote }) => {
+const ownerApprovalEndpoint = (reference, repository) => {
+  const match =
+    /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/([1-9]\d*)(?:\?[^#\s]*)?#(issuecomment-|discussion_r|discussion-diff-|pullrequestreview-)([1-9]\d*)$/u.exec(
+      reference
+    );
+  if (!match || match[1].toLowerCase() !== repository.toLowerCase()) return;
+  const [, , surface, number, kind, id] = match;
+  const path = `repos/${repository}`;
+  if (kind === 'issuecomment-') return `${path}/issues/comments/${id}`;
+  if (surface !== 'pull') return;
+  if (kind.startsWith('discussion')) return `${path}/pulls/comments/${id}`;
+  return `${path}/pulls/${number}/reviews/${id}`;
+};
+
+const checkExemption = async ({ reference, repository, baseRef, read }) => {
+  const rule = /^(PROJECT_RULES\.md|AGENTS\.md)#([\p{L}\p{M}\p{N}_-]+)$/u.exec(reference);
+  if (rule) {
+    if (baseRef === null) return 'GitHub did not provide the pull request base revision.';
+    const [, file, anchor] = rule;
+    const rendered = await read(
+      `repos/${repository}/contents/${file}`,
+      'application/vnd.github.html+json',
+      baseRef
+    );
+    const headingLinks = rendered.matchAll(
+      /<\/h[1-6]>\s*<a id="user-content-([^"]+)" class="anchor"/gu
+    );
+    if (![...headingLinks].some(([, renderedAnchor]) => renderedAnchor === anchor))
+      return `${reference} has no matching heading in the base revision.`;
+    return;
+  }
+  const endpoint = ownerApprovalEndpoint(reference, repository);
+  if (!endpoint)
+    return 'Cite a PROJECT_RULES.md or AGENTS.md heading, or link to a GitHub comment or review in this repository.';
+  const approval = JSON.parse(await read(endpoint));
+  const owner = repository.split('/')[0].toLowerCase();
+  if (approval?.user?.type !== 'User' || approval.user.login?.toLowerCase() !== owner) {
+    return 'The linked comment or review must be written by the repository owner.';
+  }
+  const publishedUrl = approval.html_url?.toLowerCase();
+  const [address, fragment] = reference.toLowerCase().split('#');
+  if (
+    publishedUrl !== `${address.split('?')[0]}#${fragment}` ||
+    !approval.body?.trim() ||
+    ['PENDING', 'DISMISSED'].includes(approval.state)
+  ) {
+    return 'Link directly to a published comment or review containing the owner’s approval.';
+  }
+};
+
+const assertTestExemptions = async (
+  exemptions,
+  bodyFile,
+  { repository = DEFAULT_REPOSITORY, baseRef, runGhCommand = runGh } = {}
+) => {
+  if (!exemptions.length) return;
+  validateRepository(repository);
+  const reads = new Map();
+  const read = (endpoint, accept, ref) => {
+    if (!reads.has(endpoint))
+      reads.set(endpoint, readGitHub({ endpoint, accept, ref, runGhCommand }));
+    return reads.get(endpoint);
+  };
+  const issues = [];
+  for (const { id, line, reference } of exemptions) {
+    let error;
+    try {
+      error = await checkExemption({ reference, repository, baseRef, read });
+    } catch (cause) {
+      error = `Could not verify the exemption through GitHub: ${cause.message}`;
+    }
+    if (error)
+      issues.push(
+        issue('mandatory-test-exemption', line, `${id}: ${error} ${mandatoryTestGuidance(id)}`)
+      );
+  }
+  if (issues.length) throw new Error(formatValidationIssues(issues, bodyFile));
+};
+
+const remoteBaseRef = remote =>
+  /^[a-f0-9]{40}$/iu.test(remote.base?.sha) ? remote.base.sha : null;
+
+/** Use the repository's default base for pre-publication validation. */
+export const assertValidPrBody = async (body, bodyFile, options) => {
+  await assertTestExemptions(assertValidMarkdownBody(body, bodyFile, 'pr'), bodyFile, options);
+};
+
+const verifyRemoteSnapshot = async ({
+  exactBodyMatch = false,
+  kind,
+  localBody,
+  number,
+  remote,
+  repository,
+  runGhCommand,
+}) => {
   assertRemoteKind(remote, kind, number);
   const stripManagedSuffix =
     kind === 'pr' &&
@@ -458,7 +634,13 @@ const verifyRemoteSnapshot = ({ exactBodyMatch = false, kind, localBody, number,
   ) {
     throw new Error('GitHub raw body does not match the Markdown body file.');
   }
-  assertValidMarkdownBody(remote.body, `${kind} #${number} raw body`, kind);
+  const label = `${kind} #${number} raw body`;
+  const exemptions = assertValidMarkdownBody(remote.body, label, kind);
+  await assertTestExemptions(exemptions, label, {
+    repository,
+    baseRef: remoteBaseRef(remote),
+    runGhCommand,
+  });
   assertGitHubRendering(remote.body, remote.body_html);
   return { htmlLength: Buffer.byteLength(remote.body_html, 'utf8') };
 };
@@ -513,10 +695,12 @@ export const verifyGitHubBody = async ({
   runGhCommand = runGh,
 }) => {
   const localBody = await readFile(resolve(bodyFile), 'utf8');
-  assertValidMarkdownBody(localBody, resolve(bodyFile), kind);
   const endpoint = endpointFor({ kind, number, repository });
   const remote = await fetchRemoteBody({ endpoint, runGhCommand });
-  return { endpoint, ...verifyRemoteSnapshot({ kind, localBody, number, remote }) };
+  return {
+    endpoint,
+    ...(await verifyRemoteSnapshot({ kind, localBody, number, remote, repository, runGhCommand })),
+  };
 };
 
 export const updateGitHubBody = async ({
@@ -541,7 +725,13 @@ export const updateGitHubBody = async ({
     localBody,
     remoteBody: remoteBefore.body,
   });
-  assertValidMarkdownBody(uploadBody, `${absoluteBodyFile} with remote managed suffix`, kind);
+  const label = `${absoluteBodyFile} with remote managed suffix`;
+  const exemptions = assertValidMarkdownBody(uploadBody, label, kind);
+  await assertTestExemptions(exemptions, label, {
+    repository,
+    baseRef: remoteBaseRef(remoteBefore),
+    runGhCommand,
+  });
 
   await withBodySnapshot('nous-github-body-upload-', uploadBody, async snapshotFile => {
     const rendered = await renderGitHubMarkdown({
@@ -571,13 +761,15 @@ export const updateGitHubBody = async ({
   const remoteAfter = await fetchRemoteBody({ endpoint, runGhCommand });
   return {
     endpoint,
-    ...verifyRemoteSnapshot({
+    ...(await verifyRemoteSnapshot({
       exactBodyMatch: true,
       kind,
       localBody: uploadBody,
       number,
       remote: remoteAfter,
-    }),
+      repository,
+      runGhCommand,
+    })),
   };
 };
 
@@ -601,7 +793,7 @@ const requiredFlag = (flags, name) => {
 };
 
 const usage = `Usage:
-  bun run github:body -- validate --body-file <path>
+  bun run github:body -- validate --kind <${GITHUB_BODY_KIND_USAGE}> --body-file <path>
   bun run github:body -- preview --repo <owner/repository> --body-file <path>
   bun run github:body -- verify --kind <${GITHUB_BODY_KIND_USAGE}> --repo <owner/repository> --number <number> --body-file <path>
   bun run github:body -- update --kind <${GITHUB_BODY_KIND_USAGE}> --repo <owner/repository> --number <number> --body-file <path>`;
@@ -611,7 +803,13 @@ export const runCli = async (args, dependencies = {}) => {
   const flags = parseFlags(flagArguments);
   const bodyFile = requiredFlag(flags, '--body-file');
   if (command === 'validate') {
-    assertValidMarkdownBody(await readFile(bodyFile, 'utf8'), bodyFile, flags.get('--kind'));
+    const body = await readFile(bodyFile, 'utf8');
+    if (flags.get('--kind') === 'pr') {
+      await assertValidPrBody(body, bodyFile, {
+        repository: flags.get('--repo'),
+        runGhCommand: dependencies.runGhCommand,
+      });
+    } else assertValidMarkdownBody(body, bodyFile);
     process.stdout.write(`Validated GitHub body: ${bodyFile}\n`);
     return;
   }
