@@ -133,16 +133,17 @@ const timeoutFailure = (cause: unknown): StepFailure => ({
 
 const INVALID_OUTPUT_FEEDBACK = 'Return an output that matches the declared schema.';
 
-const invalidOutputFailure = (issue?: SanitizedZodIssue): StepFailure => ({
+const invalidOutputFailure = (output: InvalidStepOutput): StepFailure => ({
   code: 'workflow_step_output_invalid',
-  ...(issue
+  ...(output.issue
     ? {
         details: {
-          validationIssue: { code: issue.code, path: [...issue.path] },
+          validationIssue: { code: output.issue.code, path: [...output.issue.path] },
         },
-        feedback: `${INVALID_OUTPUT_FEEDBACK} Correct ${formatValidationPath(issue.path)} (${issue.code}).`,
+        feedback: `${INVALID_OUTPUT_FEEDBACK} Correct ${formatValidationPath(output.issue.path)} (${output.issue.code}).`,
       }
     : { feedback: INVALID_OUTPUT_FEEDBACK }),
+  ...(output.reason === 'serialization' && { details: { reason: 'output_serialization_failed' } }),
   kind: 'corrective',
   message: 'The workflow step returned an invalid output.',
 });
@@ -252,18 +253,25 @@ interface WorkflowStepAttemptResult {
   timedOut: boolean;
 }
 
-type ParsedStepOutput =
-  | { output: JsonValue; valid: true }
-  | { issue?: SanitizedZodIssue; valid: false };
+type InvalidStepOutput =
+  | { issue?: SanitizedZodIssue; reason: 'schema'; valid: false }
+  | { issue?: never; reason: 'serialization'; valid: false };
+
+type ParsedStepOutput = { output: JsonValue; valid: true } | InvalidStepOutput;
 
 const parseStepOutput = (resolved: ResolvedWorkflowStep, value: unknown): ParsedStepOutput => {
+  let parsed: unknown;
   try {
-    const output = snapshotImmutableJson(resolved.step.outputSchema.parse(value)) as JsonValue;
-    return { output, valid: true };
+    parsed = resolved.step.outputSchema.parse(value);
   } catch (error) {
     return error instanceof z.ZodError
-      ? { issue: firstSanitizedZodIssue(error), valid: false }
-      : { valid: false };
+      ? { issue: firstSanitizedZodIssue(error), reason: 'schema', valid: false }
+      : { reason: 'schema', valid: false };
+  }
+  try {
+    return { output: snapshotImmutableJson(parsed) as JsonValue, valid: true };
+  } catch {
+    return { reason: 'serialization', valid: false };
   }
 };
 
@@ -711,7 +719,7 @@ async function finishStepAttempt<Services>(
     return recordFailure({
       claim: input.claim,
       definition: resolved.definition,
-      failure: invalidOutputFailure(parsedOutput.issue),
+      failure: invalidOutputFailure(parsedOutput),
       store: input.store,
     });
   }

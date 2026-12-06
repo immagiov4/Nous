@@ -203,7 +203,11 @@ Approved Commons images and generated crops are project assets with their source
 
 ## 👁️ Observability
 
-[Workflow state](../../../apps/backend/src/routes/workflow/workflows.ts) exposes the lesson run's node statuses and failures; [attempt logs](../../../apps/backend/src/workflows/workflowObservability.ts) distinguish retries, checkpoint replay and completion by run and node. The [persistence tests](../../../apps/backend/tests/workflows/lessonGenerationPersistence.test.ts) cover atomic adoption, replacement of learner state and compensation. A completed run proves that content was committed, while the explanation's factual and teaching quality still requires the [testing and quality guidance](../09-section-tools/02-p-testing-quality.md).
+[Workflow state](../../../apps/backend/src/routes/workflow/workflows.ts) exposes the lesson run's node statuses and failures. [Attempt logs](../../../apps/backend/src/workflows/diagnostics/workflowObservability.ts) distinguish retries, checkpoint replay and completion by run and node. The [persistence tests](../../../apps/backend/tests/workflows/lesson/lessonGenerationPersistence.test.ts) cover atomic adoption, replacement of learner state and compensation. A completed run proves that content was committed, while the explanation's factual and teaching quality still requires the [testing and quality guidance](../09-section-tools/02-p-testing-quality.md).
+
+Lessons can be regenerated in courses with older embedded document images. Other saved lessons retain their images.
+
+If a step's output passes schema validation but fails JSON serialization, the attempt records `workflow_step_output_invalid` with `details.reason: output_serialization_failed`. A schema rejection reports its sanitized validation issue. Neither diagnostic includes values from the output.
 
 Failed document-source attempts retain `error.details.substages` with elapsed milliseconds and outcomes for project loading, PDF extraction, asset staging, captioning and provider-result persistence. The same diagnostic reaches the failed node and terminal run through the existing workflow failure records. A deadline snapshot includes interrupted work even when a dependency ignores cancellation; substage diagnostics contain technical error fields rather than source text, filenames, image bytes or captions. These observations identify the failing boundary without establishing the cause of an earlier run that lacks them.
 

@@ -906,7 +906,10 @@ export const mergeProjectDocumentAssets = (
   project: ProjectSnapshot,
   sectionId: string,
   incomingAssets: unknown,
-  nextSectionImageRefs: unknown
+  {
+    nextSectionImageRefs,
+    restoreEmbeddedImages = false,
+  }: { nextSectionImageRefs: unknown; restoreEmbeddedImages?: boolean }
 ): Record<string, unknown> | undefined => {
   const currentAssets = isRecord(project.documentAssets) ? project.documentAssets : null;
   const incoming = isRecord(incomingAssets) ? incomingAssets : null;
@@ -915,6 +918,11 @@ export const mergeProjectDocumentAssets = (
 
   const referencedAssetIds = collectReferencedAssetIds(project, sectionId, nextSectionImageRefs);
   const availableAssets = indexDocumentAssetImages(currentAssets, incoming);
+  if (restoreEmbeddedImages) {
+    for (const image of readDocumentAssetImages(incoming)) {
+      if (typeof image.dataUrl === 'string') referencedAssetIds.add(image.id);
+    }
+  }
 
   return {
     ...template,
