@@ -11,23 +11,8 @@ open non-draft PRs, fix genuine review findings, and merge once that skill's mer
 `$full-stop` the same loop ends each PR at `merge-ready`, and the user merges. Run the steps through
 orchestrate-nous-backlog; this file adds the authority and the finish line.
 
-1. **Scope.** Take the issues the user named, or the newest batch they referred to. Run
-   orchestrate-nous-backlog sections 1-2: current state, fresh `origin/main` (local `main` is
-   aligned only when the user asks), issue map, lanes. Done when every selected issue has a lane.
-2. **Ledger.** Create the run ledger with one row per work item (grouped by subsystem). Done when
-   the file exists with every item and its lane.
-3. **Ask once.** Send every `interactive` and `brainstorm` decision in one batch with a recommended
-   option each, plus the desktop notice. Mark those rows `needs-user`, and mark `blocked` rows
-   with their named resume condition.
-4. **Dispatch.** Write the common brief, then start one Codex task per `autonomous` or
-   `verification` group through the section 3 dispatch route, each with its Requirements map. A
-   verification task proves the issue on current `main` and closes it with evidence
-   (`closed-noop`), or fixes it through the same PR loop. Done when every such row is `running` with an
-   owner, or `queued` behind the active-task limit.
-5. **Loop.** At every task notification, CI or review result, or user answer: read the ledger,
-   handle the event (review the diff or PR, revive a stalled task, dispatch answered or queued items
-   into freed capacity), and update the row. Run the orchestration health check at least every 20
-   minutes. Stay in the loop while any row is non-terminal; end a turn only when every non-terminal
-   row waits on a background task that will notify.
-6. **Report.** When every row is terminal, report from the ledger: merged PRs, issues closed as
-   already fixed, rows awaiting the user (with the question), and named blockers.
+1. Use named issues or the newest referenced batch. Run sections 1-2 through the [issue map](../orchestrate-nous-backlog/SKILL.md#2-build-the-issue-map-before-editing). Classify every issue.
+2. Group by subsystem in the [run ledger](../orchestrate-nous-backlog/SKILL.md#run-ledger). Apply section 2's decision batch and same-turn desktop notice. Mark `needs-user` with questions and `blocked` with resume conditions.
+3. [Dispatch](../orchestrate-nous-backlog/SKILL.md#3-delegate-bounded-work-in-parallel) one task per autonomous or verification group with the common brief and its Requirements map. Mark each `running` with an owner or `queued` at capacity. Verify on current `main`: close already-fixed issues with evidence (`closed-noop`) or use the same PR loop for fixes.
+4. At each event, read the ledger, review diffs or PRs, revive stalled tasks, fill free slots from answered or queued work and update rows. Run [health checks](../orchestrate-nous-backlog/SKILL.md#orchestration-health-checks). End a turn early only if every non-terminal row awaits a task that will notify.
+5. When all rows are terminal, report ledger outcomes, pending questions and named blockers.
