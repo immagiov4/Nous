@@ -122,10 +122,11 @@ change only makes it more visible or more likely. It can be fixed independently,
 open does not break the change's own contract. A defect the change introduced, or one that breaks
 its own contract, is never separable.
 
-Collect every separable finding of the review into one separate issue, using the issue-governance
-skill, instead of fixing them in the change. Reply on each thread with the issue link and resolve
-it. The maintainer approves this split by default, so it needs no further decision and does not
-hold the change. This matters most when a reviewer keeps reporting many such cases on each push.
+After the scope checkpoint, route each separable finding through the
+[Nous routing table](../quality-workflow/SKILL.md#route-bugs-found-outside-the-work).
+Separability alone does not determine whether the PR can proceed. Before any issue
+operation, follow [problem-to-github-issue](../problem-to-github-issue/SKILL.md#mutate-github-only-with-authorization).
+Routing grants no permission to change GitHub.
 
 ## Run the scope checkpoint
 
@@ -163,8 +164,7 @@ Offer the choices that the evidence supports:
 - reject the review request when it has no supported path or material risk.
 
 Ask the maintainer to choose. Do not select a redesign, split work, create an issue, or change a
-product or migration rule by inference. Separable findings are the exception: they go to a separate
-issue as described above. Approval must update the PR contract before an agent
+product or migration rule by inference. Approval must update the PR contract before an agent
 implements the chosen redesign.
 
 If the repository uses pause labels, propose `needs-human-decision` for an unsettled contract and
@@ -181,11 +181,12 @@ Record one disposition for every finding:
 - fixed at the owning boundary, with meaningful regression evidence;
 - rejected, with the unreachable path or immaterial impact demonstrated;
 - paused for a named human decision;
-- deferred to the separate issue as a separable finding;
+- routed to a blocking or non-blocking issue under the Nous table, with the relation and
+  issue link recorded, or the pending action named if authorization is missing;
 - split out after explicit approval, with the current PR's remaining contract stated.
 
 When repository rules require review-thread reactions, replies, or resolution, perform them only
-after the disposition is supported. Do not rerun reviewers while known findings or a scope stop are
+after the disposition is supported and the current request authorizes the action. Do not rerun reviewers while known findings or a scope stop are
 unresolved.
 
 ## Completion check
