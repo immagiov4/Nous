@@ -34,7 +34,7 @@ Check these planes before an implementation fix or a review fix:
 2. **Architecture:** Is this the right owner? Is it a single instance or a class of problems? Does it need its own module or issue?
 3. **Code:** Which supported path reaches the defect? What logic violates the requirement?
 
-When the same violation appears in sibling paths within this work, fix every occurrence in the same batch. For an architectural problem, or a class that is genuinely separable from this work, stop patching locally and decompose it into an issue or follow-up PR. Apply the architecture decision procedure in [receiving-pr-reviews](../receiving-pr-reviews/SKILL.md) and the issue procedure in [problem-to-github-issue](../problem-to-github-issue/SKILL.md).
+When the same violation appears in sibling paths within this work, fix every occurrence in the same batch. For an architectural problem, stop and apply the [architecture decision procedure](../receiving-pr-reviews/SKILL.md#apply-the-architecture-stop). For separable findings, use [Route bugs found outside the work](#route-bugs-found-outside-the-work).
 
 ## Test ladder: run applicable stages in order
 
@@ -90,14 +90,13 @@ Use this maintainer routing decision after the zoom-out check:
 | Serious | Separate issue explicitly marked as blocking this work. |
 | Medium, pre-existing, and not critical for this work | Separate non-blocking issue. |
 
-Use problem-to-github-issue for every issue operation, including its live-label and authorization rules. Record blocking and non-blocking relations explicitly. When severity or routing is unsettled, list it as `needs-maintainer`; do not invent severity thresholds or a route for an unspecified case.
+Use [problem-to-github-issue](../problem-to-github-issue/SKILL.md#mutate-github-only-with-authorization) for every issue operation, including its live-label and authorization rules. Record blocking and non-blocking relations explicitly. When severity or routing is unsettled, list it as `needs-maintainer`; do not invent severity thresholds or a route for an unspecified case.
 
 ## Review and publish complete fix batches
 
 - Apply receiving-pr-reviews to all internal and external feedback, including self-review.
 - CodeRabbit does not run automatically in this repository. Trigger it once with `@coderabbitai review` on the first commit of a large PR. Its hourly quota is small; reserve requests for that initial large-PR review.
-- Keep every valid finding accounted for: fix blocking findings in the PR; route non-blocking findings to a follow-up PR and record its relation to the current PR. Use problem-to-github-issue when an issue is required.
-- Apply the maintainer's routing above for small pre-existing bugs. These routing decisions replace receiving-pr-reviews' default of sending all separable findings only to an issue; retain its evidence checks and architecture stops.
+- Record a disposition for every finding. Fix defects introduced by the PR or breaking its contract in the PR, subject to the contract and architecture stops. For separable findings, follow [Route bugs found outside the work](#route-bugs-found-outside-the-work). A blocking issue holds the PR until resolved.
 - Close the supported problem class and verify the complete fix batch before an authorized push. Each push re-triggers automated review; push only complete batches. Follow AGENTS.md for publication authorization and review completion.
 
 ## Final candidate: CI and SonarCloud
